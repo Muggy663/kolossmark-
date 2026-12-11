@@ -1,13 +1,26 @@
 rules_version = '2';
-// Server-autoritativ: Clients lesen nur, alle Schreibzugriffe laufen später über Cloud Functions.
+// Server-autoritativ: Clients lesen nur, alle Schreibzugriffe laufen über Cloud Functions.
 service cloud.firestore {
   match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+
     match /world/{doc=**} {
-      allow read: if request.auth != null;
+      allow read: if signedIn();
       allow write: if false;
     }
     match /players/{uid} {
-      allow read: if request.auth != null && request.auth.uid == uid;
+      allow read: if signedIn() && request.auth.uid == uid;
+      allow write: if false;
+    }
+    // Eigene Flotten und Flotten, die einen selbst angreifen
+    match /fleets/{id} {
+      // resource == null: Abfrage eines (z. B. gerade aufgelösten) nicht vorhandenen Dokuments
+      allow read: if signedIn() && (resource == null
+        || resource.data.owner == request.auth.uid || resource.data.target == request.auth.uid);
+      allow write: if false;
+    }
+    match /reports/{id} {
+      allow read: if signedIn() && request.auth.uid in resource.data.participants;
       allow write: if false;
     }
     match /{document=**} {

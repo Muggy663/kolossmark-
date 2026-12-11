@@ -28,6 +28,8 @@ export const api = {
   joinWorld: httpsCallable<{ name: string; colossusName: string }, { ok: true }>(functions, 'joinWorld'),
   build: httpsCallable<{ building: string }, { ok: true }>(functions, 'build'),
   sync: httpsCallable<void, { ok: true }>(functions, 'sync'),
+  buildUnits: httpsCallable<{ unit: string; count: number }, { ok: true }>(functions, 'buildUnits'),
+  launchFleet: httpsCallable<{ target: string; ships: Record<string, number> }, { ok: true; fleetId: string }>(functions, 'launchFleet'),
 }
 
 /** Lesbare Fehlermeldung aus Firebase-Fehlern. */

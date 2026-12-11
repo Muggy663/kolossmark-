@@ -1,0 +1,100 @@
+<script setup lang="ts">
+import { reactive, ref } from 'vue'
+import { UNITS, SHIP_KEYS, DEFENSE_KEYS, MAX_ORDER, unitTime, type UnitKey } from '../shared/units'
+import { RESOURCE_KEYS, WORLD_SPEED, type PlayerState } from '../shared/economy'
+import { api, errMsg } from '../firebase'
+import { RES_LABEL, fmt, fmtDur } from '../format'
+
+const props = defineProps<{ live: PlayerState; now: number }>()
+
+const amount = reactive<Record<string, number>>({})
+const busy = ref(false)
+const error = ref('')
+
+function maxAffordable(k: UnitKey) {
+  const c = UNITS[k].cost
+  let m = MAX_ORDER
+  for (const r of RESOURCE_KEYS) if (c[r] > 0) m = Math.min(m, Math.floor(props.live.res[r] / c[r]))
+  return Math.max(0, m)
+}
+
+async function order(k: UnitKey) {
+  const n = Math.floor(amount[k] || 1)
+  error.value = ''; busy.value = true
+  try { await api.buildUnits({ unit: k, count: n }); amount[k] = 1 }
+  catch (e) { error.value = errMsg(e) } finally { busy.value = false }
+}
+
+const owned = (k: UnitKey) => UNITS[k].kind === 'ship'
+  ? props.live.ships[k as keyof PlayerState['ships']]
+  : props.live.defense[k as keyof PlayerState['defense']]
+
+function queueEta(i: number) {
+  const o = props.live.unitQueue[i]
+  return o.startAt + o.count * o.unitMs - props.now
+}
+</script>
+
+<template>
+  <div>
+    <p v-if="live.buildings.werft === 0" class="note">
+      Baue zuerst eine <strong>Brutwerft</strong> (Tab „Bauen“), um Schiffe und Türme zu züchten.
+    </p>
+
+    <div v-if="live.unitQueue.length" class="queue">
+      <div v-for="(o, i) in live.unitQueue" :key="i">
+        {{ o.count }}× {{ UNITS[o.key].name }} · fertig in <strong>{{ fmtDur(queueEta(i)) }}</strong>
+      </div>
+    </div>
+
+    <template v-for="group in [{ t: 'Schiffe', keys: SHIP_KEYS }, { t: 'Türme', keys: DEFENSE_KEYS }]" :key="group.t">
+      <h4>{{ group.t }}</h4>
+      <ul class="ulist">
+        <li v-for="k in group.keys" :key="k" :class="{ locked: live.buildings.werft < UNITS[k].werft }">
+          <div class="head">
+            <strong>{{ UNITS[k].name }}</strong>
+            <span class="own">{{ fmt(owned(k)) }} vorhanden</span>
+          </div>
+          <p class="desc">{{ UNITS[k].desc }}</p>
+          <p class="stats">
+            ⚔ {{ UNITS[k].attack }} · ♥ {{ UNITS[k].hull }} · ◈ {{ UNITS[k].shield }}
+            <template v-if="UNITS[k].speed"> · ➤ {{ UNITS[k].speed }} · ▣ {{ UNITS[k].cargo }}</template>
+          </p>
+          <div class="cost">
+            <template v-for="r in RESOURCE_KEYS" :key="r">
+              <span v-if="UNITS[k].cost[r]" :class="r">{{ RES_LABEL[r] }} {{ fmt(UNITS[k].cost[r]) }}</span>
+            </template>
+            <span>⏱ {{ fmtDur(unitTime(k, Math.max(1, live.buildings.werft), WORLD_SPEED)) }}</span>
+          </div>
+          <p v-if="live.buildings.werft < UNITS[k].werft" class="req">Benötigt Brutwerft Stufe {{ UNITS[k].werft }}</p>
+          <div v-else class="row">
+            <input v-model.number="amount[k]" type="number" min="1" :max="MAX_ORDER" placeholder="1" />
+            <button class="mini" @click="amount[k] = Math.max(1, maxAffordable(k))">max {{ maxAffordable(k) }}</button>
+            <button :disabled="busy || maxAffordable(k) < 1" @click="order(k)">Züchten</button>
+          </div>
+        </li>
+      </ul>
+    </template>
+    <p v-if="error" class="err">{{ error }}</p>
+  </div>
+</template>
+
+<style scoped>
+h4 { margin: 12px 0 6px; color: #9fb4ff; font-weight: 600; letter-spacing: 1px; }
+.note { background: rgba(120,160,255,0.1); border-radius: 6px; padding: 8px; }
+.queue { background: rgba(255,215,106,0.12); border: 1px solid rgba(255,215,106,0.4); border-radius: 6px; padding: 6px 8px; display: grid; gap: 2px; }
+.ulist { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; }
+.ulist li { background: rgba(30,40,80,0.45); border-radius: 6px; padding: 8px; }
+.ulist li.locked { opacity: 0.55; }
+.head { display: flex; justify-content: space-between; }
+.own { opacity: 0.75; }
+.desc, .stats { margin: 3px 0; font-size: 12px; opacity: 0.75; }
+.cost { display: flex; flex-wrap: wrap; gap: 8px; font-size: 12px; margin-bottom: 6px; }
+.erz { color: #e0a878; } .kristall { color: #7fe3ff; } .plasma { color: #ff8ae0; }
+.req { margin: 0; font-size: 12px; color: #ffb38a; }
+.row { display: flex; gap: 6px; }
+.row input { width: 70px; background: #0d1430; color: #fff; border: 1px solid #3a4a8a; border-radius: 4px; padding: 4px; }
+.row button { flex: 1; }
+.row .mini { flex: 0 0 auto; font-size: 11px; }
+.err { color: #ff8a8a; }
+</style>

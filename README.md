@@ -9,7 +9,12 @@ Ziele bewegen sich, Angriffe müssen auf die vorausberechnete Route geplant werd
   wilde und Spieler-Kolosse, Routen, Abfangkurs, Zoom/Pan inkl. Touch, Zeit-Vorschau
 - Login per E-Mail/Passwort und Google, Weltbeitritt mit Namensreservierung
 - Wirtschaft: 5 Gebäude, Bauwarteschlange, Lager, Gürtelbonus ×3 auf der aktuellen Route
-- Server-autoritativ: Cloud Functions `joinWorld`, `build`, `sync`; Clients dürfen nichts schreiben
+- Brutwerft: 3 Schiffe (Schwarmjäger, Frachtlarve, Lanzenkreuzer), 3 Türme (Stachelturm, Plasmawerfer, Schildmembran)
+- Flotten auf Abfangkurs gegen wilde Kolosse (PvE, Beute wächst nach) und Spieler (3 Tage Neulingsschutz)
+- Kampf: deterministisch, max. 4 Runden, Schilde/Hülle, 70 % der Türme regenerieren, Beute bis 50 %
+- Kampfberichte mit animierter Wiedergabe, Angriffswarnung für Verteidiger
+- Server-autoritativ: Cloud Functions `joinWorld`, `build`, `buildUnits`, `launchFleet`, `sync`
+  und `tick` (minütlich, löst fällige Flotten auf); Clients dürfen nichts schreiben
 
 ## Aufbau
 | Pfad | Inhalt |

@@ -2,65 +2,120 @@
 // Macht Screenshots nach test-output/ und meldet Konsolenfehler.
 import { chromium } from 'playwright'
 import { mkdirSync } from 'node:fs'
+import { createRequire } from 'node:module'
 
-const URL = 'http://localhost:5173/'
+const APP_URL = 'http://localhost:5173/'
 mkdirSync('test-output', { recursive: true })
+
+// Admin-SDK (nur Emulator), um Spielstände vorzubereiten und Zeit vorzuspulen
+const requireFn = createRequire(new URL('../functions/package.json', import.meta.url))
+requireFn('firebase-admin/app').initializeApp({ projectId: 'kolossmark' })
+const adb = requireFn('firebase-admin/firestore').getFirestore()
 
 const browser = await chromium.launch()
 const errors = []
-async function run(viewport, tag) {
-  const page = await browser.newPage({ viewport })
+const shot = (page, name) => page.screenshot({ path: `test-output/${name}.png` })
+
+async function joinGame(page, tag) {
   page.on('console', (m) => { if (m.type() === 'error') errors.push(`[${tag}] ${m.text()}`) })
   page.on('pageerror', (e) => errors.push(`[${tag}] pageerror: ${e.message}`))
-
-  await page.goto(URL)
+  await page.goto(APP_URL)
   await page.waitForSelector('form.card')
-  await page.screenshot({ path: `test-output/${tag}-1-login.png` })
-
   const rnd = Math.random().toString(36).slice(2, 7)
   await page.click('text=Neues Konto erstellen')
   await page.fill('input[type=email]', `ui${rnd}@test.de`)
   await page.fill('input[type=password]', 'geheim123')
   await page.click('button[type=submit]')
-
   await page.waitForSelector('text=Koloss erwecken', { timeout: 15000 })
-  await page.screenshot({ path: `test-output/${tag}-2-join.png` })
   await page.fill('input[placeholder="Dein Kommandantenname"]', `Pilot${rnd}`)
   await page.fill('input[placeholder="Name deines Kolosses"]', 'Sternwal')
   await page.click('button[type=submit]')
-
   await page.waitForSelector('aside.base', { timeout: 30000 })
-  await page.waitForTimeout(1500)
-  await page.screenshot({ path: `test-output/${tag}-3-game.png` })
+  const snap = await adb.collection('players').where('name', '==', `Pilot${rnd}`).get()
+  return snap.docs[0].id
+}
 
-  await page.click('aside.base li:first-child button')
-  await page.waitForSelector('.queue', { timeout: 15000 })
-  await page.waitForTimeout(1200)
-  await page.screenshot({ path: `test-output/${tag}-4-building.png` })
-  const queueText = await page.textContent('.queue')
-  console.log(`[${tag}] Bauanzeige: ${queueText?.replace(/\s+/g, ' ').trim()}`)
-
-  // Wilden Koloss anklicken: Mitte des Canvas abtasten bis ein Panel erscheint
-  await page.click('text=Basis ausblenden')
-  await page.mouse.wheel(0, 800)
-  await page.waitForTimeout(500)
+/** Klickt die Karte ab, bis ein fremder Koloss mit Angriffs-Panel ausgewählt ist. */
+async function selectTarget(page) {
   const box = await page.locator('canvas').boundingBox()
-  let found = false
-  for (let y = 0.2; y < 0.9 && !found; y += 0.05) {
-    for (let x = 0.1; x < 0.9 && !found; x += 0.05) {
+  for (let y = 0.15; y < 0.95; y += 0.04) {
+    for (let x = 0.3; x < 0.98; x += 0.04) {
       await page.mouse.click(box.x + box.width * x, box.y + box.height * y)
-      found = (await page.locator('.panel h3').count()) > 0
+      if (await page.locator('.attack').count()) return true
     }
   }
+  return false
+}
+
+async function desktop() {
+  const page = await browser.newPage({ viewport: { width: 1366, height: 800 } })
+  const uid = await joinGame(page, 'desktop')
+  await page.waitForTimeout(1000)
+  await shot(page, 'desktop-1-game')
+
+  await adb.doc(`players/${uid}`).update({
+    'buildings.werft': 3, ships: { jaeger: 150, frachter: 8, lanze: 10 },
+    res: { erz: 40000, kristall: 30000, plasma: 10000 }, lastUpdate: Date.now(),
+  })
+  await page.click('nav.tabs >> text=Werft')
+  await page.waitForTimeout(800)
+  await page.locator('.ulist li').first().locator('input').fill('5')
+  await page.locator('.ulist li').first().locator('button:has-text("Züchten")').click()
+  await page.waitForSelector('.queue', { timeout: 10000 })
+  await shot(page, 'desktop-2-werft')
+
+  await page.click('text=Basis ✕')
+  await page.mouse.wheel(0, 600)
   await page.waitForTimeout(400)
-  await page.screenshot({ path: `test-output/${tag}-5-select.png` })
-  console.log(`[${tag}] Koloss auswählbar: ${found}`)
+  const found = await selectTarget(page)
+  console.log(`[desktop] Ziel auswählbar: ${found}`)
+  if (!found) throw new Error('Kein angreifbares Ziel gefunden')
+  await page.click('text=Alle Schiffe')
+  await page.waitForTimeout(300)
+  await shot(page, 'desktop-3-attack')
+  await page.click('text=⚔ Angriff starten')
+  await page.waitForSelector('text=Flotte gestartet!', { timeout: 10000 })
+  await page.waitForTimeout(1200)
+  await shot(page, 'desktop-4-fleet')
+
+  // Ankunft vorspulen: Client erkennt fällige Flotte und ruft sync auf
+  const fl = await adb.collection('fleets').where('owner', '==', uid).get()
+  const past = Date.now() - 1000
+  await fl.docs[0].ref.update({ arriveAt: past, nextAt: past })
+  await page.click('text=Basis')
+  await page.click('nav.tabs >> text=Berichte')
+  await page.waitForSelector('.rlist li', { timeout: 20000 })
+  await shot(page, 'desktop-5-reports')
+  await page.click('.rlist li')
+  await page.waitForTimeout(900)
+  await shot(page, 'desktop-6a-replay-intro')
+  await page.waitForTimeout(1900)
+  await shot(page, 'desktop-6-replay')
+  await page.waitForSelector('.result', { timeout: 15000 })
+  await page.waitForTimeout(800)
+  await shot(page, 'desktop-7-replay-end')
+  console.log(`[desktop] Kampfergebnis: ${await page.textContent('.result')}`)
+  await page.click('.modal .x')
+  await page.click('nav.tabs >> text=Flotten')
+  await page.waitForTimeout(500)
+  await shot(page, 'desktop-8-fleets')
+  await page.close()
+}
+
+async function mobile() {
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 } })
+  await joinGame(page, 'mobile')
+  await page.waitForTimeout(1200)
+  await shot(page, 'mobile-1-game')
+  await page.click('nav.tabs >> text=Werft')
+  await page.waitForTimeout(300)
+  await shot(page, 'mobile-2-werft')
   await page.close()
 }
 
 try {
-  await run({ width: 1366, height: 800 }, 'desktop')
-  await run({ width: 390, height: 844 }, 'mobile')
+  await desktop()
+  await mobile()
 } catch (e) {
   errors.push(`Abbruch: ${e.message}`)
 } finally {

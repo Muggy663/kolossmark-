@@ -4,8 +4,10 @@ import {
   generateSystem, planetPos, colossusPos, intercept, rng, HOUR, WORLD_SEED,
   type Colossus, type Vec,
 } from '../shared/world'
+import { fleetPos } from '../shared/missions'
+import type { Fleet } from '../shared/types'
 
-const props = defineProps<{ players: Colossus[]; myId: string }>()
+const props = defineProps<{ players: Colossus[]; myId: string; fleets?: Fleet[] }>()
 
 const sys = generateSystem(WORLD_SEED)
 const allColossi = computed(() => [...sys.colossi, ...props.players])
@@ -269,6 +271,30 @@ function frame(now: number) {
   // Kolosse
   for (const c of allColossi.value) drawColossus(ctx, c, simTime, w, h)
 
+  // Flotten
+  for (const f of props.fleets ?? []) {
+    const home = allColossi.value.find((c) => c.id === f.owner)
+    if (!home) continue
+    const { pos, to } = fleetPos(f, home, simTime)
+    const s = toScreen(pos, w, h), e = toScreen(to, w, h)
+    const mine = f.owner === props.myId
+    const color = mine ? (f.status === 'returning' ? '#7dffb0' : '#ffb36a') : '#ff4a4a'
+    ctx.strokeStyle = color; ctx.globalAlpha = 0.35; ctx.setLineDash([2, 5])
+    ctx.beginPath(); ctx.moveTo(s.x, s.y); ctx.lineTo(e.x, e.y); ctx.stroke()
+    ctx.setLineDash([]); ctx.globalAlpha = 1
+    const ang = Math.atan2(e.y - s.y, e.x - s.x)
+    ctx.save(); ctx.translate(s.x, s.y); ctx.rotate(ang)
+    ctx.fillStyle = color
+    for (const [dx, dy] of [[0, 0], [-7, -5], [-7, 5]]) {
+      ctx.beginPath(); ctx.moveTo(dx + 5, dy); ctx.lineTo(dx - 3, dy - 3); ctx.lineTo(dx - 3, dy + 3); ctx.fill()
+    }
+    ctx.restore()
+    if (!mine) {
+      ctx.strokeStyle = '#ff4a4a'
+      ctx.beginPath(); ctx.arc(e.x, e.y, 10 + Math.sin(now / 150) * 3, 0, Math.PI * 2); ctx.stroke()
+    }
+  }
+
   // Abfangkurs
   const ic = interceptInfo.value
   if (ic) {
@@ -374,11 +400,13 @@ const fmtTime = (t: number) => new Date(t).toLocaleString('de-DE', { weekday: 's
       <p>{{ selected.owner ? 'Kommandant: ' + selected.owner : 'Wilder Koloss (herrenlos)' }}</p>
       <p>Bahnradius ≈ {{ Math.round(selected.baseRadius) }} · Umlauf {{ Math.abs(Math.round(selected.periodH)) }} h</p>
       <template v-if="selected.id !== meRef.id">
-        <p v-if="interceptInfo" class="hit">
-          Abfangkurs: {{ interceptInfo.etaH.toFixed(1) }} h<br />
-          Ankunft: {{ fmtTime(interceptInfo.time) }}
-        </p>
-        <p v-else class="miss">Kein Abfangen innerhalb von 72 h möglich.</p>
+        <slot name="target" :target="selected">
+          <p v-if="interceptInfo" class="hit">
+            Abfangkurs: {{ interceptInfo.etaH.toFixed(1) }} h<br />
+            Ankunft: {{ fmtTime(interceptInfo.time) }}
+          </p>
+          <p v-else class="miss">Kein Abfangen innerhalb von 72 h möglich.</p>
+        </slot>
       </template>
       <p v-else>Das ist dein Sternenkoloss.</p>
     </div>
@@ -393,7 +421,7 @@ canvas { width: 100%; height: 100%; display: block; touch-action: none; cursor: 
   border: 1px solid rgba(120,160,255,0.25); border-radius: 8px; padding: 8px 12px; backdrop-filter: blur(6px); }
 .top { top: 12px; left: 12px; right: 12px; display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
 .top strong { letter-spacing: 3px; color: #ffd76a; }
-.panel { top: 70px; right: 12px; width: 240px; }
+.panel { top: 70px; right: 12px; width: 260px; max-height: calc(100% - 140px); overflow-y: auto; z-index: 2; }
 .panel h3 { margin: 0 0 6px; color: #fff; }
 .panel p { margin: 4px 0; }
 .close { position: absolute; top: 4px; right: 6px; border: none; background: none; font-size: 16px; cursor: pointer; }

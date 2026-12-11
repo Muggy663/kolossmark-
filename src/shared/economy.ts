@@ -1,11 +1,15 @@
 // Wirtschaftsregeln. Wird identisch im Client (Anzeige) und in Cloud Functions (Autorität) genutzt.
 import { colossusPos, HOUR, type Belt, type Colossus } from './world'
+import {
+  UNITS, MAX_ORDER, MAX_ORDERS, unitTime, emptyShips, emptyDefense,
+  type Ships, type Defense, type UnitKey, type UnitOrder, type ShipKey, type DefenseKey,
+} from './units'
 
 export type ResourceKey = 'erz' | 'kristall' | 'plasma'
 export type Resources = Record<ResourceKey, number>
 export const RESOURCE_KEYS: ResourceKey[] = ['erz', 'kristall', 'plasma']
 
-export type BuildingKey = 'erzbohrer' | 'kristallsieb' | 'plasmazapfer' | 'lager' | 'nervenzentrum'
+export type BuildingKey = 'erzbohrer' | 'kristallsieb' | 'plasmazapfer' | 'lager' | 'nervenzentrum' | 'werft'
 
 export interface BuildingDef {
   name: string
@@ -34,11 +38,15 @@ export const BUILDINGS: Record<BuildingKey, BuildingDef> = {
   },
   lager: {
     name: 'Frachtgewölbe', desc: 'Erhöht die Lagerkapazität für alle Rohstoffe.',
-    baseCost: { erz: 1000, kristall: 0, plasma: 0 }, costFactor: 2, 
+    baseCost: { erz: 1000, kristall: 0, plasma: 0 }, costFactor: 2,
   },
   nervenzentrum: {
     name: 'Nervenzentrum', desc: 'Steuert den Koloss. Jede Stufe verkürzt alle Bauzeiten um 10 %.',
     baseCost: { erz: 400, kristall: 120, plasma: 200 }, costFactor: 2,
+  },
+  werft: {
+    name: 'Brutwerft', desc: 'Züchtet Schiffe und Türme. Höhere Stufen schalten stärkere Einheiten frei und beschleunigen die Zucht.',
+    baseCost: { erz: 400, kristall: 200, plasma: 100 }, costFactor: 2,
   },
 }
 
@@ -53,15 +61,38 @@ export interface PlayerState {
   res: Resources
   buildings: Record<BuildingKey, number>
   queue: BuildQueue | null
+  ships: Ships
+  defense: Defense
+  unitQueue: UnitOrder[]
   lastUpdate: number
 }
 
 export function newPlayerState(now: number): PlayerState {
   return {
     res: { erz: 500, kristall: 300, plasma: 100 },
-    buildings: { erzbohrer: 1, kristallsieb: 1, plasmazapfer: 0, lager: 0, nervenzentrum: 1 },
+    buildings: { erzbohrer: 1, kristallsieb: 1, plasmazapfer: 0, lager: 0, nervenzentrum: 1, werft: 0 },
     queue: null,
+    ships: emptyShips(),
+    defense: emptyDefense(),
+    unitQueue: [],
     lastUpdate: now,
+  }
+}
+
+/**
+ * Kopiert nur die Spielfelder. Funktioniert auch mit Vue-Proxies (structuredClone nicht)
+ * und ergänzt Felder, die ältere Spielstände noch nicht haben.
+ */
+export function cloneState(s: PlayerState): PlayerState {
+  const fresh = newPlayerState(s.lastUpdate)
+  return {
+    res: { erz: s.res.erz, kristall: s.res.kristall, plasma: s.res.plasma },
+    buildings: { ...fresh.buildings, ...s.buildings },
+    queue: s.queue ? { building: s.queue.building, level: s.queue.level, finishAt: s.queue.finishAt } : null,
+    ships: { ...fresh.ships, ...(s.ships ?? {}) },
+    defense: { ...fresh.defense, ...(s.defense ?? {}) },
+    unitQueue: (s.unitQueue ?? []).map((o) => ({ key: o.key, count: o.count, unitMs: o.unitMs, startAt: o.startAt })),
+    lastUpdate: s.lastUpdate,
   }
 }
 
@@ -91,7 +122,7 @@ export function baseProduction(buildings: Record<BuildingKey, number>): Resource
   const out: Resources = { erz: 15, kristall: 8, plasma: 0 }
   for (const k of BUILDING_KEYS) {
     const d = BUILDINGS[k]
-    const lvl = buildings[k]
+    const lvl = buildings[k] ?? 0
     if (d.produces && lvl > 0) out[d.produces] += d.baseProdPerH! * lvl * Math.pow(1.1, lvl)
   }
   for (const k of RESOURCE_KEYS) out[k] *= WORLD_SPEED
@@ -102,16 +133,6 @@ export function beltAt(c: Colossus, belts: Belt[], t: number): Belt | null {
   const p = colossusPos(c, t)
   const r = Math.hypot(p.x, p.y)
   return belts.find((b) => r >= b.inner && r <= b.outer) ?? null
-}
-
-/** Kopiert nur die Spielfelder. Funktioniert auch mit Vue-Proxies (structuredClone nicht). */
-export function cloneState(s: PlayerState): PlayerState {
-  return {
-    res: { erz: s.res.erz, kristall: s.res.kristall, plasma: s.res.plasma },
-    buildings: { ...s.buildings },
-    queue: s.queue ? { building: s.queue.building, level: s.queue.level, finishAt: s.queue.finishAt } : null,
-    lastUpdate: s.lastUpdate,
-  }
 }
 
 const SAMPLE = 5 * 60_000
@@ -131,9 +152,33 @@ export function produce(state: PlayerState, c: Colossus, belts: Belt[], from: nu
   return gained
 }
 
+/** Fertige Einheiten aus der Zuchtschleife übernehmen (verändert `s`). */
+function resolveUnits(s: PlayerState, now: number) {
+  while (s.unitQueue.length) {
+    const o = s.unitQueue[0]
+    const done = Math.min(o.count, Math.max(0, Math.floor((now - o.startAt) / o.unitMs)))
+    if (done > 0) addUnits(s, o.key, done)
+    if (done === o.count) {
+      const end = o.startAt + o.count * o.unitMs
+      s.unitQueue.shift()
+      if (s.unitQueue[0]) s.unitQueue[0].startAt = Math.max(s.unitQueue[0].startAt, end)
+    } else {
+      o.count -= done
+      o.startAt += done * o.unitMs
+      break
+    }
+  }
+}
+
+function addUnits(s: PlayerState, key: UnitKey, n: number) {
+  if (UNITS[key].kind === 'ship') s.ships[key as ShipKey] += n
+  else s.defense[key as DefenseKey] += n
+}
+
 /**
  * Bringt den Spielstand auf `now`: Produktion bis zum Bauende, Gebäude fertigstellen,
- * danach Produktion mit neuer Stufe. Gibt einen neuen Zustand zurück.
+ * danach Produktion mit neuer Stufe, Einheiten aus der Zucht übernehmen.
+ * Gibt einen neuen Zustand zurück.
  */
 export function resolve(state: PlayerState, c: Colossus, belts: Belt[], now: number): PlayerState {
   const s = cloneState(state)
@@ -152,6 +197,7 @@ export function resolve(state: PlayerState, c: Colossus, belts: Belt[], now: num
     s.queue = null
   }
   step(now)
+  resolveUnits(s, now)
   return s
 }
 
@@ -167,5 +213,23 @@ export function startBuild(s: PlayerState, b: BuildingKey, now: number): PlayerS
   const n = cloneState(s)
   for (const k of RESOURCE_KEYS) n.res[k] -= c[k]
   n.queue = { building: b, level, finishAt: now + buildTime(b, level, s.buildings.nervenzentrum) }
+  return n
+}
+
+export type UnitError = 'unknown' | 'count' | 'werft' | 'resources' | 'queue'
+
+/** Gibt einen Zuchtauftrag in Auftrag. Erwartet einen bereits auf `now` aufgelösten Zustand. */
+export function orderUnits(s: PlayerState, key: UnitKey, count: number, now: number): PlayerState | UnitError {
+  const d = UNITS[key]
+  if (!d) return 'unknown'
+  if (!Number.isInteger(count) || count < 1 || count > MAX_ORDER) return 'count'
+  if (s.buildings.werft < d.werft) return 'werft'
+  if (s.unitQueue.length >= MAX_ORDERS) return 'queue'
+  if (RESOURCE_KEYS.some((k) => s.res[k] < d.cost[k] * count)) return 'resources'
+  const n = cloneState(s)
+  for (const k of RESOURCE_KEYS) n.res[k] -= d.cost[k] * count
+  const last = n.unitQueue[n.unitQueue.length - 1]
+  const startAt = last ? Math.max(now, last.startAt + last.count * last.unitMs) : now
+  n.unitQueue.push({ key, count, unitMs: unitTime(key, s.buildings.werft, WORLD_SPEED), startAt })
   return n
 }
