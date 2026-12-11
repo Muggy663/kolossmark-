@@ -33,7 +33,13 @@ async function joinGame(page, tag) {
   await page.waitForSelector('aside.base', { timeout: 30000 })
   await page.waitForSelector('text=Willkommen in der Alpha', { timeout: 10000 })
   await shot(page, `${tag}-0-alpha`)
-  await page.click('text=Verstanden')
+  await page.click('text=Einweisung beginnen')
+  // Pflicht-Einführung: kein Beenden-Knopf, bis zum Ende durchklicken
+  page.tutorialSkippable = await page.locator('.tut .skip').count()
+  for (let i = 0; i < 20 && await page.locator('.tut .card').count(); i++) {
+    if (i === 4 && tag === 'desktop') await shot(page, 'desktop-t1-tutorial')
+    await page.click('.tut .next'); await page.waitForTimeout(250)
+  }
   const snap = await adb.collection('players').where('name', '==', `Pilot${rnd}`).get()
   page.creds = { email: `ui${rnd}@test.de`, password: 'geheim123' }
   return snap.docs[0].id
@@ -41,7 +47,7 @@ async function joinGame(page, tag) {
 
 /** Klickt die Karte ab, bis ein fremder Koloss mit Angriffs-Panel ausgewählt ist. */
 async function selectTarget(page) {
-  const box = await page.locator('canvas').boundingBox()
+  const box = await page.locator('.wrap > canvas').boundingBox()
   for (let y = 0.15; y < 0.95; y += 0.04) {
     for (let x = 0.3; x < 0.98; x += 0.04) {
       await page.mouse.click(box.x + box.width * x, box.y + box.height * y)
@@ -56,19 +62,55 @@ async function desktop() {
   const uid = await joinGame(page, 'desktop')
   await page.waitForTimeout(1000)
   await shot(page, 'desktop-1-game')
-  // Ausbau mit Animation
+  console.log(`[desktop] Einführung überspringbar: ${page.tutorialSkippable > 0}`)
+  // Mission 1 sichtbar
+  await page.waitForSelector('.mt .cur strong', { timeout: 10000 })
+  console.log(`[desktop] Mission: ${(await page.textContent('.mt .cur strong'))?.trim()}`)
+  await page.click('.mt .show')
+  await page.waitForTimeout(400)
+  await shot(page, 'desktop-m1-mission')
+  // Ausbau mit Animation (erfüllt zugleich die Tutorial-Aufgabe)
   await page.click('aside.base li:first-child button')
   await page.waitForSelector('.blist li.launch', { timeout: 20000 })
   await page.waitForTimeout(500)
   await shot(page, 'desktop-1b-build-anim')
   await page.waitForTimeout(1800)
   await shot(page, 'desktop-1c-scaffold')
+  // Mission erfüllen (Bau vorspulen) und Belohnung abholen
+  await adb.doc(`players/${uid}`).update({ 'queue.finishAt': Date.now() - 1000 })
+  await page.waitForSelector('.mt .claim', { timeout: 30000 })
+  await shot(page, 'desktop-m2-ready')
+  await page.click('.mt .claim')
+  await page.waitForSelector('text=Mission erfüllt', { timeout: 15000 })
+  await page.waitForTimeout(600)
+  await shot(page, 'desktop-m3-claimed')
+  console.log(`[desktop] Nächste Mission: ${(await page.textContent('.mt .cur strong'))?.trim()}`)
+  // Leerensturm: Kartenvorschau vorspulen, bis der Sturm tobt
+  const cbox = await page.locator('.wrap > canvas').boundingBox()
+  await page.mouse.move(cbox.x + cbox.width * 0.6, cbox.y + cbox.height * 0.5)
+  for (let i = 0; i < 9; i++) { await page.mouse.wheel(0, 300); await page.waitForTimeout(60) }
+  await page.selectOption('.top select', '600')
+  await page.waitForSelector('.stormchip.active', { timeout: 50000 })
+  await page.waitForTimeout(2500)
+  await shot(page, 'desktop-s1-storm')
+  console.log(`[desktop] Sturm: ${(await page.textContent('.stormchip'))?.trim()}`)
+  await page.selectOption('.top select', '1')
+  await page.waitForTimeout(500)
 
   await adb.doc(`players/${uid}`).update({
-    'buildings.werft': 3, ships: { jaeger: 150, frachter: 8, lanze: 10 },
+    'buildings.werft': 3, 'buildings.genlabor': 2, 'genes.stoffwechsel': 2, 'genes.panzerhaut': 1,
+    ships: { jaeger: 150, frachter: 8, lanze: 10 },
     res: { erz: 40000, kristall: 30000, plasma: 10000 }, lastUpdate: Date.now(),
   })
-  await page.click('nav.tabs >> text=Werft')
+  // Genom
+  await page.click('[data-tab=genom]')
+  await page.waitForTimeout(600)
+  await page.locator('.glist li').nth(1).locator('button').click()
+  await page.waitForSelector('.genome .queue', { timeout: 10000 })
+  await page.waitForTimeout(800)
+  await shot(page, 'desktop-g1-genome')
+
+  await page.click('[data-tab=werft]')
   await page.waitForTimeout(800)
   await page.locator('.ulist li').first().locator('input').fill('5')
   await page.locator('.ulist li').first().locator('button:has-text("Züchten")').click()

@@ -1,0 +1,129 @@
+import { describe, it, expect } from 'vitest'
+import { newPlayerState, resolve, startResearch, orderUnits, produce, productionFactors, WORLD_SPEED } from './economy'
+import { GENE_KEYS, geneCost, geneTime, productionMult, hullMult, breedMult, speedMult } from './genome'
+import { stormAt, nextStorm, inStorm, stormFactors, STORM_PERIOD, STORM_DURATION, STORM_MALUS } from './storm'
+import { bossArmy, freshBoss, effectiveBoss, armyValue, bossHealth, BOSS_RESPAWN_MS } from './boss'
+import { simulate } from './combat'
+import { unitTime } from './units'
+import { generateSystem, makePlayerColossus, colossusPos, HOUR, WORLD_SEED } from './world'
+
+const T0 = Date.UTC(2025, 0, 1)
+const { belts } = generateSystem(WORLD_SEED)
+const col = makePlayerColossus(0, 'u1', 'Test', 'Test')
+const rich = () => {
+  const s = newPlayerState(T0)
+  s.res = { erz: 1e7, kristall: 1e7, plasma: 1e7 }
+  return s
+}
+
+describe('Genom', () => {
+  it('braucht ein Genlabor, Stufe begrenzt durch Laborstufe', () => {
+    const s = rich()
+    expect(startResearch(s, 'stoffwechsel', T0)).toBe('lab')
+    s.buildings.genlabor = 1
+    s.genes.stoffwechsel = 2
+    expect(startResearch(s, 'stoffwechsel', T0)).toBe('max')
+    s.buildings.genlabor = 2
+    expect(typeof startResearch(s, 'stoffwechsel', T0)).toBe('object')
+  })
+
+  it('nur eine Forschung gleichzeitig, Abschluss erhöht die Stufe', () => {
+    const s = rich(); s.buildings.genlabor = 3
+    const r = startResearch(s, 'panzerhaut', T0) as ReturnType<typeof newPlayerState>
+    expect(r.research?.level).toBe(1)
+    expect(r.res.erz).toBe(1e7 - geneCost('panzerhaut', 1).erz)
+    expect(startResearch(r, 'stoffwechsel', T0)).toBe('busy')
+    const done = resolve(r, col, belts, r.research!.finishAt + 1)
+    expect(done.genes.panzerhaut).toBe(1)
+    expect(done.research).toBeNull()
+  })
+
+  it('Stoffwechsel steigert die Produktion', () => {
+    const a = newPlayerState(T0)
+    const b = newPlayerState(T0); b.genes.stoffwechsel = 5
+    const pa = produce(a, col, belts, T0, T0 + HOUR), pb = produce(b, col, belts, T0, T0 + HOUR)
+    expect(pb.erz / pa.erz).toBeCloseTo(productionMult(b.genes), 5)
+  })
+
+  it('Brutinstinkt verkürzt die Zucht', () => {
+    const s = rich(); s.buildings.werft = 1; s.genes.brutinstinkt = 5
+    const r = orderUnits(s, 'jaeger', 1, T0) as ReturnType<typeof newPlayerState>
+    expect(r.unitQueue[0].unitMs).toBeCloseTo(unitTime('jaeger', 1, WORLD_SPEED) * breedMult(s.genes), -2)
+  })
+
+  it('Panzerhaut stärkt im Kampf', () => {
+    const plain = simulate({ jaeger: 60 }, { stachel: 60 }, 5)
+    const armored = simulate({ jaeger: 60 }, { stachel: 60 }, 5, { attackerHull: hullMult({ panzerhaut: 10 }) })
+    expect((armored.attackerEnd.jaeger ?? 0)).toBeGreaterThan(plain.attackerEnd.jaeger ?? 0)
+  })
+
+  it('Gen-Effekte und Kosten sind plausibel', () => {
+    expect(speedMult({ sternenstrom: 5 })).toBeCloseTo(1.4)
+    for (const g of GENE_KEYS) {
+      expect(geneCost(g, 2).erz).toBeGreaterThan(geneCost(g, 1).erz)
+      expect(geneTime(g, 1, 3, WORLD_SPEED)).toBeLessThan(geneTime(g, 1, 1, WORLD_SPEED))
+    }
+  })
+})
+
+describe('Leerensturm', () => {
+  it('ist deterministisch und tobt einmal pro Periode', () => {
+    expect(stormAt(T0)).toEqual(stormAt(T0))
+    let active = 0
+    for (let t = T0; t < T0 + STORM_PERIOD; t += 60_000) if (stormAt(t).active) active++
+    expect(active).toBeCloseTo(STORM_DURATION / 60_000, -1)
+  })
+
+  it('nextStorm liegt in der Zukunft oder läuft gerade', () => {
+    for (let t = T0; t < T0 + 3 * STORM_PERIOD; t += 17 * 60_000) {
+      const s = nextStorm(t)
+      expect(s.endsAt).toBeGreaterThan(t)
+    }
+  })
+
+  it('Herde schirmt ab, Sturmhaut schützt, Plasma steigt', () => {
+    const alone = stormFactors(0, 0)
+    expect(alone.erz).toBeCloseTo(1 - STORM_MALUS)
+    expect(alone.plasma).toBeGreaterThan(1)
+    expect(stormFactors(0, 4).erz).toBeCloseTo(1)
+    expect(stormFactors(1, 0).erz).toBeCloseTo(1)
+    expect(stormFactors(0, 2).erz).toBeGreaterThan(alone.erz)
+  })
+
+  it('wirkt sich auf die Produktion aus, wenn der Koloss im Sturm ist', () => {
+    let hit = -1
+    for (let t = T0; t < T0 + 30 * STORM_PERIOD && hit < 0; t += 5 * 60_000) if (inStorm(colossusPos(col, t), t)) hit = t
+    expect(hit).toBeGreaterThan(0)
+    const f = productionFactors(col, belts, hit, [])
+    expect(f.storm).toBe(true)
+    expect(f.plasma).toBeGreaterThan(1)
+  })
+})
+
+describe('Urkoloss', () => {
+  it('stärker in jeder Generation', () => {
+    expect(armyValue(bossArmy(1))).toBeGreaterThan(armyValue(bossArmy(0)))
+  })
+
+  it('Lebensanzeige und Wiedererwachen', () => {
+    const b = freshBoss(0)
+    expect(bossHealth(b)).toBe(1)
+    const dead = { ...b, defense: {}, killedAt: T0, respawnAt: T0 + BOSS_RESPAWN_MS }
+    expect(bossHealth(dead)).toBe(0)
+    expect(effectiveBoss(dead, T0 + 1).killedAt).toBe(T0)
+    const reborn = effectiveBoss(dead, T0 + BOSS_RESPAWN_MS + 1)
+    expect(reborn.generation).toBe(1)
+    expect(reborn.killedAt).toBeNull()
+  })
+
+  it('ein einzelner starker Angriff reicht nicht', () => {
+    const r = simulate({ lanze: 300 }, bossArmy(0), 4, { noRebuild: true })
+    expect(armyValue(r.defenderEnd)).toBeGreaterThan(armyValue(bossArmy(0)) * 0.5)
+  })
+
+  it('Verteidigung regeneriert nicht', () => {
+    const r = simulate({ lanze: 300 }, bossArmy(0), 9, { noRebuild: true })
+    expect(Object.keys(r.defenderRebuilt)).toHaveLength(0)
+    expect(armyValue(r.defenderEnd)).toBeLessThan(armyValue(bossArmy(0)))
+  })
+})

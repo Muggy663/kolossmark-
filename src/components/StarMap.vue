@@ -7,13 +7,19 @@ import {
 } from '../shared/world'
 import { fleetPos } from '../shared/missions'
 import { RESONANCE_RANGE } from '../shared/herds'
+import { BOSS_COLOSSUS, BOSS_ID, bossHealth, isBossAlive, type BossState } from '../shared/boss'
+import { stormAt, nextStorm, STORM_INNER, STORM_OUTER, STORM_WIDTH } from '../shared/storm'
+import { fmtDur } from '../format'
 import type { Fleet } from '../shared/types'
 
-const props = defineProps<{ players: Colossus[]; myId: string; fleets?: Fleet[]; myHerdId?: string | null }>()
+const props = defineProps<{
+  players: Colossus[]; myId: string; fleets?: Fleet[]; myHerdId?: string | null; boss?: BossState | null
+}>()
 const isAlly = (c: Colossus) => !!props.myHerdId && c.herdId === props.myHerdId && c.id !== props.myId
 
 const sys = generateSystem(WORLD_SEED)
-const allColossi = computed(() => [...sys.colossi, ...props.players])
+const allColossi = computed(() => [...sys.colossi, BOSS_COLOSSUS, ...props.players])
+const bossAlive = computed(() => !props.boss || isBossAlive(props.boss))
 const meRef = computed(() => props.players.find((c) => c.id === props.myId) ?? sys.colossi[0])
 
 const canvas = ref<HTMLCanvasElement | null>(null)
@@ -77,21 +83,36 @@ function drawColossus(ctx: CanvasRenderingContext2D, c: Colossus, t: number, w: 
   const ahead = colossusPos(c, t + HOUR * 0.5)
   const ang = Math.atan2(ahead.y - p.y, ahead.x - p.x)
   const s = toScreen(p, w, h)
+  const isBoss = c.id === BOSS_ID
+  if (isBoss && !bossAlive.value) return drawSleepingBoss(ctx, c, t, w, h)
   // Größe wächst gedämpft mit dem Zoom, damit sich Kolosse beim Hineinzoomen nicht überdecken
-  const size = Math.max(3.5, c.size * 0.75 * Math.pow(cam.zoom, 0.6))
+  const size = Math.max(isBoss ? 9 : 3.5, c.size * 0.75 * Math.pow(cam.zoom, 0.6))
   if (s.x < -100 || s.y < -100 || s.x > w + 100 || s.y > h + 100) return
   const tnow = performance.now()
   const seed = c.phase * 10
   const swim = Math.sin(tnow / 900 + seed)            // Schwimmrhythmus
   const isMe = c.id === meRef.value.id
   const isSel = c.id === selected.value?.id
-  const wild = !c.owner
+  const wild = !c.owner && !isBoss
   const L = size * 2.4                                 // halbe Körperlänge
   const W = size * 0.75                                // halbe Körperbreite
 
   ctx.save()
   ctx.translate(s.x, s.y)
   ctx.rotate(ang)
+
+  // Urkoloss: pulsierende Feueraura und Hornkranz
+  if (isBoss) {
+    const p = 0.5 + 0.5 * Math.sin(tnow / 500)
+    const fg = ctx.createRadialGradient(0, 0, 0, 0, 0, L * 2.4)
+    fg.addColorStop(0, `rgba(255,120,40,${0.35 + p * 0.2})`); fg.addColorStop(0.5, 'rgba(255,60,20,0.12)'); fg.addColorStop(1, 'transparent')
+    ctx.fillStyle = fg; ctx.beginPath(); ctx.arc(0, 0, L * 2.4, 0, Math.PI * 2); ctx.fill()
+    ctx.strokeStyle = '#ffb36a'; ctx.lineWidth = 1.5
+    for (let i = -3; i <= 3; i++) {
+      ctx.beginPath(); ctx.moveTo(L * 0.3 - Math.abs(i) * L * 0.12, i * W * 0.28)
+      ctx.lineTo(L * 0.1 - Math.abs(i) * L * 0.18, i * W * 0.28 + Math.sign(i || 1) * W * 0.9); ctx.stroke()
+    }
+  }
 
   // Leuchtende Aura
   const g = ctx.createRadialGradient(0, 0, 0, 0, 0, L * 1.4)
@@ -167,8 +188,26 @@ function drawColossus(ctx: CanvasRenderingContext2D, c: Colossus, t: number, w: 
     ctx.font = '11px system-ui'
     ctx.textAlign = 'center'
     const tag = c.herdTag ? `[${c.herdTag}] ` : ''
-    ctx.fillText(c.owner ? `${tag}${c.name} · ${c.owner}` : c.name, s.x, s.y - L * 1.45 - 6)
+    if (isBoss) { ctx.fillStyle = '#ffb36a'; ctx.font = 'bold 13px system-ui' }
+    ctx.fillText(c.owner ? `${tag}${c.name} · ${c.owner}` : isBoss ? `🔥 ${c.name}` : c.name, s.x, s.y - L * 1.45 - 6)
   }
+  if (isBoss && props.boss) {
+    // Lebensbalken
+    const bw = Math.max(60, L * 3), hp = bossHealth(props.boss)
+    const by = s.y + L * 1.3 + 6
+    ctx.fillStyle = 'rgba(40,5,5,0.85)'; ctx.fillRect(s.x - bw / 2, by, bw, 6)
+    ctx.fillStyle = '#ff5a2a'; ctx.fillRect(s.x - bw / 2, by, bw * hp, 6)
+    ctx.strokeStyle = '#ffb36a'; ctx.lineWidth = 1; ctx.strokeRect(s.x - bw / 2, by, bw, 6)
+  }
+}
+
+function drawSleepingBoss(ctx: CanvasRenderingContext2D, c: Colossus, t: number, w: number, h: number) {
+  const s = toScreen(colossusPos(c, t), w, h)
+  const r = Math.max(10, 26 * Math.pow(cam.zoom, 0.6))
+  ctx.fillStyle = `rgba(120,140,200,${0.12 + 0.06 * Math.sin(performance.now() / 1500)})`
+  ctx.beginPath(); ctx.arc(s.x, s.y, r, 0, Math.PI * 2); ctx.fill()
+  ctx.fillStyle = 'rgba(180,190,220,0.6)'; ctx.font = '11px system-ui'; ctx.textAlign = 'center'
+  ctx.fillText(`💤 ${c.name} ruht`, s.x, s.y - r - 4)
 }
 
 function drawRoute(ctx: CanvasRenderingContext2D, c: Colossus, t: number, w: number, h: number, hours: number, color: string) {
@@ -183,6 +222,51 @@ function drawRoute(ctx: CanvasRenderingContext2D, c: Colossus, t: number, w: num
   ctx.stroke()
   ctx.setLineDash([])
 }
+
+/** Sturmkeil mit wirbelnden Schlieren und Blitzen. */
+function drawStorm(ctx: CanvasRenderingContext2D, angle: number, sun: Vec, now: number) {
+  const r0 = STORM_INNER * cam.zoom, r1 = STORM_OUTER * cam.zoom
+  const a0 = angle - STORM_WIDTH / 2, a1 = angle + STORM_WIDTH / 2
+  ctx.save()
+  ctx.beginPath(); ctx.arc(sun.x, sun.y, r1, a0, a1); ctx.arc(sun.x, sun.y, r0, a1, a0, true); ctx.closePath()
+  const g = ctx.createRadialGradient(sun.x, sun.y, r0, sun.x, sun.y, r1)
+  const flicker = 0.18 + 0.06 * Math.sin(now / 120) + (Math.random() < 0.03 ? 0.15 : 0)
+  g.addColorStop(0, `rgba(120,70,255,${flicker * 0.4})`); g.addColorStop(0.5, `rgba(160,90,255,${flicker})`); g.addColorStop(1, `rgba(60,200,255,${flicker * 0.6})`)
+  ctx.fillStyle = g; ctx.fill()
+  ctx.clip()
+  // Schlieren
+  ctx.strokeStyle = 'rgba(200,170,255,0.18)'; ctx.lineWidth = 2
+  for (let i = 0; i < 14; i++) {
+    const rr = r0 + ((i / 14) * (r1 - r0) + now / 30) % (r1 - r0)
+    const off = Math.sin(now / 900 + i) * 0.1
+    ctx.beginPath(); ctx.arc(sun.x, sun.y, rr, a0 + off, a0 + off + STORM_WIDTH * 0.5); ctx.stroke()
+  }
+  // Blitze
+  if (Math.random() < 0.25) {
+    const a = a0 + Math.random() * STORM_WIDTH, rStart = r0 + Math.random() * (r1 - r0) * 0.6
+    let x = sun.x + Math.cos(a) * rStart, y = sun.y + Math.sin(a) * rStart
+    ctx.strokeStyle = 'rgba(230,220,255,0.9)'; ctx.lineWidth = 1.4; ctx.shadowColor = '#b48cff'; ctx.shadowBlur = 12
+    ctx.beginPath(); ctx.moveTo(x, y)
+    for (let k = 0; k < 6; k++) {
+      x += Math.cos(a) * 18 + (Math.random() - 0.5) * 22; y += Math.sin(a) * 18 + (Math.random() - 0.5) * 22
+      ctx.lineTo(x, y)
+    }
+    ctx.stroke()
+  }
+  ctx.restore()
+  // Rand
+  ctx.strokeStyle = 'rgba(180,140,255,0.5)'; ctx.lineWidth = 1; ctx.setLineDash([6, 6])
+  ctx.beginPath(); ctx.moveTo(sun.x + Math.cos(a0) * r0, sun.y + Math.sin(a0) * r0); ctx.lineTo(sun.x + Math.cos(a0) * r1, sun.y + Math.sin(a0) * r1); ctx.stroke()
+  ctx.beginPath(); ctx.moveTo(sun.x + Math.cos(a1) * r0, sun.y + Math.sin(a1) * r0); ctx.lineTo(sun.x + Math.cos(a1) * r1, sun.y + Math.sin(a1) * r1); ctx.stroke()
+  ctx.setLineDash([])
+}
+
+const stormInfo = computed(() => {
+  const s = nextStorm(simNow.value)
+  return s.active || (simNow.value >= s.startsAt && simNow.value < s.endsAt)
+    ? { active: true, text: `⚡ Leerensturm tobt · noch ${fmtDur(s.endsAt - simNow.value)}` }
+    : { active: false, text: `⚡ Nächster Leerensturm in ${fmtDur(s.startsAt - simNow.value)}` }
+})
 
 let lastIntercept = 0
 function frame(now: number) {
@@ -259,6 +343,10 @@ function frame(now: number) {
     ctx.fillRect(s.x, s.y, a.s * cam.zoom * 1.5, a.s * cam.zoom * 1.5)
   }
   ctx.globalAlpha = 1
+
+  // Leerensturm
+  const storm = stormAt(simTime)
+  if (storm.active) drawStorm(ctx, storm.angle, sun, now)
 
   // Handelsstationen
   for (const st of sys.stations) {
@@ -457,6 +545,7 @@ const fmtTime = (t: number) => new Date(t).toLocaleString('de-DE', { weekday: 's
       </template>
       <p v-else>Das ist dein Sternenkoloss.</p>
     </div>
+    <div :class="['hud', 'stormchip', { active: stormInfo.active }]" title="Im Sturm: weniger Erz/Kristall, aber dreifach Plasma. Herdenmitglieder in der Nähe schirmen ab.">{{ stormInfo.text }}</div>
     <div class="hud hint">Ziehen = verschieben · Mausrad/Zwei Finger = zoomen · Klick auf Koloss = Route &amp; Abfangkurs</div>
   </div>
 </template>
@@ -475,12 +564,16 @@ canvas { width: 100%; height: 100%; display: block; touch-action: none; cursor: 
 .hit { color: #ff8a8a; }
 .miss { color: #999; }
 .hint { bottom: 12px; right: 12px; opacity: 0.7; font-size: 12px; }
+.stormchip { bottom: 12px; left: 12px; font-size: 12px; color: #c9a8ff; border-color: rgba(180,140,255,0.35); }
+.stormchip.active { color: #fff; border-color: #b48cff; background: rgba(70,30,140,0.75); animation: stormGlow 1.2s infinite alternate; }
+@keyframes stormGlow { to { box-shadow: 0 0 18px rgba(180,140,255,0.6); } }
 .preview { top: 66px; left: 50%; transform: translateX(-50%); border-color: #7fe3ff; color: #bff2ff;
   display: flex; gap: 10px; align-items: center; z-index: 3; white-space: nowrap; }
 @media (max-width: 700px) { .preview { white-space: normal; width: 80%; font-size: 12px; } }
 :deep(button), select { background: #1a2348; color: #dfe7ff; border: 1px solid #3a4a8a; border-radius: 4px; padding: 3px 8px; cursor: pointer; }
 @media (max-width: 700px) {
   .sys, .hint, .top label { display: none; }
+  .stormchip { top: auto; bottom: calc(46vh + 14px); left: 6px; font-size: 11px; padding: 4px 8px; }
   .top { gap: 6px; padding: 6px 8px; top: 6px; left: 6px; right: 6px; }
   .top strong { letter-spacing: 1px; font-size: 12px; }
   .panel { top: 60px; left: 8px; right: 8px; width: auto; }

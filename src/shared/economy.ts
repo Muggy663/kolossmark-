@@ -1,6 +1,11 @@
 // Wirtschaftsregeln. Wird identisch im Client (Anzeige) und in Cloud Functions (Autorität) genutzt.
 import { colossusPos, HOUR, type Belt, type Colossus } from './world'
-import { resonanceFactor } from './herds'
+import { alliesInRange, resonanceFactor, RESONANCE_RANGE } from './herds'
+import {
+  emptyGenes, geneCost, geneTime, geneCap, GENES, productionMult, breedMult, rangeBonus, stormResist,
+  type Genes, type GeneKey, type ResearchQueue,
+} from './genome'
+import { inStorm, stormFactors } from './storm'
 import {
   UNITS, MAX_ORDER, MAX_ORDERS, unitTime, emptyShips, emptyDefense,
   type Ships, type Defense, type UnitKey, type UnitOrder, type ShipKey, type DefenseKey,
@@ -10,7 +15,7 @@ export type ResourceKey = 'erz' | 'kristall' | 'plasma'
 export type Resources = Record<ResourceKey, number>
 export const RESOURCE_KEYS: ResourceKey[] = ['erz', 'kristall', 'plasma']
 
-export type BuildingKey = 'erzbohrer' | 'kristallsieb' | 'plasmazapfer' | 'lager' | 'nervenzentrum' | 'werft'
+export type BuildingKey = 'erzbohrer' | 'kristallsieb' | 'plasmazapfer' | 'lager' | 'nervenzentrum' | 'werft' | 'genlabor'
 
 export interface BuildingDef {
   name: string
@@ -49,6 +54,10 @@ export const BUILDINGS: Record<BuildingKey, BuildingDef> = {
     name: 'Brutwerft', desc: 'Züchtet Schiffe und Türme. Höhere Stufen schalten stärkere Einheiten frei und beschleunigen die Zucht.',
     baseCost: { erz: 400, kristall: 200, plasma: 100 }, costFactor: 2,
   },
+  genlabor: {
+    name: 'Genlabor', desc: 'Entschlüsselt das Genom des Kolosses. Jede Stufe erlaubt zwei weitere Genstufen und forscht schneller.',
+    baseCost: { erz: 300, kristall: 400, plasma: 150 }, costFactor: 2,
+  },
 }
 
 export const BUILDING_KEYS = Object.keys(BUILDINGS) as BuildingKey[]
@@ -65,17 +74,21 @@ export interface PlayerState {
   ships: Ships
   defense: Defense
   unitQueue: UnitOrder[]
+  genes: Genes
+  research: ResearchQueue | null
   lastUpdate: number
 }
 
 export function newPlayerState(now: number): PlayerState {
   return {
     res: { erz: 500, kristall: 300, plasma: 100 },
-    buildings: { erzbohrer: 1, kristallsieb: 1, plasmazapfer: 0, lager: 0, nervenzentrum: 1, werft: 0 },
+    buildings: { erzbohrer: 1, kristallsieb: 1, plasmazapfer: 0, lager: 0, nervenzentrum: 1, werft: 0, genlabor: 0 },
     queue: null,
     ships: emptyShips(),
     defense: emptyDefense(),
     unitQueue: [],
+    genes: emptyGenes(),
+    research: null,
     lastUpdate: now,
   }
 }
@@ -93,6 +106,8 @@ export function cloneState(s: PlayerState): PlayerState {
     ships: { ...fresh.ships, ...(s.ships ?? {}) },
     defense: { ...fresh.defense, ...(s.defense ?? {}) },
     unitQueue: (s.unitQueue ?? []).map((o) => ({ key: o.key, count: o.count, unitMs: o.unitMs, startAt: o.startAt })),
+    genes: { ...fresh.genes, ...(s.genes ?? {}) },
+    research: s.research ? { gene: s.research.gene, level: s.research.level, finishAt: s.research.finishAt } : null,
     lastUpdate: s.lastUpdate,
   }
 }
@@ -112,6 +127,27 @@ export function buildTime(b: BuildingKey, level: number, nervenzentrum: number):
   const c = cost(b, level)
   const hours = (c.erz + c.kristall) / 2500 / (1 + nervenzentrum * 0.1) / WORLD_SPEED
   return Math.max(10_000, Math.round(hours * HOUR))
+}
+
+/** Eigene Produktion eines Gebäudes pro Stunde (ohne Grundproduktion und Boni). */
+export function buildingOutput(b: BuildingKey, level: number): number {
+  const d = BUILDINGS[b]
+  if (!d.produces || level <= 0) return 0
+  return d.baseProdPerH! * level * Math.pow(1.1, level) * WORLD_SPEED
+}
+
+/** Lesbarer Effekt einer Gebäudestufe, z. B. „+192 Erz/h“. */
+export function buildingEffect(b: BuildingKey, level: number): string {
+  const d = BUILDINGS[b]
+  const n = (x: number) => Math.round(x).toLocaleString('de-DE')
+  if (d.produces) return `+${n(buildingOutput(b, level))} ${d.produces[0].toUpperCase() + d.produces.slice(1)}/h`
+  switch (b) {
+    case 'lager': return `Lager ${n(capacity(level))}`
+    case 'nervenzentrum': return `Bauzeit −${Math.round((1 - 1 / (1 + level * 0.1)) * 100)} %`
+    case 'werft': return level ? `Zucht ${level + 1}× so schnell` : 'keine Zucht'
+    case 'genlabor': return level ? `Gene bis Stufe ${level * 2}` : 'keine Forschung'
+    default: return ''
+  }
 }
 
 export function capacity(lagerLevel: number): number {
@@ -146,14 +182,30 @@ export function produce(
   state: PlayerState, c: Colossus, belts: Belt[], from: number, to: number, allies: Colossus[] = [],
 ): Resources {
   const base = baseProduction(state.buildings)
+  const genes = state.genes ?? emptyGenes()
+  const gene = productionMult(genes)
+  const range = RESONANCE_RANGE + rangeBonus(genes)
+  const resist = stormResist(genes)
   const gained: Resources = { erz: 0, kristall: 0, plasma: 0 }
   for (let t = from; t < to; t += SAMPLE) {
     const dtH = (Math.min(SAMPLE, to - t)) / HOUR
-    const belt = beltAt(c, belts, t)
-    const reso = resonanceFactor(c, allies, t)
-    for (const k of RESOURCE_KEYS) gained[k] += base[k] * dtH * reso * (belt?.resource === k ? BELT_BONUS : 1)
+    const f = productionFactors(c, belts, t, allies, range, resist)
+    for (const k of RESOURCE_KEYS) gained[k] += base[k] * dtH * gene * f[k]
   }
   return gained
+}
+
+/** Alle ortsabhängigen Faktoren (Gürtel, Resonanz, Sturm) zum Zeitpunkt t. */
+export function productionFactors(
+  c: Colossus, belts: Belt[], t: number, allies: Colossus[], range = RESONANCE_RANGE, resist = 0,
+): Resources & { storm: boolean; belt: Belt | null; reso: number } {
+  const belt = beltAt(c, belts, t)
+  const reso = resonanceFactor(c, allies, t, range)
+  const storm = inStorm(colossusPos(c, t), t)
+  const sf = storm ? stormFactors(resist, allies.length ? alliesInRange(c, allies, t, range).length : 0) : { erz: 1, kristall: 1, plasma: 1 }
+  const out = { storm, belt, reso, erz: 0, kristall: 0, plasma: 0 }
+  for (const k of RESOURCE_KEYS) out[k] = reso * sf[k] * (belt?.resource === k ? BELT_BONUS : 1)
+  return out
 }
 
 /** Fertige Einheiten aus der Zuchtschleife übernehmen (verändert `s`). */
@@ -195,11 +247,17 @@ export function resolve(state: PlayerState, c: Colossus, belts: Belt[], now: num
     }
     s.lastUpdate = until
   }
+  // Fertige Bauten und Forschungen in zeitlicher Reihenfolge anwenden
+  const events: { at: number; apply: () => void }[] = []
   if (s.queue && s.queue.finishAt <= now) {
-    step(s.queue.finishAt)
-    s.buildings[s.queue.building] = s.queue.level
-    s.queue = null
+    const q = s.queue
+    events.push({ at: q.finishAt, apply: () => { s.buildings[q.building] = q.level; s.queue = null } })
   }
+  if (s.research && s.research.finishAt <= now) {
+    const r = s.research
+    events.push({ at: r.finishAt, apply: () => { s.genes[r.gene] = r.level; s.research = null } })
+  }
+  for (const e of events.sort((a, b) => a.at - b.at)) { step(e.at); e.apply() }
   step(now)
   resolveUnits(s, now)
   return s
@@ -234,6 +292,24 @@ export function orderUnits(s: PlayerState, key: UnitKey, count: number, now: num
   for (const k of RESOURCE_KEYS) n.res[k] -= d.cost[k] * count
   const last = n.unitQueue[n.unitQueue.length - 1]
   const startAt = last ? Math.max(now, last.startAt + last.count * last.unitMs) : now
-  n.unitQueue.push({ key, count, unitMs: unitTime(key, s.buildings.werft, WORLD_SPEED), startAt })
+  n.unitQueue.push({ key, count, unitMs: Math.max(1000, Math.round(unitTime(key, s.buildings.werft, WORLD_SPEED) * breedMult(s.genes))), startAt })
+  return n
+}
+
+export type ResearchError = 'unknown' | 'busy' | 'lab' | 'max' | 'resources'
+
+/** Startet eine Genforschung. Erwartet einen bereits auf 
+ow aufgelösten Zustand. */
+export function startResearch(s: PlayerState, g: GeneKey, now: number): PlayerState | ResearchError {
+  if (!GENES[g]) return 'unknown'
+  if (s.research) return 'busy'
+  if (s.buildings.genlabor < 1) return 'lab'
+  const level = (s.genes[g] ?? 0) + 1
+  if (level > geneCap(g, s.buildings.genlabor)) return 'max'
+  const c = geneCost(g, level)
+  if (RESOURCE_KEYS.some((k) => s.res[k] < c[k])) return 'resources'
+  const n = cloneState(s)
+  for (const k of RESOURCE_KEYS) n.res[k] -= c[k]
+  n.research = { gene: g, level, finishAt: now + geneTime(g, level, s.buildings.genlabor, WORLD_SPEED) }
   return n
 }

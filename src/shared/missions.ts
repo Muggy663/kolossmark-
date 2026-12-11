@@ -32,8 +32,8 @@ export function wildResources(c: Colossus, lastRaidAt: number, now: number): Res
 export interface FlightPlan { arriveAt: number; point: Vec; speed: number }
 
 /** Plant den Flug vom eigenen Koloss zum Abfangpunkt des Ziels. */
-export function planFlight(from: Colossus, target: Colossus, ships: Partial<Ships>, now: number): FlightPlan | null {
-  const speed = fleetSpeed(ships)
+export function planFlight(from: Colossus, target: Colossus, ships: Partial<Ships>, now: number, speedFactor = 1): FlightPlan | null {
+  const speed = fleetSpeed(ships) * speedFactor
   if (!speed) return null
   const hit = intercept(colossusPos(from, now), now, speed, target, MAX_FLIGHT_H)
   return hit ? { arriveAt: hit.time, point: hit.point, speed } : null

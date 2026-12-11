@@ -22,11 +22,11 @@ export const DEFENSE_REBUILD = 0.7
 
 interface Unit { key: UnitKey; hull: number; shield: number }
 
-function expand(a: Army): Unit[] {
+function expand(a: Army, hullMult = 1): Unit[] {
   const out: Unit[] = []
   for (const [k, n] of Object.entries(a) as [UnitKey, number][]) {
     const d = UNITS[k]
-    for (let i = 0; i < (n ?? 0); i++) out.push({ key: k, hull: d.hull, shield: d.shield })
+    for (let i = 0; i < (n ?? 0); i++) out.push({ key: k, hull: d.hull * hullMult, shield: d.shield })
   }
   return out
 }
@@ -56,10 +56,13 @@ function fire(shooters: Unit[], targets: Unit[], r: () => number): number {
   return shots
 }
 
-export function simulate(attacker: Army, defender: Army, seed: number): BattleResult {
+/** Modifikatoren aus dem Genom (Panzerhaut). */
+export interface BattleMods { attackerHull?: number; defenderHull?: number; noRebuild?: boolean }
+
+export function simulate(attacker: Army, defender: Army, seed: number, mods: BattleMods = {}): BattleResult {
   const r = rng(seed)
-  let att = expand(attacker)
-  let def = expand(defender)
+  let att = expand(attacker, mods.attackerHull ?? 1)
+  let def = expand(defender, mods.defenderHull ?? 1)
   const rounds: RoundSnapshot[] = []
 
   for (let i = 0; i < MAX_ROUNDS && att.length && def.length; i++) {
@@ -74,7 +77,7 @@ export function simulate(attacker: Army, defender: Army, seed: number): BattleRe
   const defenderEnd = count(def)
   const rebuilt: Army = {}
   for (const [k, n] of Object.entries(defender) as [UnitKey, number][]) {
-    if (UNITS[k].kind !== 'defense') continue
+    if (UNITS[k].kind !== 'defense' || mods.noRebuild) continue
     const lost = n - (defenderEnd[k] ?? 0)
     let back = 0
     for (let i = 0; i < lost; i++) if (r() < DEFENSE_REBUILD) back++

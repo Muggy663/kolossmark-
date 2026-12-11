@@ -28,17 +28,40 @@ export const ROADMAP: RoadmapItem[] = [
   { title: 'Flotten & Kampf', desc: 'Brutwerft, Angriffe auf wilde Kolosse und Spieler, Kampfwiedergabe.', status: 'fertig' },
   { title: 'Herden', desc: 'Gilden mit Chat, Rängen und Schwarmresonanz.', status: 'fertig' },
   { title: 'Community-Tafel', desc: 'Ideen einreichen, abstimmen, Roadmap verfolgen.', status: 'fertig' },
-  { title: 'Lebendige Kolossansicht', desc: 'Deine Stadt wächst sichtbar auf dem Rücken deines Kolosses.', status: 'arbeit' },
-  { title: 'Forschung: Genom des Kolosses', desc: 'Ein Techbaum, der deinen Koloss selbst verändert: schneller, größer, gepanzert.', status: 'geplant' },
+  { title: 'Lebendige Kolossansicht', desc: 'Deine Stadt wächst sichtbar auf dem Rücken deines Kolosses.', status: 'fertig' },
+  { title: 'Genom des Kolosses', desc: 'Sechs Gensequenzen verändern deinen Koloss: Produktion, Zucht, Panzer, Tempo, Resonanz, Sturmschutz.', status: 'fertig' },
+  { title: 'Leerensturm', desc: 'Ein Sturmkeil fegt regelmäßig durchs System: weniger Erz/Kristall, mehr Plasma, Herden schirmen ab.', status: 'fertig' },
+  { title: 'Urkoloss (Herden-Boss)', desc: 'Ein Gigant, den Herden gemeinsam erlegen. Beute nach Schadensanteil.', status: 'fertig' },
+  { title: 'Einführung & Missionen', desc: 'Pflicht-Einweisung mit Belohnungen, freie Missionen.', status: 'fertig' },
+  { title: 'Tägliche Missionen', desc: 'Wechselnde Tagesaufgaben mit Bonusbelohnung.', status: 'geplant' },
+  { title: 'Admin-Werkzeuge', desc: 'Status von Community-Beiträgen pflegen, Chat-Moderation.', status: 'arbeit' },
   { title: 'Handelsbasare', desc: 'Marktplätze an den Stationen mit Angebot und Nachfrage.', status: 'geplant' },
-  { title: 'Leerensturm (Event)', desc: 'Ein Sonnensturm zieht durchs System – Kolosse in seinem Weg müssen fliehen oder zusammenhalten.', status: 'geplant' },
-  { title: 'Urkoloss (Herden-Boss)', desc: 'Ein riesiger wilder Koloss, den nur Herden gemeinsam erlegen können.', status: 'idee' },
+  { title: 'Ranglisten & Saisons', desc: 'Bestenlisten für Kommandanten und Herden, Saisonwertung mit Ruhmespunkten.', status: 'geplant' },
   { title: 'Kolossgesang', desc: 'Kolosse können singen und so Verbündete herbeirufen oder Feinde verwirren.', status: 'idee' },
 ]
 
 export interface ChangelogEntry { version: string; date: string; items: string[] }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: '0.7.0', date: '2026-12-12',
+    items: [
+      '📋 Missionen: Pflicht-Einweisung in 10 Schritten mit Belohnungen, danach 13 freie Missionen',
+      'Gebäude zeigen jetzt, was der nächste Ausbau bringt',
+      'Einführung ist für neue Kommandanten verpflichtend (über ❓ wiederholbar)',
+      'Kampfstatistik (Raubzüge, Siege, Angriffe auf den Urkoloss)',
+    ],
+  },
+  {
+    version: '0.6.0', date: '2026-12-11',
+    items: [
+      '🧬 Genom-Forschung: Genlabor und sechs Gensequenzen',
+      '⚡ Leerensturm: alle 6 Stunden fegt ein Sturmkeil durchs System',
+      '🔥 Urkoloss Vhaal: Weltboss für Herden mit geteilter Beute',
+      '🎓 Optionales Tutorial (jederzeit über ❓ startbar)',
+      'Neue Tab-Leiste mit Symbolen, Blitze in der Kolossansicht',
+    ],
+  },
   {
     version: '0.5.0', date: '2026-12-11',
     items: [

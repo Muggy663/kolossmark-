@@ -1,0 +1,72 @@
+// Genom-Forschung: Der Koloss selbst verändert sich. Jede Gensequenz hat Stufen.
+import { HOUR } from './world'
+
+export type GeneKey = 'stoffwechsel' | 'brutinstinkt' | 'panzerhaut' | 'sternenstrom' | 'schwarmsinn' | 'sturmhaut'
+export type Genes = Record<GeneKey, number>
+
+export interface GeneDef {
+  name: string
+  icon: string
+  desc: string
+  effect: (lvl: number) => string
+  baseCost: { erz: number; kristall: number; plasma: number }
+  maxLevel: number
+}
+
+export const GENES: Record<GeneKey, GeneDef> = {
+  stoffwechsel: {
+    name: 'Stoffwechsel', icon: '🫀', desc: 'Der Koloss verdaut Asteroiden effizienter.',
+    effect: (l) => `+${l * 6} % Produktion`, baseCost: { erz: 400, kristall: 300, plasma: 100 }, maxLevel: 20,
+  },
+  brutinstinkt: {
+    name: 'Brutinstinkt', icon: '🥚', desc: 'Schnellere Zucht von Schiffen und Türmen.',
+    effect: (l) => `−${Math.round((1 - Math.pow(0.92, l)) * 100)} % Zuchtzeit`, baseCost: { erz: 300, kristall: 400, plasma: 150 }, maxLevel: 15,
+  },
+  panzerhaut: {
+    name: 'Panzerhaut', icon: '🛡', desc: 'Verhärtete Haut stärkt alle eigenen Einheiten.',
+    effect: (l) => `+${l * 10} % Hülle aller Einheiten`, baseCost: { erz: 600, kristall: 300, plasma: 200 }, maxLevel: 15,
+  },
+  sternenstrom: {
+    name: 'Sternenstrom', icon: '🌠', desc: 'Der Koloss lenkt Gravitationsströme zu seinen Flotten.',
+    effect: (l) => `+${l * 8} % Flottentempo`, baseCost: { erz: 300, kristall: 500, plasma: 250 }, maxLevel: 15,
+  },
+  schwarmsinn: {
+    name: 'Schwarmsinn', icon: '📡', desc: 'Spürt Verbündete auf größere Entfernung.',
+    effect: (l) => `+${l * 40} Resonanzreichweite`, baseCost: { erz: 200, kristall: 400, plasma: 200 }, maxLevel: 10,
+  },
+  sturmhaut: {
+    name: 'Sturmhaut', icon: '⚡', desc: 'Schützt vor den Folgen des Leerensturms.',
+    effect: (l) => `−${Math.min(100, l * 15)} % Sturmschaden`, baseCost: { erz: 500, kristall: 500, plasma: 100 }, maxLevel: 7,
+  },
+}
+
+export const GENE_KEYS = Object.keys(GENES) as GeneKey[]
+
+export const emptyGenes = (): Genes => ({
+  stoffwechsel: 0, brutinstinkt: 0, panzerhaut: 0, sternenstrom: 0, schwarmsinn: 0, sturmhaut: 0,
+})
+
+export interface ResearchQueue { gene: GeneKey; level: number; finishAt: number }
+
+export function geneCost(g: GeneKey, level: number) {
+  const b = GENES[g].baseCost, f = Math.pow(1.8, level - 1)
+  return { erz: Math.floor(b.erz * f), kristall: Math.floor(b.kristall * f), plasma: Math.floor(b.plasma * f) }
+}
+
+/** Forschungszeit in ms. Höheres Genlabor forscht schneller. */
+export function geneTime(g: GeneKey, level: number, genlabor: number, worldSpeed: number): number {
+  const c = geneCost(g, level)
+  const hours = (c.erz + c.kristall + c.plasma) / 2000 / (1 + genlabor) / worldSpeed
+  return Math.max(15_000, Math.round(hours * HOUR))
+}
+
+/** Höchste erforschbare Stufe hängt vom Genlabor ab. */
+export const geneCap = (g: GeneKey, genlabor: number) => Math.min(GENES[g].maxLevel, genlabor * 2)
+
+// Effekte
+export const productionMult = (g: Partial<Genes>) => 1 + (g.stoffwechsel ?? 0) * 0.06
+export const breedMult = (g: Partial<Genes>) => Math.pow(0.92, g.brutinstinkt ?? 0)
+export const hullMult = (g: Partial<Genes>) => 1 + (g.panzerhaut ?? 0) * 0.1
+export const speedMult = (g: Partial<Genes>) => 1 + (g.sternenstrom ?? 0) * 0.08
+export const rangeBonus = (g: Partial<Genes>) => (g.schwarmsinn ?? 0) * 40
+export const stormResist = (g: Partial<Genes>) => Math.min(1, (g.sturmhaut ?? 0) * 0.15)

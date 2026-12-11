@@ -26,6 +26,10 @@ function outcome(r: Report) {
         <div v-if="r.loot.erz + r.loot.kristall + r.loot.plasma > 0" class="loot">
           Beute {{ fmt(r.loot.erz) }} / {{ fmt(r.loot.kristall) }} / {{ fmt(r.loot.plasma) }}
         </div>
+        <div v-if="r.boss" class="boss">
+          <template v-if="r.boss.killed">🔥 URKOLOSS ERLEGT! Dein Anteil: {{ ((r.boss.share ?? 0) * 100).toFixed(1) }} %</template>
+          <template v-else>🔥 {{ fmt(r.boss.damage) }} Schaden · Urkoloss bei {{ (r.boss.healthAfter * 100).toFixed(1) }} %</template>
+        </div>
         <div class="play">▶ Kampf ansehen</div>
       </li>
     </ul>
@@ -43,4 +47,5 @@ function outcome(r: Report) {
 .time { opacity: 0.6; font-size: 12px; }
 .loot { font-size: 12px; color: #7dffb0; }
 .play { font-size: 12px; color: #9fb4ff; margin-top: 3px; }
+.boss { font-size: 12px; color: #ffb36a; margin-top: 2px; }
 </style>

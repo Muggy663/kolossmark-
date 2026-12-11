@@ -266,5 +266,64 @@ const s2 = await withSession('sync', 'geraet-bbbbbbbb')
 ok(typeof s2.data.now === 'number', 'Gerät 2 darf handeln')
 ok((await getDoc(doc(db, 'players', uidB))).data().session.device === 'Handy', 'aktives Gerät im Spielstand sichtbar')
 
+// ───────────── Genom-Forschung ─────────────
+await asA()
+await adb.doc(`players/${uidA}`).update({ 'buildings.genlabor': 1, ...rich, lastUpdate: Date.now(), research: null })
+await rejects(call('research', { gene: 'flügel' }), 'unbekanntes Gen abgelehnt')
+await call('research', { gene: 'stoffwechsel' })
+const pr = (await getDoc(doc(db, 'players', uidA))).data()
+ok(pr.research?.gene === 'stoffwechsel' && pr.research.level === 1, 'Forschung Stoffwechsel gestartet')
+await rejects(call('research', { gene: 'panzerhaut' }), 'zweite Forschung gleichzeitig abgelehnt', 'bereits')
+await adb.doc(`players/${uidA}`).update({ 'research.finishAt': Date.now() - 1000 })
+await call('sync')
+const pr2 = (await getDoc(doc(db, 'players', uidA))).data()
+ok(pr2.genes.stoffwechsel === 1 && pr2.research === null, 'Gen Stoffwechsel erforscht')
+
+// ───────────── Urkoloss ─────────────
+await asB()
+await rejects(withSession('launchFleet', 'geraet-bbbbbbbb', { target: 'urkoloss', ships: { jaeger: 1 } }), 'ohne Herde kein Angriff auf den Urkoloss', 'Herde')
+await asA()
+await adb.doc(`players/${uidA}`).update({ ships: { jaeger: 0, frachter: 0, lanze: 500 }, lastUpdate: Date.now() })
+const bf = await call('launchFleet', { target: 'urkoloss', ships: { lanze: 250 } })
+await adb.doc(`fleets/${bf.data.fleetId}`).update({ arriveAt: Date.now() - 1000, nextAt: Date.now() - 1000 })
+await call('sync')
+const bossReps = (await getDocs(query(collection(db, 'reports'), where('participants', 'array-contains', uidA))))
+  .docs.map((d) => d.data()).filter((r) => r.targetKind === 'boss').sort((a, b) => b.createdAt - a.createdAt)
+const bossRep = bossReps[0]
+ok(!!bossRep, `Kampfbericht vom Urkoloss vorhanden (überlebende Lanzen: ${bossRep?.battle.attackerEnd.lanze ?? 0}/250)`)
+ok(bossRep.targetKind === 'boss' && bossRep.boss.damage > 0, `Angriff auf den Urkoloss: ${bossRep.boss.damage} Schaden, Lebenskraft ${(bossRep.boss.healthAfter * 100).toFixed(1)} %`)
+const bossDoc = (await getDoc(doc(db, 'world', 'seraph7', 'boss', 'state'))).data()
+ok(bossDoc.damage[uidA] === bossRep.boss.damage && !bossDoc.killedAt, 'Schaden im Boss-Zustand gespeichert, Spieler können ihn lesen')
+ok(Object.keys(bossRep.battle.defenderRebuilt).length === 0, 'Urkoloss regeneriert keine Verteidigung')
+
+// Fast erlegt → letzter Schlag
+await adb.doc('world/seraph7/boss/state').update({ defense: { stachel: 3 } })
+const erzBeforeKill = (await getDoc(doc(db, 'players', uidA))).data().res.erz
+const kf = await call('launchFleet', { target: 'urkoloss', ships: { lanze: 100 } })
+await adb.doc(`fleets/${kf.data.fleetId}`).update({ arriveAt: Date.now() - 1000, nextAt: Date.now() - 1000 })
+await call('sync')
+const killed = (await getDoc(doc(db, 'world', 'seraph7', 'boss', 'state'))).data()
+ok(killed.killedAt && killed.respawnAt > Date.now() && killed.lastKiller === `Nova${rnd}`, 'Urkoloss erlegt, Wiedererwachen geplant')
+const erzAfterKill = (await getDoc(doc(db, 'players', uidA))).data().res.erz
+ok(erzAfterKill - erzBeforeKill > 30000, `Beute nach Schadensanteil ausgezahlt (+${Math.round(erzAfterKill - erzBeforeKill)} Erz)`)
+const myHerd = (await getDoc(doc(db, 'players', uidA))).data().herdId
+ok((await getDoc(doc(db, 'herds', myHerd))).data().bossKills === 1, 'Herde erhält Trophäe (bossKills)')
+await rejects(call('launchFleet', { target: 'urkoloss', ships: { lanze: 1 } }), 'ruhender Urkoloss kann nicht angegriffen werden', 'ruht')
+
+// ───────────── Missionen ─────────────
+const stA = (await getDoc(doc(db, 'players', uidA))).data()
+ok(stA.stats?.raidsWon >= 1 && stA.stats?.bossHits >= 2 && stA.stats?.battles >= 3,
+  `Kampfstatistik geführt (Raubzüge ${stA.stats?.raidsWon}, Urkoloss ${stA.stats?.bossHits}, Kämpfe ${stA.stats?.battles})`)
+await rejects(call('claimQuest', { id: 'e2' }), 'Mission außer der Reihe abgelehnt', 'gesperrt')
+await rejects(call('claimQuest', { id: 'f_raid5' }), 'freie Mission vor Ende der Einweisung gesperrt', 'gesperrt')
+const erzQ = stA.res.erz
+await call('claimQuest', { id: 'e1' })
+const pq = (await getDoc(doc(db, 'players', uidA))).data()
+ok(pq.quests.includes('e1') && pq.res.erz >= erzQ + 299, 'Mission e1 eingelöst, Belohnung erhalten')
+await rejects(call('claimQuest', { id: 'e1' }), 'doppeltes Einlösen abgelehnt', 'bereits')
+await adb.doc(`players/${uidA}`).update({ 'buildings.kristallsieb': 1, lastUpdate: Date.now() })
+await rejects(call('claimQuest', { id: 'e2' }), 'unerfüllte Mission abgelehnt', 'nicht erfüllt')
+await rejects(updateDoc(doc(db, 'players', uidA), { quests: ['e1', 'e2', 'e3'] }), 'Client kann Missionen nicht selbst abhaken', 'permission')
+
 console.log(failed ? `\n${failed} Test(s) fehlgeschlagen` : '\nAlle E2E-Tests bestanden')
 process.exit(failed ? 1 : 0)

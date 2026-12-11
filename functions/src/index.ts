@@ -1,15 +1,20 @@
-import { type Transaction } from 'firebase-admin/firestore'
+import { FieldValue, type Transaction } from 'firebase-admin/firestore'
+import {
+  BOSS_ID, BOSS_COLOSSUS, BOSS_RESPAWN_MS, effectiveBoss, isBossAlive, armyValue, bossHealth, bossReward,
+  type BossState,
+} from '../../src/shared/boss'
+import { speedMult, hullMult, GENE_KEYS, type GeneKey } from '../../src/shared/genome'
 import { onCall, HttpsError } from 'firebase-functions/v2/https'
 import { onSchedule } from 'firebase-functions/v2/scheduler'
 import { setGlobalOptions } from 'firebase-functions/v2'
 import * as logger from 'firebase-functions/logger'
 import { makePlayerColossus, WORLD_SEED, type Colossus, type Vec } from '../../src/shared/world'
 import {
-  newPlayerState, startBuild, orderUnits, BUILDING_KEYS, RESOURCE_KEYS,
+  newPlayerState, startBuild, orderUnits, startResearch, BUILDING_KEYS, RESOURCE_KEYS,
   type BuildingKey, type PlayerState, type Resources,
 } from '../../src/shared/economy'
 import {
-  db, system, worldRef, colossusRef, playerRef, requireAuth, stateFields, loadPlayer,
+  db, system, worldRef, colossusRef, playerRef, herdRef, requireAuth, stateFields, loadPlayer,
 } from './common'
 import {
   SHIP_KEYS, DEFENSE_KEYS, UNIT_KEYS, UNITS, fleetCargo, fleetSpeed, countUnits, emptyShips,
@@ -24,9 +29,11 @@ setGlobalOptions({ region: 'europe-west3', maxInstances: 10 })
 
 export * from './herds'
 export * from './community'
+export * from './quests'
 
 const wildById = new Map(system.colossi.map((c) => [c.id, c]))
 const wildRef = (id: string) => worldRef.collection('wild').doc(id)
+const bossRef = worldRef.collection('boss').doc('state')
 const fleets = db.collection('fleets')
 const reports = db.collection('reports')
 
@@ -35,11 +42,14 @@ const MAX_FLEETS = 5
 interface FleetDoc {
   owner: string
   ownerName: string
-  target: string               // Spieler-UID oder Wild-ID
-  targetKind: 'player' | 'wild'
+  ownerHerd?: string | null
+  target: string               // Spieler-UID, Wild-ID oder 'urkoloss'
+  targetKind: 'player' | 'wild' | 'boss'
   targetName: string
   ships: Ships
   speed: number
+  speedMult?: number           // Gen Sternenstrom beim Start
+  hullMult?: number            // Gen Panzerhaut beim Start
   launchAt: number
   arriveAt: number
   point: Vec
@@ -119,6 +129,29 @@ export const buildUnits = onCall(async (req) => {
   return { ok: true }
 })
 
+const RESEARCH_ERRORS: Record<string, string> = {
+  unknown: 'Unbekannte Gensequenz.',
+  busy: 'Im Genlabor läuft bereits eine Forschung.',
+  lab: 'Baue zuerst ein Genlabor.',
+  max: 'Für diese Stufe muss das Genlabor ausgebaut werden.',
+  resources: 'Nicht genug Rohstoffe.',
+}
+
+/** Startet die Erforschung einer Gensequenz. */
+export const research = onCall(async (req) => {
+  const uid = requireAuth(req)
+  const gene = String(req.data?.gene ?? '') as GeneKey
+  if (!GENE_KEYS.includes(gene)) throw new HttpsError('invalid-argument', RESEARCH_ERRORS.unknown)
+  await db.runTransaction(async (tx) => {
+    const now = Date.now()
+    const { state } = await loadPlayer(tx, uid, now, req)
+    const r = startResearch(state, gene, now)
+    if (typeof r === 'string') throw new HttpsError('failed-precondition', RESEARCH_ERRORS[r])
+    tx.update(playerRef(uid), stateFields(r))
+  })
+  return { ok: true }
+})
+
 function parseShips(raw: unknown): Ships {
   const ships = emptyShips()
   const obj = (raw ?? {}) as Record<string, unknown>
@@ -144,12 +177,20 @@ export const launchFleet = onCall(async (req) => {
   const fleetRef = fleets.doc()
   await db.runTransaction(async (tx) => {
     const now = Date.now()
+    const isBoss = targetId === BOSS_ID
     const wild = wildById.get(targetId)
-    const targetCol = wild ? null : await tx.get(colossusRef(targetId))
+    const targetCol = wild || isBoss ? null : await tx.get(colossusRef(targetId))
+    const bossSnap = isBoss ? await tx.get(bossRef) : null
     const { doc, colossus, state } = await loadPlayer(tx, uid, now, req)
 
     let target: Colossus
-    if (wild) {
+    if (isBoss) {
+      if (!doc.herdId) throw new HttpsError('failed-precondition', 'Den Urkoloss können nur Mitglieder einer Herde angreifen.')
+      if (!isBossAlive(effectiveBoss(bossSnap?.data() as BossState | undefined, now))) {
+        throw new HttpsError('failed-precondition', 'Der Urkoloss ruht. Er erwacht bald wieder.')
+      }
+      target = BOSS_COLOSSUS
+    } else if (wild) {
       target = wild
     } else {
       if (!targetCol?.exists) throw new HttpsError('not-found', 'Ziel nicht gefunden.')
@@ -166,20 +207,22 @@ export const launchFleet = onCall(async (req) => {
     for (const k of SHIP_KEYS) {
       if (ships[k] > state.ships[k]) throw new HttpsError('failed-precondition', `Nicht genug ${UNITS[k].name}.`)
     }
-    const plan = planFlight(colossus, target, ships, now)
+    const sMult = speedMult(state.genes)
+    const plan = planFlight(colossus, target, ships, now, sMult)
     if (!plan) throw new HttpsError('failed-precondition', 'Ziel ist innerhalb von 48 h nicht erreichbar.')
 
     for (const k of SHIP_KEYS) state.ships[k] -= ships[k]
     const fleet: FleetDoc = {
-      owner: uid, ownerName: doc.name,
-      target: targetId, targetKind: wild ? 'wild' : 'player', targetName: target.name,
-      ships, speed: plan.speed, launchAt: now, arriveAt: plan.arriveAt, point: plan.point,
+      owner: uid, ownerName: doc.name, ownerHerd: doc.herdId ?? null,
+      target: targetId, targetKind: isBoss ? 'boss' : wild ? 'wild' : 'player', targetName: target.name,
+      ships, speed: plan.speed, speedMult: sMult, hullMult: hullMult(state.genes),
+      launchAt: now, arriveAt: plan.arriveAt, point: plan.point,
       status: 'outbound', returnAt: null, loot: null, nextAt: plan.arriveAt, reportId: null,
     }
     tx.set(fleetRef, fleet)
     const update: { [k: string]: object | number | null } = stateFields(state)
     // Wer andere Spieler angreift, verliert seinen Neulingsschutz
-    if (!wild && (doc.protectedUntil ?? 0) > now) {
+    if (!wild && !isBoss && (doc.protectedUntil ?? 0) > now) {
       update.protectedUntil = 0
       tx.update(colossusRef(uid), { protectedUntil: 0 })
     }
@@ -219,8 +262,46 @@ async function processFleet(fleetId: string) {
     let defenderRes: Resources
     let defenderName = f.targetName
     let applyDefender: (end: Army, rebuilt: Army, loot: Resources) => void
+    let defenderHull = 1
+    let bossNote: Record<string, unknown> | null = null
 
-    if (f.targetKind === 'wild') {
+    if (f.targetKind === 'boss') {
+      const bSnap = await tx.get(bossRef)
+      const boss = effectiveBoss(bSnap.data() as BossState | undefined, now)
+      const alive = isBossAlive(boss)
+      defenderArmy = alive ? { ...boss.defense } : {}
+      defenderRes = { erz: 0, kristall: 0, plasma: 0 }
+      defenderName = alive ? `${BOSS_COLOSSUS.name} (Generation ${boss.generation + 1})` : `${BOSS_COLOSSUS.name} (ruht)`
+      applyDefender = (end) => {
+        if (!alive) return
+        const dealt = Math.max(0, armyValue(boss.defense) - armyValue(end))
+        const damage = { ...boss.damage, [f.owner]: (boss.damage[f.owner] ?? 0) + dealt }
+        const names = { ...boss.names, [f.owner]: f.ownerName }
+        const next: BossState = { ...boss, defense: end, damage, names }
+        bossNote = { damage: dealt, healthAfter: bossHealth(next) }
+        if (armyValue(end) <= 0) {
+          // Erlegt: Belohnung nach Schadensanteil an alle Beteiligten
+          next.killedAt = f.arriveAt
+          next.respawnAt = now + BOSS_RESPAWN_MS
+          next.lastKiller = f.ownerName
+          const pot = bossReward(boss.generation)
+          const total = Object.values(damage).reduce((a, b) => a + b, 0) || 1
+          for (const [uid, dmg] of Object.entries(damage)) {
+            const share = dmg / total
+            tx.set(playerRef(uid), {
+              res: {
+                erz: FieldValue.increment(Math.floor(pot.erz * share)),
+                kristall: FieldValue.increment(Math.floor(pot.kristall * share)),
+                plasma: FieldValue.increment(Math.floor(pot.plasma * share)),
+              },
+            }, { merge: true })
+          }
+          if (f.ownerHerd) tx.update(herdRef(f.ownerHerd), { bossKills: FieldValue.increment(1) })
+          bossNote = { ...bossNote, killed: true, reward: pot, share: (damage[f.owner] ?? 0) / total }
+        }
+        tx.set(bossRef, next)
+      }
+    } else if (f.targetKind === 'wild') {
       const wild = wildById.get(f.target)!
       const wSnap = await tx.get(wildRef(f.target))
       const lastRaidAt = (wSnap.data()?.lastRaidAt as number | undefined) ?? 0
@@ -237,6 +318,7 @@ async function processFleet(fleetId: string) {
       defenderName = `${d.colossus.name} (${d.doc.name})`
       defenderArmy = armyOf(d.state)
       defenderRes = d.state.res
+      defenderHull = hullMult(d.state.genes)
       applyDefender = (end, rebuilt, loot) => {
         for (const k of SHIP_KEYS) d.state.ships[k] = end[k] ?? 0
         for (const k of DEFENSE_KEYS) d.state.defense[k] = (end[k] ?? 0) + (rebuilt[k] ?? 0)
@@ -245,10 +327,19 @@ async function processFleet(fleetId: string) {
       }
     }
 
-    const battle = simulate({ ...f.ships }, defenderArmy, hashSeed(fleetId))
+    const battle = simulate({ ...f.ships }, defenderArmy, hashSeed(fleetId), {
+      attackerHull: f.hullMult ?? 1, defenderHull, noRebuild: f.targetKind === 'boss',
+    })
     const survivors = { ...emptyShips(), ...battle.attackerEnd } as Ships
     const loot = battle.winner === 'attacker' ? plunder(defenderRes, fleetCargo(survivors)) : { erz: 0, kristall: 0, plasma: 0 }
     applyDefender(battle.defenderEnd, battle.defenderRebuilt, loot)
+
+    // Statistik für Missionen
+    const won = battle.winner === 'attacker'
+    const statKey = f.targetKind === 'boss' ? 'bossHits' : won ? (f.targetKind === 'wild' ? 'raidsWon' : 'pvpWon') : null
+    tx.set(playerRef(f.owner), {
+      stats: { battles: FieldValue.increment(1), ...(statKey ? { [statKey]: FieldValue.increment(1) } : {}) },
+    }, { merge: true })
 
     const reportRef = reports.doc()
     tx.set(reportRef, {
@@ -259,10 +350,11 @@ async function processFleet(fleetId: string) {
       targetKind: f.targetKind,
       battle,
       loot,
+      boss: bossNote,
     })
 
     if (countUnits(survivors) > 0 && attackerCol) {
-      const returnAt = planReturn(f.point, attackerCol, fleetSpeed(survivors), f.arriveAt)
+      const returnAt = planReturn(f.point, attackerCol, fleetSpeed(survivors) * (f.speedMult ?? 1), f.arriveAt)
       tx.update(fSnap.ref, {
         status: 'returning', ships: survivors, loot, returnAt, nextAt: returnAt, reportId: reportRef.id,
       })

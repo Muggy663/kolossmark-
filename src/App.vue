@@ -9,6 +9,11 @@ import { APP_VERSION } from './version'
 import CommunityModal from './components/CommunityModal.vue'
 import ToastHost from './components/ToastHost.vue'
 import { toast } from './toast'
+import TutorialOverlay from './components/TutorialOverlay.vue'
+import MissionTracker from './components/MissionTracker.vue'
+import { emptyStats, type PlayerStats, type QuestContext } from './shared/quests'
+import { tutorial, startTutorial } from './tutorial'
+import { effectiveBoss, type BossState } from './shared/boss'
 import { generateSystem, WORLD_ID, WORLD_SEED, type Colossus } from './shared/world'
 import { resolve, type PlayerState } from './shared/economy'
 import type { Fleet, Report } from './shared/types'
@@ -25,6 +30,8 @@ import BattleReplay from './components/BattleReplay.vue'
 type PlayerDoc = PlayerState & {
   name: string; colossusId: string; protectedUntil?: number; herdId?: string | null
   session?: { id: string; at: number; device: string } | null
+  quests?: string[]
+  stats?: Partial<PlayerStats>
 }
 
 const { belts } = generateSystem(WORLD_SEED)
@@ -44,9 +51,14 @@ const loadError = ref('')
 const syncError = ref('')
 const now = ref(gameNow())
 const community = ref(false)
-const ALPHA_KEY = 'km-alpha-ack-0.5'
+const ALPHA_KEY = 'km-alpha-ack-0.7'
 const alphaAck = ref(localStorage.getItem(ALPHA_KEY) === '1')
-function ackAlpha() { localStorage.setItem(ALPHA_KEY, '1'); alphaAck.value = true }
+function ackAlpha(withTutorial = false) {
+  localStorage.setItem(ALPHA_KEY, '1'); alphaAck.value = true
+  if (withTutorial) { showBase.value = true; startTutorial(true) }
+}
+const bossRaw = ref<BossState | null>(null)
+const boss = computed(() => effectiveBoss(bossRaw.value, now.value))
 
 // Ein aktives Gerät pro Konto: beim Laden dieses Gerät aktivieren
 const claimed = ref(false)
@@ -82,6 +94,13 @@ watch(user, (u) => {
   unsubs.push(onSnapshot(collection(db, 'world', WORLD_ID, 'colossi'), (s) => {
     colossi.value = s.docs.map((d) => d.data() as Colossus)
   }, onErr))
+  unsubs.push(onSnapshot(doc(db, 'world', WORLD_ID, 'boss', 'state'), (s) => {
+    const prev = bossRaw.value
+    bossRaw.value = s.exists() ? (s.data() as BossState) : null
+    if (prev && !prev.killedAt && bossRaw.value?.killedAt) {
+      toast('🔥 Der Urkoloss ist gefallen!', `Erlegt von ${bossRaw.value.lastKiller ?? 'einer Herde'}. Die Beute wurde verteilt.`, 'epic', 8000)
+    }
+  }, () => { /* noch kein Boss-Dokument */ }))
   const asFleets = (s: { docs: { id: string; data: () => unknown }[] }) =>
     s.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<Fleet, 'id'>) }))
   unsubs.push(onSnapshot(query(collection(db, 'fleets'), where('owner', '==', u.uid)), (s) => { ownFleets.value = asFleets(s) }, onErr))
@@ -109,6 +128,9 @@ watch(myHerdId, (id) => {
 })
 // Lokale Vorschau. Die verbindlichen Werte berechnet der Server.
 const live = computed(() => player.value && myColossus.value ? resolve(player.value, myColossus.value, belts, now.value, allies.value) : null)
+const questCtx = computed<QuestContext | null>(() => live.value
+  ? { s: live.value, stats: { ...emptyStats(), ...(player.value?.stats ?? {}) }, inHerd: !!myHerdId.value }
+  : null)
 const nextIncoming = computed(() => incomingFleets.value
   .filter((f) => f.status === 'outbound').sort((a, b) => a.arriveAt - b.arriveAt)[0] ?? null)
 
@@ -145,27 +167,31 @@ onBeforeUnmount(() => { stopAuth(); stopListeners(); unsubHerd(); clearInterval(
   <div v-else-if="loadError" class="screen"><p class="err">Fehler: {{ loadError }}</p></div>
   <div v-else-if="!playerLoaded" class="screen"><p class="loading">Lade Spielstand …</p></div>
   <JoinView v-else-if="!player" />
-  <StarMap v-else :players="colossi" :my-id="user.uid" :fleets="fleets" :my-herd-id="myHerdId">
+  <StarMap v-else :players="colossi" :my-id="user.uid" :fleets="fleets" :my-herd-id="myHerdId" :boss="boss">
     <template #toolbar>
       <button @click="showBase = !showBase">{{ showBase ? 'Basis ✕' : 'Basis' }}</button>
       <span v-if="nextIncoming" class="alarm">⚠ Angriff in {{ fmtDur(nextIncoming.arriveAt - now) }}</span>
       <span v-if="syncError" class="err small">{{ syncError }}</span>
       <button class="community" @click="community = true">💬 Feedback & Ideen</button>
+      <button title="Tutorial starten" @click="showBase = true; startTutorial()">❓</button>
       <span class="who">{{ player.name }}</span>
       <span class="badge" title="Alpha-Version" @click="community = true">ALPHA v{{ APP_VERSION }}</span>
       <button @click="signOut(auth)">Abmelden</button>
     </template>
     <template #target="{ target }">
       <p v-if="myHerdId && target.herdId === myHerdId" class="ally">🤝 Verbündeter deiner Herde</p>
-      <AttackPanel v-else-if="live && myColossus" :target="target" :home="myColossus" :live="live" :now="now" />
+      <AttackPanel v-else-if="live && myColossus" :target="target" :home="myColossus" :live="live" :now="now"
+        :boss="boss" :my-herd-id="myHerdId" :my-id="user.uid" />
     </template>
     <BasePanel v-if="showBase && myColossus && live" :live="live" :now="now" :colossus="myColossus" :belts="belts"
       :fleets="fleets" :reports="reports" :my-id="user.uid" :my-name="player.name"
       :herd="herd" :allies="allies" @replay="replay = $event" />
+    <MissionTracker v-if="questCtx" :ctx="questCtx" :claimed="player.quests ?? []" />
   </StarMap>
   <BattleReplay v-if="replay" :key="replay.id" :report="replay" @close="replay = null" />
   <CommunityModal v-if="community && user" :my-id="user.uid" @close="community = false" />
   <ToastHost />
+  <TutorialOverlay v-if="user && player && alphaAck && tutorial.active && !otherDevice" :live="live" :in-herd="!!myHerdId" />
 
   <!-- Anderes Gerät aktiv -->
   <div v-if="user && player && otherDevice" class="lock">
@@ -189,7 +215,7 @@ onBeforeUnmount(() => { stopAuth(); stopListeners(); unsubHerd(); clearInterval(
         <li><strong>Spielstände können zurückgesetzt werden.</strong></li>
         <li>Deine Ideen gestalten das Spiel mit – über <em>💬 Feedback & Ideen</em> oben in der Leiste.</li>
       </ul>
-      <button @click="ackAlpha">Verstanden – los geht's!</button>
+      <button @click="ackAlpha(true)">🎓 Einweisung beginnen</button>
     </div>
   </div>
 </template>

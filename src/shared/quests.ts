@@ -1,0 +1,105 @@
+// Missionen: Die Einweisung ist eine Pflicht-Kette, danach werden freie Missionen freigeschaltet.
+// Bedingungen hängen nur vom Spielstand ab, damit der Server sie beim Einlösen selbst prüfen kann.
+import type { PlayerState, Resources } from './economy'
+import type { Ships } from './units'
+
+export interface PlayerStats { raidsWon: number; pvpWon: number; bossHits: number; battles: number }
+export const emptyStats = (): PlayerStats => ({ raidsWon: 0, pvpWon: 0, bossHits: 0, battles: 0 })
+
+export interface QuestContext {
+  s: PlayerState
+  stats: PlayerStats
+  inHerd: boolean
+}
+
+export interface Quest {
+  id: string
+  chain: 'einweisung' | 'frei'
+  title: string
+  desc: string
+  hint?: string               // Tipp, wo man es macht
+  target?: string             // CSS-Selektor zum Hervorheben
+  progress: (c: QuestContext) => [number, number]
+  reward: Partial<Resources> & { ships?: Partial<Ships> }
+}
+
+const lvl = (k: keyof PlayerState['buildings'], n: number) => (c: QuestContext): [number, number] => [Math.min(c.s.buildings[k] ?? 0, n), n]
+const genes = (c: QuestContext) => Object.values(c.s.genes ?? {}).reduce((a, b) => a + b, 0)
+const ships = (c: QuestContext) => c.s.ships.jaeger + c.s.ships.frachter + c.s.ships.lanze
+
+export const QUESTS: Quest[] = [
+  // ── Einweisung (Pflicht, der Reihe nach) ──
+  { id: 'e1', chain: 'einweisung', title: 'Erwachen', desc: 'Baue den Erzbohrer auf Stufe 2 aus.', hint: 'Tab 🏗 Bauen → Erzbohrer', target: '[data-tab=bau]',
+    progress: lvl('erzbohrer', 2), reward: { erz: 300, kristall: 150 } },
+  { id: 'e2', chain: 'einweisung', title: 'Kristallklar', desc: 'Baue das Kristallsieb auf Stufe 2 aus.', hint: 'Tab 🏗 Bauen → Kristallsieb', target: '[data-tab=bau]',
+    progress: lvl('kristallsieb', 2), reward: { erz: 300, kristall: 250 } },
+  { id: 'e3', chain: 'einweisung', title: 'Lebenssaft', desc: 'Errichte einen Plasmazapfer.', hint: 'Tab 🏗 Bauen → Plasmazapfer', target: '[data-tab=bau]',
+    progress: lvl('plasmazapfer', 1), reward: { erz: 400, kristall: 200, plasma: 150 } },
+  { id: 'e4', chain: 'einweisung', title: 'Die Brut', desc: 'Errichte eine Brutwerft.', hint: 'Tab 🏗 Bauen → Brutwerft', target: '[data-tab=bau]',
+    progress: lvl('werft', 1), reward: { erz: 600, kristall: 200, ships: { jaeger: 5 } } },
+  { id: 'e5', chain: 'einweisung', title: 'Schwarmgeburt', desc: 'Besitze 15 Schwarmjäger.', hint: 'Tab 🚀 Werft → Schwarmjäger züchten', target: '[data-tab=werft]',
+    progress: (c) => [Math.min(c.s.ships.jaeger, 15), 15], reward: { erz: 800, kristall: 400, ships: { frachter: 2 } } },
+  { id: 'e6', chain: 'einweisung', title: 'Erster Raubzug', desc: 'Besiege einen wilden Koloss.', hint: 'Grauen Koloss auf der Karte anklicken → Angriff starten', target: '.wrap > canvas',
+    progress: (c) => [Math.min(c.stats.raidsWon, 1), 1], reward: { erz: 1500, kristall: 800, plasma: 300 } },
+  { id: 'e7', chain: 'einweisung', title: 'Das Genom', desc: 'Errichte ein Genlabor.', hint: 'Tab 🏗 Bauen → Genlabor', target: '[data-tab=bau]',
+    progress: lvl('genlabor', 1), reward: { erz: 800, kristall: 800, plasma: 300 } },
+  { id: 'e8', chain: 'einweisung', title: 'Mutation', desc: 'Erforsche dein erstes Gen.', hint: 'Tab 🧬 Genom', target: '[data-tab=genom]',
+    progress: (c) => [Math.min(genes(c), 1), 1], reward: { erz: 1000, kristall: 1000, plasma: 500 } },
+  { id: 'e9', chain: 'einweisung', title: 'Nicht allein', desc: 'Tritt einer Herde bei oder gründe eine.', hint: 'Tab 🐋 Herde', target: '[data-tab=herde]',
+    progress: (c) => [c.inHerd ? 1 : 0, 1], reward: { erz: 1500, kristall: 1000, plasma: 500 } },
+  { id: 'e10', chain: 'einweisung', title: 'Vorräte', desc: 'Baue das Frachtgewölbe auf Stufe 1 aus.', hint: 'Tab 🏗 Bauen → Frachtgewölbe', target: '[data-tab=bau]',
+    progress: lvl('lager', 1), reward: { erz: 3000, kristall: 2000, plasma: 1000, ships: { lanze: 2 } } },
+
+  // ── Freie Missionen (beliebige Reihenfolge, nach der Einweisung) ──
+  { id: 'f_erz5', chain: 'frei', title: 'Tiefbohrung', desc: 'Erzbohrer Stufe 5.', progress: lvl('erzbohrer', 5), reward: { erz: 3000, kristall: 1000 } },
+  { id: 'f_kri5', chain: 'frei', title: 'Kristallwald', desc: 'Kristallsieb Stufe 5.', progress: lvl('kristallsieb', 5), reward: { erz: 2000, kristall: 2500 } },
+  { id: 'f_pla5', chain: 'frei', title: 'Plasmaquelle', desc: 'Plasmazapfer Stufe 5.', progress: lvl('plasmazapfer', 5), reward: { erz: 2500, kristall: 1500, plasma: 1500 } },
+  { id: 'f_ner3', chain: 'frei', title: 'Geschärfte Sinne', desc: 'Nervenzentrum Stufe 3.', progress: lvl('nervenzentrum', 3), reward: { erz: 4000, kristall: 2000, plasma: 1000 } },
+  { id: 'f_lag3', chain: 'frei', title: 'Hamsterbacken', desc: 'Frachtgewölbe Stufe 3.', progress: lvl('lager', 3), reward: { erz: 6000, kristall: 3000, plasma: 1000 } },
+  { id: 'f_wer3', chain: 'frei', title: 'Mutterschoß', desc: 'Brutwerft Stufe 3.', progress: lvl('werft', 3), reward: { erz: 5000, kristall: 3000, plasma: 1500 } },
+  { id: 'f_raid5', chain: 'frei', title: 'Jäger der Leere', desc: 'Gewinne 5 Raubzüge gegen wilde Kolosse.', progress: (c) => [Math.min(c.stats.raidsWon, 5), 5], reward: { erz: 4000, kristall: 2500, plasma: 1000 } },
+  { id: 'f_raid25', chain: 'frei', title: 'Schrecken des Systems', desc: 'Gewinne 25 Raubzüge.', progress: (c) => [Math.min(c.stats.raidsWon, 25), 25], reward: { erz: 15000, kristall: 10000, plasma: 5000 } },
+  { id: 'f_pvp1', chain: 'frei', title: 'Kolosskrieg', desc: 'Besiege einen anderen Kommandanten.', progress: (c) => [Math.min(c.stats.pvpWon, 1), 1], reward: { erz: 5000, kristall: 3000, plasma: 2000 } },
+  { id: 'f_boss1', chain: 'frei', title: 'Gegen den Urkoloss', desc: 'Greife den Urkoloss Vhaal an.', progress: (c) => [Math.min(c.stats.bossHits, 1), 1], reward: { erz: 4000, kristall: 4000, plasma: 2000 } },
+  { id: 'f_gen10', chain: 'frei', title: 'Neue Spezies', desc: 'Erforsche insgesamt 10 Genstufen.', progress: (c) => [Math.min(genes(c), 10), 10], reward: { erz: 10000, kristall: 8000, plasma: 4000 } },
+  { id: 'f_fleet50', chain: 'frei', title: 'Armada', desc: 'Besitze 50 Schiffe.', progress: (c) => [Math.min(ships(c), 50), 50], reward: { erz: 6000, kristall: 4000, plasma: 2000 } },
+  { id: 'f_def20', chain: 'frei', title: 'Stachelpanzer', desc: 'Besitze 20 Stacheltürme.', progress: (c) => [Math.min(c.s.defense.stachel, 20), 20], reward: { erz: 4000, kristall: 2000 } },
+]
+
+export const QUEST_BY_ID = new Map(QUESTS.map((q) => [q.id, q]))
+export const TUTORIAL = QUESTS.filter((q) => q.chain === 'einweisung')
+
+export function isDone(q: Quest, c: QuestContext) {
+  const [cur, max] = q.progress(c)
+  return cur >= max
+}
+
+/** Aktuelle Einweisungsmission oder null, wenn die Kette abgeschlossen ist. */
+export function currentTutorial(claimed: string[]): Quest | null {
+  return TUTORIAL.find((q) => !claimed.includes(q.id)) ?? null
+}
+
+export type ClaimError = 'unknown' | 'claimed' | 'locked' | 'notDone'
+
+/** Darf die Mission jetzt eingelöst werden? */
+export function canClaim(id: string, claimed: string[], c: QuestContext): ClaimError | null {
+  const q = QUEST_BY_ID.get(id)
+  if (!q) return 'unknown'
+  if (claimed.includes(id)) return 'claimed'
+  const cur = currentTutorial(claimed)
+  if (q.chain === 'einweisung' && cur?.id !== id) return 'locked'
+  if (q.chain === 'frei' && cur) return 'locked'
+  if (!isDone(q, c)) return 'notDone'
+  return null
+}
+
+export function rewardText(r: Quest['reward']): string {
+  const parts: string[] = []
+  const n = (x: number) => x.toLocaleString('de-DE')
+  if (r.erz) parts.push(`${n(r.erz)} Erz`)
+  if (r.kristall) parts.push(`${n(r.kristall)} Kristall`)
+  if (r.plasma) parts.push(`${n(r.plasma)} Plasma`)
+  const names: Record<string, string> = { jaeger: 'Schwarmjäger', frachter: 'Frachtlarve', lanze: 'Lanzenkreuzer' }
+  for (const [k, v] of Object.entries(r.ships ?? {})) if (v) parts.push(`${v}× ${names[k]}`)
+  return parts.join(' · ')
+}

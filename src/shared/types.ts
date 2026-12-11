@@ -9,7 +9,7 @@ export interface Fleet {
   owner: string
   ownerName: string
   target: string
-  targetKind: 'player' | 'wild'
+  targetKind: 'player' | 'wild' | 'boss'
   targetName: string
   ships: Ships
   speed: number
@@ -29,7 +29,8 @@ export interface Report {
   createdAt: number
   attackerName: string
   defenderName: string
-  targetKind: 'player' | 'wild'
+  targetKind: 'player' | 'wild' | 'boss'
   battle: BattleResult
   loot: Resources
+  boss?: { damage: number; healthAfter: number; killed?: boolean; reward?: Resources; share?: number } | null
 }

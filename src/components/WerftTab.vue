@@ -2,6 +2,7 @@
 import { reactive, ref } from 'vue'
 import { UNITS, SHIP_KEYS, DEFENSE_KEYS, MAX_ORDER, unitTime, type UnitKey } from '../shared/units'
 import { RESOURCE_KEYS, WORLD_SPEED, type PlayerState } from '../shared/economy'
+import { breedMult } from '../shared/genome'
 import { api, errMsg } from '../firebase'
 import { RES_LABEL, fmt, fmtDur } from '../format'
 
@@ -64,7 +65,7 @@ function queueEta(i: number) {
             <template v-for="r in RESOURCE_KEYS" :key="r">
               <span v-if="UNITS[k].cost[r]" :class="r">{{ RES_LABEL[r] }} {{ fmt(UNITS[k].cost[r]) }}</span>
             </template>
-            <span>⏱ {{ fmtDur(unitTime(k, Math.max(1, live.buildings.werft), WORLD_SPEED)) }}</span>
+            <span>⏱ {{ fmtDur(unitTime(k, Math.max(1, live.buildings.werft), WORLD_SPEED) * breedMult(live.genes)) }}</span>
           </div>
           <p v-if="live.buildings.werft < UNITS[k].werft" class="req">Benötigt Brutwerft Stufe {{ UNITS[k].werft }}</p>
           <div v-else class="row">

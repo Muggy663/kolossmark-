@@ -4,7 +4,7 @@
 import { onBeforeUnmount, onMounted, ref } from 'vue'
 import { buildTime, type BuildingKey, type PlayerState } from '../shared/economy'
 
-const props = defineProps<{ live: PlayerState; hue: number; now: number }>()
+const props = defineProps<{ live: PlayerState; hue: number; now: number; storm?: boolean }>()
 
 const canvas = ref<HTMLCanvasElement | null>(null)
 let raf = 0
@@ -20,7 +20,7 @@ let flash = 0
 
 // Bauplätze entlang des Rückens (Anteil der Breite)
 const SLOTS: Record<BuildingKey, number> = {
-  lager: 0.2, erzbohrer: 0.32, kristallsieb: 0.44, nervenzentrum: 0.56, plasmazapfer: 0.68, werft: 0.8,
+  lager: 0.15, erzbohrer: 0.27, kristallsieb: 0.39, nervenzentrum: 0.5, genlabor: 0.61, plasmazapfer: 0.72, werft: 0.84,
 }
 
 const backY = (x: number, t: number) => H * 0.62 - Math.sin((x / W) * Math.PI) * H * 0.2 + Math.sin(t / 1600) * 2
@@ -113,6 +113,27 @@ function drawBuilding(ctx: CanvasRenderingContext2D, b: BuildingKey, level: numb
       for (const dx of [-18, 18]) { ctx.beginPath(); ctx.moveTo(0, -4); ctx.quadraticCurveTo(dx * 0.6, 4, dx, 8); ctx.stroke() }
       break
     }
+    case 'genlabor': {
+      // Glaszylinder mit rotierender Doppelhelix
+      ctx.fillStyle = 'rgba(125,255,176,0.08)'; ctx.strokeStyle = 'rgba(125,255,176,0.7)'; ctx.lineWidth = 1
+      ctx.beginPath(); ctx.roundRect(-7, -32, 14, 32, 4); ctx.fill(); ctx.stroke()
+      const researching = !!props.live.research
+      const spin = t / (researching ? 180 : 600)
+      for (let i = 0; i < 12; i++) {
+        const y = -3 - i * 2.4, a = spin + i * 0.55
+        const x1 = Math.sin(a) * 4.5, x2 = -x1, depth = Math.cos(a)
+        ctx.strokeStyle = `rgba(200,255,230,${0.25 + 0.2 * Math.abs(depth)})`
+        ctx.beginPath(); ctx.moveTo(x1, y); ctx.lineTo(x2, y); ctx.stroke()
+        ctx.fillStyle = depth > 0 ? '#7dffb0' : '#3aa878'; ctx.beginPath(); ctx.arc(x1, y, 1.3, 0, Math.PI * 2); ctx.fill()
+        ctx.fillStyle = depth > 0 ? '#3aa878' : '#ff8ae0'; ctx.beginPath(); ctx.arc(x2, y, 1.3, 0, Math.PI * 2); ctx.fill()
+      }
+      if (researching) {
+        ctx.shadowColor = '#7dffb0'; ctx.shadowBlur = 14
+        ctx.strokeStyle = 'rgba(125,255,176,0.9)'; ctx.beginPath(); ctx.roundRect(-7, -32, 14, 32, 4); ctx.stroke()
+        ctx.shadowBlur = 0
+      }
+      break
+    }
     case 'werft': {
       ctx.strokeStyle = '#7dffb0'; ctx.lineWidth = 1.5
       ctx.beginPath(); ctx.arc(0, 0, 14, Math.PI, 0); ctx.stroke()
@@ -176,6 +197,25 @@ function frame() {
     ctx.fillRect(st.x * W, st.y * H, st.s, st.s)
   }
   ctx.globalAlpha = 1
+
+  // Leerensturm: violetter Himmel, Schlieren und Blitze
+  if (props.storm) {
+    ctx.fillStyle = `rgba(110,50,220,${0.22 + 0.08 * Math.sin(t / 150)})`; ctx.fillRect(0, 0, W, H)
+    ctx.strokeStyle = 'rgba(210,180,255,0.25)'; ctx.lineWidth = 1
+    for (let i = 0; i < 10; i++) {
+      const y = ((i * 23 + t / 6) % (H * 0.7))
+      ctx.beginPath(); ctx.moveTo(W, y); ctx.lineTo(W * 0.55 - (i % 3) * 30, y + 14); ctx.stroke()
+    }
+    if (Math.random() < 0.05) {
+      let x = Math.random() * W, y = 0
+      ctx.strokeStyle = '#efe6ff'; ctx.lineWidth = 1.6; ctx.shadowColor = '#b48cff'; ctx.shadowBlur = 14
+      ctx.beginPath(); ctx.moveTo(x, y)
+      while (y < H * 0.55) { x += (Math.random() - 0.5) * 24; y += 10 + Math.random() * 12; ctx.lineTo(x, y) }
+      ctx.stroke(); ctx.shadowBlur = 0
+      flash = Math.max(flash, 0.5)
+      burst(x, y, '#d8c4ff', 18, 2)
+    }
+  }
 
   // Schildmembran über der Stadt
   if (s.defense.membran > 0) {

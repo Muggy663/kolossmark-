@@ -8,7 +8,7 @@ export const HERD_TAG_RE = /^[A-Z0-9]{2,5}$/
 export const HERD_DESC_MAX = 300
 export const CHAT_MAX = 300
 
-/** Reichweite der Schwarmresonanz (Karteneinheiten). */
+/** Reichweite der Schwarmresonanz (Karteneinheiten). Mit Gen „Schwarmsinn“ größer. */
 export const RESONANCE_RANGE = 250
 export const RESONANCE_PER_ALLY = 0.05
 export const RESONANCE_MAX_ALLIES = 4
@@ -27,6 +27,7 @@ export interface Herd {
   memberNames: Record<string, string>
   memberCount: number
   createdAt: number
+  bossKills?: number
 }
 
 export function roleOf(h: Pick<Herd, 'leader' | 'officers'>, uid: string): HerdRole {
@@ -34,14 +35,14 @@ export function roleOf(h: Pick<Herd, 'leader' | 'officers'>, uid: string): HerdR
 }
 
 /** Verbündete Kolosse in Resonanzreichweite zum Zeitpunkt t. */
-export function alliesInRange(me: Colossus, allies: Colossus[], t: number): Colossus[] {
+export function alliesInRange(me: Colossus, allies: Colossus[], t: number, range = RESONANCE_RANGE): Colossus[] {
   const p = colossusPos(me, t)
-  return allies.filter((a) => a.id !== me.id && dist(p, colossusPos(a, t)) <= RESONANCE_RANGE)
+  return allies.filter((a) => a.id !== me.id && dist(p, colossusPos(a, t)) <= range)
 }
 
 /** Produktionsfaktor durch Schwarmresonanz (1 = kein Bonus). */
-export function resonanceFactor(me: Colossus, allies: Colossus[], t: number): number {
+export function resonanceFactor(me: Colossus, allies: Colossus[], t: number, range = RESONANCE_RANGE): number {
   if (!allies.length) return 1
-  const n = Math.min(RESONANCE_MAX_ALLIES, alliesInRange(me, allies, t).length)
+  const n = Math.min(RESONANCE_MAX_ALLIES, alliesInRange(me, allies, t, range).length)
   return 1 + n * RESONANCE_PER_ALLY
 }

@@ -4,7 +4,7 @@ import ColossusView from './ColossusView.vue'
 import { toast } from '../toast'
 import { UNITS, UNIT_KEYS, type UnitKey } from '../shared/units'
 import {
-  BUILDINGS, BUILDING_KEYS, RESOURCE_KEYS, cost, buildTime, capacity,
+  BUILDINGS, BUILDING_KEYS, RESOURCE_KEYS, cost, buildTime, capacity, buildingEffect,
   baseProduction, beltAt, BELT_BONUS, type BuildingKey, type PlayerState,
 } from '../shared/economy'
 import type { Belt, Colossus } from '../shared/world'
@@ -15,7 +15,10 @@ import WerftTab from './WerftTab.vue'
 import FleetList from './FleetList.vue'
 import ReportList from './ReportList.vue'
 import HerdTab from './HerdTab.vue'
-import { resonanceFactor, type Herd } from '../shared/herds'
+import { alliesInRange, RESONANCE_RANGE, type Herd } from '../shared/herds'
+import { productionFactors } from '../shared/economy'
+import { productionMult, rangeBonus, stormResist, GENES, GENE_KEYS } from '../shared/genome'
+import GenomeTab from './GenomeTab.vue'
 
 const props = defineProps<{
   live: PlayerState; now: number; colossus: Colossus; belts: Belt[]
@@ -24,21 +27,24 @@ const props = defineProps<{
 }>()
 defineEmits<{ replay: [r: Report] }>()
 
-type Tab = 'bau' | 'werft' | 'flotten' | 'berichte' | 'herde'
+type Tab = 'bau' | 'genom' | 'werft' | 'flotten' | 'berichte' | 'herde'
 const tab = ref<Tab>('bau')
 const error = ref('')
 const busy = ref(false)
 
 const belt = computed(() => beltAt(props.colossus, props.belts, props.now))
+const range = computed(() => RESONANCE_RANGE + rangeBonus(props.live.genes))
+// Alle ortsabhängigen Faktoren gemeinsam mit der Server-Formel berechnen
+const factors = computed(() => productionFactors(props.colossus, props.belts, props.now, props.allies, range.value, stormResist(props.live.genes)))
 const prod = computed(() => {
   const p = baseProduction(props.live.buildings)
-  if (belt.value) p[belt.value.resource] *= BELT_BONUS
-  const reso = resonanceFactor(props.colossus, props.allies, props.now)
-  for (const k of RESOURCE_KEYS) p[k] *= reso
+  const g = productionMult(props.live.genes)
+  for (const k of RESOURCE_KEYS) p[k] *= factors.value[k] * g
   return p
 })
 const cap = computed(() => capacity(props.live.buildings.lager))
-const resoPct = computed(() => Math.round((resonanceFactor(props.colossus, props.allies, props.now) - 1) * 100))
+const resoPct = computed(() => Math.round((factors.value.reso - 1) * 100))
+const stormShelter = computed(() => alliesInRange(props.colossus, props.allies, props.now, range.value).length)
 const incomingCount = computed(() => props.fleets.filter((f) => f.target === props.myId && f.status === 'outbound').length)
 const ownCount = computed(() => props.fleets.filter((f) => f.owner === props.myId).length)
 
@@ -80,6 +86,15 @@ watch(() => BUILDING_KEYS.map((k) => props.live.buildings[k]), (lv, old) => {
     }
   })
 })
+watch(() => GENE_KEYS.map((g) => props.live.genes[g]), (lv, old) => {
+  if (!old) return
+  GENE_KEYS.forEach((g, i) => {
+    if (lv[i] > old[i]) {
+      view.value?.celebrate('genlabor')
+      toast(`🧬 ${GENES[g].name} Stufe ${lv[i]}`, `Mutation erfolgreich: ${GENES[g].effect(lv[i])}`, 'epic')
+    }
+  })
+})
 const unitCount = (k: UnitKey) => UNITS[k].kind === 'ship'
   ? props.live.ships[k as keyof PlayerState['ships']] : props.live.defense[k as keyof PlayerState['defense']]
 watch(() => UNIT_KEYS.map(unitCount), (now, old) => {
@@ -92,11 +107,15 @@ watch(() => UNIT_KEYS.map(unitCount), (now, old) => {
 <template>
   <aside class="base">
     <h2>{{ colossus.name }}</h2>
-    <ColossusView ref="view" :live="live" :hue="colossus.hue" :now="now" />
+    <ColossusView ref="view" :live="live" :hue="colossus.hue" :now="now" :storm="factors.storm" />
     <p class="sub">
       <template v-if="belt">Im {{ belt.name }}: ×{{ BELT_BONUS }} {{ labels[belt.resource] }}</template>
       <template v-else>Im freien Raum</template>
       <span v-if="resoPct > 0" class="reso"> · Schwarmresonanz +{{ resoPct }} %</span>
+    </p>
+    <p v-if="factors.storm" class="stormwarn">
+      ⚡ Im Leerensturm! Erz/Kristall ×{{ factors.erz.toFixed(2) }}, Plasma ×{{ factors.plasma.toFixed(1) }}
+      <template v-if="stormShelter > 0"> · 🐋 {{ stormShelter }} Verbündete schirmen ab</template>
     </p>
 
     <div class="res">
@@ -109,13 +128,14 @@ watch(() => UNIT_KEYS.map(unitCount), (now, old) => {
     </div>
 
     <nav class="tabs">
-      <button :class="{ on: tab === 'bau' }" @click="tab = 'bau'">Bauen</button>
-      <button :class="{ on: tab === 'werft' }" @click="tab = 'werft'">Werft</button>
-      <button :class="{ on: tab === 'flotten', alarm: incomingCount }" @click="tab = 'flotten'">
-        Flotten<span v-if="ownCount || incomingCount" class="badge">{{ incomingCount ? '⚠' + incomingCount : ownCount }}</span>
+      <button data-tab="bau" :class="{ on: tab === 'bau' }" @click="tab = 'bau'"><i>🏗</i>Bauen</button>
+      <button data-tab="genom" :class="{ on: tab === 'genom', glow: !!live.research }" @click="tab = 'genom'"><i>🧬</i>Genom</button>
+      <button data-tab="werft" :class="{ on: tab === 'werft' }" @click="tab = 'werft'"><i>🚀</i>Werft</button>
+      <button data-tab="flotten" :class="{ on: tab === 'flotten', alarm: incomingCount }" @click="tab = 'flotten'">
+        <i>✈</i>Flotten<span v-if="ownCount || incomingCount" class="badge">{{ incomingCount ? '⚠' + incomingCount : ownCount }}</span>
       </button>
-      <button :class="{ on: tab === 'berichte' }" @click="tab = 'berichte'">Berichte</button>
-      <button :class="{ on: tab === 'herde' }" @click="tab = 'herde'">Herde</button>
+      <button data-tab="berichte" :class="{ on: tab === 'berichte' }" @click="tab = 'berichte'"><i>📜</i>Berichte</button>
+      <button data-tab="herde" :class="{ on: tab === 'herde' }" @click="tab = 'herde'"><i>🐋</i>Herde</button>
     </nav>
 
     <template v-if="tab === 'bau'">
@@ -132,6 +152,11 @@ watch(() => UNIT_KEYS.map(unitCount), (now, old) => {
             <span class="lvl">Stufe {{ live.buildings[b] }}</span>
           </div>
           <p class="desc">{{ BUILDINGS[b].desc }}</p>
+          <p class="effect">
+            <span class="now">{{ live.buildings[b] ? buildingEffect(b, live.buildings[b]) : 'noch nicht gebaut' }}</span>
+            <span class="arrow">➜</span>
+            <span class="up">{{ buildingEffect(b, live.buildings[b] + 1) }}</span>
+          </p>
           <div class="cost">
             <template v-for="k in RESOURCE_KEYS" :key="k">
               <span v-if="cost(b, live.buildings[b] + 1)[k]" :class="k"
@@ -148,6 +173,7 @@ watch(() => UNIT_KEYS.map(unitCount), (now, old) => {
       </ul>
       <p v-if="error" class="err">{{ error }}</p>
     </template>
+    <GenomeTab v-else-if="tab === 'genom'" :live="live" :now="now" />
     <WerftTab v-else-if="tab === 'werft'" :live="live" :now="now" />
     <FleetList v-else-if="tab === 'flotten'" :fleets="fleets" :my-id="myId" :now="now" />
     <HerdTab v-else-if="tab === 'herde'" :herd="herd" :my-id="myId" :my-name="myName" :live="live"
@@ -172,8 +198,13 @@ h2 { margin: 0; color: #ffd76a; letter-spacing: 1px; }
 .erz .n, span.erz { color: #e0a878; }
 .kristall .n, span.kristall { color: #7fe3ff; }
 .plasma .n, span.plasma { color: #ff8ae0; }
-.tabs { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; margin-bottom: 10px; position: sticky; top: -12px; background: rgba(8,12,28,0.95); padding: 4px 0; z-index: 1; }
-.tabs button { padding: 5px 1px; font-size: 11px; }
+.tabs { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; margin-bottom: 10px; position: sticky; top: -12px; background: rgba(8,12,28,0.95); padding: 4px 0; z-index: 1; }
+.tabs button { padding: 3px 0 4px; font-size: 9.5px; display: grid; justify-items: center; gap: 1px; position: relative; }
+.tabs button i { font-style: normal; font-size: 15px; line-height: 1; }
+.tabs button.glow { border-color: rgba(125,255,176,0.6); box-shadow: 0 0 8px rgba(125,255,176,0.3); }
+.tabs .badge { position: absolute; top: -4px; right: -3px; background: #3a4a8a; border-radius: 6px; padding: 0 3px; font-size: 9px; }
+.stormwarn { margin: -6px 0 10px; font-size: 12px; color: #c9a8ff; background: rgba(120,60,200,0.18); border: 1px solid rgba(180,140,255,0.5); border-radius: 6px; padding: 5px 7px; animation: stormPulse 1.4s infinite alternate; }
+@keyframes stormPulse { to { box-shadow: 0 0 12px rgba(180,140,255,0.45); } }
 .tabs button.on { border-color: #ffd76a; color: #ffd76a; }
 .tabs button.alarm { border-color: #ff5a5a; color: #ff8a8a; animation: pulse 1s infinite alternate; }
 @keyframes pulse { to { background: #4a1018; } }
@@ -200,6 +231,10 @@ h2 { margin: 0; color: #ffd76a; letter-spacing: 1px; }
 .head { display: flex; justify-content: space-between; }
 .lvl { opacity: 0.7; }
 .desc { margin: 4px 0; opacity: 0.7; font-size: 12px; }
+.effect { margin: 2px 0 6px; font-size: 12px; display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.effect .now { opacity: 0.8; }
+.effect .arrow { color: #ffd76a; }
+.effect .up { color: #7dffb0; font-weight: 600; background: rgba(125,255,176,0.1); border-radius: 4px; padding: 0 5px; }
 .cost { display: flex; flex-wrap: wrap; gap: 8px; font-size: 12px; margin-bottom: 6px; }
 .time { opacity: 0.8; }
 :deep(button) { background: #1a2348; color: #dfe7ff; border: 1px solid #3a4a8a; border-radius: 4px; padding: 5px; cursor: pointer; }

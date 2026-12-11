@@ -31,3 +31,7 @@ body { font-family: system-ui, sans-serif; color: #dfe7ff; }
 .err { color: #ff8a8a; margin: 0; }
 .info { color: #7dffb0; margin: 0; }
 .loading { opacity: 0.7; letter-spacing: 2px; }
+
+/* Hervorhebung für Missionshinweise */
+.km-highlight { position: relative; z-index: 5; animation: kmHighlight 0.8s ease-in-out 5 !important; outline: 2px solid #ffd76a !important; outline-offset: 2px; }
+@keyframes kmHighlight { 50% { box-shadow: 0 0 0 6px rgba(255,215,106,0.35), 0 0 24px #ffd76a; } }

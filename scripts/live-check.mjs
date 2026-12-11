@@ -33,7 +33,8 @@ try {
   await page.click('button[type=submit]')
   await page.waitForSelector('aside.base', { timeout: 30000 })
   await page.waitForSelector('text=Willkommen in der Alpha', { timeout: 10000 })
-  await page.click('text=Verstanden')
+  await page.click('text=Einweisung beginnen')
+  for (let i = 0; i < 20 && await page.locator('.tut .card').count(); i++) { await page.click('.tut .next'); await page.waitForTimeout(200) }
   await page.waitForTimeout(1500)
   await page.screenshot({ path: 'test-output/live-2-game.png' })
   await page.click('aside.base li:first-child button')

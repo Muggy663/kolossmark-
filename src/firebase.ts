@@ -53,6 +53,8 @@ export const api = {
   joinWorld: fn<{ name: string; colossusName: string }, { ok: true }>('joinWorld'),
   claimSession: fn<{ device: string }, { ok: true; now: number }>('claimSession'),
   build: fn<{ building: string }, { ok: true }>('build'),
+  research: fn<{ gene: string }, { ok: true }>('research'),
+  claimQuest: fn<{ id: string }, { ok: true }>('claimQuest'),
   sync: fn<void, { ok: true; now: number }>('sync'),
   buildUnits: fn<{ unit: string; count: number }, { ok: true }>('buildUnits'),
   createHerd: fn<{ name: string; tag: string; open: boolean; description: string }, { ok: true; herdId: string }>('createHerd'),
