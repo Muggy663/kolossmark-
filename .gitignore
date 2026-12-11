@@ -3,3 +3,5 @@ dist
 .firebase
 *-debug.log
 .env*
+functions/lib
+functions/node_modules

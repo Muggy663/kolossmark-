@@ -1,1 +1,31 @@
 html, body { margin: 0; height: 100%; background: #04050c; overflow: hidden; }
+body { font-family: system-ui, sans-serif; color: #dfe7ff; }
+
+.screen {
+  position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; padding: 16px;
+  background:
+    radial-gradient(ellipse at 70% 20%, rgba(110, 50, 170, 0.35), transparent 60%),
+    radial-gradient(ellipse at 20% 80%, rgba(20, 80, 160, 0.3), transparent 60%),
+    #04050c;
+}
+.card {
+  width: 100%; max-width: 360px; display: grid; gap: 10px; padding: 28px;
+  background: rgba(8, 12, 28, 0.85); border: 1px solid rgba(120, 160, 255, 0.3); border-radius: 12px;
+  box-shadow: 0 0 60px rgba(120, 80, 255, 0.15);
+}
+.card h1 { margin: 0; text-align: center; letter-spacing: 6px; color: #ffd76a; font-size: 26px; }
+.card .tag { margin: 0 0 8px; text-align: center; opacity: 0.75; font-size: 14px; }
+.card input {
+  padding: 10px; border-radius: 6px; border: 1px solid #3a4a8a; background: #0d1430; color: #fff; font-size: 15px;
+}
+.card button {
+  padding: 10px; border-radius: 6px; border: 1px solid #ffd76a; background: #3a2e08; color: #ffd76a;
+  font-size: 15px; cursor: pointer;
+}
+.card button.google { border-color: #3a4a8a; background: #1a2348; color: #dfe7ff; }
+.card button:disabled { opacity: 0.5; cursor: default; }
+.card .links { display: flex; justify-content: space-between; margin: 4px 0 0; font-size: 13px; }
+.card a { color: #9fb4ff; }
+.err { color: #ff8a8a; margin: 0; }
+.info { color: #7dffb0; margin: 0; }
+.loading { opacity: 0.7; letter-spacing: 2px; }

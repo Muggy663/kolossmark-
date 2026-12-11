@@ -1,0 +1,36 @@
+import { initializeApp } from 'firebase/app'
+import { getAuth, connectAuthEmulator } from 'firebase/auth'
+import { getFirestore, connectFirestoreEmulator } from 'firebase/firestore'
+import { getFunctions, connectFunctionsEmulator, httpsCallable } from 'firebase/functions'
+
+// Öffentliche Web-Konfiguration (kein Geheimnis, Zugriff wird über Security Rules geregelt).
+const app = initializeApp({
+  apiKey: 'AIzaSyCY8J75upznAhp_UGtWM1-sktcd2Ws-_Cg',
+  authDomain: 'kolossmark.firebaseapp.com',
+  projectId: 'kolossmark',
+  storageBucket: 'kolossmark.firebasestorage.app',
+  messagingSenderId: '135941693324',
+  appId: '1:135941693324:web:9c019137f8a3c7b8f380a9',
+})
+
+export const auth = getAuth(app)
+export const db = getFirestore(app)
+const functions = getFunctions(app, 'europe-west3')
+
+if (import.meta.env.VITE_USE_EMULATORS === 'true') {
+  connectAuthEmulator(auth, 'http://127.0.0.1:9099', { disableWarnings: true })
+  connectFirestoreEmulator(db, '127.0.0.1', 8080)
+  connectFunctionsEmulator(functions, '127.0.0.1', 5001)
+}
+
+export const api = {
+  joinWorld: httpsCallable<{ name: string; colossusName: string }, { ok: true }>(functions, 'joinWorld'),
+  build: httpsCallable<{ building: string }, { ok: true }>(functions, 'build'),
+  sync: httpsCallable<void, { ok: true }>(functions, 'sync'),
+}
+
+/** Lesbare Fehlermeldung aus Firebase-Fehlern. */
+export function errMsg(e: unknown): string {
+  const m = (e as { message?: string })?.message ?? String(e)
+  return m.replace(/^Firebase: /, '').replace(/\s*\(.*\)\.?$/, '')
+}

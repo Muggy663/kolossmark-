@@ -118,13 +118,13 @@ export function generateSystem(seed: number) {
   ]
 
   const syll = ['Gor', 'Ath', 'Mul', 'Vex', 'Ran', 'Tor', 'Ul', 'Bri', 'Sag', 'Hel']
-  const owners = ['Nova', 'Kraal', 'Seren', 'Ixo', 'Mira', 'Bastion', 'Lyr', 'Tekk']
-  const colossi: Colossus[] = Array.from({ length: 24 }, (_, i) => {
+  // Wilde Kolosse ohne Besitzer (später NPC-Ziele für Raubzüge)
+  const colossi: Colossus[] = Array.from({ length: 16 }, (_, i) => {
     const dir = r() < 0.7 ? 1 : -1
     return {
-      id: `c${i}`,
       name: syll[Math.floor(r() * syll.length)] + syll[Math.floor(r() * syll.length)].toLowerCase() + 'oth',
-      owner: owners[i % owners.length],
+      id: `wild${i}`,
+      owner: '',
       baseRadius: 200 + r() * 650,
       wobble: 40 + r() * 120,
       wobblePeriodH: 6 + r() * 18,
@@ -139,3 +139,23 @@ export function generateSystem(seed: number) {
 }
 
 export type GameSystem = ReturnType<typeof generateSystem>
+
+export const WORLD_ID = 'seraph7'
+export const WORLD_SEED = 1337
+
+/** Erzeugt die Bahn eines neuen Spieler-Kolosses. Index = laufende Nummer der Anmeldung. */
+export function makePlayerColossus(index: number, id: string, name: string, owner: string): Colossus {
+  const r = rng(WORLD_SEED * 31 + index * 7919)
+  return {
+    id,
+    name,
+    owner,
+    baseRadius: 230 + r() * 600,
+    wobble: 60 + r() * 100,
+    wobblePeriodH: 8 + r() * 16,
+    periodH: (r() < 0.75 ? 1 : -1) * (60 + r() * 100),
+    phase: r() * TAU,
+    size: 14,
+    hue: Math.floor(r() * 360),
+  }
+}
