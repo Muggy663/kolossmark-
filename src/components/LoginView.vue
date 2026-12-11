@@ -5,6 +5,7 @@ import {
   GoogleAuthProvider, sendPasswordResetEmail,
 } from 'firebase/auth'
 import { auth, errMsg } from '../firebase'
+import { APP_VERSION } from '../version'
 
 const mode = ref<'login' | 'register'>('login')
 const email = ref('')
@@ -32,6 +33,7 @@ const reset = () => run(async () => {
     <form class="card" @submit.prevent="submit">
       <h1>KOLOSSMARK</h1>
       <p class="tag">Baue deine Stadt auf dem Rücken eines Sternenkolosses.</p>
+      <p class="alpha">🧪 Alpha v{{ APP_VERSION }} · Community-Projekt in Entwicklung · Spielstände können zurückgesetzt werden</p>
       <input v-model="email" type="email" placeholder="E-Mail" autocomplete="email" required />
       <input v-model="password" type="password" placeholder="Passwort (mind. 6 Zeichen)"
         :autocomplete="mode === 'login' ? 'current-password' : 'new-password'" minlength="6" required />

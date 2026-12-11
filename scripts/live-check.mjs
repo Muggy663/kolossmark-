@@ -32,6 +32,8 @@ try {
   await page.fill('input[placeholder="Name deines Kolosses"]', 'Testwal')
   await page.click('button[type=submit]')
   await page.waitForSelector('aside.base', { timeout: 30000 })
+  await page.waitForSelector('text=Willkommen in der Alpha', { timeout: 10000 })
+  await page.click('text=Verstanden')
   await page.waitForTimeout(1500)
   await page.screenshot({ path: 'test-output/live-2-game.png' })
   await page.click('aside.base li:first-child button')

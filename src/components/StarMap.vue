@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { onMounted, onBeforeUnmount, ref, computed } from 'vue'
+import { onMounted, onBeforeUnmount, ref, computed, watch } from 'vue'
+import { gameNow } from '../clock'
 import {
   generateSystem, planetPos, colossusPos, intercept, rng, HOUR, WORLD_SEED,
   type Colossus, type Vec,
@@ -19,7 +20,10 @@ const canvas = ref<HTMLCanvasElement | null>(null)
 const selected = ref<Colossus | null>(null)
 const timeScale = ref(1)            // 1 = Echtzeit; höhere Werte sind nur eine Vorschau
 const fleetSpeed = 220               // Einheiten pro Stunde
-let simTime = Date.now()
+// Spielzeit = Serverzeit + optionaler Vorschau-Versatz (nur Anzeige)
+let previewOffset = 0
+let simTime = gameNow()
+const previewMs = ref(0)
 const simNow = ref(simTime)
 let lastFrame = performance.now()
 let raf = 0
@@ -186,8 +190,10 @@ function frame(now: number) {
   if (!el) return
   const dt = now - lastFrame
   lastFrame = now
-  simTime += dt * timeScale.value
+  previewOffset += dt * (timeScale.value - 1)
+  simTime = gameNow() + previewOffset
   simNow.value = simTime
+  previewMs.value = previewOffset
   if (now - lastIntercept > 250) { lastIntercept = now; interceptTick.value++ }
 
   if (!focused && props.myId && props.players.some((c) => c.id === props.myId)) {
@@ -392,7 +398,9 @@ function focusMe() {
   const shift = el && el.clientWidth < 700 ? el.clientHeight * 0.22 : 0
   cam.y = p.y + shift / cam.zoom
 }
-function resetTime() { timeScale.value = 1; simTime = Date.now() }
+function resetTime() { timeScale.value = 1; previewOffset = 0; simTime = gameNow() }
+// Zurück auf Echtzeit = auch zurück zum Jetzt-Zeitpunkt
+watch(timeScale, (v) => { if (v === 1) resetTime() })
 
 onMounted(() => { raf = requestAnimationFrame(frame) })
 onBeforeUnmount(() => cancelAnimationFrame(raf))
@@ -424,12 +432,12 @@ const fmtTime = (t: number) => new Date(t).toLocaleString('de-DE', { weekday: 's
           <option :value="3600">3600×</option>
         </select>
       </label>
-      <button v-if="timeScale !== 1 || Math.abs(simNow - Date.now()) > 5000" @click="resetTime">Jetzt</button>
+      <button v-if="timeScale !== 1 || Math.abs(previewMs) > 5000" @click="resetTime">Jetzt</button>
       <slot name="toolbar" />
     </div>
     <slot />
-    <div v-if="Math.abs(simNow - Date.now()) > 60_000" class="hud preview">
-      🔭 Kartenvorschau: {{ simNow > Date.now() ? '+' : '−' }}{{ fmtOffset(Math.abs(simNow - Date.now())) }} ·
+    <div v-if="Math.abs(previewMs) > 60_000" class="hud preview">
+      🔭 Kartenvorschau: {{ previewMs > 0 ? '+' : '−' }}{{ fmtOffset(Math.abs(previewMs)) }} ·
       nur Anzeige – Bauen und Rohstoffe laufen in Echtzeit
       <button @click="resetTime">Zurück zu jetzt</button>
     </div>

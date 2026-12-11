@@ -5,7 +5,7 @@ import { RESOURCE_KEYS } from '../../src/shared/economy'
 import {
   HERD_COST, HERD_MAX_MEMBERS, HERD_NAME_RE, HERD_TAG_RE, HERD_DESC_MAX, roleOf, type Herd,
 } from '../../src/shared/herds'
-import { db, herdRef, playerRef, colossusRef, requireAuth, stateFields, loadPlayer, type PlayerDoc } from './common'
+import { db, herdRef, playerRef, colossusRef, requireAuth, stateFields, loadPlayer, checkSession, type PlayerDoc } from './common'
 
 const herds = db.collection('herds')
 const tagRef = (tag: string) => db.doc(`herdTags/${tag}`)
@@ -75,7 +75,7 @@ export const createHerd = onCall(async (req) => {
   await db.runTransaction(async (tx) => {
     const now = Date.now()
     const [tagDoc, nameDoc] = await Promise.all([tx.get(tagRef(tag)), tx.get(herdNameRef(name))])
-    const { doc, state } = await loadPlayer(tx, uid, now)
+    const { doc, state } = await loadPlayer(tx, uid, now, req)
     if (doc.herdId) throw new HttpsError('failed-precondition', 'Du bist bereits in einer Herde.')
     if (tagDoc.exists) throw new HttpsError('already-exists', 'Dieses Kürzel ist vergeben.')
     if (nameDoc.exists) throw new HttpsError('already-exists', 'Dieser Herdenname ist vergeben.')
@@ -107,6 +107,7 @@ export const joinHerd = onCall(async (req) => {
     const [h, p] = await Promise.all([getHerd(tx, herdId), tx.get(playerRef(uid))])
     const doc = p.data() as PlayerDoc | undefined
     if (!doc) throw new HttpsError('failed-precondition', 'Kein Spielstand vorhanden.')
+    checkSession(doc, req)
     if (doc.herdId) throw new HttpsError('failed-precondition', 'Du bist bereits in einer Herde.')
     if (h.members.length >= HERD_MAX_MEMBERS) throw new HttpsError('failed-precondition', 'Die Herde ist voll.')
     if (h.open) {
@@ -142,6 +143,7 @@ export const leaveHerd = onCall(async (req) => {
   await db.runTransaction(async (tx) => {
     const doc = (await tx.get(playerRef(uid))).data() as PlayerDoc | undefined
     if (!doc?.herdId) throw new HttpsError('failed-precondition', 'Du bist in keiner Herde.')
+    checkSession(doc, req)
     const h = await getHerd(tx, doc.herdId)
     removeMember(tx, h, uid)
   })
@@ -155,6 +157,7 @@ export const kickHerdMember = onCall(async (req) => {
   await db.runTransaction(async (tx) => {
     const doc = (await tx.get(playerRef(uid))).data() as PlayerDoc | undefined
     if (!doc?.herdId) throw new HttpsError('failed-precondition', 'Du bist in keiner Herde.')
+    checkSession(doc, req)
     const h = await getHerd(tx, doc.herdId)
     if (!h.members.includes(target) || target === uid) throw new HttpsError('invalid-argument', 'Ungültiges Mitglied.')
     const me = roleOf(h, uid), them = roleOf(h, target)
@@ -175,6 +178,7 @@ export const setHerdRole = onCall(async (req) => {
   await db.runTransaction(async (tx) => {
     const doc = (await tx.get(playerRef(uid))).data() as PlayerDoc | undefined
     if (!doc?.herdId) throw new HttpsError('failed-precondition', 'Du bist in keiner Herde.')
+    checkSession(doc, req)
     const h = await getHerd(tx, doc.herdId)
     if (h.leader !== uid) throw new HttpsError('permission-denied', 'Nur der Anführer vergibt Ränge.')
     if (!h.members.includes(target) || target === uid) throw new HttpsError('invalid-argument', 'Ungültiges Mitglied.')
@@ -193,6 +197,7 @@ export const updateHerd = onCall(async (req) => {
   await db.runTransaction(async (tx) => {
     const doc = (await tx.get(playerRef(uid))).data() as PlayerDoc | undefined
     if (!doc?.herdId) throw new HttpsError('failed-precondition', 'Du bist in keiner Herde.')
+    checkSession(doc, req)
     const h = await getHerd(tx, doc.herdId)
     if (h.leader !== uid) throw new HttpsError('permission-denied', 'Nur der Anführer kann die Herde bearbeiten.')
     const upd: Record<string, string | boolean> = {}

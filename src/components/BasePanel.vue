@@ -1,5 +1,8 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
+import ColossusView from './ColossusView.vue'
+import { toast } from '../toast'
+import { UNITS, UNIT_KEYS, type UnitKey } from '../shared/units'
 import {
   BUILDINGS, BUILDING_KEYS, RESOURCE_KEYS, cost, buildTime, capacity,
   baseProduction, beltAt, BELT_BONUS, type BuildingKey, type PlayerState,
@@ -44,15 +47,52 @@ function affordable(b: BuildingKey) {
   return RESOURCE_KEYS.every((k) => props.live.res[k] >= c[k])
 }
 
+const queueProgress = computed(() => {
+  const q = props.live.queue
+  if (!q) return 0
+  const total = buildTime(q.building, q.level, props.live.buildings.nervenzentrum)
+  return Math.max(0, Math.min(1, 1 - (q.finishAt - props.now) / total))
+})
+const view = ref<InstanceType<typeof ColossusView> | null>(null)
+const launching = ref<{ b: BuildingKey; text: string; id: number } | null>(null)
+
 async function doBuild(b: BuildingKey) {
   error.value = ''; busy.value = true
-  try { await api.build({ building: b }) } catch (e) { error.value = errMsg(e) } finally { busy.value = false }
+  const c = cost(b, props.live.buildings[b] + 1)
+  try {
+    await api.build({ building: b })
+    launching.value = {
+      b, id: Date.now(),
+      text: RESOURCE_KEYS.filter((k) => c[k]).map((k) => `−${fmt(c[k])} ${labels[k]}`).join('  '),
+    }
+    setTimeout(() => { if (launching.value?.b === b) launching.value = null }, 1600)
+    view.value?.startBuild(b)
+  } catch (e) { error.value = errMsg(e) } finally { busy.value = false }
 }
+
+// Fertige Ausbauten und geschlüpfte Einheiten feiern
+watch(() => BUILDING_KEYS.map((k) => props.live.buildings[k]), (lv, old) => {
+  if (!old) return
+  BUILDING_KEYS.forEach((k, i) => {
+    if (lv[i] > old[i]) {
+      view.value?.celebrate(k)
+      toast(`✨ ${BUILDINGS[k].name} Stufe ${lv[i]}`, 'Ausbau abgeschlossen!', 'epic')
+    }
+  })
+})
+const unitCount = (k: UnitKey) => UNITS[k].kind === 'ship'
+  ? props.live.ships[k as keyof PlayerState['ships']] : props.live.defense[k as keyof PlayerState['defense']]
+watch(() => UNIT_KEYS.map(unitCount), (now, old) => {
+  if (!old) return
+  const born = UNIT_KEYS.map((k, i) => ({ k, n: now[i] - old[i] })).filter((x) => x.n > 0)
+  if (born.length) toast('🐣 Zucht abgeschlossen', born.map((x) => `+${x.n} ${UNITS[x.k].name}`).join(', '), 'success', 3000)
+})
 </script>
 
 <template>
   <aside class="base">
     <h2>{{ colossus.name }}</h2>
+    <ColossusView ref="view" :live="live" :hue="colossus.hue" :now="now" />
     <p class="sub">
       <template v-if="belt">Im {{ belt.name }}: ×{{ BELT_BONUS }} {{ labels[belt.resource] }}</template>
       <template v-else>Im freien Raum</template>
@@ -80,11 +120,13 @@ async function doBuild(b: BuildingKey) {
 
     <template v-if="tab === 'bau'">
       <div v-if="live.queue" class="queue">
-        Baue {{ BUILDINGS[live.queue.building].name }} Stufe {{ live.queue.level }}:
+        🏗 {{ BUILDINGS[live.queue.building].name }} → Stufe {{ live.queue.level }}
         <strong>{{ fmtDur(live.queue.finishAt - now) }}</strong>
+        <div class="pbar"><div class="pfill" :style="{ width: queueProgress * 100 + '%' }" /></div>
       </div>
       <ul class="blist">
-        <li v-for="b in BUILDING_KEYS" :key="b">
+        <li v-for="b in BUILDING_KEYS" :key="b" :class="{ launch: launching?.b === b, active: live.queue?.building === b }">
+          <span v-if="launching?.b === b" :key="launching.id" class="float">{{ launching.text }}</span>
           <div class="head">
             <strong>{{ BUILDINGS[b].name }}</strong>
             <span class="lvl">Stufe {{ live.buildings[b] }}</span>
@@ -137,8 +179,24 @@ h2 { margin: 0; color: #ffd76a; letter-spacing: 1px; }
 @keyframes pulse { to { background: #4a1018; } }
 .badge { margin-left: 3px; font-size: 10px; }
 .queue { background: rgba(255,215,106,0.12); border: 1px solid rgba(255,215,106,0.4); border-radius: 6px; padding: 6px 8px; margin-bottom: 10px; }
+.queue strong { float: right; color: #ffd76a; }
+.pbar { position: relative; height: 6px; margin-top: 6px; border-radius: 3px; background: rgba(0,0,0,0.45); overflow: hidden; }
+.pfill { height: 100%; border-radius: 3px; background: linear-gradient(90deg, #b8860b, #ffd76a); box-shadow: 0 0 8px #ffd76a; transition: width 1s linear; position: relative; overflow: hidden; }
+.pfill::after { content: ''; position: absolute; inset: 0; background: linear-gradient(100deg, transparent 20%, rgba(255,255,255,0.6) 50%, transparent 80%); animation: shimmer 1.6s infinite; }
+@keyframes shimmer { from { transform: translateX(-100%); } to { transform: translateX(100%); } }
 .blist { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; }
-.blist li { background: rgba(30,40,80,0.45); border-radius: 6px; padding: 8px; }
+.blist li { position: relative; background: rgba(30,40,80,0.45); border-radius: 6px; padding: 8px; border: 1px solid transparent; transition: border-color .3s, box-shadow .3s; }
+.blist li.active { border-color: rgba(255,215,106,0.5); background: linear-gradient(90deg, rgba(255,215,106,0.08), rgba(30,40,80,0.45) 60%); }
+.blist li.launch { animation: launch 1.2s ease-out; }
+@keyframes launch {
+  0% { box-shadow: 0 0 0 0 rgba(255,215,106,0.9); border-color: #ffd76a; transform: scale(1); }
+  15% { transform: scale(1.03); }
+  100% { box-shadow: 0 0 0 18px rgba(255,215,106,0); transform: scale(1); }
+}
+.float { position: absolute; right: 10px; top: 6px; color: #ff9a7a; font-weight: 700; font-size: 12px; pointer-events: none; text-shadow: 0 0 6px #000;
+  animation: floatUp 1.5s ease-out forwards; }
+@keyframes floatUp { from { opacity: 1; transform: translateY(0); } to { opacity: 0; transform: translateY(-34px); } }
+.blist li button:not(:disabled):hover { border-color: #ffd76a; box-shadow: 0 0 10px rgba(255,215,106,0.35); }
 .head { display: flex; justify-content: space-between; }
 .lvl { opacity: 0.7; }
 .desc { margin: 4px 0; opacity: 0.7; font-size: 12px; }

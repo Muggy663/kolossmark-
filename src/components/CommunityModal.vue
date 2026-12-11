@@ -1,0 +1,192 @@
+<script setup lang="ts">
+import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
+import { collection, limit, onSnapshot, orderBy, query } from 'firebase/firestore'
+import { api, db, errMsg, DEVICE } from '../firebase'
+import {
+  FEEDBACK_CATEGORIES, FEEDBACK_STATUS, FEEDBACK_TEXT_MAX, FEEDBACK_TITLE_MAX, ROADMAP, CHANGELOG,
+} from '../shared/community'
+import { APP_VERSION } from '../version'
+
+const props = defineProps<{ myId: string; initialTab?: Tab }>()
+const emit = defineEmits<{ close: [] }>()
+
+type Tab = 'ideen' | 'roadmap' | 'news' | 'about'
+const tab = ref<Tab>(props.initialTab ?? 'ideen')
+
+interface Item {
+  id: string; author: string; authorName: string; category: string; title: string; text: string
+  status: string; votes: number; voters: string[]; createdAt: number; version: string
+}
+const sort = ref<'votes' | 'createdAt'>('votes')
+const filter = ref('')
+const items = ref<Item[]>([])
+const loadErr = ref('')
+let unsub = () => {}
+watch(sort, (s) => {
+  unsub()
+  unsub = onSnapshot(query(collection(db, 'feedback'), orderBy(s, 'desc'), limit(100)),
+    (snap) => { items.value = snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<Item, 'id'>) })) },
+    (e) => { loadErr.value = e.message })
+}, { immediate: true })
+onBeforeUnmount(() => unsub())
+
+const shown = computed(() => filter.value ? items.value.filter((i) => i.category === filter.value) : items.value)
+const cat = (k: string) => FEEDBACK_CATEGORIES.find((c) => c.key === k) ?? FEEDBACK_CATEGORIES[4]
+const status = (k: string) => FEEDBACK_STATUS[k] ?? FEEDBACK_STATUS.neu
+
+const form = reactive({ category: 'idee', title: '', text: '' })
+const showForm = ref(false)
+const busy = ref(false)
+const error = ref('')
+const info = ref('')
+async function submit() {
+  busy.value = true; error.value = ''; info.value = ''
+  try {
+    await api.submitFeedback({ ...form, version: APP_VERSION, device: `${DEVICE} · ${navigator.userAgent.slice(0, 80)}` })
+    form.title = ''; form.text = ''; showForm.value = false
+    info.value = 'Danke! Dein Beitrag ist auf der Tafel.'
+    sort.value = 'createdAt'
+  } catch (e) { error.value = errMsg(e) } finally { busy.value = false }
+}
+async function vote(i: Item) {
+  try { await api.voteFeedback({ id: i.id }) } catch (e) { error.value = errMsg(e) }
+}
+const date = (t: number) => new Date(t).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit' })
+const roadmapLabel = { fertig: '✅ Fertig', arbeit: '🔨 In Arbeit', geplant: '🗓 Geplant', idee: '💭 Idee' }
+</script>
+
+<template>
+  <div class="overlay" @click.self="emit('close')">
+    <div class="modal">
+      <button class="x" @click="emit('close')">×</button>
+      <h2>Kolossmark Community <span class="ver">v{{ APP_VERSION }} · Alpha</span></h2>
+      <nav class="tabs">
+        <button :class="{ on: tab === 'ideen' }" @click="tab = 'ideen'">💡 Ideen & Feedback</button>
+        <button :class="{ on: tab === 'roadmap' }" @click="tab = 'roadmap'">🗺 Roadmap</button>
+        <button :class="{ on: tab === 'news' }" @click="tab = 'news'">📜 Neuigkeiten</button>
+        <button :class="{ on: tab === 'about' }" @click="tab = 'about'">ℹ Alpha</button>
+      </nav>
+
+      <section v-if="tab === 'ideen'">
+        <p class="lead">Kolossmark entsteht gemeinsam mit euch. Reicht Ideen ein, meldet Fehler und stimmt ab –
+          die beliebtesten Vorschläge wandern auf die Roadmap.</p>
+        <div class="bar">
+          <button class="primary" @click="showForm = !showForm">{{ showForm ? 'Abbrechen' : '＋ Neuer Beitrag' }}</button>
+          <select v-model="sort"><option value="votes">Beliebteste</option><option value="createdAt">Neueste</option></select>
+          <select v-model="filter">
+            <option value="">Alle Kategorien</option>
+            <option v-for="c in FEEDBACK_CATEGORIES" :key="c.key" :value="c.key">{{ c.label }}</option>
+          </select>
+        </div>
+        <form v-if="showForm" class="form" @submit.prevent="submit">
+          <div class="cats">
+            <label v-for="c in FEEDBACK_CATEGORIES" :key="c.key" :class="{ on: form.category === c.key }" :style="{ '--c': c.color }">
+              <input v-model="form.category" type="radio" :value="c.key" /> {{ c.label }}
+            </label>
+          </div>
+          <input v-model="form.title" :maxlength="FEEDBACK_TITLE_MAX" placeholder="Kurzer Titel" required />
+          <textarea v-model="form.text" :maxlength="FEEDBACK_TEXT_MAX" rows="5" required
+            placeholder="Beschreibe deine Idee oder den Fehler. Bei Fehlern: Was hast du gemacht, was ist passiert?" />
+          <button class="primary" :disabled="busy">Absenden</button>
+        </form>
+        <p v-if="error" class="err">{{ error }}</p>
+        <p v-if="info" class="ok">{{ info }}</p>
+        <p v-if="loadErr" class="err">{{ loadErr }}</p>
+        <p v-if="!shown.length" class="empty">Noch keine Beiträge – sei der Erste!</p>
+        <ul class="list">
+          <li v-for="i in shown" :key="i.id">
+            <button :class="['vote', { on: i.voters?.includes(myId) }]" :title="i.voters?.includes(myId) ? 'Stimme zurückziehen' : 'Dafür stimmen'" @click="vote(i)">
+              ▲<strong>{{ i.votes }}</strong>
+            </button>
+            <div class="body">
+              <div class="meta">
+                <span class="cat" :style="{ color: cat(i.category).color }">{{ cat(i.category).label }}</span>
+                <span class="st" :style="{ color: status(i.status).color, borderColor: status(i.status).color }">{{ status(i.status).label }}</span>
+                <span class="by">{{ i.authorName }} · {{ date(i.createdAt) }}</span>
+              </div>
+              <strong class="title">{{ i.title }}</strong>
+              <p class="text">{{ i.text }}</p>
+            </div>
+          </li>
+        </ul>
+      </section>
+
+      <section v-else-if="tab === 'roadmap'">
+        <ul class="road">
+          <li v-for="r in ROADMAP" :key="r.title" :class="r.status">
+            <span class="rs">{{ roadmapLabel[r.status] }}</span>
+            <strong>{{ r.title }}</strong>
+            <p>{{ r.desc }}</p>
+          </li>
+        </ul>
+      </section>
+
+      <section v-else-if="tab === 'news'">
+        <div v-for="c in CHANGELOG" :key="c.version" class="cl">
+          <h3>v{{ c.version }} <span>{{ c.date }}</span></h3>
+          <ul><li v-for="it in c.items" :key="it">{{ it }}</li></ul>
+        </div>
+      </section>
+
+      <section v-else class="about">
+        <h3>🧪 Das ist eine Alpha-Version</h3>
+        <ul>
+          <li>Kolossmark befindet sich in früher Entwicklung. Es gibt Fehler, und Werte ändern sich oft.</li>
+          <li><strong>Spielstände können zurückgesetzt werden</strong>, wenn sich grundlegende Regeln ändern.</li>
+          <li>Neue Versionen erscheinen häufig – oft mehrmals pro Woche.</li>
+          <li>Dein Feedback entscheidet mit, wohin sich das Spiel entwickelt.</li>
+        </ul>
+        <h3>Fair Play</h3>
+        <ul>
+          <li>Ein Konto pro Person. Pro Konto ist immer nur ein Gerät aktiv.</li>
+          <li>Kein Ausnutzen von Fehlern – bitte meldet sie stattdessen auf der Tafel.</li>
+          <li>Freundlicher Umgangston im Herdenchat.</li>
+        </ul>
+        <p class="ver2">Version {{ APP_VERSION }}</p>
+      </section>
+    </div>
+  </div>
+</template>
+
+<style scoped>
+.overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.7); z-index: 25; display: flex; align-items: center; justify-content: center; padding: 10px; }
+.modal { position: relative; width: min(760px, 100%); max-height: 100%; overflow-y: auto; background: #0a0f24; border: 1px solid rgba(120,160,255,0.35);
+  border-radius: 12px; padding: 18px; color: #dfe7ff; font: 13px system-ui; box-shadow: 0 0 60px rgba(120,80,255,0.2); box-sizing: border-box; }
+.x { position: absolute; top: 10px; right: 12px; background: none; border: none; color: #dfe7ff; font-size: 22px; cursor: pointer; }
+h2 { margin: 0 0 12px; color: #ffd76a; letter-spacing: 1px; }
+.ver { font-size: 12px; color: #ff8ae0; letter-spacing: 0; font-weight: 400; margin-left: 6px; }
+.tabs { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 12px; }
+button, select { background: #1a2348; color: #dfe7ff; border: 1px solid #3a4a8a; border-radius: 6px; padding: 6px 10px; cursor: pointer; font: inherit; }
+.tabs button.on { border-color: #ffd76a; color: #ffd76a; }
+.primary { border-color: #ffd76a; color: #ffd76a; background: #3a2e08; }
+.lead { opacity: 0.8; margin-top: 0; }
+.bar { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 10px; }
+.form { display: grid; gap: 8px; background: rgba(30,40,80,0.4); padding: 10px; border-radius: 8px; margin-bottom: 10px; }
+.form input, .form textarea { background: #0d1430; color: #fff; border: 1px solid #3a4a8a; border-radius: 6px; padding: 8px; font: inherit; }
+.cats { display: flex; flex-wrap: wrap; gap: 6px; }
+.cats label { border: 1px solid #3a4a8a; border-radius: 14px; padding: 4px 10px; cursor: pointer; }
+.cats label.on { border-color: var(--c); color: var(--c); box-shadow: 0 0 10px color-mix(in srgb, var(--c) 40%, transparent); }
+.cats input { display: none; }
+.list { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; }
+.list li { display: flex; gap: 10px; background: rgba(30,40,80,0.4); border-radius: 8px; padding: 10px; }
+.vote { display: grid; justify-items: center; min-width: 46px; align-content: center; padding: 4px; }
+.vote strong { font-size: 16px; }
+.vote.on { border-color: #7dffb0; color: #7dffb0; background: rgba(125,255,176,0.12); }
+.body { flex: 1; min-width: 0; }
+.meta { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; font-size: 11px; }
+.st { border: 1px solid; border-radius: 10px; padding: 0 6px; }
+.by { opacity: 0.6; }
+.title { display: block; margin: 4px 0 2px; font-size: 14px; }
+.text { margin: 0; opacity: 0.85; white-space: pre-wrap; word-break: break-word; }
+.empty { opacity: 0.6; }
+.road { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; }
+.road li { background: rgba(30,40,80,0.4); border-left: 3px solid #3a4a8a; border-radius: 6px; padding: 8px 10px; }
+.road li.fertig { border-color: #7dffb0; } .road li.arbeit { border-color: #ffd76a; } .road li.geplant { border-color: #7fe3ff; } .road li.idee { border-color: #ff8ae0; }
+.road p { margin: 3px 0 0; opacity: 0.8; }
+.rs { float: right; font-size: 11px; opacity: 0.8; }
+.cl h3 { margin: 10px 0 4px; color: #7fe3ff; } .cl h3 span { font-size: 11px; opacity: 0.6; font-weight: 400; }
+.cl ul, .about ul { margin: 0; padding-left: 18px; display: grid; gap: 3px; }
+.about h3 { color: #ff8ae0; margin: 6px 0; }
+.ver2 { opacity: 0.5; margin-top: 14px; }
+.err { color: #ff8a8a; } .ok { color: #7dffb0; }
+</style>

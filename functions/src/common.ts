@@ -18,6 +18,15 @@ export const herdRef = (id: string) => db.doc(`herds/${id}`)
 
 export type PlayerDoc = PlayerState & {
   name: string; colossusId: string; protectedUntil?: number; herdId?: string | null
+  session?: { id: string; at: number; device: string } | null
+}
+
+/** Nur das zuletzt angemeldete Gerät darf handeln. Ohne registrierte Sitzung (z. B. Tests) keine Prüfung. */
+export function checkSession(doc: PlayerDoc, req: CallableRequest) {
+  const active = doc.session?.id
+  if (active && req.data?.session !== active) {
+    throw new HttpsError('failed-precondition', 'SESSION: Du spielst gerade auf einem anderen Gerät.')
+  }
 }
 
 export function requireAuth(req: CallableRequest): string {
@@ -42,11 +51,15 @@ async function loadAllies(tx: Transaction, uid: string, herdId: string | null | 
   return snaps.filter((s) => s.exists).map((s) => s.data() as Colossus)
 }
 
-/** Lädt einen Spieler und bringt seinen Stand auf `now`. Nur Lesezugriffe (vor allen Schreibzugriffen aufrufen). */
-export async function loadPlayer(tx: Transaction, uid: string, now: number) {
+/**
+ * Lädt einen Spieler und bringt seinen Stand auf `now`. Nur Lesezugriffe (vor allen Schreibzugriffen aufrufen).
+ * Mit `req` wird geprüft, dass die Aktion vom aktuell aktiven Gerät kommt.
+ */
+export async function loadPlayer(tx: Transaction, uid: string, now: number, req?: CallableRequest) {
   const [p, c] = await Promise.all([tx.get(playerRef(uid)), tx.get(colossusRef(uid))])
   if (!p.exists || !c.exists) throw new HttpsError('failed-precondition', 'Kein Spielstand vorhanden.')
   const doc = p.data() as PlayerDoc
+  if (req) checkSession(doc, req)
   const colossus = c.data() as Colossus
   const allies = await loadAllies(tx, uid, doc.herdId)
   return { doc, colossus, allies, state: resolve(doc, colossus, belts, now, allies) }

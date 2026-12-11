@@ -15,6 +15,8 @@ body { font-family: system-ui, sans-serif; color: #dfe7ff; }
 }
 .card h1 { margin: 0; text-align: center; letter-spacing: 6px; color: #ffd76a; font-size: 26px; }
 .card .tag { margin: 0 0 8px; text-align: center; opacity: 0.75; font-size: 14px; }
+.card .alpha { margin: -4px 0 8px; text-align: center; font-size: 11px; color: #ffc4f0; background: rgba(122,42,106,0.25);
+  border: 1px solid rgba(255,138,224,0.35); border-radius: 6px; padding: 5px 8px; }
 .card input {
   padding: 10px; border-radius: 6px; border: 1px solid #3a4a8a; background: #0d1430; color: #fff; font-size: 15px;
 }

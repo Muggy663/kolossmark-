@@ -31,7 +31,11 @@ async function joinGame(page, tag) {
   await page.fill('input[placeholder="Name deines Kolosses"]', 'Sternwal')
   await page.click('button[type=submit]')
   await page.waitForSelector('aside.base', { timeout: 30000 })
+  await page.waitForSelector('text=Willkommen in der Alpha', { timeout: 10000 })
+  await shot(page, `${tag}-0-alpha`)
+  await page.click('text=Verstanden')
   const snap = await adb.collection('players').where('name', '==', `Pilot${rnd}`).get()
+  page.creds = { email: `ui${rnd}@test.de`, password: 'geheim123' }
   return snap.docs[0].id
 }
 
@@ -52,6 +56,13 @@ async function desktop() {
   const uid = await joinGame(page, 'desktop')
   await page.waitForTimeout(1000)
   await shot(page, 'desktop-1-game')
+  // Ausbau mit Animation
+  await page.click('aside.base li:first-child button')
+  await page.waitForSelector('.blist li.launch', { timeout: 20000 })
+  await page.waitForTimeout(500)
+  await shot(page, 'desktop-1b-build-anim')
+  await page.waitForTimeout(1800)
+  await shot(page, 'desktop-1c-scaffold')
 
   await adb.doc(`players/${uid}`).update({
     'buildings.werft': 3, ships: { jaeger: 150, frachter: 8, lanze: 10 },
@@ -113,6 +124,36 @@ async function desktop() {
   await page.waitForTimeout(500)
   await shot(page, 'desktop-9-herd')
   console.log(`[desktop] Herde: ${(await page.textContent('.herd h3'))?.trim()}`)
+
+  // Community-Tafel
+  await page.click('text=💬 Feedback & Ideen')
+  await page.click('text=＋ Neuer Beitrag')
+  await page.fill('.form input[placeholder="Kurzer Titel"]', 'Kolosse sollen singen')
+  await page.fill('.form textarea', 'Ein Gesang, der Verbündete herbeiruft. Wäre episch!')
+  await page.click('.form button.primary')
+  await page.waitForSelector('text=Danke! Dein Beitrag', { timeout: 15000 })
+  await page.waitForSelector('.list li', { timeout: 10000 })
+  await shot(page, 'desktop-10-community')
+  await page.click('text=🗺 Roadmap')
+  await shot(page, 'desktop-11-roadmap')
+  await page.click('.modal .x')
+
+  // Zweites Gerät mit demselben Konto: erstes Gerät wird gesperrt
+  const ctx2 = await browser.newContext({ viewport: { width: 390, height: 844 } })
+  const p2 = await ctx2.newPage()
+  await p2.goto(APP_URL)
+  await p2.waitForSelector('form.card')
+  await p2.fill('input[type=email]', page.creds.email)
+  await p2.fill('input[type=password]', page.creds.password)
+  await p2.click('button[type=submit]')
+  await p2.waitForSelector('aside.base', { timeout: 30000 })
+  await page.waitForSelector('text=Auf anderem Gerät aktiv', { timeout: 15000 })
+  await shot(page, 'desktop-12-other-device')
+  console.log('[desktop] Gerätewechsel erkannt: true')
+  await page.click('text=Hier weiterspielen')
+  await p2.waitForSelector('text=Auf anderem Gerät aktiv', { timeout: 15000 })
+  console.log('[desktop] Zurückholen funktioniert: true')
+  await ctx2.close()
   await page.close()
 }
 

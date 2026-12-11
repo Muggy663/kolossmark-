@@ -23,6 +23,7 @@ import {
 setGlobalOptions({ region: 'europe-west3', maxInstances: 10 })
 
 export * from './herds'
+export * from './community'
 
 const wildById = new Map(system.colossi.map((c) => [c.id, c]))
 const wildRef = (id: string) => worldRef.collection('wild').doc(id)
@@ -84,7 +85,7 @@ export const build = onCall(async (req) => {
   if (!BUILDING_KEYS.includes(b)) throw new HttpsError('invalid-argument', 'Unbekanntes Gebäude.')
   await db.runTransaction(async (tx) => {
     const now = Date.now()
-    const { state } = await loadPlayer(tx, uid, now)
+    const { state } = await loadPlayer(tx, uid, now, req)
     const r = startBuild(state, b, now)
     if (r === 'busy') throw new HttpsError('failed-precondition', 'Es wird bereits gebaut.')
     if (r === 'resources') throw new HttpsError('failed-precondition', 'Nicht genug Rohstoffe.')
@@ -110,7 +111,7 @@ export const buildUnits = onCall(async (req) => {
   if (!UNIT_KEYS.includes(key)) throw new HttpsError('invalid-argument', UNIT_ERRORS.unknown)
   await db.runTransaction(async (tx) => {
     const now = Date.now()
-    const { state } = await loadPlayer(tx, uid, now)
+    const { state } = await loadPlayer(tx, uid, now, req)
     const r = orderUnits(state, key, count, now)
     if (typeof r === 'string') throw new HttpsError('failed-precondition', UNIT_ERRORS[r])
     tx.update(playerRef(uid), stateFields(r))
@@ -145,7 +146,7 @@ export const launchFleet = onCall(async (req) => {
     const now = Date.now()
     const wild = wildById.get(targetId)
     const targetCol = wild ? null : await tx.get(colossusRef(targetId))
-    const { doc, colossus, state } = await loadPlayer(tx, uid, now)
+    const { doc, colossus, state } = await loadPlayer(tx, uid, now, req)
 
     let target: Colossus
     if (wild) {
@@ -285,10 +286,10 @@ export const sync = onCall(async (req) => {
   await processDue(fleets.where('owner', '==', uid))
   await processDue(fleets.where('target', '==', uid))
   await db.runTransaction(async (tx) => {
-    const { state } = await loadPlayer(tx, uid, Date.now())
+    const { state } = await loadPlayer(tx, uid, Date.now(), req)
     tx.update(playerRef(uid), stateFields(state))
   })
-  return { ok: true }
+  return { ok: true, now: Date.now() }
 })
 
 /** Löst jede Minute alle fälligen Flotten auf, auch wenn niemand online ist. */

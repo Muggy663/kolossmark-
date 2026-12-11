@@ -1,7 +1,9 @@
+import { ref } from 'vue'
 import { initializeApp } from 'firebase/app'
 import { getAuth, connectAuthEmulator } from 'firebase/auth'
 import { getFirestore, connectFirestoreEmulator } from 'firebase/firestore'
 import { getFunctions, connectFunctionsEmulator, httpsCallable } from 'firebase/functions'
+import { setServerTime } from './clock'
 
 // Öffentliche Web-Konfiguration (kein Geheimnis, Zugriff wird über Security Rules geregelt).
 const app = initializeApp({
@@ -24,23 +26,49 @@ if (import.meta.env.MODE === 'emu') {
   connectFunctionsEmulator(functions, '127.0.0.1', 5001)
 }
 
+/** Kennung dieses Browser-Tabs. Nur das zuletzt aktivierte Gerät darf handeln. */
+export const SESSION_ID = crypto.randomUUID()
+export const DEVICE = /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent) ? 'Handy/Tablet' : 'PC'
+/** Wird true, sobald der Server meldet, dass ein anderes Gerät aktiv ist. */
+export const sessionLost = ref(false)
+
+/** Callable mit automatischer Sitzungskennung und Serverzeit-Abgleich. */
+function fn<Req extends object | void, Res>(name: string) {
+  const callable = httpsCallable<Record<string, unknown>, Res>(functions, name)
+  return async (data?: Req) => {
+    const t0 = Date.now()
+    try {
+      const r = await callable({ ...(data ?? {}), session: SESSION_ID })
+      const serverNow = (r.data as { now?: number } | null)?.now
+      if (typeof serverNow === 'number') setServerTime(serverNow, t0, Date.now())
+      return r
+    } catch (e) {
+      if (String((e as Error).message).startsWith('SESSION:')) sessionLost.value = true
+      throw e
+    }
+  }
+}
+
 export const api = {
-  joinWorld: httpsCallable<{ name: string; colossusName: string }, { ok: true }>(functions, 'joinWorld'),
-  build: httpsCallable<{ building: string }, { ok: true }>(functions, 'build'),
-  sync: httpsCallable<void, { ok: true }>(functions, 'sync'),
-  buildUnits: httpsCallable<{ unit: string; count: number }, { ok: true }>(functions, 'buildUnits'),
-  createHerd: httpsCallable<{ name: string; tag: string; open: boolean; description: string }, { ok: true; herdId: string }>(functions, 'createHerd'),
-  joinHerd: httpsCallable<{ herdId: string }, { ok: true; joined: boolean }>(functions, 'joinHerd'),
-  respondHerdRequest: httpsCallable<{ herdId: string; uid: string; accept: boolean }, { ok: true }>(functions, 'respondHerdRequest'),
-  leaveHerd: httpsCallable<void, { ok: true }>(functions, 'leaveHerd'),
-  kickHerdMember: httpsCallable<{ uid: string }, { ok: true }>(functions, 'kickHerdMember'),
-  setHerdRole: httpsCallable<{ uid: string; role: string }, { ok: true }>(functions, 'setHerdRole'),
-  updateHerd: httpsCallable<{ open?: boolean; description?: string }, { ok: true }>(functions, 'updateHerd'),
-  launchFleet: httpsCallable<{ target: string; ships: Record<string, number> }, { ok: true; fleetId: string }>(functions, 'launchFleet'),
+  joinWorld: fn<{ name: string; colossusName: string }, { ok: true }>('joinWorld'),
+  claimSession: fn<{ device: string }, { ok: true; now: number }>('claimSession'),
+  build: fn<{ building: string }, { ok: true }>('build'),
+  sync: fn<void, { ok: true; now: number }>('sync'),
+  buildUnits: fn<{ unit: string; count: number }, { ok: true }>('buildUnits'),
+  createHerd: fn<{ name: string; tag: string; open: boolean; description: string }, { ok: true; herdId: string }>('createHerd'),
+  joinHerd: fn<{ herdId: string }, { ok: true; joined: boolean }>('joinHerd'),
+  respondHerdRequest: fn<{ herdId: string; uid: string; accept: boolean }, { ok: true }>('respondHerdRequest'),
+  leaveHerd: fn<void, { ok: true }>('leaveHerd'),
+  kickHerdMember: fn<{ uid: string }, { ok: true }>('kickHerdMember'),
+  setHerdRole: fn<{ uid: string; role: string }, { ok: true }>('setHerdRole'),
+  updateHerd: fn<{ open?: boolean; description?: string }, { ok: true }>('updateHerd'),
+  launchFleet: fn<{ target: string; ships: Record<string, number> }, { ok: true; fleetId: string }>('launchFleet'),
+  submitFeedback: fn<{ category: string; title: string; text: string; version: string; device: string }, { ok: true; id: string }>('submitFeedback'),
+  voteFeedback: fn<{ id: string }, { ok: true; voted: boolean }>('voteFeedback'),
 }
 
 /** Lesbare Fehlermeldung aus Firebase-Fehlern. */
 export function errMsg(e: unknown): string {
   const m = (e as { message?: string })?.message ?? String(e)
-  return m.replace(/^Firebase: /, '').replace(/\s*\(.*\)\.?$/, '')
+  return m.replace(/^SESSION: /, '').replace(/^Firebase: /, '').replace(/\s*\(.*\)\.?$/, '')
 }

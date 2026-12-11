@@ -4,12 +4,17 @@ import { onAuthStateChanged, signOut, type User } from 'firebase/auth'
 import {
   collection, doc, limit, onSnapshot, orderBy, query, where, type Unsubscribe,
 } from 'firebase/firestore'
-import { api, auth, db, errMsg } from './firebase'
+import { api, auth, db, errMsg, SESSION_ID, DEVICE, sessionLost } from './firebase'
+import { APP_VERSION } from './version'
+import CommunityModal from './components/CommunityModal.vue'
+import ToastHost from './components/ToastHost.vue'
+import { toast } from './toast'
 import { generateSystem, WORLD_ID, WORLD_SEED, type Colossus } from './shared/world'
 import { resolve, type PlayerState } from './shared/economy'
 import type { Fleet, Report } from './shared/types'
 import type { Herd } from './shared/herds'
 import { fmtDur } from './format'
+import { gameNow } from './clock'
 import StarMap from './components/StarMap.vue'
 import LoginView from './components/LoginView.vue'
 import JoinView from './components/JoinView.vue'
@@ -17,7 +22,10 @@ import BasePanel from './components/BasePanel.vue'
 import AttackPanel from './components/AttackPanel.vue'
 import BattleReplay from './components/BattleReplay.vue'
 
-type PlayerDoc = PlayerState & { name: string; colossusId: string; protectedUntil?: number; herdId?: string | null }
+type PlayerDoc = PlayerState & {
+  name: string; colossusId: string; protectedUntil?: number; herdId?: string | null
+  session?: { id: string; at: number; device: string } | null
+}
 
 const { belts } = generateSystem(WORLD_SEED)
 const user = ref<User | null>(null)
@@ -34,9 +42,26 @@ let unsubHerd: Unsubscribe = () => {}
 const showBase = ref(true)
 const loadError = ref('')
 const syncError = ref('')
-const now = ref(Date.now())
+const now = ref(gameNow())
+const community = ref(false)
+const ALPHA_KEY = 'km-alpha-ack-0.5'
+const alphaAck = ref(localStorage.getItem(ALPHA_KEY) === '1')
+function ackAlpha() { localStorage.setItem(ALPHA_KEY, '1'); alphaAck.value = true }
+
+// Ein aktives Gerät pro Konto: beim Laden dieses Gerät aktivieren
+const claimed = ref(false)
+async function claim() {
+  try {
+    await api.claimSession({ device: DEVICE })
+    claimed.value = true
+    sessionLost.value = false
+  } catch (e) { syncError.value = errMsg(e) }
+}
+const otherDevice = computed(() => sessionLost.value ||
+  (claimed.value && !!player.value?.session && player.value.session.id !== SESSION_ID))
 
 let unsubs: Unsubscribe[] = []
+let claiming = false
 const stopListeners = () => { unsubs.forEach((u) => u()); unsubs = [] }
 
 const stopAuth = onAuthStateChanged(auth, (u) => { user.value = u; authReady.value = true })
@@ -46,11 +71,13 @@ watch(user, (u) => {
   player.value = null
   playerLoaded.value = false
   colossi.value = []; ownFleets.value = []; incomingFleets.value = []; reports.value = []
+  claimed.value = false
   if (!u) return
   const onErr = (e: Error) => { loadError.value = e.message }
   unsubs.push(onSnapshot(doc(db, 'players', u.uid), (s) => {
     player.value = s.exists() ? (s.data() as PlayerDoc) : null
     playerLoaded.value = true
+    if (player.value && !claimed.value && !claiming) { claiming = true; claim().finally(() => { claiming = false }) }
   }, onErr))
   unsubs.push(onSnapshot(collection(db, 'world', WORLD_ID, 'colossi'), (s) => {
     colossi.value = s.docs.map((d) => d.data() as Colossus)
@@ -85,13 +112,23 @@ const live = computed(() => player.value && myColossus.value ? resolve(player.va
 const nextIncoming = computed(() => incomingFleets.value
   .filter((f) => f.status === 'outbound').sort((a, b) => a.arriveAt - b.arriveAt)[0] ?? null)
 
+// Neue Angriffe sofort melden
+watch(() => incomingFleets.value.filter((f) => f.status === 'outbound').map((f) => f.id).join(), (ids, old) => {
+  if (old === undefined || !ids) return
+  const fresh = ids.split(',').filter((id) => !old.split(',').includes(id))
+  for (const id of fresh) {
+    const f = incomingFleets.value.find((x) => x.id === id)
+    if (f) toast('⚠ Angriff im Anflug!', `${f.ownerName} greift an – Einschlag in ${fmtDur(f.arriveAt - gameNow())}`, 'warn', 8000)
+  }
+})
+
 // Sekundentakt: Uhr weiterstellen und Server synchronisieren, wenn ein Ereignis fällig ist
 let syncing = false
 let lastSync = 0
 const timer = window.setInterval(async () => {
-  now.value = Date.now()
+  now.value = gameNow()
   const p = player.value
-  if (!p || syncing || now.value - lastSync < 3000) return
+  if (!p || syncing || otherDevice.value || now.value - lastSync < 3000) return
   const due = (p.queue && p.queue.finishAt <= now.value) ||
     fleets.value.some((f) => f.nextAt <= now.value)
   if (!due) return
@@ -113,7 +150,9 @@ onBeforeUnmount(() => { stopAuth(); stopListeners(); unsubHerd(); clearInterval(
       <button @click="showBase = !showBase">{{ showBase ? 'Basis ✕' : 'Basis' }}</button>
       <span v-if="nextIncoming" class="alarm">⚠ Angriff in {{ fmtDur(nextIncoming.arriveAt - now) }}</span>
       <span v-if="syncError" class="err small">{{ syncError }}</span>
+      <button class="community" @click="community = true">💬 Feedback & Ideen</button>
       <span class="who">{{ player.name }}</span>
+      <span class="badge" title="Alpha-Version" @click="community = true">ALPHA v{{ APP_VERSION }}</span>
       <button @click="signOut(auth)">Abmelden</button>
     </template>
     <template #target="{ target }">
@@ -125,10 +164,49 @@ onBeforeUnmount(() => { stopAuth(); stopListeners(); unsubHerd(); clearInterval(
       :herd="herd" :allies="allies" @replay="replay = $event" />
   </StarMap>
   <BattleReplay v-if="replay" :key="replay.id" :report="replay" @close="replay = null" />
+  <CommunityModal v-if="community && user" :my-id="user.uid" @close="community = false" />
+  <ToastHost />
+
+  <!-- Anderes Gerät aktiv -->
+  <div v-if="user && player && otherDevice" class="lock">
+    <div class="lockcard">
+      <h2>📱 Auf anderem Gerät aktiv</h2>
+      <p>Dein Koloss wird gerade von einem anderen Gerät aus gesteuert
+        <template v-if="player.session?.device">({{ player.session.device }})</template>.
+        Pro Konto ist immer nur ein Gerät aktiv.</p>
+      <button @click="claim">Hier weiterspielen</button>
+      <button class="ghost" @click="signOut(auth)">Abmelden</button>
+    </div>
+  </div>
+
+  <!-- Alpha-Hinweis beim ersten Besuch -->
+  <div v-if="user && player && !alphaAck && !otherDevice" class="lock">
+    <div class="lockcard alpha">
+      <h2>🧪 Willkommen in der Alpha!</h2>
+      <p>Kolossmark ist ein junges Community-Projekt (Version {{ APP_VERSION }}).</p>
+      <ul>
+        <li>Es gibt noch Fehler, Werte ändern sich häufig.</li>
+        <li><strong>Spielstände können zurückgesetzt werden.</strong></li>
+        <li>Deine Ideen gestalten das Spiel mit – über <em>💬 Feedback & Ideen</em> oben in der Leiste.</li>
+      </ul>
+      <button @click="ackAlpha">Verstanden – los geht's!</button>
+    </div>
+  </div>
 </template>
 
 <style scoped>
 .who { margin-left: auto; color: #ffd76a; }
+.community { border-color: #ff8ae0 !important; color: #ffc4f0 !important; }
+.badge { font-size: 10px; letter-spacing: 1px; padding: 2px 6px; border-radius: 4px; background: linear-gradient(90deg, #7a2a6a, #3a2a7a); color: #ffd0f4; cursor: pointer; }
+.lock { position: fixed; inset: 0; z-index: 40; background: rgba(2,3,10,0.8); display: flex; align-items: center; justify-content: center; padding: 16px; backdrop-filter: blur(4px); }
+.lockcard { max-width: 420px; background: #0a0f24; border: 1px solid #ffd76a; border-radius: 12px; padding: 22px; color: #dfe7ff; font: 14px system-ui; box-shadow: 0 0 50px rgba(255,215,106,0.2); display: grid; gap: 10px; }
+.lockcard h2 { margin: 0; color: #ffd76a; }
+.lockcard p, .lockcard ul { margin: 0; line-height: 1.45; }
+.lockcard ul { padding-left: 18px; }
+.lockcard button { padding: 10px; border-radius: 6px; border: 1px solid #ffd76a; background: #3a2e08; color: #ffd76a; font-size: 15px; cursor: pointer; }
+.lockcard button.ghost { border-color: #3a4a8a; background: #1a2348; color: #dfe7ff; font-size: 13px; }
+.lockcard.alpha { border-color: #ff8ae0; box-shadow: 0 0 50px rgba(255,138,224,0.25); }
+.lockcard.alpha h2 { color: #ff8ae0; }
 .alarm { color: #ff6a6a; font-weight: 700; animation: blink 1s infinite alternate; }
 .small { font-size: 12px; }
 .ally { color: #7dffb0; margin: 8px 0 0; }
