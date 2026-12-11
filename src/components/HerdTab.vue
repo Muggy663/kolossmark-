@@ -1,0 +1,193 @@
+<script setup lang="ts">
+import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
+import { collection, limit, onSnapshot, orderBy, query } from 'firebase/firestore'
+import { api, db, errMsg } from '../firebase'
+import {
+  HERD_COST, HERD_MAX_MEMBERS, RESONANCE_PER_ALLY, RESONANCE_MAX_ALLIES, RESONANCE_RANGE,
+  alliesInRange, roleOf, type Herd, type HerdRole,
+} from '../shared/herds'
+import type { Colossus } from '../shared/world'
+import type { PlayerState } from '../shared/economy'
+import { fmt } from '../format'
+import HerdChat from './HerdChat.vue'
+
+const props = defineProps<{
+  herd: Herd | null; myId: string; myName: string; live: PlayerState
+  colossus: Colossus; allies: Colossus[]; now: number
+}>()
+
+const error = ref('')
+const info = ref('')
+const busy = ref(false)
+async function run(fn: () => Promise<unknown>, okText = '') {
+  error.value = ''; info.value = ''; busy.value = true
+  try { await fn(); info.value = okText } catch (e) { error.value = errMsg(e) } finally { busy.value = false }
+}
+
+// ── Ohne Herde: Liste und Gründung ──
+const list = ref<Herd[]>([])
+const form = reactive({ name: '', tag: '', description: '', open: true })
+const canAfford = computed(() => props.live.res.erz >= HERD_COST.erz && props.live.res.kristall >= HERD_COST.kristall)
+let unsubList = () => {}
+let unsubReq = () => {}
+
+// ── Mit Herde: Anfragen (nur Anführer/Offiziere) ──
+interface Req { uid: string; name: string; at: number }
+const requests = ref<Req[]>([])
+const myRole = computed<HerdRole>(() => props.herd ? roleOf(props.herd, props.myId) : 'member')
+const canManage = computed(() => myRole.value !== 'member')
+
+// Neu abonnieren, wenn sich Herde oder eigener Rang ändern
+watch([() => props.herd?.id ?? null, canManage], ([id, manage], old) => {
+  const herdChanged = !old || old[0] !== id
+  if (herdChanged) unsubList()
+  unsubReq(); requests.value = []
+  if (!id) {
+    if (herdChanged) {
+      unsubList = onSnapshot(query(collection(db, 'herds'), orderBy('memberCount', 'desc'), limit(30)),
+        (s) => { list.value = s.docs.map((d) => ({ ...(d.data() as Omit<Herd, 'id'>), id: d.id })) },
+        (e) => { error.value = e.message })
+    }
+  } else if (manage) {
+    unsubReq = onSnapshot(collection(db, 'herds', id, 'requests'),
+      (s) => { requests.value = s.docs.map((d) => d.data() as Req) }, () => { /* Rang verloren */ })
+  }
+}, { immediate: true })
+onBeforeUnmount(() => { unsubList(); unsubReq() })
+
+const nearby = computed(() => alliesInRange(props.colossus, props.allies, props.now))
+const bonusPct = computed(() => Math.min(RESONANCE_MAX_ALLIES, nearby.value.length) * RESONANCE_PER_ALLY * 100)
+const members = computed(() => {
+  const h = props.herd
+  if (!h) return []
+  const order: Record<HerdRole, number> = { leader: 0, officer: 1, member: 2 }
+  return h.members.map((uid) => ({
+    uid, name: h.memberNames[uid] ?? '?', role: roleOf(h, uid),
+    near: nearby.value.some((c) => c.id === uid),
+  })).sort((a, b) => order[a.role] - order[b.role] || a.name.localeCompare(b.name))
+})
+const roleLabel: Record<HerdRole, string> = { leader: '👑 Anführer', officer: '★ Offizier', member: 'Mitglied' }
+const desc = ref('')
+watch(() => props.herd?.description, (d) => { desc.value = d ?? '' }, { immediate: true })
+</script>
+
+<template>
+  <div class="herd">
+    <!-- Ohne Herde -->
+    <template v-if="!herd">
+      <p class="intro">
+        Herden sind Bündnisse von Kolossen. Schwimmen Verbündete in deiner Nähe
+        (≤ {{ RESONANCE_RANGE }} Einheiten), steigt deine Produktion um {{ RESONANCE_PER_ALLY * 100 }} % pro Koloss
+        (max. +{{ RESONANCE_PER_ALLY * RESONANCE_MAX_ALLIES * 100 }} %). Herdenmitglieder können sich nicht angreifen.
+      </p>
+
+      <h4>Herden im System</h4>
+      <p v-if="!list.length" class="empty">Noch keine Herden. Gründe die erste!</p>
+      <ul class="hlist">
+        <li v-for="h in list" :key="h.id">
+          <div class="head"><strong>[{{ h.tag }}] {{ h.name }}</strong><span>{{ h.memberCount }}/{{ HERD_MAX_MEMBERS }}</span></div>
+          <p v-if="h.description" class="d">{{ h.description }}</p>
+          <button :disabled="busy || h.memberCount >= HERD_MAX_MEMBERS"
+            @click="run(() => api.joinHerd({ herdId: h.id }), h.open ? 'Willkommen in der Herde!' : 'Anfrage gesendet. Ein Anführer muss zustimmen.')">
+            {{ h.open ? 'Beitreten' : 'Anfrage senden' }}
+          </button>
+        </li>
+      </ul>
+
+      <h4>Eigene Herde gründen</h4>
+      <form class="create" @submit.prevent="run(() => api.createHerd({ ...form, tag: form.tag.toUpperCase() }), 'Herde gegründet!')">
+        <input v-model="form.name" placeholder="Name (3–24 Zeichen)" maxlength="24" required />
+        <input v-model="form.tag" placeholder="Kürzel (2–5, z. B. NOVA)" maxlength="5" required class="tag" />
+        <textarea v-model="form.description" placeholder="Beschreibung (optional)" maxlength="300" rows="2" />
+        <label class="chk"><input v-model="form.open" type="checkbox" /> Offen für alle (sonst nur auf Anfrage)</label>
+        <button :disabled="busy || !canAfford">Gründen ({{ fmt(HERD_COST.erz) }} Erz, {{ fmt(HERD_COST.kristall) }} Kristall)</button>
+      </form>
+    </template>
+
+    <!-- Mit Herde -->
+    <template v-else>
+      <h3>[{{ herd.tag }}] {{ herd.name }}</h3>
+      <p v-if="herd.description" class="d">{{ herd.description }}</p>
+      <div :class="['reso', { on: bonusPct > 0 }]">
+        <strong>Schwarmresonanz: +{{ bonusPct }} %</strong>
+        <span>{{ nearby.length }} Verbündete in Reichweite</span>
+      </div>
+
+      <h4>Mitglieder ({{ herd.memberCount }}/{{ HERD_MAX_MEMBERS }})</h4>
+      <ul class="mlist">
+        <li v-for="m in members" :key="m.uid">
+          <span class="dot" :class="{ near: m.near }" :title="m.near ? 'in Resonanzreichweite' : ''" />
+          <span class="mn">{{ m.name }}<template v-if="m.uid === myId"> (du)</template></span>
+          <span class="role">{{ roleLabel[m.role] }}</span>
+          <span v-if="m.uid !== myId && myRole === 'leader'" class="acts">
+            <button v-if="m.role === 'member'" title="Zum Offizier ernennen" @click="run(() => api.setHerdRole({ uid: m.uid, role: 'officer' }))">★</button>
+            <button v-if="m.role === 'officer'" title="Zum Mitglied herabstufen" @click="run(() => api.setHerdRole({ uid: m.uid, role: 'member' }))">☆</button>
+            <button title="Führung übergeben" @click="run(() => api.setHerdRole({ uid: m.uid, role: 'leader' }))">👑</button>
+          </span>
+          <button v-if="m.uid !== myId && canManage && m.role !== 'leader' && !(myRole === 'officer' && m.role === 'officer')"
+            class="kick" title="Aus der Herde werfen" @click="run(() => api.kickHerdMember({ uid: m.uid }))">✕</button>
+        </li>
+      </ul>
+
+      <template v-if="canManage && requests.length">
+        <h4 class="warn">Aufnahmeanfragen</h4>
+        <ul class="mlist">
+          <li v-for="r in requests" :key="r.uid">
+            <span class="mn">{{ r.name }}</span>
+            <button @click="run(() => api.respondHerdRequest({ herdId: herd!.id, uid: r.uid, accept: true }))">Annehmen</button>
+            <button @click="run(() => api.respondHerdRequest({ herdId: herd!.id, uid: r.uid, accept: false }))">Ablehnen</button>
+          </li>
+        </ul>
+      </template>
+
+      <h4>Herdenchat</h4>
+      <HerdChat :herd-id="herd.id" :my-id="myId" :my-name="myName" />
+
+      <details v-if="myRole === 'leader'" class="settings">
+        <summary>Einstellungen</summary>
+        <label class="chk">
+          <input type="checkbox" :checked="herd.open" @change="run(() => api.updateHerd({ open: ($event.target as HTMLInputElement).checked }))" />
+          Offen für alle
+        </label>
+        <textarea v-model="desc" maxlength="300" rows="2" placeholder="Beschreibung" />
+        <button @click="run(() => api.updateHerd({ description: desc }), 'Gespeichert.')">Beschreibung speichern</button>
+      </details>
+
+      <button class="leave" :disabled="busy" @click="run(() => api.leaveHerd())">Herde verlassen</button>
+    </template>
+
+    <p v-if="error" class="err">{{ error }}</p>
+    <p v-if="info" class="ok">{{ info }}</p>
+  </div>
+</template>
+
+<style scoped>
+.herd { display: grid; gap: 6px; }
+h3 { margin: 0; color: #7dffb0; }
+h4 { margin: 8px 0 2px; color: #9fb4ff; }
+h4.warn { color: #ffb36a; }
+.intro, .d, .empty { font-size: 12px; opacity: 0.75; margin: 0; }
+.hlist, .mlist { list-style: none; padding: 0; margin: 0; display: grid; gap: 6px; }
+.hlist li { background: rgba(30,40,80,0.45); border-radius: 6px; padding: 8px; display: grid; gap: 4px; }
+.head { display: flex; justify-content: space-between; }
+.create { display: grid; gap: 5px; }
+.create input, textarea { background: #0d1430; color: #fff; border: 1px solid #3a4a8a; border-radius: 4px; padding: 5px; font: inherit; resize: vertical; }
+.chk { font-size: 12px; display: flex; gap: 6px; align-items: center; }
+.reso { background: rgba(125,255,176,0.06); border: 1px solid rgba(125,255,176,0.25); border-radius: 6px; padding: 6px 8px; display: grid; }
+.reso.on { background: rgba(125,255,176,0.15); border-color: #7dffb0; box-shadow: 0 0 12px rgba(125,255,176,0.25); }
+.reso span { font-size: 12px; opacity: 0.8; }
+.mlist li { display: flex; align-items: center; gap: 6px; background: rgba(30,40,80,0.35); border-radius: 5px; padding: 4px 6px; }
+.dot { width: 8px; height: 8px; border-radius: 50%; background: #3a4a8a; flex: 0 0 auto; }
+.dot.near { background: #7dffb0; box-shadow: 0 0 6px #7dffb0; }
+.mn { flex: 1; }
+.role { font-size: 11px; opacity: 0.7; }
+.acts { display: flex; gap: 2px; }
+.acts button, .kick { padding: 1px 5px !important; font-size: 11px; }
+.kick { color: #ff8a8a !important; }
+.settings { font-size: 12px; display: grid; gap: 5px; }
+.settings summary { cursor: pointer; color: #9fb4ff; }
+.settings textarea { width: 100%; box-sizing: border-box; }
+.leave { margin-top: 6px; color: #ff8a8a !important; }
+.err { color: #ff8a8a; margin: 0; }
+.ok { color: #7dffb0; margin: 0; }
+</style>

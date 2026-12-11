@@ -1,16 +1,16 @@
-import { initializeApp } from 'firebase-admin/app'
-import { getFirestore, type Transaction } from 'firebase-admin/firestore'
-import { onCall, HttpsError, type CallableRequest } from 'firebase-functions/v2/https'
+import { type Transaction } from 'firebase-admin/firestore'
+import { onCall, HttpsError } from 'firebase-functions/v2/https'
 import { onSchedule } from 'firebase-functions/v2/scheduler'
 import { setGlobalOptions } from 'firebase-functions/v2'
 import * as logger from 'firebase-functions/logger'
+import { makePlayerColossus, WORLD_SEED, type Colossus, type Vec } from '../../src/shared/world'
 import {
-  generateSystem, makePlayerColossus, WORLD_ID, WORLD_SEED, type Colossus, type Vec,
-} from '../../src/shared/world'
-import {
-  newPlayerState, resolve, startBuild, orderUnits, BUILDING_KEYS, RESOURCE_KEYS,
+  newPlayerState, startBuild, orderUnits, BUILDING_KEYS, RESOURCE_KEYS,
   type BuildingKey, type PlayerState, type Resources,
 } from '../../src/shared/economy'
+import {
+  db, system, worldRef, colossusRef, playerRef, requireAuth, stateFields, loadPlayer,
+} from './common'
 import {
   SHIP_KEYS, DEFENSE_KEYS, UNIT_KEYS, UNITS, fleetCargo, fleetSpeed, countUnits, emptyShips,
   type Ships, type UnitKey,
@@ -20,23 +20,16 @@ import {
   planFlight, planReturn, wildDefense, wildResources, PROTECTION_MS,
 } from '../../src/shared/missions'
 
-initializeApp()
-const db = getFirestore()
 setGlobalOptions({ region: 'europe-west3', maxInstances: 10 })
 
-const system = generateSystem(WORLD_SEED)
-const { belts } = system
+export * from './herds'
+
 const wildById = new Map(system.colossi.map((c) => [c.id, c]))
-const worldRef = db.doc(`world/${WORLD_ID}`)
-const colossusRef = (uid: string) => worldRef.collection('colossi').doc(uid)
 const wildRef = (id: string) => worldRef.collection('wild').doc(id)
-const playerRef = (uid: string) => db.doc(`players/${uid}`)
 const fleets = db.collection('fleets')
 const reports = db.collection('reports')
 
 const MAX_FLEETS = 5
-
-type PlayerDoc = PlayerState & { name: string; colossusId: string; protectedUntil?: number }
 
 interface FleetDoc {
   owner: string
@@ -56,19 +49,7 @@ interface FleetDoc {
   reportId: string | null
 }
 
-function requireAuth(req: CallableRequest): string {
-  if (!req.auth) throw new HttpsError('unauthenticated', 'Bitte zuerst anmelden.')
-  return req.auth.uid
-}
-
 const NAME_RE = /^[A-Za-z0-9ÄÖÜäöüß _-]{3,20}$/
-
-function stateFields(s: PlayerState) {
-  return {
-    res: s.res, buildings: s.buildings, queue: s.queue, ships: s.ships, defense: s.defense,
-    unitQueue: s.unitQueue, lastUpdate: s.lastUpdate,
-  }
-}
 
 /** Spieler betritt die Welt: Name reservieren, Koloss erzeugen, Startzustand anlegen. */
 export const joinWorld = onCall(async (req) => {
@@ -95,14 +76,6 @@ export const joinWorld = onCall(async (req) => {
   })
   return { ok: true }
 })
-
-async function loadPlayer(tx: Transaction, uid: string, now: number) {
-  const [p, c] = await Promise.all([tx.get(playerRef(uid)), tx.get(colossusRef(uid))])
-  if (!p.exists || !c.exists) throw new HttpsError('failed-precondition', 'Kein Spielstand vorhanden.')
-  const doc = p.data() as PlayerDoc
-  const colossus = c.data() as Colossus
-  return { doc, colossus, state: resolve(doc, colossus, belts, now) }
-}
 
 /** Startet den Ausbau eines Gebäudes. */
 export const build = onCall(async (req) => {
@@ -179,9 +152,13 @@ export const launchFleet = onCall(async (req) => {
       target = wild
     } else {
       if (!targetCol?.exists) throw new HttpsError('not-found', 'Ziel nicht gefunden.')
-      target = targetCol.data() as Colossus & { protectedUntil?: number }
-      if (((target as { protectedUntil?: number }).protectedUntil ?? 0) > now) {
+      const t = targetCol.data() as Colossus & { protectedUntil?: number; herdId?: string | null }
+      target = t
+      if ((t.protectedUntil ?? 0) > now) {
         throw new HttpsError('failed-precondition', 'Dieser Koloss steht noch unter Neulingsschutz.')
+      }
+      if (t.herdId && t.herdId === doc.herdId) {
+        throw new HttpsError('failed-precondition', 'Du kannst Mitglieder deiner eigenen Herde nicht angreifen.')
       }
     }
 

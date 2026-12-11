@@ -38,6 +38,10 @@ export interface Colossus {
   phase: number
   size: number
   hue: number
+  // Nur bei Spieler-Kolossen (öffentlich sichtbar)
+  herdId?: string | null
+  herdTag?: string | null
+  protectedUntil?: number
 }
 
 export const HOUR = 3_600_000

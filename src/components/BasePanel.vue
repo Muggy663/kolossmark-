@@ -11,14 +11,17 @@ import { RES_LABEL as labels, fmt, fmtDur } from '../format'
 import WerftTab from './WerftTab.vue'
 import FleetList from './FleetList.vue'
 import ReportList from './ReportList.vue'
+import HerdTab from './HerdTab.vue'
+import { resonanceFactor, type Herd } from '../shared/herds'
 
 const props = defineProps<{
   live: PlayerState; now: number; colossus: Colossus; belts: Belt[]
   fleets: Fleet[]; reports: Report[]; myId: string; myName: string
+  herd: Herd | null; allies: Colossus[]
 }>()
 defineEmits<{ replay: [r: Report] }>()
 
-type Tab = 'bau' | 'werft' | 'flotten' | 'berichte'
+type Tab = 'bau' | 'werft' | 'flotten' | 'berichte' | 'herde'
 const tab = ref<Tab>('bau')
 const error = ref('')
 const busy = ref(false)
@@ -27,9 +30,12 @@ const belt = computed(() => beltAt(props.colossus, props.belts, props.now))
 const prod = computed(() => {
   const p = baseProduction(props.live.buildings)
   if (belt.value) p[belt.value.resource] *= BELT_BONUS
+  const reso = resonanceFactor(props.colossus, props.allies, props.now)
+  for (const k of RESOURCE_KEYS) p[k] *= reso
   return p
 })
 const cap = computed(() => capacity(props.live.buildings.lager))
+const resoPct = computed(() => Math.round((resonanceFactor(props.colossus, props.allies, props.now) - 1) * 100))
 const incomingCount = computed(() => props.fleets.filter((f) => f.target === props.myId && f.status === 'outbound').length)
 const ownCount = computed(() => props.fleets.filter((f) => f.owner === props.myId).length)
 
@@ -50,6 +56,7 @@ async function doBuild(b: BuildingKey) {
     <p class="sub">
       <template v-if="belt">Im {{ belt.name }}: ×{{ BELT_BONUS }} {{ labels[belt.resource] }}</template>
       <template v-else>Im freien Raum</template>
+      <span v-if="resoPct > 0" class="reso"> · Schwarmresonanz +{{ resoPct }} %</span>
     </p>
 
     <div class="res">
@@ -68,6 +75,7 @@ async function doBuild(b: BuildingKey) {
         Flotten<span v-if="ownCount || incomingCount" class="badge">{{ incomingCount ? '⚠' + incomingCount : ownCount }}</span>
       </button>
       <button :class="{ on: tab === 'berichte' }" @click="tab = 'berichte'">Berichte</button>
+      <button :class="{ on: tab === 'herde' }" @click="tab = 'herde'">Herde</button>
     </nav>
 
     <template v-if="tab === 'bau'">
@@ -100,6 +108,8 @@ async function doBuild(b: BuildingKey) {
     </template>
     <WerftTab v-else-if="tab === 'werft'" :live="live" :now="now" />
     <FleetList v-else-if="tab === 'flotten'" :fleets="fleets" :my-id="myId" :now="now" />
+    <HerdTab v-else-if="tab === 'herde'" :herd="herd" :my-id="myId" :my-name="myName" :live="live"
+      :colossus="colossus" :allies="allies" :now="now" />
     <ReportList v-else :reports="reports" :my-name="myName" @open="$emit('replay', $event)" />
   </aside>
 </template>
@@ -110,6 +120,7 @@ async function doBuild(b: BuildingKey) {
   border: 1px solid rgba(120,160,255,0.25); border-radius: 8px; padding: 12px; backdrop-filter: blur(6px); box-sizing: border-box; }
 h2 { margin: 0; color: #ffd76a; letter-spacing: 1px; }
 .sub { margin: 2px 0 10px; opacity: 0.8; }
+.sub .reso { color: #7dffb0; }
 .res { display: grid; gap: 4px; margin-bottom: 10px; }
 .r { display: grid; grid-template-columns: 70px 1fr auto; gap: 6px; }
 .v { font-weight: 600; text-align: right; }
@@ -119,8 +130,8 @@ h2 { margin: 0; color: #ffd76a; letter-spacing: 1px; }
 .erz .n, span.erz { color: #e0a878; }
 .kristall .n, span.kristall { color: #7fe3ff; }
 .plasma .n, span.plasma { color: #ff8ae0; }
-.tabs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; margin-bottom: 10px; position: sticky; top: -12px; background: rgba(8,12,28,0.95); padding: 4px 0; z-index: 1; }
-.tabs button { padding: 5px 2px; font-size: 12px; }
+.tabs { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; margin-bottom: 10px; position: sticky; top: -12px; background: rgba(8,12,28,0.95); padding: 4px 0; z-index: 1; }
+.tabs button { padding: 5px 1px; font-size: 11px; }
 .tabs button.on { border-color: #ffd76a; color: #ffd76a; }
 .tabs button.alarm { border-color: #ff5a5a; color: #ff8a8a; animation: pulse 1s infinite alternate; }
 @keyframes pulse { to { background: #4a1018; } }

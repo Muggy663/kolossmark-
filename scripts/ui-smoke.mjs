@@ -99,6 +99,20 @@ async function desktop() {
   await page.click('nav.tabs >> text=Flotten')
   await page.waitForTimeout(500)
   await shot(page, 'desktop-8-fleets')
+
+  // Herde gründen und chatten
+  await page.click('nav.tabs >> text=Herde')
+  await page.fill('input[placeholder="Name (3–24 Zeichen)"]', `Sternbund ${uid.slice(0, 4)}`)
+  await page.fill('input.tag', `S${uid.slice(0, 3).toUpperCase().replace(/[^A-Z0-9]/g, 'X')}`)
+  await page.fill('textarea', 'Wir schwimmen zusammen.')
+  await page.click('button:has-text("Gründen")')
+  await page.waitForSelector('.reso', { timeout: 15000 })
+  await page.fill('.chat input', 'Hallo Herde, Angriff um 20 Uhr!')
+  await page.click('.chat button')
+  await page.waitForSelector('.chat .m.mine', { timeout: 10000 })
+  await page.waitForTimeout(500)
+  await shot(page, 'desktop-9-herd')
+  console.log(`[desktop] Herde: ${(await page.textContent('.herd h3'))?.trim()}`)
   await page.close()
 }
 

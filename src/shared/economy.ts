@@ -1,5 +1,6 @@
 // Wirtschaftsregeln. Wird identisch im Client (Anzeige) und in Cloud Functions (Autorität) genutzt.
 import { colossusPos, HOUR, type Belt, type Colossus } from './world'
+import { resonanceFactor } from './herds'
 import {
   UNITS, MAX_ORDER, MAX_ORDERS, unitTime, emptyShips, emptyDefense,
   type Ships, type Defense, type UnitKey, type UnitOrder, type ShipKey, type DefenseKey,
@@ -141,13 +142,16 @@ const SAMPLE = 5 * 60_000
  * Rechnet die Produktion von `from` bis `to`. Die Route des Kolosses wird in
  * 5-Minuten-Schritten abgetastet, damit Gürtelbonus deterministisch gilt.
  */
-export function produce(state: PlayerState, c: Colossus, belts: Belt[], from: number, to: number): Resources {
+export function produce(
+  state: PlayerState, c: Colossus, belts: Belt[], from: number, to: number, allies: Colossus[] = [],
+): Resources {
   const base = baseProduction(state.buildings)
   const gained: Resources = { erz: 0, kristall: 0, plasma: 0 }
   for (let t = from; t < to; t += SAMPLE) {
     const dtH = (Math.min(SAMPLE, to - t)) / HOUR
     const belt = beltAt(c, belts, t)
-    for (const k of RESOURCE_KEYS) gained[k] += base[k] * dtH * (belt?.resource === k ? BELT_BONUS : 1)
+    const reso = resonanceFactor(c, allies, t)
+    for (const k of RESOURCE_KEYS) gained[k] += base[k] * dtH * reso * (belt?.resource === k ? BELT_BONUS : 1)
   }
   return gained
 }
@@ -180,11 +184,11 @@ function addUnits(s: PlayerState, key: UnitKey, n: number) {
  * danach Produktion mit neuer Stufe, Einheiten aus der Zucht übernehmen.
  * Gibt einen neuen Zustand zurück.
  */
-export function resolve(state: PlayerState, c: Colossus, belts: Belt[], now: number): PlayerState {
+export function resolve(state: PlayerState, c: Colossus, belts: Belt[], now: number, allies: Colossus[] = []): PlayerState {
   const s = cloneState(state)
   const step = (until: number) => {
     if (until <= s.lastUpdate) return
-    const g = produce(s, c, belts, s.lastUpdate, until)
+    const g = produce(s, c, belts, s.lastUpdate, until, allies)
     const cap = capacity(s.buildings.lager)
     for (const k of RESOURCE_KEYS) {
       if (s.res[k] < cap) s.res[k] = Math.min(cap, s.res[k] + g[k])

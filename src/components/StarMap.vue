@@ -5,9 +5,11 @@ import {
   type Colossus, type Vec,
 } from '../shared/world'
 import { fleetPos } from '../shared/missions'
+import { RESONANCE_RANGE } from '../shared/herds'
 import type { Fleet } from '../shared/types'
 
-const props = defineProps<{ players: Colossus[]; myId: string; fleets?: Fleet[] }>()
+const props = defineProps<{ players: Colossus[]; myId: string; fleets?: Fleet[]; myHerdId?: string | null }>()
+const isAlly = (c: Colossus) => !!props.myHerdId && c.herdId === props.myHerdId && c.id !== props.myId
 
 const sys = generateSystem(WORLD_SEED)
 const allColossi = computed(() => [...sys.colossi, ...props.players])
@@ -95,10 +97,11 @@ function drawColossus(ctx: CanvasRenderingContext2D, c: Colossus, t: number, w: 
   ctx.beginPath(); ctx.arc(0, 0, L * 1.4, 0, Math.PI * 2); ctx.fill()
 
   const bodyFill = `hsl(${c.hue},${wild ? 18 : 38}%,${wild ? 18 : 24}%)`
-  const edge = isMe ? '#ffd76a' : isSel ? '#ffffff' : `hsla(${c.hue},70%,${wild ? 45 : 62}%,0.9)`
+  const ally = isAlly(c)
+  const edge = isMe ? '#ffd76a' : isSel ? '#ffffff' : ally ? '#7dffb0' : `hsla(${c.hue},70%,${wild ? 45 : 62}%,0.9)`
   ctx.fillStyle = bodyFill
   ctx.strokeStyle = edge
-  ctx.lineWidth = isMe || isSel ? 1.8 : 1
+  ctx.lineWidth = isMe || isSel || ally ? 1.8 : 1
 
   // Brustflossen (schlagen im Rhythmus)
   const fin = 0.35 + swim * 0.25
@@ -156,10 +159,11 @@ function drawColossus(ctx: CanvasRenderingContext2D, c: Colossus, t: number, w: 
   ctx.restore()
 
   if (cam.zoom > 0.45 || isMe || isSel) {
-    ctx.fillStyle = isMe ? '#ffd76a' : wild ? 'rgba(180,190,210,0.5)' : 'rgba(220,230,255,0.85)'
+    ctx.fillStyle = isMe ? '#ffd76a' : ally ? '#7dffb0' : wild ? 'rgba(180,190,210,0.5)' : 'rgba(220,230,255,0.85)'
     ctx.font = '11px system-ui'
     ctx.textAlign = 'center'
-    ctx.fillText(c.owner ? `${c.name} · ${c.owner}` : c.name, s.x, s.y - L * 1.45 - 6)
+    const tag = c.herdTag ? `[${c.herdTag}] ` : ''
+    ctx.fillText(c.owner ? `${tag}${c.name} · ${c.owner}` : c.name, s.x, s.y - L * 1.45 - 6)
   }
 }
 
@@ -268,6 +272,32 @@ function frame(now: number) {
     drawRoute(ctx, selected.value, simTime, w, h, 24, 'rgba(255,255,255,0.45)')
   }
 
+  // Schwarmresonanz: Reichweite und Lichtbänder zu Verbündeten in der Nähe
+  if (props.myHerdId) {
+    const me = meRef.value
+    const mp = colossusPos(me, simTime)
+    const ms = toScreen(mp, w, h)
+    ctx.strokeStyle = 'rgba(125,255,176,0.12)'; ctx.setLineDash([3, 8])
+    ctx.beginPath(); ctx.arc(ms.x, ms.y, RESONANCE_RANGE * cam.zoom, 0, Math.PI * 2); ctx.stroke()
+    ctx.setLineDash([])
+    for (const a of props.players) {
+      if (!isAlly(a)) continue
+      const ap = colossusPos(a, simTime)
+      if (Math.hypot(ap.x - mp.x, ap.y - mp.y) > RESONANCE_RANGE) continue
+      const as = toScreen(ap, w, h)
+      const pulse = 0.35 + 0.25 * Math.sin(now / 400)
+      const grad = ctx.createLinearGradient(ms.x, ms.y, as.x, as.y)
+      grad.addColorStop(0, `rgba(255,215,106,${pulse})`); grad.addColorStop(1, `rgba(125,255,176,${pulse})`)
+      ctx.strokeStyle = grad; ctx.lineWidth = 3
+      ctx.beginPath(); ctx.moveTo(ms.x, ms.y); ctx.lineTo(as.x, as.y); ctx.stroke()
+      // wandernder Lichtpunkt
+      const k = (now / 1200) % 1
+      ctx.fillStyle = '#d8ffe9'
+      ctx.beginPath(); ctx.arc(ms.x + (as.x - ms.x) * k, ms.y + (as.y - ms.y) * k, 2.5, 0, Math.PI * 2); ctx.fill()
+      ctx.lineWidth = 1
+    }
+  }
+
   // Kolosse
   for (const c of allColossi.value) drawColossus(ctx, c, simTime, w, h)
 
@@ -367,6 +397,10 @@ function resetTime() { timeScale.value = 1; simTime = Date.now() }
 onMounted(() => { raf = requestAnimationFrame(frame) })
 onBeforeUnmount(() => cancelAnimationFrame(raf))
 
+function fmtOffset(ms: number) {
+  const h = Math.floor(ms / HOUR), m = Math.floor((ms % HOUR) / 60_000)
+  return h ? `${h} h ${m} min` : `${m} min`
+}
 const fmtTime = (t: number) => new Date(t).toLocaleString('de-DE', { weekday: 'short', hour: '2-digit', minute: '2-digit' })
 </script>
 
@@ -382,8 +416,8 @@ const fmtTime = (t: number) => new Date(t).toLocaleString('de-DE', { weekday: 's
       <span class="sys">System Seraph-7</span>
       <button @click="focusMe">Mein Koloss</button>
       <label>
-        Vorschau
-        <select v-model.number="timeScale">
+        Kartenvorschau
+        <select v-model.number="timeScale" title="Spult nur die Karte vor, um Routen zu planen">
           <option :value="1">Echtzeit</option>
           <option :value="60">60×</option>
           <option :value="600">600×</option>
@@ -394,6 +428,11 @@ const fmtTime = (t: number) => new Date(t).toLocaleString('de-DE', { weekday: 's
       <slot name="toolbar" />
     </div>
     <slot />
+    <div v-if="Math.abs(simNow - Date.now()) > 60_000" class="hud preview">
+      🔭 Kartenvorschau: {{ simNow > Date.now() ? '+' : '−' }}{{ fmtOffset(Math.abs(simNow - Date.now())) }} ·
+      nur Anzeige – Bauen und Rohstoffe laufen in Echtzeit
+      <button @click="resetTime">Zurück zu jetzt</button>
+    </div>
     <div v-if="selected" class="hud panel">
       <button class="close" @click="selected = null">×</button>
       <h3>{{ selected.name }}</h3>
@@ -428,6 +467,9 @@ canvas { width: 100%; height: 100%; display: block; touch-action: none; cursor: 
 .hit { color: #ff8a8a; }
 .miss { color: #999; }
 .hint { bottom: 12px; right: 12px; opacity: 0.7; font-size: 12px; }
+.preview { top: 66px; left: 50%; transform: translateX(-50%); border-color: #7fe3ff; color: #bff2ff;
+  display: flex; gap: 10px; align-items: center; z-index: 3; white-space: nowrap; }
+@media (max-width: 700px) { .preview { white-space: normal; width: 80%; font-size: 12px; } }
 :deep(button), select { background: #1a2348; color: #dfe7ff; border: 1px solid #3a4a8a; border-radius: 4px; padding: 3px 8px; cursor: pointer; }
 @media (max-width: 700px) {
   .sys, .hint, .top label { display: none; }

@@ -19,6 +19,37 @@ service cloud.firestore {
         || resource.data.owner == request.auth.uid || resource.data.target == request.auth.uid);
       allow write: if false;
     }
+    function me() { return get(/databases/$(database)/documents/players/$(request.auth.uid)).data; }
+    function inHerd(herdId) { return signedIn() && me().get('herdId', null) == herdId; }
+
+    // Herden sind öffentlich sichtbar (Liste zum Beitreten); Änderungen nur über Functions
+    match /herds/{herdId} {
+      allow read: if signedIn();
+      allow write: if false;
+
+      // Aufnahmeanfragen: eigene Anfrage oder Anführer/Offiziere der Herde
+      match /requests/{uid} {
+        allow read: if signedIn() && (request.auth.uid == uid || (inHerd(herdId)
+          && (get(/databases/$(database)/documents/herds/$(herdId)).data.leader == request.auth.uid
+            || request.auth.uid in get(/databases/$(database)/documents/herds/$(herdId)).data.officers)));
+        allow write: if false;
+      }
+
+      // Herdenchat: nur Mitglieder lesen und schreiben; Nachrichten sind unveränderlich
+      match /messages/{msgId} {
+        allow read: if inHerd(herdId);
+        allow create: if inHerd(herdId)
+          && request.resource.data.keys().hasOnly(['uid', 'name', 'text', 'createdAt'])
+          && request.resource.data.uid == request.auth.uid
+          && request.resource.data.name == me().name
+          && request.resource.data.text is string
+          && request.resource.data.text.size() > 0
+          && request.resource.data.text.size() <= 300
+          && request.resource.data.createdAt == request.time;
+        allow update, delete: if false;
+      }
+    }
+
     match /reports/{id} {
       allow read: if signedIn() && request.auth.uid in resource.data.participants;
       allow write: if false;

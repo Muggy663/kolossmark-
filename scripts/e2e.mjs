@@ -5,6 +5,7 @@ import { createRequire } from 'node:module'
 import { getAuth, connectAuthEmulator, createUserWithEmailAndPassword, signInWithEmailAndPassword, signOut } from 'firebase/auth'
 import {
   getFirestore, connectFirestoreEmulator, doc, getDoc, setDoc, updateDoc, collection, getDocs, query, where,
+  addDoc, serverTimestamp,
 } from 'firebase/firestore'
 import { getFunctions, connectFunctionsEmulator, httpsCallable } from 'firebase/functions'
 
@@ -16,7 +17,7 @@ connectAuthEmulator(auth, 'http://127.0.0.1:9099', { disableWarnings: true })
 connectFirestoreEmulator(db, '127.0.0.1', 8080)
 connectFunctionsEmulator(fns, '127.0.0.1', 5001)
 
-const call = (n, d) => httpsCallable(fns, n)(d)
+const call = (n, d) => httpsCallable(fns, n, { timeout: 30_000 })(d)
 let failed = 0
 const ok = (cond, msg) => { console.log(`${cond ? 'OK  ' : 'FAIL'} ${msg}`); if (!cond) failed++ }
 async function rejects(p, msg, contains) {
@@ -153,6 +154,89 @@ const pb = (await getDoc(doc(db, 'players', uidB))).data()
 const rb = repsB.docs[0].data()
 ok(pb.defense.stachel === (rb.battle.defenderEnd.stachel ?? 0) + (rb.battle.defenderRebuilt.stachel ?? 0),
   `Verteidigung von B aktualisiert (Stacheltürme: ${pb.defense.stachel}, Sieger: ${rb.battle.winner})`)
+
+// ───────────── Herden ─────────────
+// (aktuell als B angemeldet)
+const lib = requireFn('./lib/src/shared/economy.js')
+const libWorld = requireFn('./lib/src/shared/world.js')
+const asA = async () => { await signOut(auth); await signInWithEmailAndPassword(auth, `a${rnd}@test.de`, 'geheim123') }
+const asB = async () => { await signOut(auth); await signInWithEmailAndPassword(auth, `b${rnd}@test.de`, 'geheim123') }
+const rich = { res: { erz: 20000, kristall: 20000, plasma: 5000 }, lastUpdate: Date.now() }
+await adb.doc(`players/${uidB}`).update(rich)
+await adb.doc(`players/${uidA}`).update(rich)
+
+const tag = `D${rnd.slice(0, 3).toUpperCase()}`
+await rejects(call('createHerd', { name: 'X', tag, open: false }), 'zu kurzer Herdenname abgelehnt')
+await rejects(call('createHerd', { name: 'Gute Herde', tag: 'x', open: false }), 'ungültiges Kürzel abgelehnt')
+const hc = await call('createHerd', { name: `Dornbund ${rnd}`, tag, open: false, description: 'Test' })
+const herdId = hc.data.herdId
+const herdDoc = (await getDoc(doc(db, 'herds', herdId))).data()
+ok(herdDoc?.leader === uidB && herdDoc.memberCount === 1, 'B gründet geschlossene Herde')
+ok((await getDoc(doc(db, 'players', uidB))).data().res.erz === 19000, 'Gründungskosten abgezogen')
+await rejects(call('createHerd', { name: 'Zweite', tag: 'ZWEI', open: true }), 'zweite Herde für B abgelehnt', 'bereits')
+
+await asA()
+await rejects(call('createHerd', { name: 'Kopie', tag, open: true }), 'doppeltes Kürzel abgelehnt', 'vergeben')
+const jr = await call('joinHerd', { herdId })
+ok(jr.data.joined === false, 'A stellt Aufnahmeanfrage (geschlossene Herde)')
+ok((await getDoc(doc(db, 'herds', herdId, 'requests', uidA))).exists(), 'A sieht die eigene Anfrage')
+await rejects(getDocs(collection(db, 'herds', herdId, 'messages')), 'Nicht-Mitglied kann Chat nicht lesen', 'permission')
+await rejects(call('respondHerdRequest', { herdId, uid: uidA, accept: true }), 'A kann sich nicht selbst aufnehmen', 'permission')
+
+await asB()
+const reqs = await getDocs(collection(db, 'herds', herdId, 'requests'))
+ok(reqs.size === 1, 'Anführer B sieht die Anfrage')
+await call('respondHerdRequest', { herdId, uid: uidA, accept: true })
+const h2 = (await getDoc(doc(db, 'herds', herdId))).data()
+ok(h2.members.includes(uidA) && h2.memberCount === 2, 'A aufgenommen')
+const colA = (await getDoc(doc(db, 'world', 'seraph7', 'colossi', uidA))).data()
+ok(colA.herdTag === tag && colA.herdId === herdId, 'Kürzel öffentlich am Koloss von A')
+
+// Chat
+await asA()
+await addDoc(collection(db, 'herds', herdId, 'messages'), { uid: uidA, name: `Nova${rnd}`, text: 'Hallo Herde!', createdAt: serverTimestamp() })
+ok(true, 'A schreibt in den Herdenchat')
+await rejects(addDoc(collection(db, 'herds', herdId, 'messages'), { uid: uidA, name: 'Fake', text: 'x', createdAt: serverTimestamp() }), 'falscher Absendername abgelehnt', 'permission')
+await rejects(addDoc(collection(db, 'herds', herdId, 'messages'), { uid: uidA, name: `Nova${rnd}`, text: 'x'.repeat(301), createdAt: serverTimestamp() }), 'zu lange Nachricht abgelehnt', 'permission')
+const chat = await getDocs(collection(db, 'herds', herdId, 'messages'))
+ok(chat.size === 1 && chat.docs[0].data().text === 'Hallo Herde!', 'Mitglied liest den Chat')
+
+// Kein Angriff auf Verbündete
+await rejects(call('launchFleet', { target: uidB, ships: { jaeger: 1 } }), 'Angriff auf Herdenmitglied abgelehnt', 'Herde')
+
+// Schwarmresonanz serverseitig: A auf B's Bahn setzen, eine Stunde Produktion nachrechnen
+const colB = (await adb.doc(`world/seraph7/colossi/${uidB}`).get()).data()
+const twinParams = { baseRadius: colB.baseRadius, wobble: colB.wobble, wobblePeriodH: colB.wobblePeriodH, periodH: colB.periodH, phase: colB.phase }
+await adb.doc(`world/seraph7/colossi/${uidA}`).update(twinParams)
+const t0 = Date.now() - 3_600_000
+await adb.doc(`players/${uidA}`).update({ res: { erz: 0, kristall: 0, plasma: 0 }, lastUpdate: t0, queue: null })
+await call('sync')
+const pReso = (await getDoc(doc(db, 'players', uidA))).data()
+const colA2 = (await adb.doc(`world/seraph7/colossi/${uidA}`).get()).data()
+const { belts: sysBelts } = libWorld.generateSystem(libWorld.WORLD_SEED)
+const withAlly = lib.produce({ ...pReso, lastUpdate: t0 }, colA2, sysBelts, t0, pReso.lastUpdate, [colB])
+const alone = lib.produce({ ...pReso, lastUpdate: t0 }, colA2, sysBelts, t0, pReso.lastUpdate, [])
+ok(Math.abs(pReso.res.erz - withAlly.erz) < 1 && withAlly.erz > alone.erz * 1.04,
+  `Server rechnet Schwarmresonanz ein (${pReso.res.erz.toFixed(1)} Erz statt ${alone.erz.toFixed(1)})`)
+
+// Ränge, Führungswechsel, Austritt
+await rejects(call('kickHerdMember', { uid: uidB }), 'Mitglied kann Anführer nicht rauswerfen', 'Rang')
+await asB()
+await call('setHerdRole', { uid: uidA, role: 'officer' })
+ok((await getDoc(doc(db, 'herds', herdId))).data().officers.includes(uidA), 'A zum Offizier ernannt')
+await call('setHerdRole', { uid: uidA, role: 'leader' })
+const h3 = (await getDoc(doc(db, 'herds', herdId))).data()
+ok(h3.leader === uidA && h3.officers.includes(uidB), 'Führung an A übergeben, B wird Offizier')
+await call('leaveHerd')
+const h4 = (await getDoc(doc(db, 'herds', herdId))).data()
+ok(h4.members.length === 1 && !h4.officers.includes(uidB), 'B verlässt die Herde')
+ok(!(await getDoc(doc(db, 'world', 'seraph7', 'colossi', uidB))).data().herdTag, 'Kürzel von B entfernt')
+await asA()
+await call('leaveHerd')
+ok(!(await getDoc(doc(db, 'herds', herdId))).exists(), 'letztes Mitglied geht: Herde aufgelöst')
+await adb.doc(`players/${uidA}`).update({ ...rich, lastUpdate: Date.now() })
+await call('createHerd', { name: `Neubund ${rnd}`, tag, open: true })
+ok(true, 'Kürzel nach Auflösung wieder frei')
 
 console.log(failed ? `\n${failed} Test(s) fehlgeschlagen` : '\nAlle E2E-Tests bestanden')
 process.exit(failed ? 1 : 0)
