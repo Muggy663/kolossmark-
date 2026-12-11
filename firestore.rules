@@ -1,0 +1,17 @@
+rules_version = '2';
+// Server-autoritativ: Clients lesen nur, alle Schreibzugriffe laufen später über Cloud Functions.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /world/{doc=**} {
+      allow read: if request.auth != null;
+      allow write: if false;
+    }
+    match /players/{uid} {
+      allow read: if request.auth != null && request.auth.uid == uid;
+      allow write: if false;
+    }
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
