@@ -1,0 +1,28 @@
+# Kolossmark – Designnotizen und Ausbauplan
+
+## Leitidee
+Jeder Spieler lenkt einen lebenden Sternenkoloss. Ziele bewegen sich, Wirtschaft hängt an der Bahn,
+Herden (Gilden) profitieren von Nähe. Spieler sollen sich frei entwickeln können; Missionen geben nur einen roten Faden.
+
+## Umgesetzt (v0.9)
+- Kolossherz als Hauptgebäude: Rang (Jungtier → Sternengott), Ausbaugrenzen, Freischaltungen
+- Wirtschaft, Gürtelbonus, Lager, Leerensturm
+- Flotten: Schwarmjäger, Frachtlarve, Lanzenkreuzer, Späherdrohne; Türme: Stachelturm, Plasmawerfer, Schildmembran
+- Angriff, Spionage (Stufen nach Drohnenzahl, Siegchance), Expedition (7 Ausgänge)
+- NPCs: wilde Kolosse, Urkoloss (Herdenboss), Leerenpiraten, Nomaden (Handel)
+- Sondergüter: Sternensplitter, Leerenperlen, Urkern
+- Missionen: Pflicht-Einweisung, Kapitel 2, freie Missionen, Würfel-Tagesmissionen
+- Herden, Chat, Ranglisten, Community-Tafel, Admin
+
+## Nächste große Bausteine
+1. **Kolosse zähmen (Kolonien)** – wilde Kolosse nach mehreren Siegen und mit einem „Zähmungskern“
+   (aus Urkern + Splittern) übernehmen. Zweiter Koloss mit eigener Bahn, eigenen Gebäuden, eigener Flotte.
+   Anzahl begrenzt durch Kolossherz-Rang (z. B. Titan = 2, Uralter = 3). Technisch: `players/{uid}/colonies/{id}`
+   mit gleichem PlayerState pro Koloss, Umschalter in der Oberfläche.
+2. **Spielermarkt** – Angebote an Stationen, Kauf/Verkauf zwischen Spielern, Gebühr an Nomaden.
+3. **Weitere Systeme** – Sprungtor in der Leere; neues System mit eigenem Seed, eigener Sonne, eigenen Gefahren.
+   Kolosse reisen langsam (Tage) hindurch; Herden können gemeinsam umziehen.
+4. **Bosse mit Stufen** – mehrere Urkolosse unterschiedlicher Größe; Belohnung skaliert mit Herdengröße.
+5. **Events** – PvP-Wochenende (doppelte Beute), Splitterregen, Piraten-Invasion mit Mutterschiff.
+6. **Reparaturbots** – Teil der verlorenen Schiffe nach Kampf zurück (Gebäude „Heilnest“).
+7. **Saisons** – optional; Ruhmespunkte bleiben, Welt beginnt neu. Erst nach Rückmeldung der Community.
