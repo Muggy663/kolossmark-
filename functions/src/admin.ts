@@ -9,7 +9,7 @@ import type { Herd } from '../../src/shared/herds'
 import { db, belts, worldRef, herdRef, requireAuth, type PlayerDoc } from './common'
 
 /** Admins (Google-Konto des Betreibers). E-Mail muss verifiziert sein; im Emulator genügt die Adresse. */
-const ADMIN_EMAILS = ['rwkleiterksve@gmail.com', 'admin@kolossmark.test']
+const ADMIN_EMAILS = ['rwkleiterksve@gmail.com', 'marcel.buenger@gmx.de', 'admin@kolossmark.test']
 
 export function isAdmin(req: CallableRequest): boolean {
   const t = req.auth?.token
@@ -69,7 +69,17 @@ export const refreshRankings = onCall(async (req) => {
 
 export const adminStatus = onCall(async (req) => {
   requireAuth(req)
-  return { admin: isAdmin(req) }
+  const email = String(req.auth?.token.email ?? '').toLowerCase()
+  const listed = ADMIN_EMAILS.includes(email)
+  return { admin: isAdmin(req), needsVerify: listed && !isAdmin(req) }
+})
+
+/** Piratenüberfall auf einen Spieler auslösen (zum Testen und für Events). */
+export const adminSpawnPirates = onCall(async (req) => {
+  requireAdmin(req)
+  const uid = String(req.data?.uid || req.auth!.uid)
+  const { spawnPirates } = await import('./index.js')
+  return { ok: await spawnPirates(uid, true) }
 })
 
 export const adminSetFeedback = onCall(async (req) => {

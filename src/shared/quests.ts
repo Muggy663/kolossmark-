@@ -3,8 +3,13 @@
 import type { PlayerState, Resources } from './economy'
 import type { Ships } from './units'
 
-export interface PlayerStats { raidsWon: number; pvpWon: number; bossHits: number; battles: number }
-export const emptyStats = (): PlayerStats => ({ raidsWon: 0, pvpWon: 0, bossHits: 0, battles: 0 })
+export interface PlayerStats {
+  raidsWon: number; pvpWon: number; bossHits: number; battles: number
+  scouts: number; expeditions: number; trades: number; piratesRepelled: number
+}
+export const emptyStats = (): PlayerStats => ({
+  raidsWon: 0, pvpWon: 0, bossHits: 0, battles: 0, scouts: 0, expeditions: 0, trades: 0, piratesRepelled: 0,
+})
 
 export interface QuestContext {
   s: PlayerState
@@ -14,7 +19,9 @@ export interface QuestContext {
 
 export interface Quest {
   id: string
-  chain: 'einweisung' | 'frei'
+  chain: 'einweisung' | 'story' | 'frei'
+  chapter?: string            // Kapitelname (Story)
+  lore?: string               // Erzähltext
   title: string
   desc: string
   hint?: string               // Tipp, wo man es macht
@@ -25,7 +32,7 @@ export interface Quest {
 
 const lvl = (k: keyof PlayerState['buildings'], n: number) => (c: QuestContext): [number, number] => [Math.min(c.s.buildings[k] ?? 0, n), n]
 const genes = (c: QuestContext) => Object.values(c.s.genes ?? {}).reduce((a, b) => a + b, 0)
-const ships = (c: QuestContext) => c.s.ships.jaeger + c.s.ships.frachter + c.s.ships.lanze
+const ships = (c: QuestContext) => c.s.ships.jaeger + c.s.ships.frachter + c.s.ships.lanze + (c.s.ships.spaeher ?? 0)
 
 export const QUESTS: Quest[] = [
   // ── Einweisung (Pflicht, der Reihe nach) ──
@@ -37,11 +44,11 @@ export const QUESTS: Quest[] = [
     progress: lvl('plasmazapfer', 1), reward: { erz: 400, kristall: 200, plasma: 150 } },
   { id: 'e4', chain: 'einweisung', title: 'Die Brut', desc: 'Errichte eine Brutwerft.', hint: 'Tab 🏗 Bauen → Brutwerft', target: '[data-tab=bau]',
     progress: lvl('werft', 1), reward: { erz: 600, kristall: 200, ships: { jaeger: 5 } } },
-  { id: 'e5', chain: 'einweisung', title: 'Schwarmgeburt', desc: 'Besitze 15 Schwarmjäger.', hint: 'Tab 🚀 Werft → Schwarmjäger züchten', target: '[data-tab=werft]',
+  { id: 'e5', chain: 'einweisung', title: 'Schwarmgeburt', desc: 'Züchte Schwarmjäger, bis du 15 besitzt.', hint: 'Tab 🚀 Werft → Schwarmjäger züchten', target: '[data-tab=werft]',
     progress: (c) => [Math.min(c.s.ships.jaeger, 15), 15], reward: { erz: 800, kristall: 400, ships: { frachter: 2 } } },
   { id: 'e6', chain: 'einweisung', title: 'Erster Raubzug', desc: 'Besiege einen wilden Koloss.', hint: 'Grauen Koloss auf der Karte anklicken → Angriff starten', target: '.wrap > canvas',
     progress: (c) => [Math.min(c.stats.raidsWon, 1), 1], reward: { erz: 1500, kristall: 800, plasma: 300 } },
-  { id: 'e7', chain: 'einweisung', title: 'Das Genom', desc: 'Errichte ein Genlabor.', hint: 'Tab 🏗 Bauen → Genlabor', target: '[data-tab=bau]',
+  { id: 'e7', chain: 'einweisung', title: 'Das Genom', desc: 'Baue das Kolossherz auf Stufe 2 aus und errichte ein Genlabor.', hint: 'Tab 🏗 Bauen → Kolossherz, dann Genlabor', target: '[data-tab=bau]',
     progress: lvl('genlabor', 1), reward: { erz: 800, kristall: 800, plasma: 300 } },
   { id: 'e8', chain: 'einweisung', title: 'Mutation', desc: 'Erforsche dein erstes Gen.', hint: 'Tab 🧬 Genom', target: '[data-tab=genom]',
     progress: (c) => [Math.min(genes(c), 1), 1], reward: { erz: 1000, kristall: 1000, plasma: 500 } },
@@ -50,11 +57,34 @@ export const QUESTS: Quest[] = [
   { id: 'e10', chain: 'einweisung', title: 'Vorräte', desc: 'Baue das Frachtgewölbe auf Stufe 1 aus.', hint: 'Tab 🏗 Bauen → Frachtgewölbe', target: '[data-tab=bau]',
     progress: lvl('lager', 1), reward: { erz: 3000, kristall: 2000, plasma: 1000, ships: { lanze: 2 } } },
 
+  // ── Kapitel 2: Die Leere ruft (optional, der Reihe nach) ──
+  { id: 's1', chain: 'story', chapter: 'Kapitel 2 · Die Leere ruft', title: 'Augen im Dunkel', desc: 'Besitze 5 Späherdrohnen.',
+    lore: 'Seltsame Signale dringen aus der äußeren Leere. Wer sehen will, braucht Augen.', hint: 'Tab 🚀 Werft → Späherdrohne', target: '[data-tab=werft]',
+    progress: (c) => [Math.min(c.s.ships.spaeher ?? 0, 5), 5], reward: { erz: 1500, kristall: 2000 } },
+  { id: 's2', chain: 'story', chapter: 'Kapitel 2 · Die Leere ruft', title: 'Stille Späher', desc: 'Führe einen Spionageflug durch.',
+    lore: 'Kenne deinen Gegner, bevor du zuschlägst. Je mehr Drohnen, desto klarer das Bild.', hint: 'Koloss anklicken → 🛰 Spionieren', target: '.wrap > canvas',
+    progress: (c) => [Math.min(c.stats.scouts, 1), 1], reward: { erz: 2000, kristall: 1500, plasma: 500 } },
+  { id: 's3', chain: 'story', chapter: 'Kapitel 2 · Die Leere ruft', title: 'Jenseits der Bahnen', desc: 'Schicke eine Expedition in die Leere.',
+    lore: 'Hinter dem letzten Planeten treiben Wracks, Schätze – und Gefahren.', hint: 'Tab ✈ Flotten → Expedition', target: '[data-tab=flotten]',
+    progress: (c) => [Math.min(c.stats.expeditions, 1), 1], reward: { erz: 3000, kristall: 2000, plasma: 800 } },
+  { id: 's4', chain: 'story', chapter: 'Kapitel 2 · Die Leere ruft', title: 'Die Nomaden', desc: 'Handle einmal mit den Nomaden an einer Station.',
+    lore: 'Die Nomaden von Helion, Quill und Ekkor tauschen alles – zum richtigen Kurs.', hint: 'Tab ⚖ Handel', target: '[data-tab=handel]',
+    progress: (c) => [Math.min(c.stats.trades, 1), 1], reward: { erz: 2500, kristall: 2500, plasma: 1000 } },
+  { id: 's5', chain: 'story', chapter: 'Kapitel 2 · Die Leere ruft', title: 'Sammler', desc: 'Besitze 5 Sternensplitter.',
+    lore: 'Splitter entstehen, wenn wilde Kolosse besiegt werden. Die Nomaden zahlen gut dafür.', hint: 'Wilde Kolosse besiegen oder Expeditionen',
+    progress: (c) => [Math.min(c.s.goods?.splitter ?? 0, 5), 5], reward: { erz: 4000, kristall: 3000, plasma: 1500 } },
+  { id: 's6', chain: 'story', chapter: 'Kapitel 2 · Die Leere ruft', title: 'Piratenplage', desc: 'Wehre einen Überfall der Leerenpiraten ab.',
+    lore: 'Die Piraten haben dich bemerkt. Stacheltürme und Schiffe am Koloss halten sie auf.', hint: 'Türme in der Werft züchten',
+    progress: (c) => [Math.min(c.stats.piratesRepelled, 1), 1], reward: { erz: 5000, kristall: 4000, plasma: 2000, ships: { lanze: 5 } } },
+  { id: 's7', chain: 'story', chapter: 'Kapitel 2 · Die Leere ruft', title: 'Das Herz des Giganten', desc: 'Greife gemeinsam mit deiner Herde den Urkoloss an.',
+    lore: 'Vhaal ist älter als die Sonne von Seraph. Nur gemeinsam könnt ihr ihn bezwingen.', target: '.wrap > canvas',
+    progress: (c) => [Math.min(c.stats.bossHits, 1), 1], reward: { erz: 8000, kristall: 6000, plasma: 3000 } },
+
   // ── Freie Missionen (beliebige Reihenfolge, nach der Einweisung) ──
   { id: 'f_erz5', chain: 'frei', title: 'Tiefbohrung', desc: 'Erzbohrer Stufe 5.', progress: lvl('erzbohrer', 5), reward: { erz: 3000, kristall: 1000 } },
   { id: 'f_kri5', chain: 'frei', title: 'Kristallwald', desc: 'Kristallsieb Stufe 5.', progress: lvl('kristallsieb', 5), reward: { erz: 2000, kristall: 2500 } },
   { id: 'f_pla5', chain: 'frei', title: 'Plasmaquelle', desc: 'Plasmazapfer Stufe 5.', progress: lvl('plasmazapfer', 5), reward: { erz: 2500, kristall: 1500, plasma: 1500 } },
-  { id: 'f_ner3', chain: 'frei', title: 'Geschärfte Sinne', desc: 'Nervenzentrum Stufe 3.', progress: lvl('nervenzentrum', 3), reward: { erz: 4000, kristall: 2000, plasma: 1000 } },
+  { id: 'f_ner3', chain: 'frei', title: 'Wanderer', desc: 'Kolossherz Stufe 3 (Rang Wanderer).', progress: lvl('nervenzentrum', 3), reward: { erz: 4000, kristall: 2000, plasma: 1000 } },
   { id: 'f_lag3', chain: 'frei', title: 'Hamsterbacken', desc: 'Frachtgewölbe Stufe 3.', progress: lvl('lager', 3), reward: { erz: 6000, kristall: 3000, plasma: 1000 } },
   { id: 'f_wer3', chain: 'frei', title: 'Mutterschoß', desc: 'Brutwerft Stufe 3.', progress: lvl('werft', 3), reward: { erz: 5000, kristall: 3000, plasma: 1500 } },
   { id: 'f_raid5', chain: 'frei', title: 'Jäger der Leere', desc: 'Gewinne 5 Raubzüge gegen wilde Kolosse.', progress: (c) => [Math.min(c.stats.raidsWon, 5), 5], reward: { erz: 4000, kristall: 2500, plasma: 1000 } },
@@ -63,11 +93,22 @@ export const QUESTS: Quest[] = [
   { id: 'f_boss1', chain: 'frei', title: 'Gegen den Urkoloss', desc: 'Greife den Urkoloss Vhaal an.', progress: (c) => [Math.min(c.stats.bossHits, 1), 1], reward: { erz: 4000, kristall: 4000, plasma: 2000 } },
   { id: 'f_gen10', chain: 'frei', title: 'Neue Spezies', desc: 'Erforsche insgesamt 10 Genstufen.', progress: (c) => [Math.min(genes(c), 10), 10], reward: { erz: 10000, kristall: 8000, plasma: 4000 } },
   { id: 'f_fleet50', chain: 'frei', title: 'Armada', desc: 'Besitze 50 Schiffe.', progress: (c) => [Math.min(ships(c), 50), 50], reward: { erz: 6000, kristall: 4000, plasma: 2000 } },
+  { id: 'f_herz5', chain: 'frei', title: 'Leviathan', desc: 'Kolossherz Stufe 5 (Rang Leviathan).', progress: lvl('nervenzentrum', 5), reward: { erz: 12000, kristall: 8000, plasma: 4000 } },
+  { id: 'f_herz8', chain: 'frei', title: 'Titan', desc: 'Kolossherz Stufe 8 (Rang Titan).', progress: lvl('nervenzentrum', 8), reward: { erz: 40000, kristall: 30000, plasma: 15000, ships: { lanze: 20 } } },
+  { id: 'f_exp10', chain: 'frei', title: 'Leerenwanderer', desc: 'Schließe 10 Expeditionen ab.', progress: (c) => [Math.min(c.stats.expeditions, 10), 10], reward: { erz: 8000, kristall: 6000, plasma: 3000 } },
+  { id: 'f_pir5', chain: 'frei', title: 'Piratenschreck', desc: 'Wehre 5 Piratenüberfälle ab.', progress: (c) => [Math.min(c.stats.piratesRepelled, 5), 5], reward: { erz: 10000, kristall: 8000, plasma: 4000 } },
   { id: 'f_def20', chain: 'frei', title: 'Stachelpanzer', desc: 'Besitze 20 Stacheltürme.', progress: (c) => [Math.min(c.s.defense.stachel, 20), 20], reward: { erz: 4000, kristall: 2000 } },
 ]
 
 export const QUEST_BY_ID = new Map(QUESTS.map((q) => [q.id, q]))
 export const TUTORIAL = QUESTS.filter((q) => q.chain === 'einweisung')
+export const STORY = QUESTS.filter((q) => q.chain === 'story')
+
+/** Aktuelle Story-Mission (nach der Einweisung) oder null. */
+export function currentStory(claimed: string[]): Quest | null {
+  if (currentTutorial(claimed)) return null
+  return STORY.find((q) => !claimed.includes(q.id)) ?? null
+}
 
 export function isDone(q: Quest, c: QuestContext) {
   const [cur, max] = q.progress(c)
@@ -89,6 +130,7 @@ export function canClaim(id: string, claimed: string[], c: QuestContext): ClaimE
   const cur = currentTutorial(claimed)
   if (q.chain === 'einweisung' && cur?.id !== id) return 'locked'
   if (q.chain === 'frei' && cur) return 'locked'
+  if (q.chain === 'story' && (cur || currentStory(claimed)?.id !== id)) return 'locked'
   if (!isDone(q, c)) return 'notDone'
   return null
 }
@@ -99,7 +141,7 @@ export function rewardText(r: Quest['reward']): string {
   if (r.erz) parts.push(`${n(r.erz)} Erz`)
   if (r.kristall) parts.push(`${n(r.kristall)} Kristall`)
   if (r.plasma) parts.push(`${n(r.plasma)} Plasma`)
-  const names: Record<string, string> = { jaeger: 'Schwarmjäger', frachter: 'Frachtlarve', lanze: 'Lanzenkreuzer' }
+  const names: Record<string, string> = { jaeger: 'Schwarmjäger', frachter: 'Frachtlarve', lanze: 'Lanzenkreuzer', spaeher: 'Späherdrohne' }
   for (const [k, v] of Object.entries(r.ships ?? {})) if (v) parts.push(`${v}× ${names[k]}`)
   return parts.join(' · ')
 }

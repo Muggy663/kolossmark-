@@ -35,7 +35,12 @@ export const ROADMAP: RoadmapItem[] = [
   { title: 'Einführung & Missionen', desc: 'Pflicht-Einweisung mit Belohnungen, freie Missionen.', status: 'fertig' },
   { title: 'Tägliche Missionen', desc: 'Wechselnde Tagesaufgaben mit Bonusbelohnung.', status: 'fertig' },
   { title: 'Admin-Werkzeuge', desc: 'Status von Community-Beiträgen pflegen, Chat-Moderation.', status: 'fertig' },
-  { title: 'Handelsbasare', desc: 'Marktplätze an den Stationen mit Angebot und Nachfrage.', status: 'geplant' },
+  { title: 'Nomadenhandel', desc: 'Tausch mit NPC-Nomaden zu Tageskursen.', status: 'fertig' },
+  { title: 'Spionage, Expeditionen, Piraten', desc: 'Späherdrohnen, Reisen in die Leere, NPC-Überfälle.', status: 'fertig' },
+  { title: 'Spielermarkt', desc: 'Spieler handeln untereinander Rohstoffe und Sondergüter.', status: 'geplant' },
+  { title: 'Kolosse erobern & besiedeln', desc: 'Wilde Kolosse zähmen und als zweite Kolonie ausbauen.', status: 'geplant' },
+  { title: 'Weitere Sternensysteme', desc: 'Reisen durch Sprungtore in neue Systeme mit eigenen Gefahren.', status: 'idee' },
+  { title: 'Reparaturbots', desc: 'Stellen nach Kämpfen einen Teil der Flotte wieder her.', status: 'idee' },
   { title: 'Ranglisten', desc: 'Bestenlisten für Kommandanten und Herden.', status: 'fertig' },
   { title: 'Saisons', desc: 'Saisonwertung mit Ruhmespunkten und Neustart der Welt.', status: 'geplant' },
   { title: 'Kolossgesang', desc: 'Kolosse können singen und so Verbündete herbeirufen oder Feinde verwirren.', status: 'idee' },
@@ -44,6 +49,21 @@ export const ROADMAP: RoadmapItem[] = [
 export interface ChangelogEntry { version: string; date: string; items: string[] }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: '0.9.0', date: '2026-12-12',
+    items: [
+      '❤ Kolossherz als Hauptgebäude: Ränge vom Jungtier bis zum Sternengott, Ausbaugrenzen, Freischaltungen',
+      '🛰 Späherdrohnen und Spionage mit Siegchance – je mehr Drohnen, desto genauer',
+      '🌌 Expeditionen in die Leere (1–8 h) mit Funden und Gefahren',
+      '☠ Leerenpiraten greifen nach der Einweisung an – Abwehr bringt Kopfgeld',
+      '✴🔮🔥 Sondergüter: Sternensplitter, Leerenperlen, Urkern',
+      '⚖ Nomadenhandel an den Stationen mit Tageskursen',
+      '📖 Kapitel 2 „Die Leere ruft“ als optionaler roter Faden',
+      '🎲 Tagesmissionen mit ausgewürfelten Zielen und Neu-Würfeln',
+      '🔊 Klänge und Klangteppich (selbst erzeugt), neues Design, animierter Startbildschirm',
+      'Behoben: Missionen hingen nach dem Einlösen; Handy: Kolossansicht einklappbar',
+    ],
+  },
   {
     version: '0.8.0', date: '2026-12-12',
     items: [

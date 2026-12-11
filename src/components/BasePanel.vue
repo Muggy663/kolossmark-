@@ -2,6 +2,7 @@
 import { computed, ref, watch } from 'vue'
 import ColossusView from './ColossusView.vue'
 import { toast } from '../toast'
+import { sfx } from '../sound'
 import { UNITS, UNIT_KEYS, type UnitKey } from '../shared/units'
 import {
   BUILDINGS, BUILDING_KEYS, RESOURCE_KEYS, cost, buildTime, capacity, buildingEffect,
@@ -19,6 +20,11 @@ import { alliesInRange, RESONANCE_RANGE, type Herd } from '../shared/herds'
 import { productionFactors } from '../shared/economy'
 import { productionMult, rangeBonus, stormResist, GENES, GENE_KEYS } from '../shared/genome'
 import GenomeTab from './GenomeTab.vue'
+import TradeTab from './TradeTab.vue'
+import { GOODS, GOOD_KEYS } from '../shared/frontier'
+import { kolossTier, buildingCap, BUILDING_UNLOCK } from '../shared/economy'
+// Hauptgebäude zuerst
+const BUILDING_ORDER = ['nervenzentrum', 'erzbohrer', 'kristallsieb', 'plasmazapfer', 'lager', 'werft', 'genlabor'] as const
 
 const props = defineProps<{
   live: PlayerState; now: number; colossus: Colossus; belts: Belt[]
@@ -27,7 +33,17 @@ const props = defineProps<{
 }>()
 defineEmits<{ replay: [r: Report] }>()
 
-type Tab = 'bau' | 'genom' | 'werft' | 'flotten' | 'berichte' | 'herde'
+type Tab = 'bau' | 'genom' | 'werft' | 'flotten' | 'berichte' | 'handel' | 'herde'
+const compact = ref(localStorage.getItem('km-compact') === '1')
+function toggleCompact() { compact.value = !compact.value; localStorage.setItem('km-compact', compact.value ? '1' : '0') }
+const tier = computed(() => kolossTier(props.live.buildings.nervenzentrum))
+const tierProgress = computed(() => {
+  const t = tier.value
+  if (!t.next) return 1
+  return (props.live.buildings.nervenzentrum - t.level) / (t.next.level - t.level)
+})
+const capOf = (b: BuildingKey) => buildingCap(b, props.live.buildings.nervenzentrum)
+const lockedBy = (b: BuildingKey) => BUILDING_UNLOCK[b] && props.live.buildings.nervenzentrum < BUILDING_UNLOCK[b]! ? BUILDING_UNLOCK[b] : 0
 const tab = ref<Tab>('bau')
 const error = ref('')
 const busy = ref(false)
@@ -73,6 +89,7 @@ async function doBuild(b: BuildingKey) {
     }
     setTimeout(() => { if (launching.value?.b === b) launching.value = null }, 1600)
     view.value?.startBuild(b)
+    sfx('build')
   } catch (e) { error.value = errMsg(e) } finally { busy.value = false }
 }
 
@@ -105,9 +122,18 @@ watch(() => UNIT_KEYS.map(unitCount), (now, old) => {
 </script>
 
 <template>
-  <aside class="base">
-    <h2>{{ colossus.name }}</h2>
-    <ColossusView ref="view" :live="live" :hue="colossus.hue" :now="now" :storm="factors.storm" />
+  <aside :class="['base', { compact }]">
+    <div class="titlebar">
+      <div>
+        <h2>{{ colossus.name }}</h2>
+        <div class="rank" :title="tier.next ? `Nächster Rang: ${tier.next.name} (Kolossherz ${tier.next.level})` : 'Höchster Rang'">
+          {{ tier.icon }} {{ tier.name }} · Kolossherz {{ live.buildings.nervenzentrum }}
+          <span v-if="tier.next" class="rankbar"><i :style="{ width: tierProgress * 100 + '%' }" /></span>
+        </div>
+      </div>
+      <button class="fold" :title="compact ? 'Ansicht ausklappen' : 'Ansicht einklappen'" @click="toggleCompact">{{ compact ? '▾' : '▴' }}</button>
+    </div>
+    <ColossusView v-show="!compact" ref="view" :live="live" :hue="colossus.hue" :now="now" :storm="factors.storm" />
     <p class="sub">
       <template v-if="belt">Im {{ belt.name }}: ×{{ BELT_BONUS }} {{ labels[belt.resource] }}</template>
       <template v-else>Im freien Raum</template>
@@ -124,7 +150,9 @@ watch(() => UNIT_KEYS.map(unitCount), (now, old) => {
         <span class="v" :class="{ full: live.res[k] >= cap }">{{ fmt(live.res[k]) }}</span>
         <span class="p">+{{ fmt(prod[k]) }}/h</span>
       </div>
-      <div class="cap">Lager: {{ fmt(cap) }}</div>
+      <div class="cap">Lager: {{ fmt(cap) }}
+        <span v-for="g in GOOD_KEYS" v-show="live.goods[g]" :key="g" class="goodpill" :title="GOODS[g].name">{{ GOODS[g].icon }} {{ live.goods[g] }}</span>
+      </div>
     </div>
 
     <nav class="tabs">
@@ -135,6 +163,7 @@ watch(() => UNIT_KEYS.map(unitCount), (now, old) => {
         <i>✈</i>Flotten<span v-if="ownCount || incomingCount" class="badge">{{ incomingCount ? '⚠' + incomingCount : ownCount }}</span>
       </button>
       <button data-tab="berichte" :class="{ on: tab === 'berichte' }" @click="tab = 'berichte'"><i>📜</i>Berichte</button>
+      <button data-tab="handel" :class="{ on: tab === 'handel' }" @click="tab = 'handel'"><i>⚖</i>Handel</button>
       <button data-tab="herde" :class="{ on: tab === 'herde' }" @click="tab = 'herde'"><i>🐋</i>Herde</button>
     </nav>
 
@@ -145,11 +174,11 @@ watch(() => UNIT_KEYS.map(unitCount), (now, old) => {
         <div class="pbar"><div class="pfill" :style="{ width: queueProgress * 100 + '%' }" /></div>
       </div>
       <ul class="blist">
-        <li v-for="b in BUILDING_KEYS" :key="b" :class="{ launch: launching?.b === b, active: live.queue?.building === b }">
+        <li v-for="b in BUILDING_ORDER" :key="b" :class="{ launch: launching?.b === b, active: live.queue?.building === b, heart: b === 'nervenzentrum' }">
           <span v-if="launching?.b === b" :key="launching.id" class="float">{{ launching.text }}</span>
           <div class="head">
             <strong>{{ BUILDINGS[b].name }}</strong>
-            <span class="lvl">Stufe {{ live.buildings[b] }}</span>
+            <span class="lvl">Stufe {{ live.buildings[b] }}<small> / {{ capOf(b) }}</small></span>
           </div>
           <p class="desc">{{ BUILDINGS[b].desc }}</p>
           <p class="effect">
@@ -166,7 +195,9 @@ watch(() => UNIT_KEYS.map(unitCount), (now, old) => {
             </template>
             <span class="time">⏱ {{ fmtDur(buildTime(b, live.buildings[b] + 1, live.buildings.nervenzentrum)) }}</span>
           </div>
-          <button :disabled="busy || !!live.queue || !affordable(b)" @click="doBuild(b)">
+          <button v-if="lockedBy(b)" disabled>🔒 Benötigt Kolossherz {{ lockedBy(b) }}</button>
+          <button v-else-if="live.buildings[b] >= capOf(b)" disabled>🔒 Kolossherz ausbauen (Grenze {{ capOf(b) }})</button>
+          <button v-else :class="{ main: b === 'nervenzentrum' }" :disabled="busy || !!live.queue || !affordable(b)" @click="doBuild(b)">
             Ausbauen auf {{ live.buildings[b] + 1 }}
           </button>
         </li>
@@ -175,7 +206,8 @@ watch(() => UNIT_KEYS.map(unitCount), (now, old) => {
     </template>
     <GenomeTab v-else-if="tab === 'genom'" :live="live" :now="now" />
     <WerftTab v-else-if="tab === 'werft'" :live="live" :now="now" />
-    <FleetList v-else-if="tab === 'flotten'" :fleets="fleets" :my-id="myId" :now="now" />
+    <FleetList v-else-if="tab === 'flotten'" :fleets="fleets" :my-id="myId" :now="now" :live="live" />
+    <TradeTab v-else-if="tab === 'handel'" :live="live" :colossus="colossus" :now="now" />
     <HerdTab v-else-if="tab === 'herde'" :herd="herd" :my-id="myId" :my-name="myName" :live="live"
       :colossus="colossus" :allies="allies" :now="now" />
     <ReportList v-else :reports="reports" :my-name="myName" @open="$emit('replay', $event)" />
@@ -184,9 +216,18 @@ watch(() => UNIT_KEYS.map(unitCount), (now, old) => {
 
 <style scoped>
 .base { position: absolute; top: 70px; left: 12px; bottom: 50px; width: 310px; overflow-y: auto;
-  color: #dfe7ff; font: 13px system-ui; background: rgba(8,12,28,0.85);
-  border: 1px solid rgba(120,160,255,0.25); border-radius: 8px; padding: 12px; backdrop-filter: blur(6px); box-sizing: border-box; }
+  color: #dfe7ff; font: 13px var(--font); background: linear-gradient(170deg, rgba(16,22,52,0.9), rgba(8,11,28,0.9));
+  border: 1px solid var(--line); border-radius: var(--radius); box-shadow: 0 12px 40px rgba(0,0,0,0.45), inset 0 1px 0 rgba(255,255,255,0.05); padding: 12px; backdrop-filter: blur(6px); box-sizing: border-box; }
 h2 { margin: 0; color: #ffd76a; letter-spacing: 1px; }
+.titlebar { display: flex; justify-content: space-between; align-items: flex-start; gap: 6px; margin-bottom: 8px; }
+.rank { font-size: 11px; color: #c9b6ff; display: flex; align-items: center; gap: 6px; margin-top: 2px; }
+.rankbar { display: inline-block; width: 60px; height: 4px; border-radius: 2px; background: rgba(201,182,255,0.2); overflow: hidden; }
+.rankbar i { display: block; height: 100%; background: linear-gradient(90deg, #8a6aff, #ff8ae0); }
+.fold { padding: 2px 9px !important; font-size: 14px; }
+.goodpill { margin-left: 6px; color: #e0d4ff; }
+.lvl small { opacity: 0.5; }
+.blist li.heart { border: 1px solid rgba(255,215,106,0.35); background: linear-gradient(135deg, rgba(80,60,10,0.4), rgba(30,40,80,0.45)); }
+.blist button.main { border-color: #ffd76a; color: #ffd76a; }
 .sub { margin: 2px 0 10px; opacity: 0.8; }
 .sub .reso { color: #7dffb0; }
 .res { display: grid; gap: 4px; margin-bottom: 10px; }
@@ -198,14 +239,17 @@ h2 { margin: 0; color: #ffd76a; letter-spacing: 1px; }
 .erz .n, span.erz { color: #e0a878; }
 .kristall .n, span.kristall { color: #7fe3ff; }
 .plasma .n, span.plasma { color: #ff8ae0; }
-.tabs { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; margin-bottom: 10px; position: sticky; top: -12px; background: rgba(8,12,28,0.95); padding: 4px 0; z-index: 1; }
+.tabs { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; margin-bottom: 10px; position: sticky; top: -12px; background: rgba(8,12,28,0.95); padding: 4px 0; z-index: 1; }
 .tabs button { padding: 3px 0 4px; font-size: 9.5px; display: grid; justify-items: center; gap: 1px; position: relative; }
 .tabs button i { font-style: normal; font-size: 15px; line-height: 1; }
 .tabs button.glow { border-color: rgba(125,255,176,0.6); box-shadow: 0 0 8px rgba(125,255,176,0.3); }
 .tabs .badge { position: absolute; top: -4px; right: -3px; background: #3a4a8a; border-radius: 6px; padding: 0 3px; font-size: 9px; }
 .stormwarn { margin: -6px 0 10px; font-size: 12px; color: #c9a8ff; background: rgba(120,60,200,0.18); border: 1px solid rgba(180,140,255,0.5); border-radius: 6px; padding: 5px 7px; animation: stormPulse 1.4s infinite alternate; }
 @keyframes stormPulse { to { box-shadow: 0 0 12px rgba(180,140,255,0.45); } }
-.tabs button.on { border-color: #ffd76a; color: #ffd76a; }
+.tabs button.on { border-color: var(--gold); color: var(--gold); background: linear-gradient(180deg, rgba(90,70,20,0.75), rgba(40,30,10,0.75)); box-shadow: 0 0 14px rgba(255,215,106,0.3), inset 0 0 10px rgba(255,215,106,0.15); }
+.tabs button i { transition: transform .2s; }
+.tabs button:hover i { transform: translateY(-2px) scale(1.12); }
+h2 { font-size: 17px; }
 .tabs button.alarm { border-color: #ff5a5a; color: #ff8a8a; animation: pulse 1s infinite alternate; }
 @keyframes pulse { to { background: #4a1018; } }
 .badge { margin-left: 3px; font-size: 10px; }
@@ -237,9 +281,12 @@ h2 { margin: 0; color: #ffd76a; letter-spacing: 1px; }
 .effect .up { color: #7dffb0; font-weight: 600; background: rgba(125,255,176,0.1); border-radius: 4px; padding: 0 5px; }
 .cost { display: flex; flex-wrap: wrap; gap: 8px; font-size: 12px; margin-bottom: 6px; }
 .time { opacity: 0.8; }
-:deep(button) { background: #1a2348; color: #dfe7ff; border: 1px solid #3a4a8a; border-radius: 4px; padding: 5px; cursor: pointer; }
+:deep(button) { background: linear-gradient(180deg, rgba(40,52,110,0.85), rgba(22,30,70,0.85)); color: var(--text); border: 1px solid rgba(110,135,220,0.45); border-radius: 4px; padding: 5px; cursor: pointer; }
 .blist button { width: 100%; }
 :deep(button:disabled) { opacity: 0.4; cursor: default; }
 .err { color: #ff8a8a; }
-@media (max-width: 700px) { .base { top: auto; left: 6px; right: 6px; width: auto; height: 46vh; bottom: 6px; } }
+@media (max-width: 700px) {
+  .base { top: auto; left: 6px; right: 6px; width: auto; height: 46vh; bottom: 6px; transition: height .3s; }
+  .base.compact { height: 30vh; }
+}
 </style>

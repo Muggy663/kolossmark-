@@ -41,9 +41,14 @@ export function planFlight(from: Colossus, target: Colossus, ships: Partial<Ship
 
 /** Position einer Flotte zur Zeit t (Hinflug und Rückflug geradlinig). */
 export function fleetPos(
-  f: { launchAt: number; arriveAt: number; returnAt: number | null; point: Vec; status: string },
-  home: Colossus, t: number,
+  f: { launchAt: number; arriveAt: number; returnAt: number | null; point: Vec; status: string; from?: Vec },
+  home: Colossus | null, t: number,
 ): { pos: Vec; from: Vec; to: Vec } {
+  if (!home) {
+    const from = f.from ?? { x: 0, y: 0 }
+    const k = Math.min(1, Math.max(0, (t - f.launchAt) / (f.arriveAt - f.launchAt)))
+    return { pos: { x: from.x + (f.point.x - from.x) * k, y: from.y + (f.point.y - from.y) * k }, from, to: f.point }
+  }
   const lerp = (a: Vec, b: Vec, k: number) => ({ x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k })
   const clamp = (k: number) => Math.min(1, Math.max(0, k))
   if (f.status === 'returning' && f.returnAt) {

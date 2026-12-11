@@ -70,7 +70,7 @@ async function desktop() {
   await page.waitForTimeout(400)
   await shot(page, 'desktop-m1-mission')
   // Ausbau mit Animation (erfüllt zugleich die Tutorial-Aufgabe)
-  await page.click('aside.base li:first-child button')
+  await page.click('aside.base li:nth-child(2) button')
   await page.waitForSelector('.blist li.launch', { timeout: 20000 })
   await page.waitForTimeout(500)
   await shot(page, 'desktop-1b-build-anim')

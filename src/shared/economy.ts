@@ -6,6 +6,7 @@ import {
   type Genes, type GeneKey, type ResearchQueue,
 } from './genome'
 import { inStorm, stormFactors } from './storm'
+import { emptyGoods, type Goods } from './frontier'
 import {
   UNITS, MAX_ORDER, MAX_ORDERS, unitTime, emptyShips, emptyDefense,
   type Ships, type Defense, type UnitKey, type UnitOrder, type ShipKey, type DefenseKey,
@@ -47,7 +48,7 @@ export const BUILDINGS: Record<BuildingKey, BuildingDef> = {
     baseCost: { erz: 1000, kristall: 0, plasma: 0 }, costFactor: 2,
   },
   nervenzentrum: {
-    name: 'Nervenzentrum', desc: 'Steuert den Koloss. Jede Stufe verkürzt alle Bauzeiten um 10 %.',
+    name: 'Kolossherz', desc: 'Das Hauptgebäude. Bestimmt den Rang deines Kolosses, wie hoch andere Gebäude wachsen dürfen und schaltet neue Gebäude frei. Jede Stufe verkürzt alle Bauzeiten um 10 %.',
     baseCost: { erz: 400, kristall: 120, plasma: 200 }, costFactor: 2,
   },
   werft: {
@@ -76,6 +77,7 @@ export interface PlayerState {
   unitQueue: UnitOrder[]
   genes: Genes
   research: ResearchQueue | null
+  goods: Goods
   lastUpdate: number
 }
 
@@ -89,6 +91,7 @@ export function newPlayerState(now: number): PlayerState {
     unitQueue: [],
     genes: emptyGenes(),
     research: null,
+    goods: emptyGoods(),
     lastUpdate: now,
   }
 }
@@ -108,6 +111,7 @@ export function cloneState(s: PlayerState): PlayerState {
     unitQueue: (s.unitQueue ?? []).map((o) => ({ key: o.key, count: o.count, unitMs: o.unitMs, startAt: o.startAt })),
     genes: { ...fresh.genes, ...(s.genes ?? {}) },
     research: s.research ? { gene: s.research.gene, level: s.research.level, finishAt: s.research.finishAt } : null,
+    goods: { ...fresh.goods, ...(s.goods ?? {}) },
     lastUpdate: s.lastUpdate,
   }
 }
@@ -143,7 +147,7 @@ export function buildingEffect(b: BuildingKey, level: number): string {
   if (d.produces) return `+${n(buildingOutput(b, level))} ${d.produces[0].toUpperCase() + d.produces.slice(1)}/h`
   switch (b) {
     case 'lager': return `Lager ${n(capacity(level))}`
-    case 'nervenzentrum': return `Bauzeit −${Math.round((1 - 1 / (1 + level * 0.1)) * 100)} %`
+    case 'nervenzentrum': return `Bauzeit −${Math.round((1 - 1 / (1 + level * 0.1)) * 100)} % · Grenze ${level * 3 + 2}`
     case 'werft': return level ? `Zucht ${level + 1}× so schnell` : 'keine Zucht'
     case 'genlabor': return level ? `Gene bis Stufe ${level * 2}` : 'keine Forschung'
     default: return ''
@@ -263,13 +267,37 @@ export function resolve(state: PlayerState, c: Colossus, belts: Belt[], now: num
   return s
 }
 
-export type BuildError = 'busy' | 'resources' | 'unknown'
+// ───────── Kolossherz: Rang, Ausbaugrenzen, Freischaltungen ─────────
+export const KOLOSS_TIERS = [
+  { level: 1, name: 'Jungtier', icon: '🐣' },
+  { level: 3, name: 'Wanderer', icon: '🐋' },
+  { level: 5, name: 'Leviathan', icon: '🌊' },
+  { level: 8, name: 'Titan', icon: '⛰' },
+  { level: 12, name: 'Uralter', icon: '🌌' },
+  { level: 16, name: 'Sternengott', icon: '✨' },
+]
+export function kolossTier(herz: number) {
+  let t = KOLOSS_TIERS[0]
+  for (const x of KOLOSS_TIERS) if (herz >= x.level) t = x
+  const next = KOLOSS_TIERS.find((x) => x.level > herz) ?? null
+  return { ...t, next }
+}
+/** Höchste Stufe eines Gebäudes bei gegebener Kolossherz-Stufe. */
+export function buildingCap(b: BuildingKey, herz: number): number {
+  return b === 'nervenzentrum' ? 30 : herz * 3 + 2
+}
+/** Benötigte Kolossherz-Stufe, um ein Gebäude zu errichten. */
+export const BUILDING_UNLOCK: Partial<Record<BuildingKey, number>> = { genlabor: 2 }
+
+export type BuildError = 'busy' | 'resources' | 'unknown' | 'cap' | 'locked'
 
 /** Startet einen Ausbau. Erwartet einen bereits auf `now` aufgelösten Zustand. */
 export function startBuild(s: PlayerState, b: BuildingKey, now: number): PlayerState | BuildError {
   if (!BUILDINGS[b]) return 'unknown'
   if (s.queue) return 'busy'
   const level = s.buildings[b] + 1
+  if (s.buildings.nervenzentrum < (BUILDING_UNLOCK[b] ?? 0)) return 'locked'
+  if (level > buildingCap(b, s.buildings.nervenzentrum)) return 'cap'
   const c = cost(b, level)
   if (RESOURCE_KEYS.some((k) => s.res[k] < c[k])) return 'resources'
   const n = cloneState(s)

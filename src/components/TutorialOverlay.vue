@@ -25,9 +25,13 @@ const steps: Step[] = [
     done: () => !!props.live && (props.live.queue?.building === 'erzbohrer' || props.live.buildings.erzbohrer >= 2),
   },
   { title: 'Asteroidengürtel', target: '.sub', text: 'Zieht dein Koloss durch einen Gürtel (braun = Erz, blau = Kristall, pink = Plasma), förderst du dort den dreifachen Ertrag. Die Bahn bestimmt deine Wirtschaft!' },
+  { title: '❤ Das Kolossherz', target: '.blist li.heart', text: 'Das Kolossherz ist dein Hauptgebäude. Es bestimmt den Rang deines Kolosses (vom Jungtier bis zum Sternengott), wie hoch andere Gebäude wachsen dürfen und schaltet neue Gebäude frei.' },
   { title: '🧬 Genom', target: '[data-tab=genom]', text: 'Mit einem Genlabor veränderst du deinen Koloss selbst: mehr Produktion, schnellere Zucht, härtere Panzer, schnellere Flotten.' },
   { title: '🚀 Brutwerft', target: '[data-tab=werft]', text: 'In der Brutwerft züchtest du Schiffe für Angriffe und Türme, die deinen Rücken verteidigen.' },
   { title: 'Ziele finden', target: '.wrap > canvas', text: 'Graue Kolosse sind wild und herrenlos – ideale erste Beute. Klicke einen an: Deine Flotte fliegt einen Abfangkurs zum vorausberechneten Treffpunkt.' },
+  { title: '🛰 Spionage & 🌌 Expeditionen', target: '[data-tab=flotten]', text: 'Späherdrohnen verraten dir Abwehr, Lager und die Siegchance eines Angriffs. Expeditionen führen in die Leere jenseits der Bahnen – mit Schätzen, aber auch Gefahren.' },
+  { title: '⚖ Nomadenhandel', target: '[data-tab=handel]', text: 'An drei Stationen tauschen Nomaden Rohstoffe und Sondergüter wie ✴ Sternensplitter und 🔮 Leerenperlen zu wechselnden Tageskursen. Am Basar selbst entfällt die Gebühr.' },
+  { title: '☠ Leerenpiraten', target: '.wrap > canvas', text: 'Nach der Einweisung tauchen Piraten auf und greifen deinen Koloss an – höchstens einmal pro Tag und mit Vorwarnung. Abgewehrte Piraten bringen Kopfgeld und Leerenperlen.' },
   { title: '🐋 Herden', target: '[data-tab=herde]', text: 'Schließe dich einer Herde an! Schwimmen Verbündete in deiner Nähe, steigt deine Produktion (Schwarmresonanz). Herdenmitglieder können sich nicht angreifen.' },
   { title: '⚡ Leerensturm', target: '.stormchip', text: 'Regelmäßig fegt ein Sturmkeil durch das System. Wer drin ist, verliert Erz- und Kristallproduktion, erntet aber das Zweieinhalbfache an Plasma. Verbündete in der Nähe schirmen ab.' },
   { title: '🔥 Der Urkoloss', target: '.wrap > canvas', text: 'Irgendwo zieht Urkoloss Vhaal seine Bahn – ein Gigant, den nur Herden gemeinsam erlegen. Seine Panzer wachsen nicht nach, und die Beute wird nach Schadensanteil verteilt.' },
@@ -90,14 +94,14 @@ const cardStyle = computed(() => {
   transition: all .35s cubic-bezier(.2,.8,.3,1); animation: spotPulse 1.4s infinite alternate; }
 @keyframes spotPulse { to { box-shadow: 0 0 0 9999px rgba(2,3,10,0.55), 0 0 40px #ffd76a; } }
 .card { position: fixed; pointer-events: auto; background: linear-gradient(160deg, #141c40, #0a0f24); border: 1px solid #ffd76a; border-radius: 12px;
-  padding: 14px 16px; color: #dfe7ff; font: 13px system-ui; box-shadow: 0 10px 40px rgba(0,0,0,0.6); transition: all .35s cubic-bezier(.2,.8,.3,1); box-sizing: border-box; }
+  padding: 14px 16px; color: #dfe7ff; font: 13px var(--font); box-shadow: 0 10px 40px rgba(0,0,0,0.6); transition: all .35s cubic-bezier(.2,.8,.3,1); box-sizing: border-box; }
 .prog { font-size: 10px; opacity: 0.6; letter-spacing: 1px; }
 h3 { margin: 2px 0 6px; color: #ffd76a; }
 p { margin: 0 0 8px; line-height: 1.45; }
 .task { color: #7dffb0; font-weight: 600; animation: taskBlink 1s infinite alternate; }
 @keyframes taskBlink { to { opacity: 0.6; } }
 .btns { display: flex; gap: 6px; justify-content: flex-end; }
-button { background: #1a2348; color: #dfe7ff; border: 1px solid #3a4a8a; border-radius: 6px; padding: 5px 10px; cursor: pointer; font: inherit; }
+button { background: linear-gradient(180deg, rgba(40,52,110,0.85), rgba(22,30,70,0.85)); color: var(--text); border: 1px solid rgba(110,135,220,0.45); border-radius: 6px; padding: 5px 10px; cursor: pointer; font: inherit; }
 .next { border-color: #ffd76a; color: #ffd76a; background: #3a2e08; }
 .skip { margin-right: auto; opacity: 0.7; }
 </style>

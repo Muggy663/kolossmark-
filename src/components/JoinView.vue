@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import HeroBackdrop from './HeroBackdrop.vue'
 import { ref } from 'vue'
 import { signOut } from 'firebase/auth'
 import { api, auth, errMsg } from '../firebase'
@@ -18,6 +19,7 @@ async function join() {
 
 <template>
   <div class="screen">
+    <HeroBackdrop />
     <form class="card" @submit.prevent="join">
       <h1>System Seraph-7</h1>
       <p class="tag">Ein junger Sternenkoloss wartet auf seinen Kommandanten. Wähle deinen Namen und taufe ihn.</p>

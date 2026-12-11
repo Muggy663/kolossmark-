@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import HeroBackdrop from './HeroBackdrop.vue'
 import { ref } from 'vue'
 import {
   signInWithEmailAndPassword, createUserWithEmailAndPassword, signInWithPopup,
@@ -30,6 +31,7 @@ const reset = () => run(async () => {
 
 <template>
   <div class="screen">
+    <HeroBackdrop />
     <form class="card" @submit.prevent="submit">
       <h1>KOLOSSMARK</h1>
       <p class="tag">Baue deine Stadt auf dem Rücken eines Sternenkolosses.</p>

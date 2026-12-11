@@ -94,12 +94,12 @@ const date = (t: number) => new Date(t).toLocaleString('de-DE', { day: '2-digit'
 <style scoped>
 .overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.75); z-index: 26; display: flex; align-items: center; justify-content: center; padding: 10px; }
 .modal { position: relative; width: min(900px, 100%); max-height: 100%; overflow-y: auto; background: #0a0f24; border: 1px solid #ff8a3a;
-  border-radius: 12px; padding: 18px; color: #dfe7ff; font: 13px system-ui; box-sizing: border-box; }
+  border-radius: 12px; padding: 18px; color: #dfe7ff; font: 13px var(--font); box-sizing: border-box; }
 .x { position: absolute; top: 10px; right: 12px; background: none; border: none; color: #dfe7ff; font-size: 22px; cursor: pointer; }
 h2 { margin: 0 0 10px; color: #ffb36a; }
 h3 { margin: 12px 0 4px; color: #7dffb0; } h3 small { opacity: 0.6; font-weight: 400; }
 .tabs { display: flex; gap: 6px; margin-bottom: 10px; flex-wrap: wrap; }
-button, select, input { background: #1a2348; color: #dfe7ff; border: 1px solid #3a4a8a; border-radius: 6px; padding: 5px 9px; font: inherit; }
+button, select, input { background: linear-gradient(180deg, rgba(40,52,110,0.85), rgba(22,30,70,0.85)); color: var(--text); border: 1px solid rgba(110,135,220,0.45); border-radius: 6px; padding: 5px 9px; font: inherit; }
 button { cursor: pointer; }
 .tabs button.on { border-color: #ffb36a; color: #ffb36a; }
 .list { list-style: none; padding: 0; margin: 10px 0 0; display: grid; gap: 8px; }

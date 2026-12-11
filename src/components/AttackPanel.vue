@@ -1,21 +1,26 @@
 <script setup lang="ts">
 import { computed, reactive, ref } from 'vue'
-import { SHIP_KEYS, UNITS, fleetCargo, type Ships } from '../shared/units'
+import { SHIP_KEYS, UNITS, fleetCargo, type Ships, type ShipKey } from '../shared/units'
 import { planFlight, wildDefense } from '../shared/missions'
 import type { Colossus } from '../shared/world'
 import type { PlayerState } from '../shared/economy'
 import { speedMult } from '../shared/genome'
 import { BOSS_ID, bossHealth, bossReward, isBossAlive, type BossState } from '../shared/boss'
+import { estimateWin, type ScoutIntel } from '../shared/frontier'
+import type { Army } from '../shared/combat'
 import { api, errMsg } from '../firebase'
+import { sfx } from '../sound'
 import { fmt, fmtDur, fmtClock } from '../format'
 
 const props = defineProps<{
   target: Colossus; home: Colossus; live: PlayerState; now: number
   boss?: BossState | null; myHerdId?: string | null; myId?: string
+  intel?: { intel: ScoutIntel; at: number } | null
 }>()
 const emit = defineEmits<{ launched: [] }>()
 
-const pick = reactive<Ships>({ jaeger: 0, frachter: 0, lanze: 0 })
+const mode = ref<'attack' | 'scout'>('attack')
+const pick = reactive<Ships>({ jaeger: 0, frachter: 0, lanze: 0, spaeher: 0 })
 const busy = ref(false)
 const error = ref('')
 const info = ref('')
@@ -23,30 +28,48 @@ const info = ref('')
 const isBoss = computed(() => props.target.id === BOSS_ID)
 const isWild = computed(() => !props.target.owner && !isBoss.value)
 const isProtected = computed(() => (props.target.protectedUntil ?? 0) > props.now)
-const total = computed(() => SHIP_KEYS.reduce((s, k) => s + (pick[k] || 0), 0))
-const plan = computed(() => total.value ? planFlight(props.home, props.target, pick, props.now, speedMult(props.live.genes)) : null)
-const intel = computed(() => isWild.value ? wildDefense(props.target) : isBoss.value && props.boss ? props.boss.defense : null)
+const rows = computed<ShipKey[]>(() => mode.value === 'scout' ? ['spaeher'] : SHIP_KEYS.filter((k) => k !== 'spaeher'))
+const sel = computed<Ships>(() => {
+  const s: Ships = { jaeger: 0, frachter: 0, lanze: 0, spaeher: 0 }
+  for (const k of rows.value) s[k] = Math.max(0, Math.min(props.live.ships[k], Math.floor(pick[k] || 0)))
+  return s
+})
+const total = computed(() => SHIP_KEYS.reduce((s, k) => s + sel.value[k], 0))
+const plan = computed(() => total.value ? planFlight(props.home, props.target, sel.value, props.now, speedMult(props.live.genes)) : null)
+
+/** Bekannte Abwehr: wild/Urkoloss offen, Spieler nur per Spionagebericht. */
+const known = computed<{ army: Army; source: string; genes?: PlayerState['genes'] } | null>(() => {
+  if (isWild.value) return { army: wildDefense(props.target), source: 'Späherbericht' }
+  if (isBoss.value && props.boss) return { army: props.boss.defense, source: 'Beobachtung' }
+  const i = props.intel
+  if (i?.intel.army) return { army: i.intel.army, source: `Spionage von ${fmtClock(i.at)}`, genes: i.intel.genes as PlayerState['genes'] }
+  return null
+})
+const chance = computed(() => {
+  if (mode.value !== 'attack' || !total.value || !known.value) return null
+  return estimateWin(sel.value, props.live.genes, known.value.army, known.value.genes)
+})
+const chanceColor = computed(() => chance.value === null ? '' : chance.value >= 0.75 ? '#7dffb0' : chance.value >= 0.4 ? '#ffd76a' : '#ff6a6a')
 
 const bossAlive = computed(() => !!props.boss && isBossAlive(props.boss))
 const hp = computed(() => props.boss ? bossHealth(props.boss) : 1)
 const topDamage = computed(() => {
   const b = props.boss
   if (!b) return []
-  const total = Object.values(b.damage).reduce((a, c) => a + c, 0) || 1
+  const sum = Object.values(b.damage).reduce((a, c) => a + c, 0) || 1
   return Object.entries(b.damage).sort((a, c) => c[1] - a[1]).slice(0, 5)
-    .map(([uid, d]) => ({ uid, name: b.names[uid] ?? '?', pct: (d / total) * 100 }))
+    .map(([uid, d]) => ({ uid, name: b.names[uid] ?? '?', pct: (d / sum) * 100 }))
 })
 const canAttack = computed(() => !isBoss.value || (!!props.myHerdId && bossAlive.value))
 
-function all() { for (const k of SHIP_KEYS) pick[k] = props.live.ships[k] }
+function all() { for (const k of rows.value) pick[k] = props.live.ships[k] }
 
 async function launch() {
   error.value = ''; info.value = ''; busy.value = true
   try {
-    const ships: Record<string, number> = {}
-    for (const k of SHIP_KEYS) ships[k] = Math.max(0, Math.min(props.live.ships[k], Math.floor(pick[k] || 0)))
-    await api.launchFleet({ target: props.target.id, ships })
-    info.value = isBoss.value ? 'Die Flotte stürzt sich auf den Urkoloss!' : 'Flotte gestartet!'
+    sfx('launch')
+    await api.launchFleet({ target: props.target.id, ships: { ...sel.value }, mission: mode.value })
+    info.value = mode.value === 'scout' ? '🛰 Drohnen unterwegs!' : isBoss.value ? 'Die Flotte stürzt sich auf den Urkoloss!' : 'Flotte gestartet!'
     for (const k of SHIP_KEYS) pick[k] = 0
     emit('launched')
   } catch (e) { error.value = errMsg(e) } finally { busy.value = false }
@@ -58,7 +81,7 @@ async function launch() {
     <!-- Urkoloss -->
     <div v-if="isBoss" class="boss">
       <p class="lore">Ein uralter Gigant. Seine Panzer wachsen nicht nach – jede Herde, die ihn angreift, bringt ihn dem Fall näher.
-        Wer ihn erlegt, teilt die Beute nach Schadensanteil.</p>
+        Wer ihn erlegt, teilt die Beute nach Schadensanteil, und wer mindestens 5 % beiträgt, erhält einen 🔥 Urkern.</p>
       <template v-if="boss && bossAlive">
         <div class="hpbar"><div class="hp" :style="{ width: hp * 100 + '%' }" /><span>{{ (hp * 100).toFixed(1) }} %</span></div>
         <p class="gen">Generation {{ boss.generation + 1 }} · Beute: {{ fmt(bossReward(boss.generation).erz) }} Erz,
@@ -72,23 +95,38 @@ async function launch() {
       <p v-if="!myHerdId" class="need">🐋 Nur Mitglieder einer Herde können den Urkoloss angreifen.</p>
     </div>
 
-    <p v-if="intel" class="intel">
-      Späherbericht: {{ Object.entries(intel).filter(([, n]) => n).map(([k, n]) => `${fmt(n as number)}× ${UNITS[k as keyof typeof UNITS].name}`).join(', ') || 'keine Abwehr' }}
+    <p v-if="known" class="intel">
+      🔎 {{ known.source }}: {{ Object.entries(known.army).filter(([, n]) => n).map(([k, n]) => `${fmt(n as number)}× ${UNITS[k as keyof typeof UNITS].name}`).join(', ') || 'keine Abwehr' }}
     </p>
-    <p v-if="isProtected" class="prot">🛡 Neulingsschutz bis {{ fmtClock(target.protectedUntil!) }}</p>
-    <template v-else-if="canAttack">
-      <div v-for="k in SHIP_KEYS" :key="k" class="row">
+    <p v-else-if="!isBoss" class="unknown">❔ Abwehr unbekannt – schicke Späherdrohnen.</p>
+    <p v-if="intel?.intel.res && !isWild" class="intel">💰 Lager: {{ fmt(intel.intel.res.erz) }} Erz · {{ fmt(intel.intel.res.kristall) }} Kristall · {{ fmt(intel.intel.res.plasma) }} Plasma</p>
+
+    <div v-if="!isBoss" class="modes">
+      <button :class="{ on: mode === 'attack' }" @click="mode = 'attack'">⚔ Angriff</button>
+      <button :class="{ on: mode === 'scout' }" @click="mode = 'scout'">🛰 Spionieren</button>
+    </div>
+
+    <p v-if="isProtected && mode === 'attack'" class="prot">🛡 Neulingsschutz bis {{ fmtClock(target.protectedUntil!) }} – Spionage ist erlaubt.</p>
+    <template v-else-if="canAttack || mode === 'scout'">
+      <div v-for="k in rows" :key="k" class="row">
         <label>{{ UNITS[k].name }}</label>
         <input v-model.number="pick[k]" type="number" min="0" :max="live.ships[k]" />
         <span class="avail">/ {{ live.ships[k] }}</span>
       </div>
-      <button class="mini" @click="all">Alle Schiffe</button>
+      <button class="mini" @click="all">{{ mode === 'scout' ? 'Alle Drohnen' : 'Alle Schiffe' }}</button>
+      <p v-if="mode === 'scout'" class="hint">Mehr Drohnen als das Ziel besitzt = genauerer Bericht. Hat das Ziel doppelt so viele, werden deine abgefangen.</p>
+      <div v-if="chance !== null" class="chance" :style="{ borderColor: chanceColor, color: chanceColor }">
+        Siegchance ≈ <strong>{{ Math.round(chance * 100) }} %</strong>
+        <div class="cbar"><div :style="{ width: chance * 100 + '%', background: chanceColor }" /></div>
+      </div>
       <p v-if="plan" class="eta">
         Flugzeit {{ fmtDur(plan.arriveAt - now) }} · Ankunft {{ fmtClock(plan.arriveAt) }}<br />
-        Laderaum {{ fmt(fleetCargo(pick)) }}
+        <template v-if="mode === 'attack'">Laderaum {{ fmt(fleetCargo(sel)) }}</template>
       </p>
       <p v-else-if="total" class="miss">Ziel ist mit diesem Tempo nicht innerhalb von 48 h erreichbar.</p>
-      <button class="go" :disabled="busy || !plan" @click="launch">{{ isBoss ? '🔥 Urkoloss angreifen' : '⚔ Angriff starten' }}</button>
+      <button class="go" :disabled="busy || !plan" @click="launch">
+        {{ mode === 'scout' ? '🛰 Drohnen losschicken' : isBoss ? '🔥 Urkoloss angreifen' : '⚔ Angriff starten' }}
+      </button>
     </template>
     <p v-if="error" class="err">{{ error }}</p>
     <p v-if="info" class="ok">{{ info }}</p>
@@ -98,11 +136,18 @@ async function launch() {
 <style scoped>
 .attack { margin-top: 8px; border-top: 1px solid rgba(120,160,255,0.2); padding-top: 8px; display: grid; gap: 5px; }
 .intel { margin: 0; font-size: 12px; color: #ffb38a; }
-.prot { margin: 0; color: #7dffb0; }
+.unknown { margin: 0; font-size: 12px; color: #9fb4ff; }
+.prot { margin: 0; color: #7dffb0; font-size: 12px; }
+.modes { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
+.modes button.on { border-color: #ffd76a !important; color: #ffd76a !important; }
 .row { display: grid; grid-template-columns: 1fr 64px 40px; gap: 6px; align-items: center; font-size: 12px; }
 .row input { background: #0d1430; color: #fff; border: 1px solid #3a4a8a; border-radius: 4px; padding: 3px; width: 100%; box-sizing: border-box; }
 .avail { opacity: 0.6; }
 .mini { font-size: 11px; justify-self: start; }
+.hint { margin: 0; font-size: 11px; opacity: 0.7; }
+.chance { border: 1px solid; border-radius: 6px; padding: 5px 8px; font-size: 12px; }
+.cbar { height: 5px; background: rgba(0,0,0,0.4); border-radius: 3px; overflow: hidden; margin-top: 4px; }
+.cbar div { height: 100%; transition: width .3s; }
 .eta { margin: 0; font-size: 12px; color: #ffd76a; }
 .miss { margin: 0; font-size: 12px; color: #999; }
 .go { padding: 6px !important; border-color: #ff5a5a !important; color: #ffb0b0 !important; background: #3a1018 !important; }

@@ -152,12 +152,12 @@ const roadmapLabel = { fertig: '✅ Fertig', arbeit: '🔨 In Arbeit', geplant: 
 <style scoped>
 .overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.7); z-index: 25; display: flex; align-items: center; justify-content: center; padding: 10px; }
 .modal { position: relative; width: min(760px, 100%); max-height: 100%; overflow-y: auto; background: #0a0f24; border: 1px solid rgba(120,160,255,0.35);
-  border-radius: 12px; padding: 18px; color: #dfe7ff; font: 13px system-ui; box-shadow: 0 0 60px rgba(120,80,255,0.2); box-sizing: border-box; }
+  border-radius: 12px; padding: 18px; color: #dfe7ff; font: 13px var(--font); box-shadow: 0 0 60px rgba(120,80,255,0.2); box-sizing: border-box; }
 .x { position: absolute; top: 10px; right: 12px; background: none; border: none; color: #dfe7ff; font-size: 22px; cursor: pointer; }
 h2 { margin: 0 0 12px; color: #ffd76a; letter-spacing: 1px; }
 .ver { font-size: 12px; color: #ff8ae0; letter-spacing: 0; font-weight: 400; margin-left: 6px; }
 .tabs { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 12px; }
-button, select { background: #1a2348; color: #dfe7ff; border: 1px solid #3a4a8a; border-radius: 6px; padding: 6px 10px; cursor: pointer; font: inherit; }
+button, select { background: linear-gradient(180deg, rgba(40,52,110,0.85), rgba(22,30,70,0.85)); color: var(--text); border: 1px solid rgba(110,135,220,0.45); border-radius: 6px; padding: 6px 10px; cursor: pointer; font: inherit; }
 .tabs button.on { border-color: #ffd76a; color: #ffd76a; }
 .primary { border-color: #ffd76a; color: #ffd76a; background: #3a2e08; }
 .lead { opacity: 0.8; margin-top: 0; }

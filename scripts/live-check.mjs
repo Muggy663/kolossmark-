@@ -37,7 +37,7 @@ try {
   for (let i = 0; i < 20 && await page.locator('.tut .card').count(); i++) { await page.click('.tut .next'); await page.waitForTimeout(200) }
   await page.waitForTimeout(1500)
   await page.screenshot({ path: 'test-output/live-2-game.png' })
-  await page.click('aside.base li:first-child button')
+  await page.click('aside.base li:nth-child(2) button')
   await page.waitForSelector('.queue', { timeout: 20000 })
   console.log(`Bauanzeige: ${(await page.textContent('.queue')).replace(/\s+/g, ' ').trim()}`)
   await page.screenshot({ path: 'test-output/live-3-build.png' })

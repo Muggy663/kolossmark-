@@ -231,14 +231,14 @@ const winnerText = computed(() => b.winner === 'attacker' ? `${props.report.atta
 
 <style scoped>
 .overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.7); display: flex; align-items: center; justify-content: center; z-index: 20; padding: 10px; }
-.modal { position: relative; background: #0a0f24; border: 1px solid rgba(120,160,255,0.35); border-radius: 10px; padding: 14px; width: min(830px, 100%); max-height: 100%; overflow: auto; color: #dfe7ff; font: 13px system-ui; }
+.modal { position: relative; background: #0a0f24; border: 1px solid rgba(120,160,255,0.35); border-radius: 10px; padding: 14px; width: min(830px, 100%); max-height: 100%; overflow: auto; color: #dfe7ff; font: 13px var(--font); }
 h3 { margin: 0 0 8px; color: #ffd76a; }
 .x { position: absolute; top: 8px; right: 10px; background: none; border: none; color: #dfe7ff; font-size: 20px; cursor: pointer; }
 .stage { position: relative; }
 canvas { width: 100%; height: auto; display: block; border-radius: 6px; }
 .round { position: absolute; top: 8px; left: 10px; font-size: 12px; opacity: 0.85; }
 .result { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 28px; font-weight: 700; color: #ffd76a; text-shadow: 0 0 20px #000; pointer-events: none; }
-button { margin-top: 8px; background: #1a2348; color: #dfe7ff; border: 1px solid #3a4a8a; border-radius: 4px; padding: 5px 10px; cursor: pointer; }
+button { margin-top: 8px; background: linear-gradient(180deg, rgba(40,52,110,0.85), rgba(22,30,70,0.85)); color: var(--text); border: 1px solid rgba(110,135,220,0.45); border-radius: 4px; padding: 5px 10px; cursor: pointer; }
 table { width: 100%; border-collapse: collapse; margin-top: 10px; }
 th, td { text-align: left; padding: 4px 6px; border-bottom: 1px solid rgba(120,160,255,0.15); }
 th { color: #9fb4ff; font-weight: 600; }

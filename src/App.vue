@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
-import { onAuthStateChanged, signOut, type User } from 'firebase/auth'
+import { onAuthStateChanged, signOut, sendEmailVerification, type User } from 'firebase/auth'
 import {
   collection, doc, limit, onSnapshot, orderBy, query, where, type Unsubscribe,
 } from 'firebase/firestore'
@@ -9,6 +9,7 @@ import { APP_VERSION } from './version'
 import CommunityModal from './components/CommunityModal.vue'
 import ToastHost from './components/ToastHost.vue'
 import { toast } from './toast'
+import { soundOn, ambientOn, toggleSound, setAmbient } from './sound'
 import TutorialOverlay from './components/TutorialOverlay.vue'
 import MissionTracker from './components/MissionTracker.vue'
 import RankingModal from './components/RankingModal.vue'
@@ -58,7 +59,13 @@ const community = ref(false)
 const ranking = ref(false)
 const adminOpen = ref(false)
 const isAdmin = ref(false)
-const ALPHA_KEY = 'km-alpha-ack-0.7'
+const needsVerify = ref(false)
+async function verifyEmail() {
+  if (!auth.currentUser) return
+  await sendEmailVerification(auth.currentUser)
+  toast('📧 Bestätigungs-E-Mail gesendet', 'Klicke auf den Link in der Mail, melde dich danach ab und wieder an.', 'info', 9000)
+}
+const ALPHA_KEY = 'km-alpha-ack-0.9'
 const alphaAck = ref(localStorage.getItem(ALPHA_KEY) === '1')
 function ackAlpha(withTutorial = false) {
   localStorage.setItem(ALPHA_KEY, '1'); alphaAck.value = true
@@ -73,7 +80,7 @@ async function claim() {
   try {
     await api.claimSession({ device: DEVICE })
     claimed.value = true
-    api.adminStatus().then((r) => { isAdmin.value = r.data.admin }).catch(() => {})
+    api.adminStatus().then((r) => { isAdmin.value = r.data.admin; needsVerify.value = !!r.data.needsVerify }).catch(() => {})
     sessionLost.value = false
   } catch (e) { syncError.value = errMsg(e) }
 }
@@ -136,6 +143,11 @@ watch(myHerdId, (id) => {
 })
 // Lokale Vorschau. Die verbindlichen Werte berechnet der Server.
 const live = computed(() => player.value && myColossus.value ? resolve(player.value, myColossus.value, belts, now.value, allies.value) : null)
+/** Neuester Spionagebericht zu einem Ziel. */
+function intelFor(id: string) {
+  const r = reports.value.find((x) => x.kind === 'scout' && x.target === id && x.intel)
+  return r ? { intel: r.intel!, at: r.createdAt } : null
+}
 const questCtx = computed<QuestContext | null>(() => live.value
   ? { s: live.value, stats: { ...emptyStats(), ...(player.value?.stats ?? {}) }, inHerd: !!myHerdId.value }
   : null)
@@ -182,7 +194,10 @@ onBeforeUnmount(() => { stopAuth(); stopListeners(); unsubHerd(); clearInterval(
       <span v-if="syncError" class="err small">{{ syncError }}</span>
       <button class="community" @click="community = true">💬 Feedback & Ideen</button>
       <button title="Ranglisten" @click="ranking = true">🏆</button>
+      <button :title="soundOn ? 'Ton aus' : 'Ton an'" @click="toggleSound">{{ soundOn ? '🔊' : '🔇' }}</button>
+      <button v-if="soundOn" :class="{ amb: ambientOn }" title="Klangteppich: Gesang der Kolosse" @click="setAmbient(!ambientOn)">🎵</button>
       <button v-if="isAdmin" class="adminbtn" title="Admin" @click="adminOpen = true">🛠</button>
+      <button v-else-if="needsVerify" class="adminbtn" title="Für Admin-Zugang E-Mail bestätigen" @click="verifyEmail">🛠 E-Mail bestätigen</button>
       <button title="Tutorial starten" @click="showBase = true; startTutorial()">❓</button>
       <span class="who">{{ player.name }}</span>
       <span class="badge" title="Alpha-Version" @click="community = true">ALPHA v{{ APP_VERSION }}</span>
@@ -191,7 +206,7 @@ onBeforeUnmount(() => { stopAuth(); stopListeners(); unsubHerd(); clearInterval(
     <template #target="{ target }">
       <p v-if="myHerdId && target.herdId === myHerdId" class="ally">🤝 Verbündeter deiner Herde</p>
       <AttackPanel v-else-if="live && myColossus" :target="target" :home="myColossus" :live="live" :now="now"
-        :boss="boss" :my-herd-id="myHerdId" :my-id="user.uid" />
+        :boss="boss" :my-herd-id="myHerdId" :my-id="user.uid" :intel="intelFor(target.id)" />
     </template>
     <BasePanel v-if="showBase && myColossus && live" :live="live" :now="now" :colossus="myColossus" :belts="belts"
       :fleets="fleets" :reports="reports" :my-id="user.uid" :my-name="player.name"
@@ -236,6 +251,7 @@ onBeforeUnmount(() => { stopAuth(); stopListeners(); unsubHerd(); clearInterval(
 .who { margin-left: auto; color: #ffd76a; }
 .community { border-color: #ff8ae0 !important; color: #ffc4f0 !important; }
 .adminbtn { border-color: #ff8a3a !important; }
+.amb { border-color: var(--violet) !important; box-shadow: 0 0 12px rgba(201,182,255,0.45); }
 .badge { font-size: 10px; letter-spacing: 1px; padding: 2px 6px; border-radius: 4px; background: linear-gradient(90deg, #7a2a6a, #3a2a7a); color: #ffd0f4; cursor: pointer; }
 .lock { position: fixed; inset: 0; z-index: 40; background: rgba(2,3,10,0.8); display: flex; align-items: center; justify-content: center; padding: 16px; backdrop-filter: blur(4px); }
 .lockcard { max-width: 420px; background: #0a0f24; border: 1px solid #ffd76a; border-radius: 12px; padding: 22px; color: #dfe7ff; font: 14px system-ui; box-shadow: 0 0 50px rgba(255,215,106,0.2); display: grid; gap: 10px; }

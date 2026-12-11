@@ -1,58 +1,85 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import {
-  QUESTS, TUTORIAL, currentTutorial, isDone, rewardText, type Quest, type QuestContext,
+  QUESTS, TUTORIAL, STORY, currentTutorial, currentStory, isDone, rewardText, type Quest, type QuestContext,
 } from '../shared/quests'
 import {
-  dailyFor, dailyState, dailyReward, nextReset, DAILY_BONUS, type DailyDef, type DailyState,
+  dailyList, dailyState, dailyReward, nextReset, canReroll, DAILY_BONUS, type DailyDef, type DailyState,
 } from '../shared/daily'
-import { fmtDur } from '../format'
 import { api, errMsg } from '../firebase'
 import { toast } from '../toast'
+import { fmtDur } from '../format'
 
 const props = defineProps<{ ctx: QuestContext; claimed: string[]; uid: string; daily: DailyState | null | undefined; now: number }>()
 
+const open = ref(false)
+const busy = ref('')
+const error = ref('')
+const burst = ref(0)
+
+// Sofort lokal als erledigt merken – unabhängig davon, wann der Server-Stand ankommt
+const localClaimed = ref<string[]>([])
+const claimedAll = computed(() => [...new Set([...props.claimed, ...localClaimed.value])])
+
+const tut = computed(() => currentTutorial(claimedAll.value))
+const story = computed(() => currentStory(claimedAll.value))
+const tutIndex = computed(() => tut.value ? TUTORIAL.indexOf(tut.value) + 1 : TUTORIAL.length)
+const storyIndex = computed(() => story.value ? STORY.indexOf(story.value) + 1 : STORY.length)
+const free = computed(() => QUESTS.filter((q) => q.chain === 'frei' && !claimedAll.value.includes(q.id)))
+const doneFree = computed(() => QUESTS.filter((q) => q.chain === 'frei' && claimedAll.value.includes(q.id)).length)
+const totalFree = QUESTS.filter((q) => q.chain === 'frei').length
+
 // Tagesmissionen
-const today = computed(() => dailyState(props.daily, props.now))
-const dailies = computed(() => dailyFor(props.uid, today.value.day))
+const localDaily = ref<string[]>([])
+const today = computed(() => {
+  const d = dailyState(props.daily, props.now)
+  d.claimed = [...new Set([...d.claimed, ...localDaily.value.filter((x) => x.startsWith(d.day + ':')).map((x) => x.split(':')[1])])]
+  return d
+})
+const dailies = computed(() => dailyList(props.uid, today.value))
 const dCount = (d: DailyDef) => Math.min(today.value.counts[d.key] ?? 0, d.goal)
 const dDone = (d: DailyDef) => dCount(d) >= d.goal
 const dClaimed = (id: string) => today.value.claimed.includes(id)
 const bonusReady = computed(() => dailies.value.every((d) => dClaimed(d.id)) && !dClaimed(DAILY_BONUS))
 const dailyReady = computed(() => dailies.value.filter((d) => dDone(d) && !dClaimed(d.id)).length + (bonusReady.value ? 1 : 0))
-async function claimD(id: string, title: string) {
-  busy.value = id; error.value = ''
-  try {
-    await api.claimDaily({ id })
-    const r = dailyReward(props.ctx.s, id === DAILY_BONUS)
-    toast(id === DAILY_BONUS ? '🧰 Tagestruhe geöffnet!' : `☀️ Tagesmission: ${title}`, rewardText(r), 'epic', 5000)
-    burst.value++
-  } catch (e) { error.value = errMsg(e) } finally { busy.value = '' }
-}
 
-const open = ref(false)
-const busy = ref('')
-const error = ref('')
-
-const tut = computed(() => currentTutorial(props.claimed))
-const tutIndex = computed(() => tut.value ? TUTORIAL.indexOf(tut.value) + 1 : TUTORIAL.length)
-const free = computed(() => QUESTS.filter((q) => q.chain === 'frei' && !props.claimed.includes(q.id)))
 const readyCount = computed(() => tut.value
   ? (isDone(tut.value, props.ctx) ? 1 : 0)
-  : free.value.filter((q) => isDone(q, props.ctx)).length + dailyReady.value)
-const doneFree = computed(() => QUESTS.filter((q) => q.chain === 'frei' && props.claimed.includes(q.id)).length)
-const totalFree = QUESTS.filter((q) => q.chain === 'frei').length
+  : free.value.filter((q) => isDone(q, props.ctx)).length + dailyReady.value + (story.value && isDone(story.value, props.ctx) ? 1 : 0))
 
 const pct = (q: Quest) => { const [c, m] = q.progress(props.ctx); return Math.min(100, (c / m) * 100) }
-const prog = (q: Quest) => { const [c, m] = q.progress(props.ctx); return `${c}/${m}` }
+const prog = (q: Quest) => { const [c, m] = q.progress(props.ctx); return `${c} / ${m}` }
 
 async function claim(q: Quest) {
   busy.value = q.id; error.value = ''
   try {
     await api.claimQuest({ id: q.id })
+    localClaimed.value.push(q.id)
     toast(`🎁 Mission erfüllt: ${q.title}`, rewardText(q.reward), 'epic', 5500)
     burst.value++
-  } catch (e) { error.value = errMsg(e) } finally { busy.value = '' }
+  } catch (e) {
+    const m = errMsg(e)
+    if (m.includes('bereits')) localClaimed.value.push(q.id)   // schon erledigt: einfach weiter
+    else error.value = m
+  } finally { busy.value = '' }
+}
+async function claimD(id: string, title: string) {
+  busy.value = id; error.value = ''
+  try {
+    await api.claimDaily({ id })
+    localDaily.value.push(`${today.value.day}:${id}`)
+    toast(id === DAILY_BONUS ? '🧰 Tagestruhe geöffnet!' : `☀️ Tagesmission: ${title}`, rewardText(dailyReward(props.ctx.s, id === DAILY_BONUS)), 'epic', 5000)
+    burst.value++
+  } catch (e) {
+    const m = errMsg(e)
+    if (m.includes('bereits')) localDaily.value.push(`${today.value.day}:${id}`)
+    else error.value = m
+  } finally { busy.value = '' }
+}
+async function reroll() {
+  busy.value = 'reroll'; error.value = ''
+  try { await api.rerollDaily(); toast('🎲 Neu gewürfelt!', 'Drei frische Tagesmissionen.', 'info', 3000) }
+  catch (e) { error.value = errMsg(e) } finally { busy.value = '' }
 }
 
 /** Ziel hervorheben und – falls es ein Tab ist – direkt öffnen. */
@@ -66,76 +93,94 @@ function show(q: Quest) {
   setTimeout(() => el.classList.remove('km-highlight'), 4000)
 }
 
-// Sobald die aktuelle Mission erfüllt ist, kurz aufleuchten
 const justDone = ref(false)
 watch(() => tut.value && isDone(tut.value, props.ctx), (d, old) => {
   if (d && !old) { justDone.value = true; setTimeout(() => { justDone.value = false }, 2500) }
 })
-const burst = ref(0)
 </script>
 
 <template>
   <div :class="['mt', { open, ready: readyCount > 0, flash: justDone }]">
     <div :key="burst" class="burst" />
-    <!-- Kompakt: aktuelle Einweisung -->
+
+    <!-- Einweisung (Pflicht) -->
     <div v-if="tut" class="cur">
       <div class="lbl">📋 Einweisung {{ tutIndex }}/{{ TUTORIAL.length }}</div>
-      <strong>{{ tut.title }}</strong>
-      <p>{{ tut.desc }}</p>
+      <div class="row"><strong>{{ tut.title }}</strong><span class="pg">{{ prog(tut) }}</span></div>
+      <p class="desc">{{ tut.desc }}</p>
       <div class="bar"><div :style="{ width: pct(tut) + '%' }" /></div>
       <div class="rw">🎁 {{ rewardText(tut.reward) }}</div>
       <div class="btns">
         <button v-if="isDone(tut, ctx)" class="claim" :disabled="!!busy" @click="claim(tut)">🎁 Belohnung abholen</button>
-        <button v-else-if="tut.target" class="show" @click="show(tut)">👉 {{ tut.hint ?? 'Zeigen' }}</button>
+        <button v-else-if="tut.hint" class="show" @click="show(tut)">👉 {{ tut.hint }}</button>
       </div>
     </div>
-    <div v-else class="cur">
+
+    <template v-else>
       <button class="head" @click="open = !open">
-        📋 Missionen · {{ doneFree }}/{{ totalFree }}
+        📋 Missionen
         <span v-if="readyCount" class="badge">{{ readyCount }} bereit</span>
         <span class="chev">{{ open ? '▾' : '▸' }}</span>
       </button>
-    </div>
 
-    <!-- Ausgeklappt: Tagesmissionen und freie Missionen -->
-    <div v-if="!tut && open" class="daily">
-      <div class="dh">☀️ Tagesmissionen <span>neu in {{ fmtDur(nextReset(now) - now) }}</span></div>
-      <div v-for="d in dailies" :key="d.id" :class="['dq', { done: dDone(d), got: dClaimed(d.id) }]">
-        <div class="row"><strong>{{ d.title }}</strong><span class="pg">{{ dCount(d) }}/{{ d.goal }}</span></div>
-        <p>{{ d.desc }}</p>
-        <div class="bar"><div :style="{ width: dCount(d) / d.goal * 100 + '%' }" /></div>
+      <!-- Story (optional, roter Faden) -->
+      <div v-if="story" class="story">
+        <div class="lbl">📖 {{ story.chapter }} · {{ storyIndex }}/{{ STORY.length }}</div>
+        <div class="row"><strong>{{ story.title }}</strong><span class="pg">{{ prog(story) }}</span></div>
+        <p v-if="open && story.lore" class="lore">„{{ story.lore }}“</p>
+        <p class="desc">{{ story.desc }}</p>
+        <div class="bar"><div :style="{ width: pct(story) + '%' }" /></div>
         <div class="row">
-          <span class="rw">🎁 {{ rewardText(dailyReward(ctx.s)) }}</span>
-          <span v-if="dClaimed(d.id)" class="got">✓</span>
-          <button v-else-if="dDone(d)" class="claim sm" :disabled="!!busy" @click="claimD(d.id, d.title)">Abholen</button>
+          <span class="rw">🎁 {{ rewardText(story.reward) }}</span>
+          <button v-if="isDone(story, ctx)" class="claim sm" :disabled="!!busy" @click="claim(story)">Abholen</button>
+          <button v-else-if="story.hint && story.target" class="show sm" @click="show(story)">👉</button>
         </div>
       </div>
-      <div :class="['chest', { ready: bonusReady, got: dClaimed(DAILY_BONUS) }]">
-        🧰 Tagestruhe ({{ dailies.filter((d) => dClaimed(d.id)).length }}/3): {{ rewardText(dailyReward(ctx.s, true)) }}
-        <button v-if="bonusReady" class="claim sm" :disabled="!!busy" @click="claimD(DAILY_BONUS, 'Truhe')">Öffnen</button>
-        <span v-else-if="dClaimed(DAILY_BONUS)" class="got">✓</span>
-      </div>
-    </div>
-    <ul v-if="!tut && open" class="list">
-      <li v-for="q in free" :key="q.id" :class="{ done: isDone(q, ctx) }">
-        <div class="row"><strong>{{ q.title }}</strong><span class="pg">{{ prog(q) }}</span></div>
-        <p>{{ q.desc }}</p>
-        <div class="bar"><div :style="{ width: pct(q) + '%' }" /></div>
-        <div class="row">
-          <span class="rw">🎁 {{ rewardText(q.reward) }}</span>
-          <button v-if="isDone(q, ctx)" class="claim sm" :disabled="!!busy" @click="claim(q)">Abholen</button>
+
+      <template v-if="open">
+        <div class="daily">
+          <div class="dh">☀️ Tagesmissionen <span>neu in {{ fmtDur(nextReset(now) - now) }}</span></div>
+          <div v-for="d in dailies" :key="d.id" :class="['dq', { done: dDone(d), got: dClaimed(d.id) }]">
+            <div class="row"><strong>{{ d.title }}</strong><span class="pg">{{ dCount(d) }} / {{ d.goal }}</span></div>
+            <p class="desc">{{ d.desc }}</p>
+            <div class="bar"><div :style="{ width: dCount(d) / d.goal * 100 + '%' }" /></div>
+            <div class="row">
+              <span class="rw">🎁 {{ rewardText(dailyReward(ctx.s)) }}</span>
+              <span v-if="dClaimed(d.id)" class="got">✓</span>
+              <button v-else-if="dDone(d)" class="claim sm" :disabled="!!busy" @click="claimD(d.id, d.title)">Abholen</button>
+            </div>
+          </div>
+          <div :class="['chest', { ready: bonusReady, got: dClaimed(DAILY_BONUS) }]">
+            🧰 Tagestruhe ({{ dailies.filter((d) => dClaimed(d.id)).length }}/3): {{ rewardText(dailyReward(ctx.s, true)) }}
+            <button v-if="bonusReady" class="claim sm" :disabled="!!busy" @click="claimD(DAILY_BONUS, 'Truhe')">Öffnen</button>
+            <span v-else-if="dClaimed(DAILY_BONUS)" class="got">✓</span>
+          </div>
+          <button v-if="canReroll(today)" class="dice" :disabled="!!busy" @click="reroll">🎲 Tagesmissionen neu würfeln (1× pro Tag)</button>
         </div>
-      </li>
-      <li v-if="!free.length" class="empty">Alle Missionen erfüllt. Neue folgen!</li>
-    </ul>
+
+        <div class="dh free">🎯 Freie Missionen <span>{{ doneFree }}/{{ totalFree }}</span></div>
+        <ul class="list">
+          <li v-for="q in free" :key="q.id" :class="{ done: isDone(q, ctx) }">
+            <div class="row"><strong>{{ q.title }}</strong><span class="pg">{{ prog(q) }}</span></div>
+            <p class="desc">{{ q.desc }}</p>
+            <div class="bar"><div :style="{ width: pct(q) + '%' }" /></div>
+            <div class="row">
+              <span class="rw">🎁 {{ rewardText(q.reward) }}</span>
+              <button v-if="isDone(q, ctx)" class="claim sm" :disabled="!!busy" @click="claim(q)">Abholen</button>
+            </div>
+          </li>
+          <li v-if="!free.length" class="empty">Alle Missionen erfüllt. Neue folgen!</li>
+        </ul>
+      </template>
+    </template>
     <p v-if="error" class="err">{{ error }}</p>
   </div>
 </template>
 
 <style scoped>
-.mt { position: absolute; right: 12px; bottom: 52px; width: 290px; z-index: 1; color: #dfe7ff; font: 13px system-ui;
+.mt { position: absolute; right: 12px; bottom: 52px; width: 290px; z-index: 1; color: #dfe7ff; font: 13px var(--font);
   background: rgba(8,12,28,0.88); border: 1px solid rgba(255,215,106,0.45); border-radius: 10px; padding: 10px 12px;
-  backdrop-filter: blur(6px); box-shadow: 0 0 20px rgba(255,215,106,0.12); overflow: hidden; }
+  backdrop-filter: blur(6px); box-shadow: 0 0 20px rgba(255,215,106,0.12); overflow: hidden; box-sizing: border-box; }
 .mt.open { max-height: calc(50vh - 40px); overflow-y: auto; }
 .mt.ready { border-color: #7dffb0; box-shadow: 0 0 24px rgba(125,255,176,0.35); }
 .mt.flash { animation: flash 0.8s ease-out 3; }
@@ -143,32 +188,36 @@ const burst = ref(0)
 .burst { position: absolute; inset: 0; pointer-events: none; background: radial-gradient(circle at 50% 80%, rgba(255,215,106,0.6), transparent 60%); opacity: 0; animation: burst 1.2s ease-out; }
 @keyframes burst { 0% { opacity: 1; transform: scale(0.4); } 100% { opacity: 0; transform: scale(2); } }
 .lbl { font-size: 10px; letter-spacing: 1px; color: #ffd76a; text-transform: uppercase; }
-.cur strong { display: block; font-size: 15px; margin: 2px 0; }
-.cur p, .list p { margin: 0 0 6px; opacity: 0.8; font-size: 12px; }
+.cur strong, .story strong { font-size: 15px; margin: 2px 0; }
+.desc { margin: 0 0 6px; opacity: 0.85; font-size: 12px; }
+.lore { margin: 2px 0 4px; font-size: 12px; font-style: italic; color: #c9b6ff; }
+.story { margin-top: 8px; padding-top: 8px; border-top: 1px solid rgba(201,182,255,0.3); }
+.story .lbl { color: #c9b6ff; }
 .bar { height: 5px; border-radius: 3px; background: rgba(0,0,0,0.45); overflow: hidden; margin-bottom: 5px; }
 .bar div { height: 100%; background: linear-gradient(90deg, #b8860b, #ffd76a); transition: width .6s; }
-.ready .cur .bar div, li.done .bar div { background: linear-gradient(90deg, #2a8a5a, #7dffb0); }
+.ready .cur .bar div, li.done .bar div, .dq.done .bar div { background: linear-gradient(90deg, #2a8a5a, #7dffb0); }
 .rw { font-size: 11px; color: #ffd76a; }
 .btns { margin-top: 7px; }
-button { background: #1a2348; color: #dfe7ff; border: 1px solid #3a4a8a; border-radius: 6px; padding: 6px 8px; cursor: pointer; font: inherit; width: 100%; }
+button { background: linear-gradient(180deg, rgba(40,52,110,0.85), rgba(22,30,70,0.85)); color: var(--text); border: 1px solid rgba(110,135,220,0.45); border-radius: 6px; padding: 6px 8px; cursor: pointer; font: inherit; width: 100%; }
 .claim { border-color: #7dffb0; color: #0a2a1a; background: linear-gradient(90deg, #7dffb0, #c8ffdf); font-weight: 700; animation: glow 1s infinite alternate; }
 @keyframes glow { to { box-shadow: 0 0 14px #7dffb0; } }
-.claim.sm { width: auto; padding: 3px 8px; font-size: 12px; }
+.sm { width: auto; padding: 3px 8px; font-size: 12px; flex: 0 0 auto; }
 .show { border-color: #ffd76a; color: #ffd76a; }
 .head { display: flex; align-items: center; gap: 6px; border: none; background: none; padding: 0; font-weight: 600; text-align: left; }
 .chev { margin-left: auto; }
 .badge { background: #7dffb0; color: #0a2a1a; border-radius: 8px; padding: 0 6px; font-size: 11px; }
-.list { list-style: none; padding: 0; margin: 8px 0 0; display: grid; gap: 6px; }
+.list { list-style: none; padding: 0; margin: 6px 0 0; display: grid; gap: 6px; }
 .list li { background: rgba(30,40,80,0.45); border-radius: 6px; padding: 7px; }
 .list li.done { border: 1px solid rgba(125,255,176,0.5); }
 .row { display: flex; justify-content: space-between; align-items: center; gap: 6px; }
-.pg { font-size: 11px; opacity: 0.7; }
+.pg { font-size: 12px; font-weight: 700; color: #ffd76a; white-space: nowrap; }
 .empty { opacity: 0.6; text-align: center; }
-.daily { margin-top: 8px; display: grid; gap: 6px; }
+.err { color: #ff8a8a; margin: 6px 0 0; font-size: 12px; }
+.daily { margin-top: 10px; display: grid; gap: 6px; }
 .dh { font-weight: 600; color: #ffe08a; display: flex; justify-content: space-between; }
 .dh span { font-size: 11px; opacity: 0.7; font-weight: 400; }
+.dh.free { margin-top: 10px; color: #9fb4ff; }
 .dq { background: rgba(80,60,10,0.35); border-radius: 6px; padding: 7px; }
-.dq p { margin: 0 0 5px; opacity: 0.8; font-size: 12px; }
 .dq.done { border: 1px solid rgba(125,255,176,0.5); }
 .dq.got { opacity: 0.5; }
 .got { color: #7dffb0; font-weight: 700; }
@@ -176,10 +225,11 @@ button { background: #1a2348; color: #dfe7ff; border: 1px solid #3a4a8a; border-
   border: 1px dashed rgba(255,215,106,0.5); border-radius: 6px; padding: 6px 8px; }
 .chest.ready { border-style: solid; border-color: #7dffb0; animation: glow 1s infinite alternate; }
 .chest.got { opacity: 0.5; }
-.err { color: #ff8a8a; margin: 6px 0 0; font-size: 12px; }
+.dice { border-color: #c9b6ff; color: #e0d4ff; font-size: 12px; }
 @media (max-width: 700px) {
-  .mt.open { max-height: 45vh; }
   .mt { top: 96px; bottom: auto; left: 6px; right: 6px; width: auto; padding: 7px 10px; }
-  .cur p, .rw { display: none; }
+  .mt.open { max-height: 45vh; }
+  .cur .rw, .story .lore { display: none; }
+  .desc { margin-bottom: 4px; }
 }
 </style>

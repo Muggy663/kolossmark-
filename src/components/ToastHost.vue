@@ -16,7 +16,7 @@ import { toasts } from '../toast'
 
 <style scoped>
 .toasts { position: fixed; top: 70px; left: 50%; transform: translateX(-50%); z-index: 30; display: grid; gap: 8px; pointer-events: none; width: min(380px, 92vw); }
-.toast { position: relative; overflow: hidden; padding: 10px 14px; border-radius: 10px; font: 13px system-ui; color: #fff;
+.toast { position: relative; overflow: hidden; padding: 10px 14px; border-radius: 10px; font: 13px var(--font); color: #fff;
   background: rgba(12,18,40,0.92); border: 1px solid #3a4a8a; box-shadow: 0 6px 30px rgba(0,0,0,0.5); display: grid; gap: 2px; backdrop-filter: blur(6px); }
 .toast strong { font-size: 14px; }
 .toast span { opacity: 0.8; }

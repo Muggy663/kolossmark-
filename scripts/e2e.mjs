@@ -366,5 +366,59 @@ ok(rr.data.players >= 2 && rank.players[0].score >= rank.players[1].score && ran
   `Rangliste berechnet (${rank.players.length} Spieler, Platz 1: ${rank.players[0].name} mit ${rank.players[0].score} Punkten)`)
 await rejects(setDoc(doc(db, 'world', 'seraph7', 'meta', 'rankings'), { players: [] }), 'Rangliste kann nicht gefälscht werden', 'permission')
 
+// ───────────── Grenzland: Piraten (Admin), Spionage, Expedition, Handel, Kolossherz ─────────────
+const sp = await call('adminSpawnPirates', { uid: uidA })
+ok(sp.data.ok, 'Admin löst Piratenüberfall aus')
+await asA()
+const pirF = (await getDocs(query(collection(db, 'fleets'), where('target', '==', uidA)))).docs.find((d) => d.data().owner === 'npc:piraten')
+ok(!!pirF && pirF.data().from, 'A sieht die anfliegenden Piraten (mit Startpunkt)')
+await adb.doc(`players/${uidA}`).update({ defense: { stachel: 400, plasmawerfer: 40, membran: 10 }, lastUpdate: Date.now() })
+await adb.doc(`fleets/${pirF.id}`).update({ arriveAt: Date.now() - 1000, nextAt: Date.now() - 1000 })
+const perlBefore = (await getDoc(doc(db, 'players', uidA))).data().goods?.perlen ?? 0
+await call('sync')
+ok(!(await getDoc(doc(db, 'fleets', pirF.id))).exists(), 'Piratenflotte nach dem Angriff verschwunden')
+const pAfterPir = (await getDoc(doc(db, 'players', uidA))).data()
+ok(pAfterPir.goods.perlen > perlBefore && pAfterPir.stats.piratesRepelled >= 1, `Piraten abgewehrt: +${pAfterPir.goods.perlen - perlBefore} Leerenperlen`)
+
+// Spionage gegen B
+await adb.doc(`players/${uidA}`).update({ ships: { jaeger: 50, frachter: 5, lanze: 20, spaeher: 10 }, lastUpdate: Date.now() })
+await adb.doc(`players/${uidB}`).update({ session: null })
+await rejects(call('launchFleet', { target: uidB, ships: { spaeher: 2, jaeger: 1 }, mission: 'scout' }), 'Spionage nur mit Drohnen', 'Drohnen')
+const sf = await call('launchFleet', { target: uidB, ships: { spaeher: 8 }, mission: 'scout' })
+await adb.doc(`fleets/${sf.data.fleetId}`).update({ arriveAt: Date.now() - 1000, nextAt: Date.now() - 1000 })
+await call('sync')
+const scoutRep = (await getDocs(query(collection(db, 'reports'), where('participants', 'array-contains', uidA))))
+  .docs.map((d) => d.data()).find((r) => r.kind === 'scout')
+ok(scoutRep?.intel?.level === 3 && scoutRep.intel.army && typeof scoutRep.intel.winChance === 'number',
+  `Spionagebericht Stufe ${scoutRep?.intel?.level}, Siegchance ${Math.round((scoutRep?.intel?.winChance ?? 0) * 100)} %`)
+ok((await getDoc(doc(db, 'fleets', sf.data.fleetId))).data()?.status === 'returning', 'Drohnen kehren heim')
+
+// Expedition
+await rejects(call('launchFleet', { ships: { jaeger: 5 }, mission: 'expedition', hours: 3 }), 'ungültige Expeditionsdauer abgelehnt', 'Dauer')
+const ef = await call('launchFleet', { ships: { jaeger: 20, frachter: 3 }, mission: 'expedition', hours: 2 })
+const efDoc = (await getDoc(doc(db, 'fleets', ef.data.fleetId))).data()
+ok(efDoc.targetKind === 'void' && efDoc.arriveAt > Date.now() + 2 * 3600_000 - 60_000, 'Expedition unterwegs (mind. 2 h)')
+await adb.doc(`fleets/${ef.data.fleetId}`).update({ arriveAt: Date.now() - 1000, nextAt: Date.now() - 1000 })
+await call('sync')
+const expRep = (await getDocs(query(collection(db, 'reports'), where('participants', 'array-contains', uidA))))
+  .docs.map((d) => d.data()).find((r) => r.kind === 'expedition')
+ok(!!expRep?.outcome?.kind && !!expRep.text, `Expedition ausgewertet: ${expRep?.outcome?.kind}`)
+
+// Handel
+const tA = (await getDoc(doc(db, 'players', uidA))).data()
+const tr = await call('trade', { station: 's0', from: 'erz', to: 'kristall', amount: 1000 })
+const tA2 = (await getDoc(doc(db, 'players', uidA))).data()
+ok(tr.data.got > 0 && Math.round(tA.res.erz - tA2.res.erz) >= 999, `Handel Erz → ${tr.data.got} Kristall`)
+await rejects(call('trade', { station: 's0', from: 'urkern', to: 'erz', amount: 999 }), 'Handel ohne Bestand abgelehnt', 'nicht genug')
+await call('trade', { station: 's1', from: 'perlen', to: 'plasma', amount: 1 })
+ok((await getDoc(doc(db, 'players', uidA))).data().stats.trades === 2, 'Handelsstatistik gezählt')
+
+// Kolossherz begrenzt Gebäude
+await adb.doc(`players/${uidA}`).update({ 'buildings.erzbohrer': 5, 'buildings.nervenzentrum': 1, queue: null, lastUpdate: Date.now() })
+await rejects(call('build', { building: 'erzbohrer' }), 'Ausbaugrenze durch Kolossherz', 'Kolossherz')
+
+// Tagesmissionen neu würfeln (heute schon eingelöst → nicht mehr möglich)
+await rejects(call('rerollDaily'), 'Neu würfeln nach Einlösen gesperrt', 'nicht mehr')
+
 console.log(failed ? `\n${failed} Test(s) fehlgeschlagen` : '\nAlle E2E-Tests bestanden')
 process.exit(failed ? 1 : 0)

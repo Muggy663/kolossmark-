@@ -4,7 +4,7 @@ import { onCall, HttpsError } from 'firebase-functions/v2/https'
 import { RESOURCE_KEYS } from '../../src/shared/economy'
 import { SHIP_KEYS } from '../../src/shared/units'
 import { QUEST_BY_ID, canClaim, currentTutorial, emptyStats, type PlayerStats } from '../../src/shared/quests'
-import { DAILY_BONUS, canClaimDaily, dailyReward, dailyState } from '../../src/shared/daily'
+import { DAILY_BONUS, canClaimDaily, canReroll, dailyReward, dailyState } from '../../src/shared/daily'
 import { db, playerRef, requireAuth, stateFields, loadPlayer } from './common'
 
 const ERR: Record<string, string> = {
@@ -28,6 +28,19 @@ export const claimQuest = onCall(async (req) => {
     for (const k of RESOURCE_KEYS) state.res[k] += r[k] ?? 0       // darf das Lager überschreiten
     for (const k of SHIP_KEYS) state.ships[k] += r.ships?.[k] ?? 0
     tx.update(playerRef(uid), { ...stateFields(state), quests: FieldValue.arrayUnion(id) })
+  })
+  return { ok: true }
+})
+
+/** Tagesmissionen einmal pro Tag neu auswürfeln (nur solange nichts eingelöst wurde). */
+export const rerollDaily = onCall(async (req) => {
+  const uid = requireAuth(req)
+  await db.runTransaction(async (tx) => {
+    const { doc } = await loadPlayer(tx, uid, Date.now(), req)
+    const daily = dailyState(doc.daily, Date.now())
+    if (!canReroll(daily)) throw new HttpsError('failed-precondition', 'Heute kannst du nicht mehr neu würfeln.')
+    daily.rerolls = (daily.rerolls ?? 0) + 1
+    tx.update(playerRef(uid), { daily })
   })
   return { ok: true }
 })

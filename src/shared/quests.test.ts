@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
-import { QUESTS, TUTORIAL, canClaim, currentTutorial, emptyStats, isDone, rewardText } from './quests'
-import { newPlayerState, buildingEffect, buildingOutput } from './economy'
+import { QUESTS, TUTORIAL, canClaim, currentTutorial, currentStory, emptyStats, isDone, rewardText } from './quests'
+import { newPlayerState, buildingEffect, buildingOutput, buildingCap, kolossTier, startBuild } from './economy'
 
 const ctx = () => ({ s: newPlayerState(0), stats: emptyStats(), inHerd: false })
 
@@ -50,6 +50,38 @@ describe('Gebäudeeffekte', () => {
     expect(buildingOutput('erzbohrer', 4)).toBeGreaterThan(buildingOutput('erzbohrer', 3))
     expect(buildingEffect('erzbohrer', 3)).toMatch(/^\+\d.* Erz\/h$/)
     expect(buildingEffect('lager', 1)).toBe('Lager 9.000')
-    expect(buildingEffect('nervenzentrum', 2)).toBe('Bauzeit −17 %')
+    expect(buildingEffect('nervenzentrum', 2)).toBe('Bauzeit −17 % · Grenze 8')
+  })
+})
+
+describe('Kolossherz', () => {
+  it('begrenzt Gebäude und schaltet frei', () => {
+    const s = newPlayerState(0)
+    s.res = { erz: 1e9, kristall: 1e9, plasma: 1e9 }
+    s.buildings.erzbohrer = buildingCap('erzbohrer', 1)
+    expect(startBuild(s, 'erzbohrer', 0)).toBe('cap')
+    expect(startBuild(s, 'genlabor', 0)).toBe('locked')
+    s.buildings.nervenzentrum = 2
+    expect(typeof startBuild(s, 'erzbohrer', 0)).toBe('object')
+    expect(typeof startBuild(s, 'genlabor', 0)).toBe('object')
+  })
+  it('Ränge', () => {
+    expect(kolossTier(1).name).toBe('Jungtier')
+    expect(kolossTier(5).name).toBe('Leviathan')
+    expect(kolossTier(4).next?.name).toBe('Leviathan')
+    expect(kolossTier(20).next).toBeNull()
+  })
+})
+
+describe('Story', () => {
+  it('erst nach der Einweisung, der Reihe nach', () => {
+    const c = ctx()
+    c.s.ships.spaeher = 5
+    expect(canClaim('s1', [], c)).toBe('locked')
+    const tut = TUTORIAL.map((q) => q.id)
+    expect(currentStory(tut)?.id).toBe('s1')
+    expect(canClaim('s1', tut, c)).toBeNull()
+    c.stats.expeditions = 1
+    expect(canClaim('s3', tut, c)).toBe('locked')
   })
 })

@@ -185,7 +185,7 @@ function drawColossus(ctx: CanvasRenderingContext2D, c: Colossus, t: number, w: 
 
   if (cam.zoom > 0.45 || isMe || isSel) {
     ctx.fillStyle = isMe ? '#ffd76a' : ally ? '#7dffb0' : wild ? 'rgba(180,190,210,0.5)' : 'rgba(220,230,255,0.85)'
-    ctx.font = '11px system-ui'
+    ctx.font = '11px Exo 2, system-ui'
     ctx.textAlign = 'center'
     const tag = c.herdTag ? `[${c.herdTag}] ` : ''
     if (isBoss) { ctx.fillStyle = '#ffb36a'; ctx.font = 'bold 13px system-ui' }
@@ -206,7 +206,7 @@ function drawSleepingBoss(ctx: CanvasRenderingContext2D, c: Colossus, t: number,
   const r = Math.max(10, 26 * Math.pow(cam.zoom, 0.6))
   ctx.fillStyle = `rgba(120,140,200,${0.12 + 0.06 * Math.sin(performance.now() / 1500)})`
   ctx.beginPath(); ctx.arc(s.x, s.y, r, 0, Math.PI * 2); ctx.fill()
-  ctx.fillStyle = 'rgba(180,190,220,0.6)'; ctx.font = '11px system-ui'; ctx.textAlign = 'center'
+  ctx.fillStyle = 'rgba(180,190,220,0.6)'; ctx.font = '11px Exo 2, system-ui'; ctx.textAlign = 'center'
   ctx.fillText(`💤 ${c.name} ruht`, s.x, s.y - r - 4)
 }
 
@@ -356,7 +356,7 @@ function frame(now: number) {
     ctx.strokeRect(-8, -8, 16, 16)
     ctx.rotate(Math.PI / 4); ctx.strokeRect(-6, -6, 12, 12)
     ctx.restore()
-    ctx.fillStyle = '#7dffb0'; ctx.font = '11px system-ui'; ctx.textAlign = 'center'
+    ctx.fillStyle = '#7dffb0'; ctx.font = '11px Exo 2, system-ui'; ctx.textAlign = 'center'
     ctx.fillText(st.name, s.x, s.y + 22)
   }
 
@@ -397,12 +397,14 @@ function frame(now: number) {
 
   // Flotten
   for (const f of props.fleets ?? []) {
-    const home = allColossi.value.find((c) => c.id === f.owner)
-    if (!home) continue
+    const home = allColossi.value.find((c) => c.id === f.owner) ?? null
+    if (!home && !f.from) continue
     const { pos, to } = fleetPos(f, home, simTime)
     const s = toScreen(pos, w, h), e = toScreen(to, w, h)
     const mine = f.owner === props.myId
-    const color = mine ? (f.status === 'returning' ? '#7dffb0' : '#ffb36a') : '#ff4a4a'
+    const color = mine
+      ? (f.status === 'returning' ? '#7dffb0' : f.mission === 'scout' ? '#7fe3ff' : f.mission === 'expedition' ? '#c9b6ff' : '#ffb36a')
+      : f.owner.startsWith('npc:') ? '#ff3ad0' : '#ff4a4a'
     ctx.strokeStyle = color; ctx.globalAlpha = 0.35; ctx.setLineDash([2, 5])
     ctx.beginPath(); ctx.moveTo(s.x, s.y); ctx.lineTo(e.x, e.y); ctx.stroke()
     ctx.setLineDash([]); ctx.globalAlpha = 1
@@ -553,10 +555,13 @@ const fmtTime = (t: number) => new Date(t).toLocaleString('de-DE', { weekday: 's
 <style scoped>
 .wrap { position: fixed; inset: 0; }
 canvas { width: 100%; height: 100%; display: block; touch-action: none; cursor: grab; }
-.hud { position: absolute; color: #dfe7ff; font: 13px system-ui; background: rgba(8,12,28,0.72);
-  border: 1px solid rgba(120,160,255,0.25); border-radius: 8px; padding: 8px 12px; backdrop-filter: blur(6px); }
+.hud { position: absolute; color: var(--text); font: 13px var(--font); background: linear-gradient(160deg, rgba(16,22,52,0.82), rgba(8,11,28,0.82));
+  border: 1px solid var(--line); border-radius: var(--radius); padding: 8px 12px; backdrop-filter: blur(10px) saturate(1.3);
+  box-shadow: 0 10px 30px rgba(0,0,0,0.35), inset 0 1px 0 rgba(255,255,255,0.05); }
 .top { top: 12px; left: 12px; right: 12px; display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
-.top strong { letter-spacing: 3px; color: #ffd76a; }
+.top strong { font-family: var(--display); font-weight: 800; letter-spacing: 4px; font-size: 14px;
+  background: linear-gradient(90deg, #ffe9a8, #ffb347); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.top { border-color: rgba(255,215,106,0.25); }
 .panel { top: 70px; right: 12px; width: 260px; max-height: calc(100% - 140px); overflow-y: auto; z-index: 2; }
 .panel h3 { margin: 0 0 6px; color: #fff; }
 .panel p { margin: 4px 0; }
@@ -570,7 +575,8 @@ canvas { width: 100%; height: 100%; display: block; touch-action: none; cursor: 
 .preview { top: 66px; left: 50%; transform: translateX(-50%); border-color: #7fe3ff; color: #bff2ff;
   display: flex; gap: 10px; align-items: center; z-index: 3; white-space: nowrap; }
 @media (max-width: 700px) { .preview { white-space: normal; width: 80%; font-size: 12px; } }
-:deep(button), select { background: #1a2348; color: #dfe7ff; border: 1px solid #3a4a8a; border-radius: 4px; padding: 3px 8px; cursor: pointer; }
+:deep(button), select { padding: 4px 10px; font-size: 12.5px; }
+select { background: rgba(22,30,70,0.85); color: var(--text); border: 1px solid rgba(110,135,220,0.45); border-radius: 8px; font-family: var(--font); }
 @media (max-width: 700px) {
   .sys, .hint, .top label { display: none; }
   .stormchip { top: auto; bottom: calc(46vh + 14px); left: 6px; font-size: 11px; padding: 4px 8px; }

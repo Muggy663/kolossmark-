@@ -59,11 +59,11 @@ const myRank = () => (data.value?.players.findIndex((p) => p.uid === props.myId)
 <style scoped>
 .overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.7); z-index: 25; display: flex; align-items: center; justify-content: center; padding: 10px; }
 .modal { position: relative; width: min(760px, 100%); max-height: 100%; overflow-y: auto; background: #0a0f24; border: 1px solid #ffd76a;
-  border-radius: 12px; padding: 18px; color: #dfe7ff; font: 13px system-ui; box-sizing: border-box; box-shadow: 0 0 50px rgba(255,215,106,0.15); }
+  border-radius: 12px; padding: 18px; color: #dfe7ff; font: 13px var(--font); box-sizing: border-box; box-shadow: 0 0 50px rgba(255,215,106,0.15); }
 .x { position: absolute; top: 10px; right: 12px; background: none; border: none; color: #dfe7ff; font-size: 22px; cursor: pointer; }
 h2 { margin: 0 0 10px; color: #ffd76a; }
 .tabs { display: flex; gap: 6px; margin-bottom: 8px; }
-.tabs button { background: #1a2348; color: #dfe7ff; border: 1px solid #3a4a8a; border-radius: 6px; padding: 6px 12px; cursor: pointer; }
+.tabs button { background: linear-gradient(180deg, rgba(40,52,110,0.85), rgba(22,30,70,0.85)); color: var(--text); border: 1px solid rgba(110,135,220,0.45); border-radius: 6px; padding: 6px 12px; cursor: pointer; }
 .tabs button.on { border-color: #ffd76a; color: #ffd76a; }
 .meta, .empty { opacity: 0.7; font-size: 12px; }
 table { width: 100%; border-collapse: collapse; }

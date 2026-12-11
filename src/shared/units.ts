@@ -1,7 +1,7 @@
 // Schiffe und Verteidigungsanlagen.
 import { HOUR } from './world'
 
-export type ShipKey = 'jaeger' | 'lanze' | 'frachter'
+export type ShipKey = 'jaeger' | 'lanze' | 'frachter' | 'spaeher'
 export type DefenseKey = 'stachel' | 'plasmawerfer' | 'membran'
 export type UnitKey = ShipKey | DefenseKey
 
@@ -31,6 +31,10 @@ export const UNITS: Record<UnitKey, UnitDef> = {
     name: 'Lanzenkreuzer', desc: 'Schwerer Kreuzer mit Plasmalanze.', kind: 'ship',
     cost: { erz: 900, kristall: 450, plasma: 120 }, attack: 60, hull: 160, shield: 25, speed: 220, cargo: 100, werft: 2,
   },
+  spaeher: {
+    name: 'Späherdrohne', desc: 'Schnell und unbewaffnet. Spioniert Ziele aus. Je mehr Drohnen, desto genauer der Bericht.', kind: 'ship',
+    cost: { erz: 100, kristall: 300, plasma: 0 }, attack: 0, hull: 10, shield: 0, speed: 650, cargo: 5, werft: 1,
+  },
   stachel: {
     name: 'Stachelturm', desc: 'Einfacher Turm auf dem Rücken des Kolosses.', kind: 'defense',
     cost: { erz: 200, kristall: 0, plasma: 0 }, attack: 10, hull: 30, shield: 5, werft: 1,
@@ -45,14 +49,14 @@ export const UNITS: Record<UnitKey, UnitDef> = {
   },
 }
 
-export const SHIP_KEYS: ShipKey[] = ['jaeger', 'frachter', 'lanze']
+export const SHIP_KEYS: ShipKey[] = ['jaeger', 'frachter', 'lanze', 'spaeher']
 export const DEFENSE_KEYS: DefenseKey[] = ['stachel', 'plasmawerfer', 'membran']
 export const UNIT_KEYS: UnitKey[] = [...SHIP_KEYS, ...DEFENSE_KEYS]
 
 export type Ships = Record<ShipKey, number>
 export type Defense = Record<DefenseKey, number>
 
-export const emptyShips = (): Ships => ({ jaeger: 0, frachter: 0, lanze: 0 })
+export const emptyShips = (): Ships => ({ jaeger: 0, frachter: 0, lanze: 0, spaeher: 0 })
 export const emptyDefense = (): Defense => ({ stachel: 0, plasmawerfer: 0, membran: 0 })
 
 export interface UnitOrder { key: UnitKey; count: number; unitMs: number; startAt: number }

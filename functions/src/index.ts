@@ -8,7 +8,7 @@ import { onCall, HttpsError } from 'firebase-functions/v2/https'
 import { onSchedule } from 'firebase-functions/v2/scheduler'
 import { setGlobalOptions } from 'firebase-functions/v2'
 import * as logger from 'firebase-functions/logger'
-import { makePlayerColossus, WORLD_SEED, type Colossus, type Vec } from '../../src/shared/world'
+import { makePlayerColossus, colossusPos, dist, HOUR, WORLD_SEED, type Colossus, type Vec } from '../../src/shared/world'
 import {
   newPlayerState, startBuild, orderUnits, startResearch, BUILDING_KEYS, RESOURCE_KEYS,
   type BuildingKey, type PlayerState, type Resources,
@@ -18,6 +18,10 @@ import {
   type PlayerDoc,
 } from './common'
 import { bumpDaily } from '../../src/shared/daily'
+import {
+  GOOD_KEYS, EXPEDITION_HOURS, OUTCOME_TEXT, PIRATE_OWNER, PIRATE_COOLDOWN, expeditionOutcome, expeditionPoint,
+  scoutLevel, estimateWin, pirateFleet, type Goods, type ScoutIntel,
+} from '../../src/shared/frontier'
 import {
   SHIP_KEYS, DEFENSE_KEYS, UNIT_KEYS, UNITS, fleetCargo, fleetSpeed, countUnits, emptyShips,
   type Ships, type UnitKey,
@@ -33,6 +37,7 @@ export * from './herds'
 export * from './community'
 export * from './quests'
 export * from './admin'
+export * from './trade'
 
 const wildById = new Map(system.colossi.map((c) => [c.id, c]))
 const wildRef = (id: string) => worldRef.collection('wild').doc(id)
@@ -47,12 +52,16 @@ interface FleetDoc {
   ownerName: string
   ownerHerd?: string | null
   target: string               // Spieler-UID, Wild-ID oder 'urkoloss'
-  targetKind: 'player' | 'wild' | 'boss'
+  targetKind: 'player' | 'wild' | 'boss' | 'void'
   targetName: string
   ships: Ships
   speed: number
   speedMult?: number           // Gen Sternenstrom beim Start
   hullMult?: number            // Gen Panzerhaut beim Start
+  mission?: Mission            // Standard: attack
+  hours?: number               // Expeditionsdauer
+  from?: Vec                   // Startpunkt (NPC-Flotten ohne Heimatkoloss)
+  goods?: Partial<Goods> | null
   launchAt: number
   arriveAt: number
   point: Vec
@@ -103,6 +112,8 @@ export const build = onCall(async (req) => {
     if (r === 'busy') throw new HttpsError('failed-precondition', 'Es wird bereits gebaut.')
     if (r === 'resources') throw new HttpsError('failed-precondition', 'Nicht genug Rohstoffe.')
     if (r === 'unknown') throw new HttpsError('invalid-argument', 'Unbekanntes Gebäude.')
+    if (r === 'cap') throw new HttpsError('failed-precondition', 'Baue zuerst das Kolossherz aus – es begrenzt die Stufe aller Gebäude.')
+    if (r === 'locked') throw new HttpsError('failed-precondition', 'Dieses Gebäude schaltet erst ein höheres Kolossherz frei.')
     tx.update(playerRef(uid), { ...stateFields(r), daily: bumpDaily(doc.daily, now, 'builds') })
   })
   return { ok: true }
@@ -167,11 +178,21 @@ function parseShips(raw: unknown): Ships {
   return ships
 }
 
-/** Schickt eine Flotte auf Abfangkurs zu einem Koloss. */
+type Mission = 'attack' | 'scout' | 'expedition'
+const MISSIONS: Mission[] = ['attack', 'scout', 'expedition']
+
+/** Schickt eine Flotte los: Angriff oder Spionage (Abfangkurs) oder Expedition in die Leere. */
 export const launchFleet = onCall(async (req) => {
   const uid = requireAuth(req)
-  const targetId = String(req.data?.target ?? '')
+  const mission = (MISSIONS.includes(req.data?.mission) ? req.data.mission : 'attack') as Mission
+  const targetId = mission === 'expedition' ? 'leere' : String(req.data?.target ?? '')
   const ships = parseShips(req.data?.ships)
+  const hours = Number(req.data?.hours ?? 0)
+  if (mission === 'scout' && SHIP_KEYS.some((k) => k !== 'spaeher' && ships[k] > 0)) {
+    throw new HttpsError('invalid-argument', 'Spionageflüge bestehen nur aus Späherdrohnen.')
+  }
+  if (mission === 'scout' && !ships.spaeher) throw new HttpsError('invalid-argument', 'Schicke mindestens eine Späherdrohne.')
+  if (mission === 'expedition' && !EXPEDITION_HOURS.includes(hours)) throw new HttpsError('invalid-argument', 'Ungültige Expeditionsdauer.')
   if (targetId === uid) throw new HttpsError('invalid-argument', 'Du kannst deinen eigenen Koloss nicht angreifen.')
 
   const active = await fleets.where('owner', '==', uid).count().get()
@@ -182,50 +203,63 @@ export const launchFleet = onCall(async (req) => {
     const now = Date.now()
     const isBoss = targetId === BOSS_ID
     const wild = wildById.get(targetId)
-    const targetCol = wild || isBoss ? null : await tx.get(colossusRef(targetId))
+    const isPlayer = mission !== 'expedition' && !wild && !isBoss
+    const targetCol = isPlayer ? await tx.get(colossusRef(targetId)) : null
     const bossSnap = isBoss ? await tx.get(bossRef) : null
     const { doc, colossus, state } = await loadPlayer(tx, uid, now, req)
 
-    let target: Colossus
-    if (isBoss) {
-      if (!doc.herdId) throw new HttpsError('failed-precondition', 'Den Urkoloss können nur Mitglieder einer Herde angreifen.')
-      if (!isBossAlive(effectiveBoss(bossSnap?.data() as BossState | undefined, now))) {
-        throw new HttpsError('failed-precondition', 'Der Urkoloss ruht. Er erwacht bald wieder.')
-      }
-      target = BOSS_COLOSSUS
-    } else if (wild) {
-      target = wild
-    } else {
-      if (!targetCol?.exists) throw new HttpsError('not-found', 'Ziel nicht gefunden.')
-      const t = targetCol.data() as Colossus & { protectedUntil?: number; herdId?: string | null }
-      target = t
-      if ((t.protectedUntil ?? 0) > now) {
-        throw new HttpsError('failed-precondition', 'Dieser Koloss steht noch unter Neulingsschutz.')
-      }
-      if (t.herdId && t.herdId === doc.herdId) {
-        throw new HttpsError('failed-precondition', 'Du kannst Mitglieder deiner eigenen Herde nicht angreifen.')
-      }
+    if (isBoss && mission === 'attack' && !doc.herdId) {
+      throw new HttpsError('failed-precondition', 'Den Urkoloss können nur Mitglieder einer Herde angreifen.')
     }
-
     for (const k of SHIP_KEYS) {
       if (ships[k] > state.ships[k]) throw new HttpsError('failed-precondition', `Nicht genug ${UNITS[k].name}.`)
     }
     const sMult = speedMult(state.genes)
-    const plan = planFlight(colossus, target, ships, now, sMult)
-    if (!plan) throw new HttpsError('failed-precondition', 'Ziel ist innerhalb von 48 h nicht erreichbar.')
+    const base = {
+      owner: uid, ownerName: doc.name, ownerHerd: doc.herdId ?? null, ships, speedMult: sMult,
+      hullMult: hullMult(state.genes), launchAt: now, status: 'outbound' as const,
+      returnAt: null, loot: null, reportId: null, mission,
+    }
+    let fleet: FleetDoc
+
+    if (mission === 'expedition') {
+      const point = expeditionPoint(fleetRef.id)
+      const speed = fleetSpeed(ships) * sMult
+      const arriveAt = now + Math.round((dist(colossusPos(colossus, now), point) / speed) * HOUR + hours * HOUR)
+      fleet = { ...base, target: 'leere', targetKind: 'void', targetName: `Expedition in die Leere (${hours} h)`,
+        speed, arriveAt, point, nextAt: arriveAt, hours }
+    } else {
+      let target: Colossus
+      if (isBoss) {
+        if (mission === 'attack' && !doc.herdId) throw new HttpsError('failed-precondition', 'Den Urkoloss können nur Mitglieder einer Herde angreifen.')
+        if (!isBossAlive(effectiveBoss(bossSnap?.data() as BossState | undefined, now))) {
+          throw new HttpsError('failed-precondition', 'Der Urkoloss ruht. Er erwacht bald wieder.')
+        }
+        target = BOSS_COLOSSUS
+      } else if (wild) {
+        target = wild
+      } else {
+        if (!targetCol?.exists) throw new HttpsError('not-found', 'Ziel nicht gefunden.')
+        const t = targetCol.data() as Colossus & { protectedUntil?: number; herdId?: string | null }
+        target = t
+        if (mission === 'attack' && (t.protectedUntil ?? 0) > now) {
+          throw new HttpsError('failed-precondition', 'Dieser Koloss steht noch unter Neulingsschutz.')
+        }
+        if (t.herdId && t.herdId === doc.herdId) {
+          throw new HttpsError('failed-precondition', 'Mitglieder deiner eigenen Herde kannst du weder angreifen noch ausspionieren.')
+        }
+      }
+      const plan = planFlight(colossus, target, ships, now, sMult)
+      if (!plan) throw new HttpsError('failed-precondition', 'Ziel ist innerhalb von 48 h nicht erreichbar.')
+      fleet = { ...base, target: targetId, targetKind: isBoss ? 'boss' : wild ? 'wild' : 'player', targetName: target.name,
+        speed: plan.speed, arriveAt: plan.arriveAt, point: plan.point, nextAt: plan.arriveAt }
+    }
 
     for (const k of SHIP_KEYS) state.ships[k] -= ships[k]
-    const fleet: FleetDoc = {
-      owner: uid, ownerName: doc.name, ownerHerd: doc.herdId ?? null,
-      target: targetId, targetKind: isBoss ? 'boss' : wild ? 'wild' : 'player', targetName: target.name,
-      ships, speed: plan.speed, speedMult: sMult, hullMult: hullMult(state.genes),
-      launchAt: now, arriveAt: plan.arriveAt, point: plan.point,
-      status: 'outbound', returnAt: null, loot: null, nextAt: plan.arriveAt, reportId: null,
-    }
     tx.set(fleetRef, fleet)
     const update: { [k: string]: object | number | null } = stateFields(state)
     // Wer andere Spieler angreift, verliert seinen Neulingsschutz
-    if (!wild && !isBoss && (doc.protectedUntil ?? 0) > now) {
+    if (mission === 'attack' && isPlayer && (doc.protectedUntil ?? 0) > now) {
       update.protectedUntil = 0
       tx.update(colossusRef(uid), { protectedUntil: 0 })
     }
@@ -241,7 +275,95 @@ function armyOf(s: PlayerState): Army {
   return a
 }
 
-/** Löst ein fälliges Flottenereignis auf (Kampf oder Rückkehr). Idempotent. */
+const isNpc = (owner: string) => owner.startsWith('npc:')
+
+/** Rückkehr zum Heimatkoloss planen oder Flotte auflösen. */
+function sendHome(tx: Transaction, ref: FirebaseFirestore.DocumentReference, f: FleetDoc, home: Colossus | undefined,
+  survivors: Ships, loot: Resources | null, goods: Partial<Goods> | null, reportId: string, extraMs = 0) {
+  if (countUnits(survivors) > 0 && home) {
+    const returnAt = planReturn(f.point, home, fleetSpeed(survivors) * (f.speedMult ?? 1), f.arriveAt) + extraMs
+    tx.update(ref, { status: 'returning', ships: survivors, loot, goods, returnAt, nextAt: returnAt, reportId })
+  } else {
+    tx.delete(ref)
+  }
+}
+
+/** Spionage auswerten. */
+async function resolveScout(tx: Transaction, ref: FirebaseFirestore.DocumentReference, f: FleetDoc, now: number) {
+  const home = (await tx.get(colossusRef(f.owner))).data() as Colossus | undefined
+  const me = await loadPlayer(tx, f.owner, now)
+  let army: Army = {}
+  let res: Resources = { erz: 0, kristall: 0, plasma: 0 }
+  let targetScouts = 0
+  let extra: Partial<ScoutIntel> = {}
+  let defGenes: PlayerState['genes'] | undefined
+  let name = f.targetName
+  if (f.targetKind === 'wild') {
+    const w = wildById.get(f.target)!
+    const last = ((await tx.get(wildRef(f.target))).data()?.lastRaidAt as number | undefined) ?? 0
+    army = wildDefense(w); res = wildResources(w, last, f.arriveAt)
+  } else if (f.targetKind === 'boss') {
+    army = effectiveBoss((await tx.get(bossRef)).data() as BossState | undefined, now).defense
+  } else {
+    const d = await loadPlayer(tx, f.target, now)
+    name = `${d.colossus.name} (${d.doc.name})`
+    army = armyOf(d.state); res = d.state.res; targetScouts = d.state.ships.spaeher ?? 0
+    defGenes = d.state.genes
+    extra = { goods: d.state.goods, buildings: d.state.buildings, genes: d.state.genes }
+  }
+  const level = f.targetKind === 'player' ? scoutLevel(f.ships.spaeher, targetScouts) : 3
+  const intel: ScoutIntel = { level }
+  if (level >= 1) { intel.res = res; intel.goods = extra.goods }
+  if (level >= 2) {
+    intel.army = army
+    intel.winChance = estimateWin(me.state.ships, me.state.genes, army, defGenes)
+  }
+  if (level >= 3) { intel.buildings = extra.buildings; intel.genes = extra.genes }
+
+  const reportRef = reports.doc()
+  tx.set(reportRef, {
+    kind: 'scout', participants: [f.owner], createdAt: f.arriveAt, attackerName: f.ownerName,
+    defenderName: name, targetKind: f.targetKind, target: f.target, intel, scouts: f.ships.spaeher,
+  })
+  if (f.targetKind === 'player') {
+    tx.set(reports.doc(), {
+      kind: 'scouted', participants: [f.target], createdAt: f.arriveAt, attackerName: f.ownerName, defenderName: name,
+      targetKind: 'player', caught: level === 0, scouts: f.ships.spaeher,
+    })
+  }
+  tx.update(playerRef(f.owner), { daily: bumpDaily(me.doc.daily, now, 'scouts'), 'stats.scouts': FieldValue.increment(1) })
+  // Abgefangene Drohnen gehen verloren
+  sendHome(tx, ref, f, home, level === 0 ? emptyShips() : f.ships, null, null, reportRef.id)
+}
+
+/** Expedition auswerten. */
+async function resolveExpedition(tx: Transaction, ref: FirebaseFirestore.DocumentReference, fleetId: string, f: FleetDoc, now: number) {
+  const home = (await tx.get(colossusRef(f.owner))).data() as Colossus | undefined
+  const attackerDoc = (await tx.get(playerRef(f.owner))).data() as PlayerDoc | undefined
+  const o = expeditionOutcome(fleetId, f.ships, f.hours ?? 1)
+  let ships: Ships = { ...emptyShips(), ...f.ships }
+  let loot: Resources | null = null
+  let goods: Partial<Goods> | null = null
+  let extraMs = 0
+  if (o.kind === 'res') loot = o.res
+  if (o.kind === 'goods') goods = o.goods
+  if (o.kind === 'ships') for (const [k, n] of Object.entries(o.ships)) ships[k as keyof Ships] += n ?? 0
+  if (o.kind === 'pirates') for (const k of SHIP_KEYS) ships[k] = Math.floor(ships[k] * (1 - o.lostShare))
+  if (o.kind === 'delay') extraMs = o.extraH * HOUR
+  if (o.kind === 'void') ships = emptyShips()
+
+  const reportRef = reports.doc()
+  tx.set(reportRef, {
+    kind: 'expedition', participants: [f.owner], createdAt: f.arriveAt, attackerName: f.ownerName,
+    defenderName: f.targetName, targetKind: 'void', outcome: o, text: OUTCOME_TEXT[o.kind],
+    shipsBefore: f.ships, shipsAfter: ships, hours: f.hours ?? 1,
+  })
+  tx.set(playerRef(f.owner), { stats: { expeditions: FieldValue.increment(1) } }, { merge: true })
+  tx.update(playerRef(f.owner), { daily: bumpDaily(attackerDoc?.daily, now, 'expeditions') })
+  sendHome(tx, ref, f, home, ships, loot, goods, reportRef.id, extraMs)
+}
+
+/** Löst ein fälliges Flottenereignis auf (Kampf, Spionage, Expedition oder Rückkehr). Idempotent. */
 async function processFleet(fleetId: string) {
   await db.runTransaction(async (tx) => {
     const now = Date.now()
@@ -254,20 +376,25 @@ async function processFleet(fleetId: string) {
       const { state } = await loadPlayer(tx, f.owner, now)
       for (const k of SHIP_KEYS) state.ships[k] += f.ships[k] ?? 0
       if (f.loot) for (const k of RESOURCE_KEYS) state.res[k] += f.loot[k]   // Beute darf das Lager überschreiten
+      if (f.goods) for (const k of GOOD_KEYS) state.goods[k] += f.goods[k] ?? 0
       tx.update(playerRef(f.owner), stateFields(state))
       tx.delete(fSnap.ref)
       return
     }
+    if (f.mission === 'scout') return resolveScout(tx, fSnap.ref, f, now)
+    if (f.mission === 'expedition') return resolveExpedition(tx, fSnap.ref, fleetId, f, now)
 
     // Ankunft: Kampf
-    const attackerCol = (await tx.get(colossusRef(f.owner))).data() as Colossus | undefined
-    const attackerDoc = (await tx.get(playerRef(f.owner))).data() as PlayerDoc | undefined
+    const npc = isNpc(f.owner)
+    const attackerCol = npc ? undefined : (await tx.get(colossusRef(f.owner))).data() as Colossus | undefined
+    const attackerDoc = npc ? undefined : (await tx.get(playerRef(f.owner))).data() as PlayerDoc | undefined
     let defenderArmy: Army
     let defenderRes: Resources
     let defenderName = f.targetName
-    let applyDefender: (end: Army, rebuilt: Army, loot: Resources) => void
+    let applyDefender: (end: Army, rebuilt: Army, loot: Resources, winner: string) => void
     let defenderHull = 1
     let bossNote: Record<string, unknown> | null = null
+    let defenderGoods: Partial<Goods> | null = null
 
     if (f.targetKind === 'boss') {
       const bSnap = await tx.get(bossRef)
@@ -284,7 +411,7 @@ async function processFleet(fleetId: string) {
         const next: BossState = { ...boss, defense: end, damage, names }
         bossNote = { damage: dealt, healthAfter: bossHealth(next) }
         if (armyValue(end) <= 0) {
-          // Erlegt: Belohnung nach Schadensanteil an alle Beteiligten
+          // Erlegt: Belohnung nach Schadensanteil an alle Beteiligten, Urkern für jeden mit ≥ 5 %
           next.killedAt = f.arriveAt
           next.respawnAt = now + BOSS_RESPAWN_MS
           next.lastKiller = f.ownerName
@@ -298,6 +425,7 @@ async function processFleet(fleetId: string) {
                 kristall: FieldValue.increment(Math.floor(pot.kristall * share)),
                 plasma: FieldValue.increment(Math.floor(pot.plasma * share)),
               },
+              ...(share >= 0.05 ? { goods: { urkern: FieldValue.increment(1) } } : {}),
             }, { merge: true })
           }
           if (f.ownerHerd) tx.update(herdRef(f.ownerHerd), { bossKills: FieldValue.increment(1) })
@@ -323,10 +451,18 @@ async function processFleet(fleetId: string) {
       defenderArmy = armyOf(d.state)
       defenderRes = d.state.res
       defenderHull = hullMult(d.state.genes)
-      applyDefender = (end, rebuilt, loot) => {
+      applyDefender = (end, rebuilt, loot, winner) => {
         for (const k of SHIP_KEYS) d.state.ships[k] = end[k] ?? 0
         for (const k of DEFENSE_KEYS) d.state.defense[k] = (end[k] ?? 0) + (rebuilt[k] ?? 0)
         for (const k of RESOURCE_KEYS) d.state.res[k] = Math.max(0, d.state.res[k] - loot[k])
+        // Piraten abgewehrt: Kopfgeld und Leerenperlen aus den Wracks
+        if (npc && winner !== 'attacker') {
+          const bounty = Math.round(armyValue(f.ships) * 0.15)
+          d.state.res.erz += bounty; d.state.res.kristall += Math.round(bounty * 0.6)
+          const perlen = 1 + (hashSeed(fleetId) % 3)
+          d.state.goods.perlen += perlen
+          defenderGoods = { perlen }
+        }
         tx.update(playerRef(f.target), stateFields(d.state))
       }
     }
@@ -336,39 +472,43 @@ async function processFleet(fleetId: string) {
     })
     const survivors = { ...emptyShips(), ...battle.attackerEnd } as Ships
     const loot = battle.winner === 'attacker' ? plunder(defenderRes, fleetCargo(survivors)) : { erz: 0, kristall: 0, plasma: 0 }
-    applyDefender(battle.defenderEnd, battle.defenderRebuilt, loot)
+    applyDefender(battle.defenderEnd, battle.defenderRebuilt, loot, battle.winner)
 
-    // Statistik für Missionen
+    // Sternensplitter aus besiegten wilden Kolossen
     const won = battle.winner === 'attacker'
-    const statKey = f.targetKind === 'boss' ? 'bossHits' : won ? (f.targetKind === 'wild' ? 'raidsWon' : 'pvpWon') : null
-    tx.set(playerRef(f.owner), {
-      stats: { battles: FieldValue.increment(1), ...(statKey ? { [statKey]: FieldValue.increment(1) } : {}) },
-    }, { merge: true })
-    let daily = bumpDaily(attackerDoc?.daily, now, 'battles')
-    if (statKey === 'raidsWon') daily = bumpDaily(daily, now, 'raids')
-    if (statKey === 'bossHits') daily = bumpDaily(daily, now, 'boss')
-    tx.update(playerRef(f.owner), { daily })
+    const goods: Partial<Goods> | null = won && f.targetKind === 'wild' ? { splitter: 1 + (hashSeed(fleetId) % 3) } : null
+
+    if (!npc) {
+      // Statistik für Missionen
+      const statKey = f.targetKind === 'boss' ? 'bossHits' : won ? (f.targetKind === 'wild' ? 'raidsWon' : 'pvpWon') : null
+      tx.set(playerRef(f.owner), {
+        stats: { battles: FieldValue.increment(1), ...(statKey ? { [statKey]: FieldValue.increment(1) } : {}) },
+      }, { merge: true })
+      let daily = bumpDaily(attackerDoc?.daily, now, 'battles')
+      if (statKey === 'raidsWon') daily = bumpDaily(daily, now, 'raids')
+      if (statKey === 'bossHits') daily = bumpDaily(daily, now, 'boss')
+      tx.update(playerRef(f.owner), { daily })
+    } else if (!won) {
+      tx.set(playerRef(f.target), { stats: { piratesRepelled: FieldValue.increment(1) } }, { merge: true })
+    }
 
     const reportRef = reports.doc()
     tx.set(reportRef, {
-      participants: f.targetKind === 'player' ? [f.owner, f.target] : [f.owner],
+      kind: 'battle',
+      participants: f.targetKind === 'player' ? (npc ? [f.target] : [f.owner, f.target]) : [f.owner],
       createdAt: f.arriveAt,
       attackerName: f.ownerName,
       defenderName,
       targetKind: f.targetKind,
+      pirates: npc,
       battle,
       loot,
+      goods: goods ?? defenderGoods,
       boss: bossNote,
     })
 
-    if (countUnits(survivors) > 0 && attackerCol) {
-      const returnAt = planReturn(f.point, attackerCol, fleetSpeed(survivors) * (f.speedMult ?? 1), f.arriveAt)
-      tx.update(fSnap.ref, {
-        status: 'returning', ships: survivors, loot, returnAt, nextAt: returnAt, reportId: reportRef.id,
-      })
-    } else {
-      tx.delete(fSnap.ref)
-    }
+    if (npc) tx.delete(fSnap.ref)   // Piraten verschwinden nach dem Angriff mit ihrer Beute
+    else sendHome(tx, fSnap.ref, f, attackerCol, survivors, loot, goods, reportRef.id)
   })
 }
 
@@ -396,4 +536,50 @@ export const sync = onCall(async (req) => {
 export const tick = onSchedule({ schedule: 'every 1 minutes', region: 'europe-west3' }, async () => {
   const n = await processDue(fleets)
   if (n) logger.info(`tick: ${n} Flotten verarbeitet`)
+})
+
+// ───────── Piraten ─────────
+
+/** Schickt eine Piratenflotte gegen einen Spieler. Gibt false zurück, wenn er (noch) kein Ziel ist. */
+export async function spawnPirates(uid: string, force = false): Promise<boolean> {
+  return db.runTransaction(async (tx) => {
+    const now = Date.now()
+    const p = await tx.get(playerRef(uid))
+    const c = await tx.get(colossusRef(uid))
+    if (!p.exists || !c.exists) return false
+    const doc = p.data() as PlayerDoc & { lastPirateAt?: number }
+    const col = c.data() as Colossus & { protectedUntil?: number }
+    if (!force) {
+      if ((col.protectedUntil ?? 0) > now) return false
+      if (!(doc.quests ?? []).includes('e10')) return false        // erst nach der Einweisung
+      if ((doc.lastPirateAt ?? 0) > now - PIRATE_COOLDOWN) return false
+    }
+    const army = armyValue(armyOf(doc as PlayerState))
+    const builds = Object.values(doc.buildings ?? {}).reduce((a, b) => a + b, 0)
+    const ships = pirateFleet(`${uid}:${now}`, army + builds * 1500)
+    const arriveAt = now + Math.round((60 + Math.random() * 60) * 60_000)
+    const point = colossusPos(col, arriveAt)
+    const len = Math.hypot(point.x, point.y) || 1
+    const from = { x: (point.x / len) * 1300, y: (point.y / len) * 1300 }
+    const fleet: FleetDoc = {
+      owner: PIRATE_OWNER, ownerName: 'Leerenpiraten', ownerHerd: null, target: uid, targetKind: 'player',
+      targetName: col.name, ships, speed: fleetSpeed(ships), launchAt: now, arriveAt, point, from,
+      status: 'outbound', returnAt: null, loot: null, nextAt: arriveAt, reportId: null, mission: 'attack',
+    }
+    tx.set(fleets.doc(), fleet)
+    tx.update(playerRef(uid), { lastPirateAt: now })
+    return true
+  })
+}
+
+/** Alle 30 Minuten: aktive Kommandanten können von Piraten heimgesucht werden (max. 1× pro 20 h). */
+export const piratesTick = onSchedule({ schedule: 'every 30 minutes', region: 'europe-west3' }, async () => {
+  const since = Date.now() - 2 * 24 * HOUR
+  const active = await db.collection('players').where('lastUpdate', '>=', since).limit(300).get()
+  let n = 0
+  for (const d of active.docs) {
+    if (Math.random() > 0.12) continue
+    try { if (await spawnPirates(d.id)) n++ } catch (e) { logger.error('Piraten', d.id, e) }
+  }
+  if (n) logger.info(`piratesTick: ${n} Überfälle`)
 })

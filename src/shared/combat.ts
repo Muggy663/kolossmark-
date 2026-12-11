@@ -110,6 +110,15 @@ export function plunder(res: { erz: number; kristall: number; plasma: number }, 
   return { erz: Math.floor(loot.erz), kristall: Math.floor(loot.kristall), plasma: Math.floor(loot.plasma) }
 }
 
+/** Siegchance des Angreifers aus mehreren Simulationen (0..1). */
+export function winChance(attacker: Army, defender: Army, mods: BattleMods = {}, runs = 16): number {
+  if (!Object.values(attacker).some((n) => (n ?? 0) > 0)) return 0
+  if (!Object.values(defender).some((n) => (n ?? 0) > 0)) return 1
+  let wins = 0
+  for (let i = 0; i < runs; i++) if (simulate(attacker, defender, 7919 * (i + 1), mods).winner === 'attacker') wins++
+  return wins / runs
+}
+
 /** Einfacher String-Hash für Seeds. */
 export function hashSeed(s: string): number {
   let h = 2166136261
