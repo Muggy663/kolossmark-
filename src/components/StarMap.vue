@@ -69,59 +69,95 @@ function drawColossus(ctx: CanvasRenderingContext2D, c: Colossus, t: number, w: 
   const ahead = colossusPos(c, t + HOUR * 0.5)
   const ang = Math.atan2(ahead.y - p.y, ahead.x - p.x)
   const s = toScreen(p, w, h)
-  const size = c.size * cam.zoom * 1.6
+  // Größe wächst gedämpft mit dem Zoom, damit sich Kolosse beim Hineinzoomen nicht überdecken
+  const size = Math.max(3.5, c.size * 0.75 * Math.pow(cam.zoom, 0.6))
   if (s.x < -100 || s.y < -100 || s.x > w + 100 || s.y > h + 100) return
-  const breathe = 1 + Math.sin(performance.now() / 1400 + c.phase * 10) * 0.04
+  const tnow = performance.now()
+  const seed = c.phase * 10
+  const swim = Math.sin(tnow / 900 + seed)            // Schwimmrhythmus
   const isMe = c.id === meRef.value.id
   const isSel = c.id === selected.value?.id
   const wild = !c.owner
+  const L = size * 2.4                                 // halbe Körperlänge
+  const W = size * 0.75                                // halbe Körperbreite
 
   ctx.save()
   ctx.translate(s.x, s.y)
   ctx.rotate(ang)
-  ctx.scale(breathe, 1 / breathe)
 
   // Leuchtende Aura
-  const g = ctx.createRadialGradient(0, 0, 0, 0, 0, size * 3)
-  g.addColorStop(0, `hsla(${c.hue},90%,65%,${wild ? 0.18 : 0.35})`)
+  const g = ctx.createRadialGradient(0, 0, 0, 0, 0, L * 1.4)
+  g.addColorStop(0, `hsla(${c.hue},90%,65%,${wild ? 0.16 : 0.32})`)
   g.addColorStop(1, 'transparent')
   ctx.fillStyle = g
-  ctx.beginPath(); ctx.arc(0, 0, size * 3, 0, Math.PI * 2); ctx.fill()
+  ctx.beginPath(); ctx.arc(0, 0, L * 1.4, 0, Math.PI * 2); ctx.fill()
 
-  // Körper des Sternenkolosses
-  ctx.fillStyle = `hsl(${c.hue},${wild ? 15 : 35}%,22%)`
-  ctx.strokeStyle = isMe ? '#ffd76a' : isSel ? '#ffffff' : `hsl(${c.hue},70%,${wild ? 40 : 60}%)`
-  ctx.lineWidth = isMe || isSel ? 2 : 1
+  const bodyFill = `hsl(${c.hue},${wild ? 18 : 38}%,${wild ? 18 : 24}%)`
+  const edge = isMe ? '#ffd76a' : isSel ? '#ffffff' : `hsla(${c.hue},70%,${wild ? 45 : 62}%,0.9)`
+  ctx.fillStyle = bodyFill
+  ctx.strokeStyle = edge
+  ctx.lineWidth = isMe || isSel ? 1.8 : 1
+
+  // Brustflossen (schlagen im Rhythmus)
+  const fin = 0.35 + swim * 0.25
+  for (const side of [-1, 1]) {
+    ctx.beginPath()
+    ctx.moveTo(L * 0.25, side * W * 0.7)
+    ctx.quadraticCurveTo(-L * 0.05, side * W * (1.9 + fin), -L * 0.35, side * W * (1.6 + fin))
+    ctx.quadraticCurveTo(-L * 0.1, side * W * 0.9, -L * 0.1, side * W * 0.6)
+    ctx.closePath(); ctx.fill(); ctx.stroke()
+  }
+
+  // Körper: runder Kopf, sich verjüngender Schwanz, der seitlich schwingt
+  const sway = swim * W * 0.45
   ctx.beginPath()
-  ctx.moveTo(size * 1.8, 0)
-  ctx.quadraticCurveTo(size * 0.8, -size * 0.9, -size * 1.1, -size * 0.5)
-  ctx.quadraticCurveTo(-size * 1.9, -size * 0.9, -size * 2.3, -size * 0.2)
-  ctx.lineTo(-size * 1.7, 0)
-  ctx.lineTo(-size * 2.3, size * 0.2)
-  ctx.quadraticCurveTo(-size * 1.9, size * 0.9, -size * 1.1, size * 0.5)
-  ctx.quadraticCurveTo(size * 0.8, size * 0.9, size * 1.8, 0)
+  ctx.moveTo(L, 0)
+  ctx.bezierCurveTo(L, -W * 1.1, L * 0.2, -W * 1.15, -L * 0.3, -W * 0.7)
+  ctx.quadraticCurveTo(-L * 0.75, -W * 0.35 + sway * 0.5, -L * 1.05, sway)
+  ctx.quadraticCurveTo(-L * 0.75, W * 0.35 + sway * 0.5, -L * 0.3, W * 0.7)
+  ctx.bezierCurveTo(L * 0.2, W * 1.15, L, W * 1.1, L, 0)
   ctx.fill(); ctx.stroke()
 
+  // Schwanzflosse
+  ctx.beginPath()
+  ctx.moveTo(-L * 1.0, sway)
+  ctx.quadraticCurveTo(-L * 1.2, sway - W * 0.4, -L * 1.4, sway - W * 1.1)
+  ctx.quadraticCurveTo(-L * 1.22, sway, -L * 1.4, sway + W * 1.1)
+  ctx.quadraticCurveTo(-L * 1.2, sway + W * 0.4, -L * 1.0, sway)
+  ctx.fill(); ctx.stroke()
+
+  // Biolumineszente Punkte entlang der Wirbelsäule
+  for (let i = 0; i < 6; i++) {
+    const x = L * 0.6 - i * L * 0.27
+    const pulse = 0.4 + 0.6 * Math.max(0, Math.sin(tnow / 500 - i * 0.7 + seed))
+    ctx.fillStyle = `hsla(${(c.hue + 40) % 360},100%,75%,${pulse * (wild ? 0.5 : 0.9)})`
+    ctx.beginPath(); ctx.arc(x, i * sway * 0.12, Math.max(0.6, size * 0.09), 0, Math.PI * 2); ctx.fill()
+  }
+
+  // Auge
+  ctx.fillStyle = wild ? 'rgba(255,120,90,0.8)' : '#e8f4ff'
+  ctx.beginPath(); ctx.arc(L * 0.72, -W * 0.38, Math.max(0.7, size * 0.1), 0, Math.PI * 2); ctx.fill()
+
   // Stadtlichter auf dem Rücken (nur bei Spieler-Kolossen)
-  if (!wild) {
+  if (!wild && size > 5) {
     const lr = rng(c.hue * 13 + 1)
-    const tnow = performance.now()
-    for (let i = 0; i < 9; i++) {
-      const lx = (lr() - 0.6) * size * 2.2
-      const ly = (lr() - 0.5) * size * 0.6
-      if (Math.sin(tnow / 700 + i * 2 + c.hue) > -0.6) {
-        ctx.fillStyle = isMe ? '#ffe9a8' : `hsl(${c.hue},100%,80%)`
-        ctx.fillRect(lx, ly, Math.max(1, size * 0.12), Math.max(1, size * 0.12))
+    const px = Math.max(1, size * 0.11)
+    for (let i = 0; i < 12; i++) {
+      const lx = (lr() - 0.55) * L * 1.1
+      const ly = (lr() - 0.5) * W * 1.0
+      if (Math.sin(tnow / 1100 + i * 2.3 + c.hue) > -0.7) {
+        ctx.fillStyle = isMe ? '#ffe9a8' : `hsl(${c.hue},100%,82%)`
+        ctx.fillRect(lx, ly, px, px)
       }
     }
   }
   ctx.restore()
 
-  if (cam.zoom > 0.4 || isMe || isSel) {
-    ctx.fillStyle = isMe ? '#ffd76a' : wild ? 'rgba(180,190,210,0.5)' : 'rgba(220,230,255,0.8)'
+  if (cam.zoom > 0.45 || isMe || isSel) {
+    ctx.fillStyle = isMe ? '#ffd76a' : wild ? 'rgba(180,190,210,0.5)' : 'rgba(220,230,255,0.85)'
     ctx.font = '11px system-ui'
     ctx.textAlign = 'center'
-    ctx.fillText(c.owner ? `${c.name} · ${c.owner}` : c.name, s.x, s.y - size * 2.2 - 4)
+    ctx.fillText(c.owner ? `${c.name} · ${c.owner}` : c.name, s.x, s.y - L * 1.45 - 6)
   }
 }
 
@@ -292,7 +328,13 @@ function onWheel(e: WheelEvent) {
   cam.zoom = clampZoom(cam.zoom * (e.deltaY < 0 ? 1.12 : 0.89))
 }
 function focusMe() {
-  const p = colossusPos(meRef.value, simTime); cam.x = p.x; cam.y = p.y; cam.zoom = 1.2
+  const p = colossusPos(meRef.value, simTime)
+  cam.zoom = 1.2
+  cam.x = p.x
+  // Auf schmalen Bildschirmen liegt das Basis-Panel unten: Koloss ins obere Drittel rücken
+  const el = canvas.value
+  const shift = el && el.clientWidth < 700 ? el.clientHeight * 0.22 : 0
+  cam.y = p.y + shift / cam.zoom
 }
 function resetTime() { timeScale.value = 1; simTime = Date.now() }
 
@@ -360,7 +402,9 @@ canvas { width: 100%; height: 100%; display: block; touch-action: none; cursor: 
 .hint { bottom: 12px; right: 12px; opacity: 0.7; font-size: 12px; }
 :deep(button), select { background: #1a2348; color: #dfe7ff; border: 1px solid #3a4a8a; border-radius: 4px; padding: 3px 8px; cursor: pointer; }
 @media (max-width: 700px) {
-  .sys, .hint { display: none; }
+  .sys, .hint, .top label { display: none; }
+  .top { gap: 6px; padding: 6px 8px; top: 6px; left: 6px; right: 6px; }
+  .top strong { letter-spacing: 1px; font-size: 12px; }
   .panel { top: 60px; left: 8px; right: 8px; width: auto; }
 }
 </style>

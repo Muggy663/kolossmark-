@@ -10,7 +10,8 @@
     "test": "vitest run",
     "e2e": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/emu.ps1 -Mode e2e",
     "dev:emu": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/emu.ps1 -Mode start",
-    "emulators": "firebase emulators:start"
+    "dev:local": "vite --mode emu",
+    "ui-test": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/emu.ps1 -Mode ui"
   },
   "dependencies": {
     "firebase": "^11.0.0",
@@ -18,6 +19,7 @@
   },
   "devDependencies": {
     "@vitejs/plugin-vue": "^5.2.0",
+    "playwright": "^1.66.0",
     "typescript": "~5.6.0",
     "vite": "^6.0.0",
     "vitest": "^3.2.7",

@@ -4,4 +4,5 @@ dist
 *-debug.log
 .env*
 functions/lib
+test-output
 functions/node_modules
