@@ -33,16 +33,25 @@ export const ROADMAP: RoadmapItem[] = [
   { title: 'Leerensturm', desc: 'Ein Sturmkeil fegt regelmäßig durchs System: weniger Erz/Kristall, mehr Plasma, Herden schirmen ab.', status: 'fertig' },
   { title: 'Urkoloss (Herden-Boss)', desc: 'Ein Gigant, den Herden gemeinsam erlegen. Beute nach Schadensanteil.', status: 'fertig' },
   { title: 'Einführung & Missionen', desc: 'Pflicht-Einweisung mit Belohnungen, freie Missionen.', status: 'fertig' },
-  { title: 'Tägliche Missionen', desc: 'Wechselnde Tagesaufgaben mit Bonusbelohnung.', status: 'geplant' },
-  { title: 'Admin-Werkzeuge', desc: 'Status von Community-Beiträgen pflegen, Chat-Moderation.', status: 'arbeit' },
+  { title: 'Tägliche Missionen', desc: 'Wechselnde Tagesaufgaben mit Bonusbelohnung.', status: 'fertig' },
+  { title: 'Admin-Werkzeuge', desc: 'Status von Community-Beiträgen pflegen, Chat-Moderation.', status: 'fertig' },
   { title: 'Handelsbasare', desc: 'Marktplätze an den Stationen mit Angebot und Nachfrage.', status: 'geplant' },
-  { title: 'Ranglisten & Saisons', desc: 'Bestenlisten für Kommandanten und Herden, Saisonwertung mit Ruhmespunkten.', status: 'geplant' },
+  { title: 'Ranglisten', desc: 'Bestenlisten für Kommandanten und Herden.', status: 'fertig' },
+  { title: 'Saisons', desc: 'Saisonwertung mit Ruhmespunkten und Neustart der Welt.', status: 'geplant' },
   { title: 'Kolossgesang', desc: 'Kolosse können singen und so Verbündete herbeirufen oder Feinde verwirren.', status: 'idee' },
 ]
 
 export interface ChangelogEntry { version: string; date: string; items: string[] }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: '0.8.0', date: '2026-12-12',
+    items: [
+      '☀️ Tagesmissionen: täglich drei neue Aufgaben plus Tagestruhe',
+      '🏆 Ranglisten für Kommandanten und Herden (alle 15 Minuten)',
+      '🛠 Entwickler-Antworten auf der Community-Tafel',
+    ],
+  },
   {
     version: '0.7.0', date: '2026-12-12',
     items: [

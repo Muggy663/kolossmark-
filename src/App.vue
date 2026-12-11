@@ -11,6 +11,9 @@ import ToastHost from './components/ToastHost.vue'
 import { toast } from './toast'
 import TutorialOverlay from './components/TutorialOverlay.vue'
 import MissionTracker from './components/MissionTracker.vue'
+import RankingModal from './components/RankingModal.vue'
+import AdminModal from './components/AdminModal.vue'
+import type { DailyState } from './shared/daily'
 import { emptyStats, type PlayerStats, type QuestContext } from './shared/quests'
 import { tutorial, startTutorial } from './tutorial'
 import { effectiveBoss, type BossState } from './shared/boss'
@@ -32,6 +35,7 @@ type PlayerDoc = PlayerState & {
   session?: { id: string; at: number; device: string } | null
   quests?: string[]
   stats?: Partial<PlayerStats>
+  daily?: DailyState | null
 }
 
 const { belts } = generateSystem(WORLD_SEED)
@@ -51,6 +55,9 @@ const loadError = ref('')
 const syncError = ref('')
 const now = ref(gameNow())
 const community = ref(false)
+const ranking = ref(false)
+const adminOpen = ref(false)
+const isAdmin = ref(false)
 const ALPHA_KEY = 'km-alpha-ack-0.7'
 const alphaAck = ref(localStorage.getItem(ALPHA_KEY) === '1')
 function ackAlpha(withTutorial = false) {
@@ -66,6 +73,7 @@ async function claim() {
   try {
     await api.claimSession({ device: DEVICE })
     claimed.value = true
+    api.adminStatus().then((r) => { isAdmin.value = r.data.admin }).catch(() => {})
     sessionLost.value = false
   } catch (e) { syncError.value = errMsg(e) }
 }
@@ -173,6 +181,8 @@ onBeforeUnmount(() => { stopAuth(); stopListeners(); unsubHerd(); clearInterval(
       <span v-if="nextIncoming" class="alarm">⚠ Angriff in {{ fmtDur(nextIncoming.arriveAt - now) }}</span>
       <span v-if="syncError" class="err small">{{ syncError }}</span>
       <button class="community" @click="community = true">💬 Feedback & Ideen</button>
+      <button title="Ranglisten" @click="ranking = true">🏆</button>
+      <button v-if="isAdmin" class="adminbtn" title="Admin" @click="adminOpen = true">🛠</button>
       <button title="Tutorial starten" @click="showBase = true; startTutorial()">❓</button>
       <span class="who">{{ player.name }}</span>
       <span class="badge" title="Alpha-Version" @click="community = true">ALPHA v{{ APP_VERSION }}</span>
@@ -186,10 +196,12 @@ onBeforeUnmount(() => { stopAuth(); stopListeners(); unsubHerd(); clearInterval(
     <BasePanel v-if="showBase && myColossus && live" :live="live" :now="now" :colossus="myColossus" :belts="belts"
       :fleets="fleets" :reports="reports" :my-id="user.uid" :my-name="player.name"
       :herd="herd" :allies="allies" @replay="replay = $event" />
-    <MissionTracker v-if="questCtx" :ctx="questCtx" :claimed="player.quests ?? []" />
+    <MissionTracker v-if="questCtx" :ctx="questCtx" :claimed="player.quests ?? []" :uid="user.uid" :daily="player.daily" :now="now" />
   </StarMap>
   <BattleReplay v-if="replay" :key="replay.id" :report="replay" @close="replay = null" />
   <CommunityModal v-if="community && user" :my-id="user.uid" @close="community = false" />
+  <RankingModal v-if="ranking && user" :my-id="user.uid" :my-herd-id="myHerdId" @close="ranking = false" />
+  <AdminModal v-if="adminOpen && isAdmin" @close="adminOpen = false" />
   <ToastHost />
   <TutorialOverlay v-if="user && player && alphaAck && tutorial.active && !otherDevice" :live="live" :in-herd="!!myHerdId" />
 
@@ -223,6 +235,7 @@ onBeforeUnmount(() => { stopAuth(); stopListeners(); unsubHerd(); clearInterval(
 <style scoped>
 .who { margin-left: auto; color: #ffd76a; }
 .community { border-color: #ff8ae0 !important; color: #ffc4f0 !important; }
+.adminbtn { border-color: #ff8a3a !important; }
 .badge { font-size: 10px; letter-spacing: 1px; padding: 2px 6px; border-radius: 4px; background: linear-gradient(90deg, #7a2a6a, #3a2a7a); color: #ffd0f4; cursor: pointer; }
 .lock { position: fixed; inset: 0; z-index: 40; background: rgba(2,3,10,0.8); display: flex; align-items: center; justify-content: center; padding: 16px; backdrop-filter: blur(4px); }
 .lockcard { max-width: 420px; background: #0a0f24; border: 1px solid #ffd76a; border-radius: 12px; padding: 22px; color: #dfe7ff; font: 14px system-ui; box-shadow: 0 0 50px rgba(255,215,106,0.2); display: grid; gap: 10px; }

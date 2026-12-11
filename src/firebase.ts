@@ -55,6 +55,13 @@ export const api = {
   build: fn<{ building: string }, { ok: true }>('build'),
   research: fn<{ gene: string }, { ok: true }>('research'),
   claimQuest: fn<{ id: string }, { ok: true }>('claimQuest'),
+  claimDaily: fn<{ id: string }, { ok: true }>('claimDaily'),
+  adminStatus: fn<void, { admin: boolean }>('adminStatus'),
+  refreshRankings: fn<void, { ok: true; players: number }>('refreshRankings'),
+  adminSetFeedback: fn<{ id: string; status: string; reply?: string }, { ok: true }>('adminSetFeedback'),
+  adminDeleteFeedback: fn<{ id: string }, { ok: true }>('adminDeleteFeedback'),
+  adminListChats: fn<void, { herds: AdminHerdChat[] }>('adminListChats'),
+  adminDeleteMessage: fn<{ herdId: string; msgId: string }, { ok: true }>('adminDeleteMessage'),
   sync: fn<void, { ok: true; now: number }>('sync'),
   buildUnits: fn<{ unit: string; count: number }, { ok: true }>('buildUnits'),
   createHerd: fn<{ name: string; tag: string; open: boolean; description: string }, { ok: true; herdId: string }>('createHerd'),
@@ -67,6 +74,11 @@ export const api = {
   launchFleet: fn<{ target: string; ships: Record<string, number> }, { ok: true; fleetId: string }>('launchFleet'),
   submitFeedback: fn<{ category: string; title: string; text: string; version: string; device: string }, { ok: true; id: string }>('submitFeedback'),
   voteFeedback: fn<{ id: string }, { ok: true; voted: boolean }>('voteFeedback'),
+}
+
+export interface AdminHerdChat {
+  id: string; name: string; tag: string; members: number
+  messages: { id: string; uid: string; name: string; text: string; at: number }[]
 }
 
 /** Lesbare Fehlermeldung aus Firebase-Fehlern. */

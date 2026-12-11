@@ -180,6 +180,21 @@ async function desktop() {
   await shot(page, 'desktop-11-roadmap')
   await page.click('.modal .x')
 
+  // Einweisung abschließen (Admin-SDK) und Tagesmissionen ansehen
+  await adb.doc(`players/${uid}`).update({ quests: ['e1', 'e2', 'e3', 'e4', 'e5', 'e6', 'e7', 'e8', 'e9', 'e10'] })
+  await page.waitForSelector('.mt .head', { timeout: 10000 })
+  await page.click('.mt .head')
+  await page.waitForSelector('.mt .daily .dq', { timeout: 5000 })
+  await shot(page, 'desktop-13-daily')
+  console.log(`[desktop] Tagesmissionen: ${await page.locator('.mt .dq').count()}`)
+  await page.click('.mt .head')
+
+  // Rangliste
+  await page.click('button[title="Ranglisten"]')
+  await page.waitForSelector('text=Ranglisten · Seraph-7', { timeout: 5000 })
+  await shot(page, 'desktop-14-ranking')
+  await page.click('.modal .x')
+
   // Zweites Gerät mit demselben Konto: erstes Gerät wird gesperrt
   const ctx2 = await browser.newContext({ viewport: { width: 390, height: 844 } })
   const p2 = await ctx2.newPage()

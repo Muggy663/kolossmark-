@@ -325,5 +325,46 @@ await adb.doc(`players/${uidA}`).update({ 'buildings.kristallsieb': 1, lastUpdat
 await rejects(call('claimQuest', { id: 'e2' }), 'unerfüllte Mission abgelehnt', 'nicht erfüllt')
 await rejects(updateDoc(doc(db, 'players', uidA), { quests: ['e1', 'e2', 'e3'] }), 'Client kann Missionen nicht selbst abhaken', 'permission')
 
+// ───────────── Tagesmissionen ─────────────
+const pd = (await getDoc(doc(db, 'players', uidA))).data()
+ok(pd.daily?.counts?.battles >= 3 && pd.daily?.counts?.research >= 1, `Tageszähler laufen (Kämpfe ${pd.daily?.counts?.battles}, Forschung ${pd.daily?.counts?.research})`)
+await rejects(call('claimDaily', { id: 'd_build' }), 'Tagesmission vor Ende der Einweisung gesperrt', 'Einweisung')
+const libDaily = requireFn('./lib/src/shared/daily.js')
+const today = libDaily.dayOf(Date.now())
+const mine = libDaily.dailyFor(uidA, today)
+const allQ = ['e1', 'e2', 'e3', 'e4', 'e5', 'e6', 'e7', 'e8', 'e9', 'e10']
+const counts = Object.fromEntries(mine.map((q) => [q.key, q.goal]))
+await adb.doc(`players/${uidA}`).update({ quests: allQ, daily: { day: today, counts, claimed: [] } })
+const erzD = (await getDoc(doc(db, 'players', uidA))).data().res.erz
+for (const q of mine) await call('claimDaily', { id: q.id })
+const pd2 = (await getDoc(doc(db, 'players', uidA))).data()
+ok(pd2.daily.claimed.length === 3 && pd2.res.erz > erzD, 'drei Tagesmissionen eingelöst')
+await rejects(call('claimDaily', { id: mine[0].id }), 'Tagesmission doppelt abgelehnt', 'bereits')
+await call('claimDaily', { id: 'd_bonus' })
+ok((await getDoc(doc(db, 'players', uidA))).data().daily.claimed.includes('d_bonus'), 'Tagestruhe geöffnet')
+
+// ───────────── Admin & Ranglisten ─────────────
+ok((await call('adminStatus')).data.admin === false, 'normaler Spieler ist kein Admin')
+await rejects(call('adminSetFeedback', { id: fb.data.id, status: 'geplant' }), 'Nicht-Admin kann Status nicht setzen', 'Admins')
+await rejects(call('adminListChats'), 'Nicht-Admin kann Chats nicht einsehen', 'Admins')
+await signOut(auth)
+await createUserWithEmailAndPassword(auth, 'admin@kolossmark.test', 'geheim123').catch(() => signInWithEmailAndPassword(auth, 'admin@kolossmark.test', 'geheim123'))
+ok((await call('adminStatus')).data.admin === true, 'Admin erkannt')
+await call('adminSetFeedback', { id: fb.data.id, status: 'geplant', reply: 'Kommt bald!' })
+const fbA = (await getDoc(doc(db, 'feedback', fb.data.id))).data()
+ok(fbA.status === 'geplant' && fbA.reply === 'Kommt bald!', 'Admin setzt Status und Antwort')
+const chatsAdm = (await call('adminListChats')).data.herds
+const withMsg = chatsAdm.find((h) => h.messages.length)
+ok(chatsAdm.length >= 1, `Admin sieht ${chatsAdm.length} Herden-Chats`)
+if (withMsg) {
+  await call('adminDeleteMessage', { herdId: withMsg.id, msgId: withMsg.messages[0].id })
+  ok(true, 'Admin löscht Chatnachricht')
+}
+const rr = await call('refreshRankings')
+const rank = (await getDoc(doc(db, 'world', 'seraph7', 'meta', 'rankings'))).data()
+ok(rr.data.players >= 2 && rank.players[0].score >= rank.players[1].score && rank.herds.length >= 1,
+  `Rangliste berechnet (${rank.players.length} Spieler, Platz 1: ${rank.players[0].name} mit ${rank.players[0].score} Punkten)`)
+await rejects(setDoc(doc(db, 'world', 'seraph7', 'meta', 'rankings'), { players: [] }), 'Rangliste kann nicht gefälscht werden', 'permission')
+
 console.log(failed ? `\n${failed} Test(s) fehlgeschlagen` : '\nAlle E2E-Tests bestanden')
 process.exit(failed ? 1 : 0)

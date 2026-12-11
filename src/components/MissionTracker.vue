@@ -3,10 +3,32 @@ import { computed, ref, watch } from 'vue'
 import {
   QUESTS, TUTORIAL, currentTutorial, isDone, rewardText, type Quest, type QuestContext,
 } from '../shared/quests'
+import {
+  dailyFor, dailyState, dailyReward, nextReset, DAILY_BONUS, type DailyDef, type DailyState,
+} from '../shared/daily'
+import { fmtDur } from '../format'
 import { api, errMsg } from '../firebase'
 import { toast } from '../toast'
 
-const props = defineProps<{ ctx: QuestContext; claimed: string[] }>()
+const props = defineProps<{ ctx: QuestContext; claimed: string[]; uid: string; daily: DailyState | null | undefined; now: number }>()
+
+// Tagesmissionen
+const today = computed(() => dailyState(props.daily, props.now))
+const dailies = computed(() => dailyFor(props.uid, today.value.day))
+const dCount = (d: DailyDef) => Math.min(today.value.counts[d.key] ?? 0, d.goal)
+const dDone = (d: DailyDef) => dCount(d) >= d.goal
+const dClaimed = (id: string) => today.value.claimed.includes(id)
+const bonusReady = computed(() => dailies.value.every((d) => dClaimed(d.id)) && !dClaimed(DAILY_BONUS))
+const dailyReady = computed(() => dailies.value.filter((d) => dDone(d) && !dClaimed(d.id)).length + (bonusReady.value ? 1 : 0))
+async function claimD(id: string, title: string) {
+  busy.value = id; error.value = ''
+  try {
+    await api.claimDaily({ id })
+    const r = dailyReward(props.ctx.s, id === DAILY_BONUS)
+    toast(id === DAILY_BONUS ? '🧰 Tagestruhe geöffnet!' : `☀️ Tagesmission: ${title}`, rewardText(r), 'epic', 5000)
+    burst.value++
+  } catch (e) { error.value = errMsg(e) } finally { busy.value = '' }
+}
 
 const open = ref(false)
 const busy = ref('')
@@ -17,7 +39,7 @@ const tutIndex = computed(() => tut.value ? TUTORIAL.indexOf(tut.value) + 1 : TU
 const free = computed(() => QUESTS.filter((q) => q.chain === 'frei' && !props.claimed.includes(q.id)))
 const readyCount = computed(() => tut.value
   ? (isDone(tut.value, props.ctx) ? 1 : 0)
-  : free.value.filter((q) => isDone(q, props.ctx)).length)
+  : free.value.filter((q) => isDone(q, props.ctx)).length + dailyReady.value)
 const doneFree = computed(() => QUESTS.filter((q) => q.chain === 'frei' && props.claimed.includes(q.id)).length)
 const totalFree = QUESTS.filter((q) => q.chain === 'frei').length
 
@@ -75,7 +97,25 @@ const burst = ref(0)
       </button>
     </div>
 
-    <!-- Ausgeklappt: freie Missionen -->
+    <!-- Ausgeklappt: Tagesmissionen und freie Missionen -->
+    <div v-if="!tut && open" class="daily">
+      <div class="dh">☀️ Tagesmissionen <span>neu in {{ fmtDur(nextReset(now) - now) }}</span></div>
+      <div v-for="d in dailies" :key="d.id" :class="['dq', { done: dDone(d), got: dClaimed(d.id) }]">
+        <div class="row"><strong>{{ d.title }}</strong><span class="pg">{{ dCount(d) }}/{{ d.goal }}</span></div>
+        <p>{{ d.desc }}</p>
+        <div class="bar"><div :style="{ width: dCount(d) / d.goal * 100 + '%' }" /></div>
+        <div class="row">
+          <span class="rw">🎁 {{ rewardText(dailyReward(ctx.s)) }}</span>
+          <span v-if="dClaimed(d.id)" class="got">✓</span>
+          <button v-else-if="dDone(d)" class="claim sm" :disabled="!!busy" @click="claimD(d.id, d.title)">Abholen</button>
+        </div>
+      </div>
+      <div :class="['chest', { ready: bonusReady, got: dClaimed(DAILY_BONUS) }]">
+        🧰 Tagestruhe ({{ dailies.filter((d) => dClaimed(d.id)).length }}/3): {{ rewardText(dailyReward(ctx.s, true)) }}
+        <button v-if="bonusReady" class="claim sm" :disabled="!!busy" @click="claimD(DAILY_BONUS, 'Truhe')">Öffnen</button>
+        <span v-else-if="dClaimed(DAILY_BONUS)" class="got">✓</span>
+      </div>
+    </div>
     <ul v-if="!tut && open" class="list">
       <li v-for="q in free" :key="q.id" :class="{ done: isDone(q, ctx) }">
         <div class="row"><strong>{{ q.title }}</strong><span class="pg">{{ prog(q) }}</span></div>
@@ -96,6 +136,7 @@ const burst = ref(0)
 .mt { position: absolute; right: 12px; bottom: 52px; width: 290px; z-index: 1; color: #dfe7ff; font: 13px system-ui;
   background: rgba(8,12,28,0.88); border: 1px solid rgba(255,215,106,0.45); border-radius: 10px; padding: 10px 12px;
   backdrop-filter: blur(6px); box-shadow: 0 0 20px rgba(255,215,106,0.12); overflow: hidden; }
+.mt.open { max-height: calc(50vh - 40px); overflow-y: auto; }
 .mt.ready { border-color: #7dffb0; box-shadow: 0 0 24px rgba(125,255,176,0.35); }
 .mt.flash { animation: flash 0.8s ease-out 3; }
 @keyframes flash { 50% { box-shadow: 0 0 40px rgba(125,255,176,0.8); transform: scale(1.02); } }
@@ -117,14 +158,27 @@ button { background: #1a2348; color: #dfe7ff; border: 1px solid #3a4a8a; border-
 .head { display: flex; align-items: center; gap: 6px; border: none; background: none; padding: 0; font-weight: 600; text-align: left; }
 .chev { margin-left: auto; }
 .badge { background: #7dffb0; color: #0a2a1a; border-radius: 8px; padding: 0 6px; font-size: 11px; }
-.list { list-style: none; padding: 0; margin: 8px 0 0; display: grid; gap: 6px; max-height: 45vh; overflow-y: auto; }
+.list { list-style: none; padding: 0; margin: 8px 0 0; display: grid; gap: 6px; }
 .list li { background: rgba(30,40,80,0.45); border-radius: 6px; padding: 7px; }
 .list li.done { border: 1px solid rgba(125,255,176,0.5); }
 .row { display: flex; justify-content: space-between; align-items: center; gap: 6px; }
 .pg { font-size: 11px; opacity: 0.7; }
 .empty { opacity: 0.6; text-align: center; }
+.daily { margin-top: 8px; display: grid; gap: 6px; }
+.dh { font-weight: 600; color: #ffe08a; display: flex; justify-content: space-between; }
+.dh span { font-size: 11px; opacity: 0.7; font-weight: 400; }
+.dq { background: rgba(80,60,10,0.35); border-radius: 6px; padding: 7px; }
+.dq p { margin: 0 0 5px; opacity: 0.8; font-size: 12px; }
+.dq.done { border: 1px solid rgba(125,255,176,0.5); }
+.dq.got { opacity: 0.5; }
+.got { color: #7dffb0; font-weight: 700; }
+.chest { font-size: 12px; display: flex; gap: 6px; align-items: center; justify-content: space-between; background: rgba(255,215,106,0.08);
+  border: 1px dashed rgba(255,215,106,0.5); border-radius: 6px; padding: 6px 8px; }
+.chest.ready { border-style: solid; border-color: #7dffb0; animation: glow 1s infinite alternate; }
+.chest.got { opacity: 0.5; }
 .err { color: #ff8a8a; margin: 6px 0 0; font-size: 12px; }
 @media (max-width: 700px) {
+  .mt.open { max-height: 45vh; }
   .mt { top: 96px; bottom: auto; left: 6px; right: 6px; width: auto; padding: 7px 10px; }
   .cur p, .rw { display: none; }
 }

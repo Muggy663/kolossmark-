@@ -15,7 +15,7 @@ const tab = ref<Tab>(props.initialTab ?? 'ideen')
 
 interface Item {
   id: string; author: string; authorName: string; category: string; title: string; text: string
-  status: string; votes: number; voters: string[]; createdAt: number; version: string
+  status: string; votes: number; voters: string[]; createdAt: number; version: string; reply?: string
 }
 const sort = ref<'votes' | 'createdAt'>('votes')
 const filter = ref('')
@@ -106,6 +106,7 @@ const roadmapLabel = { fertig: '✅ Fertig', arbeit: '🔨 In Arbeit', geplant: 
               </div>
               <strong class="title">{{ i.title }}</strong>
               <p class="text">{{ i.text }}</p>
+              <p v-if="i.reply" class="reply">🛠 Entwickler: {{ i.reply }}</p>
             </div>
           </li>
         </ul>
@@ -179,6 +180,7 @@ button, select { background: #1a2348; color: #dfe7ff; border: 1px solid #3a4a8a;
 .title { display: block; margin: 4px 0 2px; font-size: 14px; }
 .text { margin: 0; opacity: 0.85; white-space: pre-wrap; word-break: break-word; }
 .empty { opacity: 0.6; }
+.reply { margin: 6px 0 0; padding: 6px 8px; border-left: 3px solid #ffb36a; background: rgba(255,179,106,0.08); color: #ffd0a8; white-space: pre-wrap; }
 .road { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; }
 .road li { background: rgba(30,40,80,0.4); border-left: 3px solid #3a4a8a; border-radius: 6px; padding: 8px 10px; }
 .road li.fertig { border-color: #7dffb0; } .road li.arbeit { border-color: #ffd76a; } .road li.geplant { border-color: #7fe3ff; } .road li.idee { border-color: #ff8ae0; }

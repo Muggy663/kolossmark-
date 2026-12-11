@@ -5,6 +5,7 @@ import { HttpsError, type CallableRequest } from 'firebase-functions/v2/https'
 import { generateSystem, WORLD_ID, WORLD_SEED, type Colossus } from '../../src/shared/world'
 import { resolve, type PlayerState } from '../../src/shared/economy'
 import type { Herd } from '../../src/shared/herds'
+import type { DailyState } from '../../src/shared/daily'
 
 if (!getApps().length) initializeApp()
 export const db = getFirestore()
@@ -19,6 +20,8 @@ export const herdRef = (id: string) => db.doc(`herds/${id}`)
 export type PlayerDoc = PlayerState & {
   name: string; colossusId: string; protectedUntil?: number; herdId?: string | null
   session?: { id: string; at: number; device: string } | null
+  daily?: DailyState | null
+  quests?: string[]
 }
 
 /** Nur das zuletzt angemeldete Gerät darf handeln. Ohne registrierte Sitzung (z. B. Tests) keine Prüfung. */

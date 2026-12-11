@@ -15,7 +15,9 @@ import {
 } from '../../src/shared/economy'
 import {
   db, system, worldRef, colossusRef, playerRef, herdRef, requireAuth, stateFields, loadPlayer,
+  type PlayerDoc,
 } from './common'
+import { bumpDaily } from '../../src/shared/daily'
 import {
   SHIP_KEYS, DEFENSE_KEYS, UNIT_KEYS, UNITS, fleetCargo, fleetSpeed, countUnits, emptyShips,
   type Ships, type UnitKey,
@@ -30,6 +32,7 @@ setGlobalOptions({ region: 'europe-west3', maxInstances: 10 })
 export * from './herds'
 export * from './community'
 export * from './quests'
+export * from './admin'
 
 const wildById = new Map(system.colossi.map((c) => [c.id, c]))
 const wildRef = (id: string) => worldRef.collection('wild').doc(id)
@@ -95,12 +98,12 @@ export const build = onCall(async (req) => {
   if (!BUILDING_KEYS.includes(b)) throw new HttpsError('invalid-argument', 'Unbekanntes Gebäude.')
   await db.runTransaction(async (tx) => {
     const now = Date.now()
-    const { state } = await loadPlayer(tx, uid, now, req)
+    const { state, doc } = await loadPlayer(tx, uid, now, req)
     const r = startBuild(state, b, now)
     if (r === 'busy') throw new HttpsError('failed-precondition', 'Es wird bereits gebaut.')
     if (r === 'resources') throw new HttpsError('failed-precondition', 'Nicht genug Rohstoffe.')
     if (r === 'unknown') throw new HttpsError('invalid-argument', 'Unbekanntes Gebäude.')
-    tx.update(playerRef(uid), stateFields(r))
+    tx.update(playerRef(uid), { ...stateFields(r), daily: bumpDaily(doc.daily, now, 'builds') })
   })
   return { ok: true }
 })
@@ -121,10 +124,10 @@ export const buildUnits = onCall(async (req) => {
   if (!UNIT_KEYS.includes(key)) throw new HttpsError('invalid-argument', UNIT_ERRORS.unknown)
   await db.runTransaction(async (tx) => {
     const now = Date.now()
-    const { state } = await loadPlayer(tx, uid, now, req)
+    const { state, doc } = await loadPlayer(tx, uid, now, req)
     const r = orderUnits(state, key, count, now)
     if (typeof r === 'string') throw new HttpsError('failed-precondition', UNIT_ERRORS[r])
-    tx.update(playerRef(uid), stateFields(r))
+    tx.update(playerRef(uid), { ...stateFields(r), daily: bumpDaily(doc.daily, now, 'units', count) })
   })
   return { ok: true }
 })
@@ -144,10 +147,10 @@ export const research = onCall(async (req) => {
   if (!GENE_KEYS.includes(gene)) throw new HttpsError('invalid-argument', RESEARCH_ERRORS.unknown)
   await db.runTransaction(async (tx) => {
     const now = Date.now()
-    const { state } = await loadPlayer(tx, uid, now, req)
+    const { state, doc } = await loadPlayer(tx, uid, now, req)
     const r = startResearch(state, gene, now)
     if (typeof r === 'string') throw new HttpsError('failed-precondition', RESEARCH_ERRORS[r])
-    tx.update(playerRef(uid), stateFields(r))
+    tx.update(playerRef(uid), { ...stateFields(r), daily: bumpDaily(doc.daily, now, 'research') })
   })
   return { ok: true }
 })
@@ -258,6 +261,7 @@ async function processFleet(fleetId: string) {
 
     // Ankunft: Kampf
     const attackerCol = (await tx.get(colossusRef(f.owner))).data() as Colossus | undefined
+    const attackerDoc = (await tx.get(playerRef(f.owner))).data() as PlayerDoc | undefined
     let defenderArmy: Army
     let defenderRes: Resources
     let defenderName = f.targetName
@@ -340,6 +344,10 @@ async function processFleet(fleetId: string) {
     tx.set(playerRef(f.owner), {
       stats: { battles: FieldValue.increment(1), ...(statKey ? { [statKey]: FieldValue.increment(1) } : {}) },
     }, { merge: true })
+    let daily = bumpDaily(attackerDoc?.daily, now, 'battles')
+    if (statKey === 'raidsWon') daily = bumpDaily(daily, now, 'raids')
+    if (statKey === 'bossHits') daily = bumpDaily(daily, now, 'boss')
+    tx.update(playerRef(f.owner), { daily })
 
     const reportRef = reports.doc()
     tx.set(reportRef, {
