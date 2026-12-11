@@ -1,0 +1,67 @@
+// Rauchtest gegen die Live-Seite. Legt ein Testkonto an und gibt am Ende uid + Name aus,
+// damit die Testdaten wieder entfernt werden können.
+import { chromium } from 'playwright'
+import { mkdirSync } from 'node:fs'
+
+const APP_URL = process.argv[2] ?? 'https://kolossmark.vercel.app/'
+mkdirSync('test-output', { recursive: true })
+const rnd = Math.random().toString(36).slice(2, 7)
+const email = `livetest-${rnd}@example.com`
+const password = `Test-${rnd}-pw!`
+const name = `Testpilot${rnd}`
+
+const browser = await chromium.launch()
+const page = await browser.newPage({ viewport: { width: 1366, height: 800 } })
+const errors = []
+page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()) })
+page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`))
+
+let ok = false
+try {
+  const resp = await page.goto(APP_URL)
+  console.log(`HTTP ${resp.status()}`)
+  console.log(`Header X-Content-Type-Options: ${resp.headers()['x-content-type-options']}`)
+  await page.waitForSelector('form.card', { timeout: 20000 })
+  await page.screenshot({ path: 'test-output/live-1-login.png' })
+  await page.click('text=Neues Konto erstellen')
+  await page.fill('input[type=email]', email)
+  await page.fill('input[type=password]', password)
+  await page.click('button[type=submit]')
+  await page.waitForSelector('text=Koloss erwecken', { timeout: 20000 })
+  await page.fill('input[placeholder="Dein Kommandantenname"]', name)
+  await page.fill('input[placeholder="Name deines Kolosses"]', 'Testwal')
+  await page.click('button[type=submit]')
+  await page.waitForSelector('aside.base', { timeout: 30000 })
+  await page.waitForTimeout(1500)
+  await page.screenshot({ path: 'test-output/live-2-game.png' })
+  await page.click('aside.base li:first-child button')
+  await page.waitForSelector('.queue', { timeout: 20000 })
+  console.log(`Bauanzeige: ${(await page.textContent('.queue')).replace(/\s+/g, ' ').trim()}`)
+  await page.screenshot({ path: 'test-output/live-3-build.png' })
+  ok = true
+} catch (e) {
+  errors.push(`Abbruch: ${e.message}`)
+  await page.screenshot({ path: 'test-output/live-error.png' })
+} finally {
+  await browser.close()
+}
+
+// uid über die REST-API ermitteln und das Testkonto danach selbst löschen lassen
+const key = 'AIzaSyCY8J75upznAhp_UGtWM1-sktcd2Ws-_Cg'
+const signIn = await fetch(`https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=${key}`, {
+  method: 'POST', headers: { 'Content-Type': 'application/json', Referer: APP_URL },
+  body: JSON.stringify({ email, password, returnSecureToken: true }),
+}).then((r) => r.json())
+if (signIn.localId) {
+  console.log(`CLEANUP uid=${signIn.localId} name=${name.toLowerCase()}`)
+  const del = await fetch(`https://identitytoolkit.googleapis.com/v1/accounts:delete?key=${key}`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json', Referer: APP_URL },
+    body: JSON.stringify({ idToken: signIn.idToken }),
+  })
+  console.log(`Testkonto gelöscht: ${del.ok}`)
+} else {
+  console.log(`Kein Testkonto gefunden: ${JSON.stringify(signIn.error?.message)}`)
+}
+
+console.log(errors.length ? `Fehler:\n${errors.join('\n')}` : 'Live-Test ohne Fehler')
+process.exit(ok && !errors.length ? 0 : 1)
