@@ -5,7 +5,10 @@ import { api, db, errMsg } from '../firebase'
 import {
   HERD_COST, HERD_MAX_MEMBERS, RESONANCE_PER_ALLY, RESONANCE_MAX_ALLIES, RESONANCE_RANGE,
   alliesInRange, roleOf, type Herd, type HerdRole,
+  HERD_PROJECTS, HERD_PROJECT_KEYS, HERD_PROJECT_MAX, herdProjectCost, type HerdProjectKey,
 } from '../shared/herds'
+import { RESOURCE_KEYS } from '../shared/economy'
+import { fmtClock } from '../format'
 import type { Colossus } from '../shared/world'
 import type { PlayerState } from '../shared/economy'
 import { fmt } from '../format'
@@ -98,6 +101,26 @@ const members = computed(() => {
 const roleLabel: Record<HerdRole, string> = { leader: '👑 Anführer', officer: '★ Offizier', member: 'Mitglied' }
 const desc = ref('')
 watch(() => props.herd?.description, (d) => { desc.value = d ?? '' }, { immediate: true })
+
+// ── Herdenschatz und Projekte ──
+const treasury = computed(() => ({ erz: 0, kristall: 0, plasma: 0, ...(props.herd?.treasury ?? {}) }))
+const donate = reactive({ erz: 0, kristall: 0, plasma: 0 })
+const RES_NAME = { erz: 'Erz', kristall: 'Kristall', plasma: 'Plasma' } as const
+const lv = (k: HerdProjectKey) => props.herd?.projects?.[k] ?? 0
+const affordable = (k: HerdProjectKey) => {
+  const c = herdProjectCost(k, lv(k))
+  return RESOURCE_KEYS.every((r) => treasury.value[r] >= c[r])
+}
+function doDonate() {
+  const res = { erz: Math.floor(donate.erz || 0), kristall: Math.floor(donate.kristall || 0), plasma: Math.floor(donate.plasma || 0) }
+  void run(() => api.donateToHerd({ res }), 'Danke! Deine Spende liegt im Herdenschatz.').then(() => { if (!error.value) { donate.erz = 0; donate.kristall = 0; donate.plasma = 0 } })
+}
+const grantTo = ref('')
+const grant = reactive({ erz: 0, kristall: 0, plasma: 0 })
+function doGrant() {
+  const res = { erz: Math.floor(grant.erz || 0), kristall: Math.floor(grant.kristall || 0), plasma: Math.floor(grant.plasma || 0) }
+  void run(() => api.grantFromHerd({ to: grantTo.value, res }), 'Ausgezahlt.')
+}
 </script>
 
 <template>
@@ -178,6 +201,55 @@ watch(() => props.herd?.description, (d) => { desc.value = d ?? '' }, { immediat
         </li>
       </ul>
 
+      <h4>Herdenschatz</h4>
+      <div class="treasury">
+        <span v-for="r in RESOURCE_KEYS" :key="r"><b>{{ fmt(treasury[r]) }}</b> {{ RES_NAME[r] }}</span>
+      </div>
+      <form class="donate" @submit.prevent="doDonate">
+        <label v-for="r in RESOURCE_KEYS" :key="r">{{ RES_NAME[r] }}
+          <input v-model.number="donate[r]" type="number" min="0" :max="Math.floor(live.res[r])" inputmode="numeric" />
+        </label>
+        <button :disabled="busy || donate.erz + donate.kristall + donate.plasma <= 0">Spenden</button>
+      </form>
+
+      <h4>Herdenprojekte</h4>
+      <p class="d">Projekte wirken für alle Mitglieder. Anführer und Offiziere bauen sie mit dem Herdenschatz aus.</p>
+      <ul class="plist">
+        <li v-for="k in HERD_PROJECT_KEYS" :key="k" :class="{ done: lv(k) >= HERD_PROJECT_MAX }">
+          <div class="head"><strong>{{ HERD_PROJECTS[k].name }}</strong><span class="plv">Stufe {{ lv(k) }}/{{ HERD_PROJECT_MAX }}</span></div>
+          <p class="d">{{ HERD_PROJECTS[k].desc }}</p>
+          <div class="peff">Jetzt: {{ lv(k) ? HERD_PROJECTS[k].effect(lv(k)) : 'noch ohne Wirkung' }}<template v-if="lv(k) < HERD_PROJECT_MAX"> ➜ {{ HERD_PROJECTS[k].effect(lv(k) + 1) }}</template></div>
+          <template v-if="lv(k) < HERD_PROJECT_MAX">
+            <div class="pcost">
+              <span v-for="r in RESOURCE_KEYS" :key="r" :class="{ miss: treasury[r] < herdProjectCost(k, lv(k))[r] }">{{ fmt(herdProjectCost(k, lv(k))[r]) }} {{ RES_NAME[r] }}</span>
+            </div>
+            <button v-if="canManage" :disabled="busy || !affordable(k)"
+              @click="run(() => api.buyHerdProject({ project: k }), `${HERD_PROJECTS[k].name} ausgebaut!`)">Ausbauen</button>
+          </template>
+        </li>
+      </ul>
+
+      <details v-if="myRole === 'leader'" class="settings">
+        <summary>Aus dem Schatz auszahlen</summary>
+        <select v-model="grantTo">
+          <option value="" disabled>Mitglied wählen</option>
+          <option v-for="m in members.filter((x) => x.uid !== myId)" :key="m.uid" :value="m.uid">{{ m.name }}</option>
+        </select>
+        <div class="donate">
+          <label v-for="r in RESOURCE_KEYS" :key="r">{{ RES_NAME[r] }}
+            <input v-model.number="grant[r]" type="number" min="0" :max="treasury[r]" inputmode="numeric" />
+          </label>
+          <button :disabled="busy || !grantTo || grant.erz + grant.kristall + grant.plasma <= 0" @click="doGrant">Auszahlen</button>
+        </div>
+      </details>
+
+      <template v-if="herd.log?.length">
+        <h4>Herdenchronik</h4>
+        <ul class="hlog">
+          <li v-for="(e, i) in herd.log" :key="i"><span class="time">{{ fmtClock(e.at) }}</span> {{ e.text }}</li>
+        </ul>
+      </template>
+
       <template v-if="canManage && requests.length">
         <h4 class="warn">Aufnahmeanfragen</h4>
         <ul class="mlist">
@@ -252,4 +324,19 @@ h4.inv { color: #9fe8ff; }
 .row2 { display: flex; gap: 6px; } .row2 button { flex: 1; } .row2 .ok { border-color: #7dffb0; color: #7dffb0; }
 .invform { display: flex; gap: 5px; } .invform input { flex: 1; min-width: 0; background: #0d1430; color: #fff; border: 1px solid #3a4a8a; border-radius: 6px; padding: 5px; }
 .ok { color: #7dffb0; margin: 0; }
+.treasury { display: flex; flex-wrap: wrap; gap: 10px; font-size: 12px; background: rgba(255,215,106,0.07); border: 1px solid rgba(255,215,106,0.25); border-radius: 10px; padding: 6px 8px; }
+.treasury b { color: var(--gold, #ffd76a); }
+.donate { display: grid; grid-template-columns: repeat(3, 1fr) auto; gap: 5px; align-items: end; }
+.donate label { display: grid; gap: 2px; font-size: 11px; color: var(--muted); }
+.donate input, .settings select { min-width: 0; background: #0d1430; color: #fff; border: 1px solid #3a4a8a; border-radius: 6px; padding: 5px; font: inherit; }
+.plist { list-style: none; padding: 0; margin: 0; display: grid; gap: 6px; }
+.plist li { background: linear-gradient(160deg, rgba(20,26,60,0.62), rgba(8,11,28,0.72)); border: 1px solid var(--line, rgba(255,255,255,0.08)); border-radius: 12px; padding: 8px; display: grid; gap: 4px; }
+.plist li.done { border-color: rgba(125,255,176,0.5); }
+.plv { font-size: 11px; color: var(--muted); }
+.peff { font-size: 12px; color: #9fe8ff; }
+.pcost { display: flex; flex-wrap: wrap; gap: 8px; font-size: 11px; opacity: 0.85; }
+.pcost .miss { color: #ff8a8a; }
+.hlog { list-style: none; padding: 0; margin: 0; display: grid; gap: 2px; font-size: 11.5px; opacity: 0.85; max-height: 160px; overflow-y: auto; }
+.hlog .time { opacity: 0.55; margin-right: 4px; }
+@media (max-width: 420px) { .donate { grid-template-columns: repeat(3, 1fr); } .donate button { grid-column: 1 / -1; } }
 </style>

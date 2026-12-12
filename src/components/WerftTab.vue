@@ -1,12 +1,14 @@
 <script setup lang="ts">
 import { reactive, ref } from 'vue'
-import { UNITS, SHIP_KEYS, DEFENSE_KEYS, MAX_ORDER, unitTime, type UnitKey } from '../shared/units'
+import { UNITS, SHIP_KEYS, DEFENSE_KEYS, MAX_ORDER, unitTime, type UnitKey, type ShipKey } from '../shared/units'
 import { RESOURCE_KEYS, WORLD_SPEED, speedCost, refundShare, type PlayerState } from '../shared/economy'
 import QueueActions from './QueueActions.vue'
 import { toast } from '../toast'
 import { breedMult } from '../shared/genome'
 import { api, errMsg } from '../firebase'
 import { RES_LABEL, fmt, fmtDur } from '../format'
+import { totalHint, herdProjects } from '../away'
+import { herdBreedMult } from '../shared/herds'
 
 const props = defineProps<{ live: PlayerState; now: number }>()
 
@@ -60,7 +62,7 @@ function queueEta(i: number) {
         <li v-for="k in group.keys" :key="k" :class="{ locked: live.buildings.werft < UNITS[k].werft }">
           <div class="head">
             <strong>{{ UNITS[k].name }}</strong>
-            <span class="own">{{ fmt(owned(k)) }} vorhanden</span>
+            <span class="own">{{ fmt(owned(k)) }} vorhanden <small v-if="UNITS[k].kind === 'ship'">{{ totalHint(owned(k), k as ShipKey) }}</small></span>
           </div>
           <p class="desc">{{ UNITS[k].desc }}</p>
           <p class="stats">
@@ -71,7 +73,7 @@ function queueEta(i: number) {
             <template v-for="r in RESOURCE_KEYS" :key="r">
               <span v-if="UNITS[k].cost[r]" :class="r">{{ RES_LABEL[r] }} {{ fmt(UNITS[k].cost[r]) }}</span>
             </template>
-            <span>⏱ {{ fmtDur(unitTime(k, Math.max(1, live.buildings.werft), WORLD_SPEED) * breedMult(live.genes)) }}</span>
+            <span>⏱ {{ fmtDur(unitTime(k, Math.max(1, live.buildings.werft), WORLD_SPEED) * breedMult(live.genes) * herdBreedMult(herdProjects)) }}</span>
           </div>
           <p v-if="live.buildings.werft < UNITS[k].werft" class="req">Benötigt Brutwerft Stufe {{ UNITS[k].werft }}</p>
           <div v-else class="row">

@@ -12,6 +12,8 @@ import { api, errMsg } from '../firebase'
 import { sfx } from '../sound'
 import { toast } from '../toast'
 import { fmt, fmtDur, fmtClock } from '../format'
+import { totalHint, herdProjects } from '../away'
+import { herdSpeedMult } from '../shared/herds'
 
 const props = defineProps<{
   target: Colossus; home: Colossus; live: PlayerState; now: number
@@ -36,7 +38,7 @@ const sel = computed<Ships>(() => {
   return s
 })
 const total = computed(() => SHIP_KEYS.reduce((s, k) => s + sel.value[k], 0))
-const sMult = computed(() => fleetSpeedMult(props.live.genes, mode.value === 'scout'))
+const sMult = computed(() => fleetSpeedMult(props.live.genes, mode.value === 'scout') * herdSpeedMult(herdProjects.value))
 const speed = computed(() => Math.round(fleetSpeed(sel.value) * sMult.value))
 const plan = computed(() => total.value ? planFlight(props.home, props.target, sel.value, props.now, sMult.value) : null)
 
@@ -121,10 +123,10 @@ async function launch() {
       <div v-for="k in rows" :key="k" class="row">
         <label>{{ UNITS[k].name }} <small class="us">➤{{ UNITS[k].speed }}</small></label>
         <input v-model.number="pick[k]" type="number" min="0" :max="live.ships[k]" />
-        <span class="avail">/ {{ live.ships[k] }}</span>
+        <span class="avail">/ {{ live.ships[k] }} <small>{{ totalHint(live.ships[k], k) }}</small></span>
       </div>
       <button class="mini" @click="all">{{ mode === 'scout' ? 'Alle Drohnen' : 'Alle Schiffe' }}</button>
-      <p v-if="mode === 'scout'" class="hint">Mehr Drohnen als das Ziel besitzt = genauerer Bericht. Hat das Ziel doppelt so viele, werden deine abgefangen.</p>
+      <p v-if="mode === 'scout'" class="hint">Mehr Drohnen als das Ziel besitzt = genauerer Bericht. Hat das Ziel doppelt so viele, werden deine abgefangen und gehen verloren. Sonst kehren sie nach dem Bericht zurück. Wild- und Urkolosse liefern immer einen vollständigen Bericht.</p>
       <div v-if="chance !== null" class="chance" :style="{ borderColor: chanceColor, color: chanceColor }">
         Siegchance ≈ <strong>{{ Math.round(chance * 100) }} %</strong>
         <div class="cbar"><div :style="{ width: chance * 100 + '%', background: chanceColor }" /></div>
@@ -157,7 +159,7 @@ async function launch() {
 .warnprot.loud { color: #ff8a8a; font-weight: 700; }
 .modes { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
 .modes button.on { border-color: #ffd76a !important; color: #ffd76a !important; }
-.row { display: grid; grid-template-columns: 1fr 64px 40px; gap: 6px; align-items: center; font-size: 12px; }
+.row { display: grid; grid-template-columns: 1fr 64px auto; gap: 6px; align-items: center; font-size: 12px; }
 .row input { background: #0d1430; color: #fff; border: 1px solid #3a4a8a; border-radius: 4px; padding: 3px; width: 100%; box-sizing: border-box; }
 .avail { opacity: 0.6; }
 .mini { font-size: 11px; justify-self: start; }

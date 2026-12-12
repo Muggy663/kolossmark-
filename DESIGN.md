@@ -18,6 +18,11 @@ Herden (Gilden) profitieren von Nähe. Spieler sollen sich frei entwickeln könn
 Chronit, Abbrechen nach Restzeit, Schildkuppel, Tarnnebel, Überladung, Herden-Empfehlungen und Einladungen,
 Tagesserie, Push/PWA, Gen Spähersinn, neuer Look (siehe .kiro/steering/design-system.md).
 
+## Neu in v0.10.1
+Herdenschatz (Spenden, Auszahlung bis zur Lagergrenze des Empfängers, nicht an sich selbst), Herdenprojekte
+(Brutverbund −4 % Zuchtzeit/Stufe, Leitstrahl +4 % Tempo/Stufe, Resonanzchor +1 Chronit/Tag/Stufe, je max. 5),
+Heilnest (ab Kolossherz 3, repariert 8 % der Schiffsverluste je Stufe, max. 60 %), Story Kapitel 3.
+
 ## Ideen aus der Recherche
 - **Herdenangriff** (vgl. OGame-ACS): Mitglieder hängen ihre Flotten an eine gemeinsame Mission, Ankunft gleichzeitig.
 - **Herdenverteidigung**: Flotten parken beim Verbündeten und kämpfen mit.

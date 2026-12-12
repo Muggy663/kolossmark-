@@ -9,7 +9,7 @@ import { inStorm, stormFactors } from './storm'
 import { emptyGoods, type Goods } from './frontier'
 import { CLOAK_PRODUCTION } from './protection'
 import {
-  UNITS, MAX_ORDER, MAX_ORDERS, unitTime, emptyShips, emptyDefense,
+  UNITS, MAX_ORDER, MAX_ORDERS, unitTime, emptyShips, emptyDefense, SHIP_KEYS,
   type Ships, type Defense, type UnitKey, type UnitOrder, type ShipKey, type DefenseKey,
 } from './units'
 
@@ -17,7 +17,7 @@ export type ResourceKey = 'erz' | 'kristall' | 'plasma'
 export type Resources = Record<ResourceKey, number>
 export const RESOURCE_KEYS: ResourceKey[] = ['erz', 'kristall', 'plasma']
 
-export type BuildingKey = 'erzbohrer' | 'kristallsieb' | 'plasmazapfer' | 'lager' | 'nervenzentrum' | 'werft' | 'genlabor'
+export type BuildingKey = 'erzbohrer' | 'kristallsieb' | 'plasmazapfer' | 'lager' | 'nervenzentrum' | 'werft' | 'genlabor' | 'heilnest'
 
 export interface BuildingDef {
   name: string
@@ -60,6 +60,10 @@ export const BUILDINGS: Record<BuildingKey, BuildingDef> = {
     name: 'Genlabor', desc: 'Entschlüsselt das Genom des Kolosses. Jede Stufe erlaubt zwei weitere Genstufen und forscht schneller.',
     baseCost: { erz: 300, kristall: 400, plasma: 150 }, costFactor: 2,
   },
+  heilnest: {
+    name: 'Heilnest', desc: 'Reparaturschwärme flicken nach einem Kampf um deinen Koloss einen Teil der zerstörten Schiffe. Jede Stufe +8 % (höchstens 60 %).',
+    baseCost: { erz: 700, kristall: 550, plasma: 300 }, costFactor: 1.8,
+  },
 }
 
 export const BUILDING_KEYS = Object.keys(BUILDINGS) as BuildingKey[]
@@ -88,7 +92,7 @@ export interface PlayerState {
 export function newPlayerState(now: number): PlayerState {
   return {
     res: { erz: 500, kristall: 300, plasma: 100 },
-    buildings: { erzbohrer: 1, kristallsieb: 1, plasmazapfer: 0, lager: 0, nervenzentrum: 1, werft: 0, genlabor: 0 },
+    buildings: { erzbohrer: 1, kristallsieb: 1, plasmazapfer: 0, lager: 0, nervenzentrum: 1, werft: 0, genlabor: 0, heilnest: 0 },
     queue: null,
     ships: emptyShips(),
     defense: emptyDefense(),
@@ -157,6 +161,7 @@ export function buildingEffect(b: BuildingKey, level: number): string {
     case 'nervenzentrum': return `Bauzeit −${Math.round((1 - 1 / (1 + level * 0.1)) * 100)} % · Grenze ${level * 3 + 2}`
     case 'werft': return level ? `Zucht ${level + 1}× so schnell` : 'keine Zucht'
     case 'genlabor': return level ? `Gene bis Stufe ${level * 2}` : 'keine Forschung'
+    case 'heilnest': return level ? `repariert ${Math.round(Math.min(0.6, 0.08 * level) * 100)} % der Schiffsverluste` : 'keine Reparatur'
     default: return ''
   }
 }
@@ -304,7 +309,21 @@ export function buildingCap(b: BuildingKey, herz: number): number {
   return b === 'nervenzentrum' ? 30 : herz * 3 + 2
 }
 /** Benötigte Kolossherz-Stufe, um ein Gebäude zu errichten. */
-export const BUILDING_UNLOCK: Partial<Record<BuildingKey, number>> = { genlabor: 2 }
+export const BUILDING_UNLOCK: Partial<Record<BuildingKey, number>> = { genlabor: 2, heilnest: 3 }
+
+/** Anteil zerstörter Verteidigungsschiffe, den das Heilnest nach dem Kampf repariert. */
+export const heilnestShare = (lv: number) => Math.min(0.6, 0.08 * (lv || 0))
+/** Reparierte Schiffe: Anteil der Verluste, abgerundet. */
+export function repairedShips(before: Partial<Ships>, after: Partial<Ships>, lv: number): Partial<Ships> {
+  const share = heilnestShare(lv)
+  const out: Partial<Ships> = {}
+  if (share <= 0) return out
+  for (const k of SHIP_KEYS) {
+    const n = Math.floor(Math.max(0, (before[k] ?? 0) - (after[k] ?? 0)) * share)
+    if (n > 0) out[k] = n
+  }
+  return out
+}
 
 export type BuildError = 'busy' | 'resources' | 'unknown' | 'cap' | 'locked'
 
@@ -437,8 +456,11 @@ export function speedUp(s: PlayerState, kind: SpeedKind, now: number): PlayerSta
 
 export type UnitError = 'unknown' | 'count' | 'werft' | 'resources' | 'queue'
 
-/** Gibt einen Zuchtauftrag in Auftrag. Erwartet einen bereits auf `now` aufgelösten Zustand. */
-export function orderUnits(s: PlayerState, key: UnitKey, count: number, now: number): PlayerState | UnitError {
+/**
+ * Gibt einen Zuchtauftrag in Auftrag. Erwartet einen bereits auf `now` aufgelösten Zustand.
+ * `herdMult`: Zuchtzeit-Faktor aus Herdenprojekten (1 = keiner).
+ */
+export function orderUnits(s: PlayerState, key: UnitKey, count: number, now: number, herdMult = 1): PlayerState | UnitError {
   const d = UNITS[key]
   if (!d) return 'unknown'
   if (!Number.isInteger(count) || count < 1 || count > MAX_ORDER) return 'count'
@@ -449,14 +471,13 @@ export function orderUnits(s: PlayerState, key: UnitKey, count: number, now: num
   for (const k of RESOURCE_KEYS) n.res[k] -= d.cost[k] * count
   const last = n.unitQueue[n.unitQueue.length - 1]
   const startAt = last ? Math.max(now, last.startAt + last.count * last.unitMs) : now
-  n.unitQueue.push({ key, count, unitMs: Math.max(1000, Math.round(unitTime(key, s.buildings.werft, WORLD_SPEED) * breedMult(s.genes))), startAt })
+  n.unitQueue.push({ key, count, unitMs: Math.max(1000, Math.round(unitTime(key, s.buildings.werft, WORLD_SPEED) * breedMult(s.genes) * herdMult)), startAt })
   return n
 }
 
 export type ResearchError = 'unknown' | 'busy' | 'lab' | 'max' | 'resources'
 
-/** Startet eine Genforschung. Erwartet einen bereits auf 
-ow aufgelösten Zustand. */
+/** Startet eine Genforschung. Erwartet einen bereits auf `now` aufgelösten Zustand. */
 export function startResearch(s: PlayerState, g: GeneKey, now: number): PlayerState | ResearchError {
   if (!GENES[g]) return 'unknown'
   if (s.research) return 'busy'

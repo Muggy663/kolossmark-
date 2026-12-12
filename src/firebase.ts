@@ -56,7 +56,10 @@ function fn<Req extends object | void, Res>(name: string) {
 
 export const api = {
   joinWorld: fn<{ name: string; colossusName: string }, { ok: true }>('joinWorld'),
-  claimSession: fn<{ device: string }, { ok: true; now: number; bonus: { streak: number; chronit: number; erz: number } | null }>('claimSession'),
+  claimSession: fn<{ device: string }, { ok: true; now: number; bonus: { streak: number; chronit: number; erz: number; herd?: number } | null }>('claimSession'),
+  donateToHerd: fn<{ res: Record<string, number> }, { ok: true }>('donateToHerd'),
+  buyHerdProject: fn<{ project: string }, { ok: true; level: number }>('buyHerdProject'),
+  grantFromHerd: fn<{ to: string; res: Record<string, number> }, { ok: true }>('grantFromHerd'),
   build: fn<{ building: string }, { ok: true }>('build'),
   research: fn<{ gene: string }, { ok: true }>('research'),
   inviteToHerd: fn<{ name: string }, { ok: true }>('inviteToHerd'),

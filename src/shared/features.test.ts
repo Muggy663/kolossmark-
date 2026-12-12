@@ -127,3 +127,19 @@ describe('Urkoloss', () => {
     expect(armyValue(r.defenderEnd)).toBeLessThan(armyValue(bossArmy(0)))
   })
 })
+
+describe('Heilnest', () => {
+  it('repariert einen Anteil der Verluste, gedeckelt bei 60 %', async () => {
+    const { repairedShips, heilnestShare, newPlayerState, startBuild } = await import('./economy')
+    expect(heilnestShare(0)).toBe(0)
+    expect(heilnestShare(3)).toBeCloseTo(0.24)
+    expect(heilnestShare(20)).toBe(0.6)
+    expect(repairedShips({ jaeger: 100, lanze: 10 }, { jaeger: 50, lanze: 10 }, 5)).toEqual({ jaeger: 20 })
+    expect(repairedShips({ jaeger: 100 }, {}, 0)).toEqual({})
+    const s = newPlayerState(0)
+    s.res = { erz: 1e6, kristall: 1e6, plasma: 1e6 }
+    expect(startBuild(s, 'heilnest', 0)).toBe('locked')
+    s.buildings.nervenzentrum = 3
+    expect(typeof startBuild(s, 'heilnest', 0)).toBe('object')
+  })
+})

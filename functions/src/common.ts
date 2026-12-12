@@ -9,6 +9,8 @@ import type { DailyState } from '../../src/shared/daily'
 
 if (!getApps().length) initializeApp()
 export const db = getFirestore()
+// Fehlende optionale Felder (z. B. Güter bei Wildkolossen) nicht als Fehler werten
+db.settings({ ignoreUndefinedProperties: true })
 
 export const system = generateSystem(WORLD_SEED)
 export const belts = system.belts
@@ -47,13 +49,14 @@ export function stateFields(s: PlayerState) {
 }
 
 /** Kolosse der übrigen Herdenmitglieder (für die Schwarmresonanz). */
-async function loadAllies(tx: Transaction, uid: string, herdId: string | null | undefined): Promise<Colossus[]> {
-  if (!herdId) return []
+async function loadAllies(tx: Transaction, uid: string, herdId: string | null | undefined): Promise<{ allies: Colossus[]; herd: Herd | null }> {
+  if (!herdId) return { allies: [], herd: null }
   const h = await tx.get(herdRef(herdId))
-  const members = ((h.data() as Herd | undefined)?.members ?? []).filter((m) => m !== uid)
-  if (!members.length) return []
+  const herd = h.exists ? { ...(h.data() as Omit<Herd, 'id'>), id: h.id } : null
+  const members = (herd?.members ?? []).filter((m) => m !== uid)
+  if (!members.length) return { allies: [], herd }
   const snaps = await tx.getAll(...members.map((m) => colossusRef(m)))
-  return snaps.filter((s) => s.exists).map((s) => s.data() as Colossus)
+  return { allies: snaps.filter((s) => s.exists).map((s) => s.data() as Colossus), herd }
 }
 
 /**
@@ -66,6 +69,6 @@ export async function loadPlayer(tx: Transaction, uid: string, now: number, req?
   const doc = p.data() as PlayerDoc
   if (req) checkSession(doc, req)
   const colossus = c.data() as Colossus
-  const allies = await loadAllies(tx, uid, doc.herdId)
-  return { doc, colossus, allies, state: resolve(doc, colossus, belts, now, allies) }
+  const { allies, herd } = await loadAllies(tx, uid, doc.herdId)
+  return { doc, colossus, allies, herd, state: resolve(doc, colossus, belts, now, allies) }
 }

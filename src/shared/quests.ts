@@ -6,9 +6,11 @@ import type { Ships } from './units'
 export interface PlayerStats {
   raidsWon: number; pvpWon: number; bossHits: number; battles: number
   scouts: number; expeditions: number; trades: number; piratesRepelled: number
+  /** Summe aller Spenden an den Herdenschatz. */
+  donated: number
 }
 export const emptyStats = (): PlayerStats => ({
-  raidsWon: 0, pvpWon: 0, bossHits: 0, battles: 0, scouts: 0, expeditions: 0, trades: 0, piratesRepelled: 0,
+  raidsWon: 0, pvpWon: 0, bossHits: 0, battles: 0, scouts: 0, expeditions: 0, trades: 0, piratesRepelled: 0, donated: 0,
 })
 
 export interface QuestContext {
@@ -80,6 +82,22 @@ export const QUESTS: Quest[] = [
     lore: 'Vhaal ist älter als die Sonne von Seraph. Nur gemeinsam könnt ihr ihn bezwingen.', target: '.wrap > canvas',
     progress: (c) => [Math.min(c.stats.bossHits, 1), 1], reward: { erz: 8000, kristall: 6000, plasma: 3000 } },
 
+  // ── Kapitel 3: Gleichklang (optional, der Reihe nach) ──
+  { id: 's8', chain: 'story', chapter: 'Kapitel 3 · Gleichklang', title: 'Der gemeinsame Schatz', desc: 'Spende insgesamt 5.000 Rohstoffe an den Herdenschatz.',
+    lore: 'Vhaal ist gefallen oder wird es bald. Doch die Leere ist größer als jeder einzelne Koloss. Die Ältesten rufen zum Gleichklang.', hint: 'Tab 🐋 Herde → Herdenschatz', target: '[data-tab=herde]',
+    progress: (c) => [Math.min(c.stats.donated ?? 0, 5000), 5000], reward: { erz: 4000, kristall: 3000, plasma: 1500 } },
+  { id: 's9', chain: 'story', chapter: 'Kapitel 3 · Gleichklang', title: 'Heilende Brut', desc: 'Errichte ein Heilnest (ab Kolossherz 3).',
+    lore: 'Im Rücken des Kolosses wächst eine warme Kammer. Winzige Schwärme flicken dort, was im Kampf zerbrach.', hint: 'Tab 🏗 Bauen → Heilnest', target: '[data-tab=bau]',
+    progress: lvl('heilnest', 1), reward: { erz: 5000, kristall: 4000, plasma: 2000 } },
+  { id: 's10', chain: 'story', chapter: 'Kapitel 3 · Gleichklang', title: 'Schattenwissen', desc: 'Führe insgesamt 5 Spionageflüge durch.',
+    lore: 'Fremde Kolosse ziehen näher. Wer weiß, was sie tragen, wählt seine Kämpfe klug.', hint: 'Koloss anklicken → 🛰 Spionieren', target: '.wrap > canvas',
+    progress: (c) => [Math.min(c.stats.scouts, 5), 5], reward: { erz: 5000, kristall: 5000, plasma: 2500, ships: { spaeher: 10 } } },
+  { id: 's11', chain: 'story', chapter: 'Kapitel 3 · Gleichklang', title: 'Ruf der Tiefe', desc: 'Schließe insgesamt 5 Expeditionen ab.',
+    lore: 'Aus der äußeren Leere kommt ein Lied, das keiner der Ältesten kennt. Jemand – oder etwas – antwortet.', hint: 'Tab ✈ Flotten → Expedition', target: '[data-tab=flotten]',
+    progress: (c) => [Math.min(c.stats.expeditions, 5), 5], reward: { erz: 7000, kristall: 6000, plasma: 3000 } },
+  { id: 's12', chain: 'story', chapter: 'Kapitel 3 · Gleichklang', title: 'Leviathan', desc: 'Baue das Kolossherz auf Stufe 5 aus.',
+    lore: 'Dein Koloss ist kein Jungtier mehr. Seine Stimme trägt nun durch das ganze System.', hint: 'Tab 🏗 Bauen → Kolossherz', target: '[data-tab=bau]',
+    progress: lvl('nervenzentrum', 5), reward: { erz: 12000, kristall: 9000, plasma: 5000, chronit: 25 } },
   // ── Freie Missionen (beliebige Reihenfolge, nach der Einweisung) ──
   { id: 'f_erz5', chain: 'frei', title: 'Tiefbohrung', desc: 'Erzbohrer Stufe 5.', progress: lvl('erzbohrer', 5), reward: { erz: 3000, kristall: 1000 } },
   { id: 'f_kri5', chain: 'frei', title: 'Kristallwald', desc: 'Kristallsieb Stufe 5.', progress: lvl('kristallsieb', 5), reward: { erz: 2000, kristall: 2500 } },

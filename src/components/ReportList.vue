@@ -25,6 +25,8 @@ const shipsDiff = (r: Report) => {
   return ''
 }
 const levelText = ['abgefangen', 'grob', 'gut', 'vollständig']
+const levelHint = ['', 'Nur Rohstoffe sichtbar. Die Abwehr siehst du ab 3 Drohnen mehr, als das Ziel daheim hat.',
+  'Rohstoffe und Abwehr sichtbar. Gebäude und Gene siehst du ab doppelt so vielen Drohnen wie das Ziel plus 6.']
 </script>
 
 <template>
@@ -47,6 +49,7 @@ const levelText = ['abgefangen', 'grob', 'gut', 'vollständig']
             <template v-if="r.boss.killed">🔥 URKOLOSS ERLEGT! Dein Anteil: {{ ((r.boss.share ?? 0) * 100).toFixed(1) }} %</template>
             <template v-else>🔥 {{ fmt(r.boss.damage) }} Schaden · Urkoloss bei {{ (r.boss.healthAfter * 100).toFixed(1) }} %</template>
           </div>
+          <div v-if="r.repaired" class="heal">🩹 Heilnest repariert: {{ armyText(r.repaired) }}</div>
           <div class="play">▶ Kampf ansehen</div>
         </template>
 
@@ -61,9 +64,10 @@ const levelText = ['abgefangen', 'grob', 'gut', 'vollständig']
             <div v-if="r.intel.buildings" class="row">🏗 {{ Object.entries(r.intel.buildings).filter(([, l]) => l).map(([k, l]) => `${BUILDINGS[k as keyof typeof BUILDINGS]?.name ?? k} ${l}`).join(', ') }}</div>
             <div v-if="r.intel.genes" class="row">🧬 {{ Object.entries(r.intel.genes).filter(([, l]) => l).map(([k, l]) => `${GENES[k as keyof typeof GENES]?.name ?? k} ${l}`).join(', ') || 'keine Gene' }}</div>
             <div v-if="r.intel.winChance != null" class="chance">Siegchance mit deiner Flotte daheim: <strong>{{ Math.round(r.intel.winChance * 100) }} %</strong></div>
-            <div v-if="(r.intel.level ?? 0) < 3" class="hintsm">Mehr Drohnen schicken für genauere Daten.</div>
+            <div v-if="(r.intel.level ?? 0) < 3" class="hintsm">{{ levelHint[r.intel.level] }}</div>
+            <div class="back">↩ Die Drohnen fliegen zurück und landen wieder in deinem Hangar.</div>
           </template>
-          <div v-else class="lossx">Deine Drohnen wurden von der Abwehr des Ziels abgefangen.</div>
+          <div v-else class="lossx">Abgefangen: Das Ziel hat mindestens doppelt so viele Späherdrohnen oder liegt im Tarnnebel. Deine {{ r.scouts }} Drohnen sind verloren. Schicke beim nächsten Mal mehr.</div>
         </template>
 
         <!-- Ausspioniert worden -->
@@ -108,7 +112,9 @@ const levelText = ['abgefangen', 'grob', 'gut', 'vollständig']
 .story { font-style: italic; opacity: 0.9; }
 .lossx { color: #ff8a8a; }
 .hintsm { font-size: 11px; opacity: 0.6; margin-top: 2px; }
+.back { font-size: 11px; color: #7dffb0; opacity: 0.8; margin-top: 2px; }
 .play { font-size: 12px; color: #9fb4ff; margin-top: 3px; }
 .boss { color: #ffb36a; margin-top: 2px; }
+.heal { color: #7dffb0; font-size: 12px; margin-top: 2px; }
 small { opacity: 0.6; }
 </style>

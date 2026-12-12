@@ -1,4 +1,4 @@
-﻿<script setup lang="ts">
+<script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { onAuthStateChanged, signOut, sendEmailVerification, type User } from 'firebase/auth'
 import {
@@ -30,6 +30,7 @@ import type { Fleet, Report } from './shared/types'
 import type { Herd } from './shared/herds'
 import { fmtDur } from './format'
 import { gameNow } from './clock'
+import { setAwayFrom, herdProjects } from './away'
 import StarMap from './components/StarMap.vue'
 import LoginView from './components/LoginView.vue'
 import JoinView from './components/JoinView.vue'
@@ -98,7 +99,7 @@ async function claim() {
     const r = await api.claimSession({ device: DEVICE })
     claimed.value = true
     const b = r.data.bonus
-    if (b) toast(`🔥 Tagesserie: ${b.streak} ${b.streak === 1 ? 'Tag' : 'Tage'}`, `Willkommen zurück! +${b.chronit} Chronit · +${b.erz.toLocaleString('de-DE')} Erz`, 'epic', 6000)
+    if (b) toast(`🔥 Tagesserie: ${b.streak} ${b.streak === 1 ? 'Tag' : 'Tage'}`, `Willkommen zurück! +${b.chronit} Chronit${b.herd ? ` (davon ${b.herd} vom Resonanzchor)` : ''} · +${b.erz.toLocaleString('de-DE')} Erz`, 'epic', 6000)
     api.adminStatus().then((r) => { isAdmin.value = r.data.admin; needsVerify.value = !!r.data.needsVerify }).catch(() => {})
     sessionLost.value = false
   } catch (e) { syncError.value = errMsg(e) }
@@ -159,7 +160,7 @@ function subscribe(u: User) {
   }, () => { /* noch kein Boss-Dokument */ }))
   const asFleets = (s: { docs: { id: string; data: () => unknown }[] }) =>
     s.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<Fleet, 'id'>) }))
-  unsubs.push(onSnapshot(query(collection(db, 'fleets'), where('owner', '==', u.uid)), (s) => { ownFleets.value = asFleets(s) }, onErr))
+  unsubs.push(onSnapshot(query(collection(db, 'fleets'), where('owner', '==', u.uid)), (s) => { ownFleets.value = asFleets(s); setAwayFrom(ownFleets.value) }, onErr))
   unsubs.push(onSnapshot(query(collection(db, 'fleets'), where('target', '==', u.uid)), (s) => { incomingFleets.value = asFleets(s) }, onErr))
   unsubs.push(onSnapshot(query(collection(db, 'reports'), where('participants', 'array-contains', u.uid),
     orderBy('createdAt', 'desc'), limit(25)), (s) => {
@@ -176,10 +177,11 @@ const allies = computed(() => myHerdId.value
   : [])
 
 watch(myHerdId, (id) => {
-  unsubHerd(); herd.value = null
+  unsubHerd(); herd.value = null; herdProjects.value = {}
   if (!id) return
   unsubHerd = onSnapshot(doc(db, 'herds', id), (s) => {
     herd.value = s.exists() ? { ...(s.data() as Omit<Herd, 'id'>), id: s.id } : null
+      herdProjects.value = herd.value?.projects ?? {}
   }, () => { herd.value = null })
 })
 // Lokale Vorschau. Die verbindlichen Werte berechnet der Server.
@@ -208,14 +210,25 @@ watch(() => {
   const s = live.value
   if (!s) return [] as Upcoming[]
   const list: Upcoming[] = []
-  if (s.queue) list.push({ at: s.queue.finishAt, title: '🏗 Ausbau fertig', body: ` Stufe `, tag: 'build' })
-  if (s.research) list.push({ at: s.research.finishAt, title: '🧬 Forschung fertig', body: ` Stufe `, tag: 'research' })
+  if (s.queue) list.push({ at: s.queue.finishAt, title: '🏗 Ausbau fertig', body: `${BUILDINGS[s.queue.building].name} Stufe ${s.queue.level}`, tag: 'build' })
+  if (s.research) list.push({ at: s.research.finishAt, title: '🧬 Forschung fertig', body: `${GENES[s.research.gene].name} Stufe ${s.research.level}`, tag: 'research' })
   const last = s.unitQueue[s.unitQueue.length - 1]
-  if (last) list.push({ at: last.startAt + last.count * last.unitMs, title: '🐣 Zucht abgeschlossen', body: `× `, tag: 'units' })
+  if (last) list.push({ at: last.startAt + last.count * last.unitMs, title: '🐣 Zucht abgeschlossen', body: `${last.count}× ${UNITS[last.key].name}`, tag: 'units' })
   for (const f of ownFleets.value) list.push({ at: f.nextAt, title: f.status === 'returning' ? '🛬 Flotte zurück' : '✈ Flotte am Ziel', body: f.targetName, tag: 'fleet-' + f.id })
-  for (const f of incomingFleets.value) if (f.status === 'outbound' && f.owner !== user.value?.uid) list.push({ at: f.arriveAt - 10 * 60_000, title: '⚠ Einschlag in 10 Minuten', body: ` greift an`, tag: 'attack-' + f.id })
+  for (const f of incomingFleets.value) if (f.status === 'outbound' && f.owner !== user.value?.uid) list.push({ at: f.arriveAt - 10 * 60_000, title: '⚠ Einschlag in 10 Minuten', body: `${f.ownerName} greift an`, tag: 'attack-' + f.id })
   return list
 }, (list) => scheduleUpcoming(list, gameNow()), { deep: true })
+
+// Neue eigene Berichte kurz melden (Spionage, Expedition, Kampf)
+watch(() => reports.value.map((r) => r.id).join(), (ids, old) => {
+  if (old === undefined || !old || !ids) return
+  const before = new Set(old.split(','))
+  for (const r of reports.value.filter((x) => !before.has(x.id)).slice(0, 3)) {
+    if (r.kind === 'scout') toast(r.intel?.level ? '🛰 Spionagebericht' : '🛰 Drohnen abgefangen', `${r.defenderName} – siehe Tab „Berichte“`, r.intel?.level ? 'info' : 'warn', 5000)
+    else if (r.kind === 'expedition') toast('🌌 Expedition zurückgemeldet', r.text ?? '', 'info', 5000)
+    else if (r.kind === 'scouted') toast('👁 Du wurdest ausspioniert', `${r.attackerName} hat Drohnen geschickt.`, 'warn', 5000)
+  }
+})
 
 // Neue Angriffe sofort melden
 watch(() => incomingFleets.value.filter((f) => f.status === 'outbound').map((f) => f.id).join(), (ids, old) => {

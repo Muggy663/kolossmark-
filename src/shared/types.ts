@@ -42,6 +42,8 @@ export interface Report {
   goods?: Partial<Goods> | null
   pirates?: boolean
   boss?: { damage: number; healthAfter: number; killed?: boolean; reward?: Resources; share?: number } | null
+  /** Vom Heilnest des Verteidigers reparierte Schiffe. */
+  repaired?: Partial<Record<string, number>>
   // Spionage
   intel?: ScoutIntel
   scouts?: number

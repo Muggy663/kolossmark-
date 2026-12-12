@@ -169,6 +169,13 @@ async function desktop() {
   await page.waitForTimeout(500)
   await shot(page, 'desktop-9-herd')
   console.log(`[desktop] Herde: ${(await page.textContent('.herd h3'))?.trim()}`)
+  // Herdenschatz: kleine Spende
+  await page.fill('form.donate label:first-child input', '50')
+  await page.click('form.donate button')
+  await page.waitForSelector('.treasury b:text-is("50")', { timeout: 15000 })
+  await page.locator('.plist').scrollIntoViewIfNeeded()
+  await shot(page, 'desktop-9b-herd-projects')
+  console.log(`[desktop] Herdenschatz: ${(await page.textContent('.treasury'))?.trim()}`)
 
   // Community-Tafel
   await page.click('button[title="Feedback & Ideen"]')

@@ -1,5 +1,7 @@
 import { describe, it, expect } from 'vitest'
-import { resonanceFactor, alliesInRange, roleOf, RESONANCE_PER_ALLY, RESONANCE_MAX_ALLIES, HERD_TAG_RE } from './herds'
+import { resonanceFactor, alliesInRange, roleOf, RESONANCE_PER_ALLY, RESONANCE_MAX_ALLIES, HERD_TAG_RE,
+  herdProjectCost, herdBreedMult, herdSpeedMult, herdDailyChronit, HERD_PROJECT_KEYS } from './herds'
+import { orderUnits } from './economy'
 import { produce, newPlayerState } from './economy'
 import { generateSystem, makePlayerColossus, HOUR, WORLD_SEED } from './world'
 
@@ -46,5 +48,30 @@ describe('Herdenregeln', () => {
     expect(HERD_TAG_RE.test('N')).toBe(false)
     expect(HERD_TAG_RE.test('nova')).toBe(false)
     expect(HERD_TAG_RE.test('TOOLONG')).toBe(false)
+  })
+})
+
+describe('Herdenprojekte', () => {
+  it('Kosten steigen mit jeder Stufe', () => {
+    for (const k of HERD_PROJECT_KEYS) {
+      const a = herdProjectCost(k, 0), b = herdProjectCost(k, 1)
+      expect(b.erz).toBeGreaterThan(a.erz)
+      expect(b.kristall).toBeGreaterThan(a.kristall)
+    }
+  })
+  it('Wirkungen ohne Herde neutral', () => {
+    expect(herdBreedMult(null)).toBe(1)
+    expect(herdSpeedMult(undefined)).toBe(1)
+    expect(herdDailyChronit({})).toBe(0)
+  })
+  it('Brutverbund verkürzt die Zuchtzeit', () => {
+    const s = newPlayerState(T0)
+    s.buildings.werft = 1
+    s.res = { erz: 1e6, kristall: 1e6, plasma: 1e6 }
+    const a = orderUnits(s, 'jaeger', 1, T0)
+    const b = orderUnits(s, 'jaeger', 1, T0, herdBreedMult({ brutverbund: 5 }))
+    if (typeof a === 'string' || typeof b === 'string') throw new Error('Zucht fehlgeschlagen')
+    expect(b.unitQueue[0].unitMs).toBe(Math.round(a.unitQueue[0].unitMs * 0.8))
+    expect(herdSpeedMult({ leitstrahl: 2 })).toBeCloseTo(1.08)
   })
 })

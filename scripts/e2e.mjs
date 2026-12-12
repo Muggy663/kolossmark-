@@ -204,6 +204,39 @@ ok(chat.size === 1 && chat.docs[0].data().text === 'Hallo Herde!', 'Mitglied lie
 // Kein Angriff auf Verbündete
 await rejects(call('launchFleet', { target: uidB, ships: { jaeger: 1 } }), 'Angriff auf Herdenmitglied abgelehnt', 'Herde')
 
+// Herdenschatz und Herdenprojekte
+await call('donateToHerd', { res: { erz: 5000, kristall: 3000, plasma: 1000 } })
+let hT = (await getDoc(doc(db, 'herds', herdId))).data()
+ok(hT.treasury.erz === 5000 && hT.treasury.plasma === 1000 && hT.log[0].text.includes('spendet'), 'A spendet in den Herdenschatz')
+await rejects(call('donateToHerd', { res: { erz: 99_000_000 } }), 'Übermenge abgelehnt', 'Menge')
+await rejects(call('donateToHerd', { res: { erz: 900_000 } }), 'Spende über Besitz abgelehnt', 'nicht')
+await rejects(call('buyHerdProject', { project: 'brutverbund' }), 'Mitglied startet kein Projekt', 'Offiziere')
+await rejects(call('grantFromHerd', { to: uidA, res: { erz: 10 } }), 'Mitglied zahlt nicht aus', 'Anführer')
+await asB()
+await rejects(call('buyHerdProject', { project: 'quatsch' }), 'unbekanntes Projekt abgelehnt', 'Unbekannt')
+const bp = await call('buyHerdProject', { project: 'brutverbund' })
+hT = (await getDoc(doc(db, 'herds', herdId))).data()
+ok(bp.data.level === 1 && hT.projects.brutverbund === 1 && hT.treasury.erz === 1000 && hT.treasury.kristall === 500, 'Anführer baut Brutverbund aus dem Schatz')
+await rejects(call('buyHerdProject', { project: 'leitstrahl' }), 'zu wenig im Schatz abgelehnt', 'fehlt')
+await adb.doc(`players/${uidA}`).update({ 'res.erz': 0, 'stats.donated': 5000 })
+const erzA0 = (await adb.doc(`players/${uidA}`).get()).data().res.erz
+await call('grantFromHerd', { to: uidA, res: { erz: 1000 } })
+const erzA1 = (await adb.doc(`players/${uidA}`).get()).data().res.erz
+hT = (await getDoc(doc(db, 'herds', herdId))).data()
+ok(hT.treasury.erz === 0 && erzA1 - erzA0 >= 1000, 'Anführer zahlt A aus dem Schatz aus')
+ok((await adb.doc(`players/${uidA}`).get()).data().stats.donated === 4000, 'Ausgezahltes zählt nicht mehr als Spende')
+await rejects(call('grantFromHerd', { to: uidB, res: { erz: 1 } }), 'Anführer zahlt sich nicht selbst aus', 'selbst')
+await rejects(call('grantFromHerd', { to: uidA, res: { erz: 1 } }), 'Auszahlung über Schatz abgelehnt', 'Herdenschatz')
+// Brutverbund verkürzt die Zucht (−4 %)
+await adb.doc(`players/${uidB}`).update({ 'buildings.werft': 1, unitQueue: [], lastUpdate: Date.now() })
+await call('buildUnits', { unit: 'jaeger', count: 1 })
+const uq = (await adb.doc(`players/${uidB}`).get()).data().unitQueue
+const libUnits = requireFn('./lib/src/shared/units.js')
+const baseMs = libUnits.unitTime('jaeger', 1, lib.WORLD_SPEED)
+ok(Math.abs(uq[uq.length - 1].unitMs - Math.round(baseMs * 0.96)) <= 2, `Brutverbund: Zuchtzeit ${uq[uq.length - 1].unitMs} ms statt ${Math.round(baseMs)} ms`)
+await adb.doc(`players/${uidB}`).update({ unitQueue: [] })
+await asA()
+
 // Schwarmresonanz serverseitig: A auf B's Bahn setzen, eine Stunde Produktion nachrechnen
 const colB = (await adb.doc(`world/seraph7/colossi/${uidB}`).get()).data()
 const twinParams = { baseRadius: colB.baseRadius, wobble: colB.wobble, wobblePeriodH: colB.wobblePeriodH, periodH: colB.periodH, phase: colB.phase }
@@ -494,6 +527,11 @@ ok(st2.data.bonus?.streak === 5 && st2.data.bonus.chronit === 6, `Tagesserie for
 await adb.doc(`players/${uidB}`).update({ streak: { day: '2020-01-01', count: 8 } })
 const st3 = await withSession('claimSession', 'geraet-eeeeeeee', { device: 'PC' })
 ok(st3.data.bonus?.streak === 4, 'verpasster Tag halbiert die Serie (8 → 4)')
+// Resonanzchor zahlt beim Tagesbonus Chronit an alle Mitglieder
+await adb.doc(`herds/${myHerd2}`).update({ 'projects.resonanzchor': 2 })
+await adb.doc(`players/${uidB}`).update({ streak: { day: libDaily.dayOf(Date.now() - 24 * 3600_000), count: 4 } })
+const st4 = await withSession('claimSession', 'geraet-ffffffff', { device: 'PC' })
+ok(st4.data.bonus?.herd === 2 && st4.data.bonus.chronit === 8, `Resonanzchor: +${st4.data.bonus?.herd} Chronit zusätzlich`)
 await asA()
 
 // Tagesmissionen neu würfeln (heute schon eingelöst → nicht mehr möglich)

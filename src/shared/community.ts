@@ -52,6 +52,19 @@ export interface ChangelogEntry { version: string; date: string; items: string[]
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.10.1', date: '2026-12-12',
+    items: [
+      'Fehler behoben: Spionage bei wilden Kolossen und beim Urkoloss blieb hängen – Bericht kommt jetzt, Drohnen kehren heim',
+      'Spionageberichte erklären, was du siehst, wie viele Drohnen für mehr nötig sind und ob die Drohnen zurückkehren',
+      'Kurze Meldung, sobald ein neuer Bericht eintrifft',
+      'Schiffe unterwegs: neben „vorhanden“ steht jetzt „(gesamt X)“',
+      'Herdenschatz: Mitglieder spenden Rohstoffe, der Anführer kann an Mitglieder auszahlen, Herdenchronik',
+      'Herdenprojekte: Brutverbund (schnellere Zucht), Leitstrahl (schnellere Flotten), Resonanzchor (tägliches Chronit)',
+      'Neues Gebäude Heilnest (ab Kolossherz 3): repariert nach Angriffen einen Teil der zerstörten Schiffe',
+      'Story Kapitel 3 · Gleichklang mit fünf neuen Missionen',
+    ],
+  },
+  {
     version: '0.10.0', date: '2026-12-12',
     items: [
       'Neuer Look: Linien-Icons, Schriften Inter und Space Grotesk, leuchtende Sterne, Nebel, Sonne mit Korona, plastische Kolosse',

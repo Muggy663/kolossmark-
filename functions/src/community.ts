@@ -1,7 +1,8 @@
 // Sitzungen (ein aktives Gerät pro Konto) und Community-Feedback.
 import { FieldValue } from 'firebase-admin/firestore'
 import { onCall, HttpsError } from 'firebase-functions/v2/https'
-import { db, playerRef, requireAuth, type PlayerDoc } from './common'
+import { db, playerRef, herdRef, requireAuth, type PlayerDoc } from './common'
+import { herdDailyChronit, type Herd } from '../../src/shared/herds'
 import {
   FEEDBACK_CATEGORIES, FEEDBACK_TITLE_MAX, FEEDBACK_TEXT_MAX, FEEDBACK_PER_DAY,
 } from '../../src/shared/community'
@@ -14,11 +15,12 @@ export const claimSession = onCall(async (req) => {
   if (!/^[a-z0-9-]{8,64}$/i.test(id)) throw new HttpsError('invalid-argument', 'Ungültige Sitzung.')
   const device = String(req.data?.device ?? '').slice(0, 60)
   const ref = playerRef(uid)
-  let bonus: { streak: number; chronit: number; erz: number } | null = null
+  let bonus: { streak: number; chronit: number; erz: number; herd: number } | null = null
   await db.runTransaction(async (tx) => {
     const snap = await tx.get(ref)
     if (!snap.exists) throw new HttpsError('failed-precondition', 'Kein Spielstand vorhanden.')
     const d = snap.data() as PlayerDoc & { streak?: { day: string; count: number } }
+    const herd = d.herdId ? (await tx.get(herdRef(d.herdId))).data() as Herd | undefined : undefined
     const update: { [k: string]: object | number | string } = { session: { id, at: Date.now(), device } }
     // Tagesserie: erster Besuch des Tages bringt einen wachsenden Bonus.
     // Ein verpasster Tag halbiert die Serie nur (kein harter Neustart).
@@ -27,12 +29,13 @@ export const claimSession = onCall(async (req) => {
     if (prev?.day !== today) {
       const yesterday = dayOf(Date.now() - 24 * 3_600_000)
       const count = !prev ? 1 : prev.day === yesterday ? prev.count + 1 : Math.max(1, Math.floor(prev.count / 2))
-      const chronit = Math.min(10, 1 + count)
+      const herdChronit = herdDailyChronit(herd?.projects)
+      const chronit = Math.min(10, 1 + count) + herdChronit
       const erz = Math.min(5000, 300 * count)
       update.streak = { day: today, count }
       update.chronit = FieldValue.increment(chronit)
       update['res.erz'] = FieldValue.increment(erz)
-      bonus = { streak: count, chronit, erz }
+      bonus = { streak: count, chronit, erz, herd: herdChronit }
     }
     tx.update(ref, update)
   })

@@ -20,7 +20,7 @@ let flash = 0
 
 // Bauplätze entlang des Rückens (Anteil der Breite)
 const SLOTS: Record<BuildingKey, number> = {
-  lager: 0.15, erzbohrer: 0.27, kristallsieb: 0.39, nervenzentrum: 0.5, genlabor: 0.61, plasmazapfer: 0.72, werft: 0.84,
+  lager: 0.12, erzbohrer: 0.23, kristallsieb: 0.34, nervenzentrum: 0.46, genlabor: 0.57, heilnest: 0.67, plasmazapfer: 0.77, werft: 0.88,
 }
 
 const backY = (x: number, t: number) => H * 0.62 - Math.sin((x / W) * Math.PI) * H * 0.2 + Math.sin(t / 1600) * 2
@@ -134,8 +134,23 @@ function drawBuilding(ctx: CanvasRenderingContext2D, b: BuildingKey, level: numb
       }
       break
     }
-    case 'werft': {
-      ctx.strokeStyle = '#7dffb0'; ctx.lineWidth = 1.5
+    case 'heilnest': {
+      // Brutkapsel mit pulsierendem Heilzeichen und kreisenden Reparaturbots
+      const p = 0.5 + 0.5 * Math.sin(t / 650)
+      ctx.fillStyle = 'rgba(125,255,176,0.12)'; ctx.strokeStyle = 'rgba(125,255,176,0.75)'; ctx.lineWidth = 1.2
+      ctx.beginPath(); ctx.ellipse(0, -11, 10, 12, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke()
+      ctx.shadowColor = '#7dffb0'; ctx.shadowBlur = 6 + p * 8
+      ctx.fillStyle = `rgba(160,255,200,${0.6 + p * 0.4})`
+      ctx.fillRect(-1.5, -17, 3, 12); ctx.fillRect(-6, -12.5, 12, 3)
+      ctx.shadowBlur = 0
+      const bots = Math.min(1 + Math.floor(level / 2), 5)
+      for (let i = 0; i < bots; i++) {
+        const a = t / 700 + (i * Math.PI * 2) / bots
+        ctx.fillStyle = '#9fe8ff'; ctx.beginPath(); ctx.arc(Math.cos(a) * 15, -11 + Math.sin(a) * 6, 1.4, 0, Math.PI * 2); ctx.fill()
+      }
+      break
+    }
+    case 'werft': {      ctx.strokeStyle = '#7dffb0'; ctx.lineWidth = 1.5
       ctx.beginPath(); ctx.arc(0, 0, 14, Math.PI, 0); ctx.stroke()
       ctx.beginPath(); ctx.arc(0, 0, 9, Math.PI, 0); ctx.stroke()
       if (props.live.unitQueue.length) {

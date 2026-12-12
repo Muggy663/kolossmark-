@@ -1,9 +1,11 @@
 // Cloud Functions für Herden (Gilden). Der Chat läuft direkt über Firestore-Regeln.
 import { FieldValue, type Transaction } from 'firebase-admin/firestore'
 import { onCall, HttpsError } from 'firebase-functions/v2/https'
-import { RESOURCE_KEYS } from '../../src/shared/economy'
+import { RESOURCE_KEYS, capacity } from '../../src/shared/economy'
 import {
   HERD_COST, HERD_MAX_MEMBERS, HERD_NAME_RE, HERD_TAG_RE, HERD_DESC_MAX, roleOf, type Herd,
+  HERD_PROJECTS, HERD_PROJECT_KEYS, HERD_PROJECT_MAX, HERD_LOG_MAX, DONATE_MAX, herdProjectCost,
+  type HerdProjectKey, type HerdRes, type HerdLogEntry,
 } from '../../src/shared/herds'
 import { db, herdRef, playerRef, colossusRef, requireAuth, stateFields, loadPlayer, checkSession, type PlayerDoc } from './common'
 
@@ -247,6 +249,103 @@ export const updateHerd = onCall(async (req) => {
     if (typeof req.data?.open === 'boolean') upd.open = req.data.open
     if (typeof req.data?.description === 'string') upd.description = str(req.data.description, HERD_DESC_MAX)
     tx.update(herdRef(h.id), upd)
+  })
+  return { ok: true }
+})
+
+// ---- Herdenschatz und Herdenprojekte ----
+const fmtN = (n: number) => n.toLocaleString('de-DE')
+const resText = (r: HerdRes) => RESOURCE_KEYS.filter((k) => r[k] > 0).map((k) => `${fmtN(r[k])} ${k === 'erz' ? 'Erz' : k === 'kristall' ? 'Kristall' : 'Plasma'}`).join(', ')
+function parseRes(raw: unknown): HerdRes {
+  const o = (raw ?? {}) as Record<string, unknown>
+  const r: HerdRes = { erz: 0, kristall: 0, plasma: 0 }
+  for (const k of RESOURCE_KEYS) {
+    const n = Number(o[k] ?? 0)
+    if (!Number.isInteger(n) || n < 0 || n > DONATE_MAX) throw new HttpsError('invalid-argument', 'Ungültige Menge.')
+    r[k] = n
+  }
+  if (r.erz + r.kristall + r.plasma <= 0) throw new HttpsError('invalid-argument', 'Gib eine Menge an.')
+  return r
+}
+function pushLog(h: Herd, text: string, now: number): HerdLogEntry[] {
+  return [{ at: now, text }, ...(h.log ?? [])].slice(0, HERD_LOG_MAX)
+}
+const treasuryOf = (h: Herd): HerdRes => ({ erz: 0, kristall: 0, plasma: 0, ...(h.treasury ?? {}) })
+
+/** Rohstoffe in den Herdenschatz spenden. */
+export const donateToHerd = onCall(async (req) => {
+  const uid = requireAuth(req)
+  const give = parseRes(req.data?.res)
+  await db.runTransaction(async (tx) => {
+    const now = Date.now()
+    const { doc, state } = await loadPlayer(tx, uid, now, req)
+    if (!doc.herdId) throw new HttpsError('failed-precondition', 'Du bist in keiner Herde.')
+    const h = await getHerd(tx, doc.herdId)
+    if (RESOURCE_KEYS.some((k) => state.res[k] < give[k])) throw new HttpsError('failed-precondition', 'So viel hast du nicht.')
+    const tr = treasuryOf(h)
+    for (const k of RESOURCE_KEYS) { state.res[k] -= give[k]; tr[k] += give[k] }
+    tx.update(playerRef(uid), { ...stateFields(state), 'stats.donated': FieldValue.increment(give.erz + give.kristall + give.plasma) })
+    tx.update(herdRef(h.id), { treasury: tr, log: pushLog(h, `${doc.name} spendet ${resText(give)}`, now) })
+  })
+  return { ok: true }
+})
+
+/** Anführer oder Offiziere bauen ein Herdenprojekt aus dem Schatz aus. */
+export const buyHerdProject = onCall(async (req) => {
+  const uid = requireAuth(req)
+  const key = str(req.data?.project) as HerdProjectKey
+  if (!HERD_PROJECT_KEYS.includes(key)) throw new HttpsError('invalid-argument', 'Unbekanntes Projekt.')
+  let level = 0
+  await db.runTransaction(async (tx) => {
+    const now = Date.now()
+    const doc = (await tx.get(playerRef(uid))).data() as PlayerDoc | undefined
+    if (!doc?.herdId) throw new HttpsError('failed-precondition', 'Du bist in keiner Herde.')
+    checkSession(doc, req)
+    const h = await getHerd(tx, doc.herdId)
+    if (roleOf(h, uid) === 'member') throw new HttpsError('permission-denied', 'Nur Anführer und Offiziere starten Projekte.')
+    const lv = h.projects?.[key] ?? 0
+    if (lv >= HERD_PROJECT_MAX) throw new HttpsError('failed-precondition', 'Dieses Projekt ist vollendet.')
+    const cost = herdProjectCost(key, lv)
+    const tr = treasuryOf(h)
+    if (RESOURCE_KEYS.some((k) => tr[k] < cost[k])) throw new HttpsError('failed-precondition', `Im Herdenschatz fehlt etwas. Nötig: ${resText(cost)}.`)
+    for (const k of RESOURCE_KEYS) tr[k] -= cost[k]
+    level = lv + 1
+    tx.update(herdRef(h.id), {
+      treasury: tr, [`projects.${key}`]: level,
+      log: pushLog(h, `${doc.name} vollendet ${HERD_PROJECTS[key].name} Stufe ${level}`, now),
+    })
+  })
+  return { ok: true, level }
+})
+
+/** Anführer zahlt einem Mitglied Rohstoffe aus dem Schatz aus. */
+export const grantFromHerd = onCall(async (req) => {
+  const uid = requireAuth(req)
+  const to = str(req.data?.to)
+  const give = parseRes(req.data?.res)
+  await db.runTransaction(async (tx) => {
+    const now = Date.now()
+    const doc = (await tx.get(playerRef(uid))).data() as PlayerDoc | undefined
+    if (!doc?.herdId) throw new HttpsError('failed-precondition', 'Du bist in keiner Herde.')
+    checkSession(doc, req)
+    const h = await getHerd(tx, doc.herdId)
+    if (h.leader !== uid) throw new HttpsError('permission-denied', 'Nur der Anführer zahlt aus.')
+    if (!h.members.includes(to)) throw new HttpsError('invalid-argument', 'Ungültiges Mitglied.')
+    if (to === uid) throw new HttpsError('invalid-argument', 'Der Anführer kann sich nicht selbst auszahlen.')
+    const target = await loadPlayer(tx, to, now)
+    const tr = treasuryOf(h)
+    if (RESOURCE_KEYS.some((k) => tr[k] < give[k])) throw new HttpsError('failed-precondition', 'So viel liegt nicht im Herdenschatz.')
+    // Auszahlungen nur bis zur Lagergrenze des Empfängers (kein Umweg zum Verschieben großer Mengen)
+    const cap = capacity(target.state.buildings.lager)
+    if (RESOURCE_KEYS.some((k) => give[k] > 0 && target.state.res[k] + give[k] > cap)) {
+      throw new HttpsError('failed-precondition', `Das Lager von ${h.memberNames[to] ?? 'diesem Mitglied'} fasst nur ${fmtN(cap)} je Rohstoff.`)
+    }
+    for (const k of RESOURCE_KEYS) { tr[k] -= give[k]; target.state.res[k] += give[k] }
+    // Zurückgezahlte Spenden zählen nicht mehr für Missionen
+    const donated = ((target.doc as PlayerDoc & { stats?: { donated?: number } }).stats?.donated ?? 0)
+    const total = give.erz + give.kristall + give.plasma
+    tx.update(playerRef(to), { ...stateFields(target.state), 'stats.donated': Math.max(0, donated - total) })
+    tx.update(herdRef(h.id), { treasury: tr, log: pushLog(h, `${doc.name} zahlt ${h.memberNames[to] ?? 'einem Mitglied'} ${resText(give)} aus`, now) })
   })
   return { ok: true }
 })
