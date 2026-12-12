@@ -55,6 +55,7 @@ export const CHANGELOG: ChangelogEntry[] = [
     version: '0.17.0', date: '2026-12-13',
     items: [
       '🔥 Drei Uralte im System: Brutmutter Ysra (klein, auch allein angreifbar ab Kolossherz 2, erwacht nach 6 h), Urkoloss Vhaal (Herden, 12 h) und Sternfresser Kor’thal (riesig, Herden ab Kolossherz 6, 24 h)',
+      '🐋 Kolonie-Gebäude: Erzader-Bohrer, Kristallgarten und Plasmaquelle (je +25 % pro Stufe, bis 5). Bauplätze = Kolonie-Stufe, also gut wählen',
       '📊 Jeder Uralte hat eigene Stufen, eigene Lebensanzeige und eigene Beute – Schaden zählt nur für den angegriffenen Boss',
     ],
   },
