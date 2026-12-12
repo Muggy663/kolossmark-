@@ -6,6 +6,10 @@ import { sfx } from '../sound'
 import { fmt } from '../format'
 import { MINIGAME_SECONDS, MINIGAME_PLAYS } from '../shared/minigame'
 import { X, Sparkles } from 'lucide-vue-next'
+import { doc, onSnapshot } from 'firebase/firestore'
+import { db } from '../firebase'
+import { dayOf } from '../shared/daily'
+import { gameNow } from '../clock'
 
 const props = defineProps<{ playsLeft: number }>()
 const emit = defineEmits<{ close: [] }>()
@@ -18,6 +22,10 @@ const left = ref(MINIGAME_SECONDS)
 const result = ref<{ res: { erz: number; kristall: number; plasma: number }; chronit: number } | null>(null)
 const error = ref('')
 const busy = ref(false)
+// Tagesbestenliste
+const top = ref<{ uid: string; name: string; score: number }[]>([])
+const unsubTop = onSnapshot(doc(db, 'minigameTop', dayOf(gameNow())), (s) => { top.value = (s.data()?.list ?? []) as typeof top.value }, () => {})
+onBeforeUnmount(() => unsubTop())
 
 interface Thing { x: number; y: number; z: number; vx: number; vy: number; r: number; kind: 'shard' | 'gold' | 'jelly'; rot: number; born: number }
 interface Pop { x: number; y: number; t: number; text: string; color: string }
@@ -161,6 +169,7 @@ onBeforeUnmount(() => cancelAnimationFrame(raf))
         <p>Tippe 30 Sekunden lang auf die leuchtenden <b class="c">Splitter</b> (+1), goldene zählen <b class="g">+3</b>.
           Meide die <b class="p">Leerenquallen</b> (−3). Ab 8 Treffern in Folge gibt es einen Combo-Bonus.</p>
         <p class="small">Jeder Punkt bringt etwa eine Minute deiner Produktion, ab 18 Punkten Chronit. Noch {{ playsLeft }} von {{ MINIGAME_PLAYS }} Runden heute.</p>
+        <ol v-if="top.length" class="top"><li v-for="(e, i) in top.slice(0, 5)" :key="e.uid"><span>{{ i + 1 }}. {{ e.name }}</span><b>{{ e.score }}</b></li></ol>
         <button class="go" :disabled="playsLeft <= 0" @click="start">{{ playsLeft > 0 ? 'Los geht’s' : 'Morgen wieder' }}</button>
       </div>
       <div v-else-if="phase === 'done'" class="over">
@@ -168,6 +177,7 @@ onBeforeUnmount(() => cancelAnimationFrame(raf))
         <p v-if="busy">Wird gutgeschrieben …</p>
         <p v-else-if="result">+{{ fmt(result.res.erz) }} Erz · +{{ fmt(result.res.kristall) }} Kristall · +{{ fmt(result.res.plasma) }} Plasma<template v-if="result.chronit"> · +{{ result.chronit }} ⧗</template></p>
         <p v-if="error" class="err">{{ error }}</p>
+        <ol v-if="top.length" class="top"><li v-for="(e, i) in top.slice(0, 5)" :key="e.uid"><span>{{ i + 1 }}. {{ e.name }}</span><b>{{ e.score }}</b></li></ol>
         <button class="go" @click="emit('close')">Weiter</button>
       </div>
     </div>
@@ -191,4 +201,7 @@ canvas { width: 100%; height: 100%; display: block; touch-action: none; cursor: 
 .c { color: #7fe3ff; } .g { color: #ffd76a; } .p { color: #ff6ad5; }
 .go { justify-self: center; padding: 11px 26px; border-radius: 14px; font-weight: 700; color: #06081a; border: none; background: linear-gradient(100deg, #7fe3ff, #a99bff 55%, #ff9be6); box-shadow: 0 10px 30px rgba(140,160,255,0.35); }
 .err { color: #ff8a8a; }
+.top { list-style: none; margin: 0 auto; padding: 8px 12px; min-width: 220px; display: grid; gap: 3px; border-radius: 12px; background: rgba(8,12,30,0.7); border: 1px solid rgba(255,215,106,0.3); font-size: 13px; text-align: left; }
+.top li { display: flex; justify-content: space-between; gap: 12px; } .top b { color: var(--gold); }
+.top::before { content: 'Bestenliste heute'; font-size: 10px; letter-spacing: 1px; text-transform: uppercase; color: var(--gold); }
 </style>

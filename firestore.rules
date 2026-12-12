@@ -57,6 +57,15 @@ service cloud.firestore {
     }
 
     // Herdeneinladungen: nur der Eingeladene liest sie
+    // Spielermarkt: alle Angemeldeten dürfen lesen, schreiben nur der Server
+    match /minigameTop/{day} {
+      allow read: if signedIn();
+      allow write: if false;
+    }
+    match /market/{id} {
+      allow read: if signedIn();
+      allow write: if false;
+    }
     match /herdInvites/{id} {
       allow read: if signedIn() && resource.data.uid == request.auth.uid;
       allow write: if false;

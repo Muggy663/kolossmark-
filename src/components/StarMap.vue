@@ -19,6 +19,7 @@ import type { Fleet } from '../shared/types'
 
 const props = defineProps<{
   players: Colossus[]; myId: string; fleets?: Fleet[]; myHerdId?: string | null; boss?: BossState | null; panelOpen?: boolean
+  tamed?: Record<string, { tamedBy: string; tamedName: string }>
 }>()
 const emit = defineEmits<{ select: [c: Colossus | null] }>()
 const isAlly = (c: Colossus) => !!props.myHerdId && c.herdId === props.myHerdId && c.id !== props.myId
@@ -227,10 +228,12 @@ function drawColossus(ctx: CanvasRenderingContext2D, c: Colossus, t: number, w: 
     if (isBoss) { ctx.fillStyle = '#ffb36a'; ctx.font = 'bold 13px system-ui' }
     const isSwarm = c.id === SWARM_ID
     if (isSwarm) { ctx.fillStyle = '#ff7ae0'; ctx.font = 'bold 12px Inter, system-ui' }
-    const label = c.owner ? `${tag}${c.name} · ${c.owner}` : isBoss ? `🔥 ${c.name}` : isSwarm ? `☠ ${c.name}` : c.name
+    const tm = props.tamed?.[c.id]
+    if (tm) { ctx.fillStyle = tm.tamedBy === props.myId ? '#7dffb0' : '#c9b6ff' }
+    const label = c.owner ? `${tag}${c.name} · ${c.owner}` : isBoss ? `🔥 ${c.name}` : isSwarm ? `☠ ${c.name}` : tm ? `🐋 ${c.name} · Kolonie von ${tm.tamedName}` : c.name
     const ly = s.y - L * 1.45 - 6
     // Spieler-Kolosse bekommen eine Glas-Plakette
-    if (c.owner || isBoss || isSwarm) {
+    if (c.owner || isBoss || isSwarm || tm) {
       const col = ctx.fillStyle as string
       const tw = ctx.measureText(label).width + 14
       ctx.fillStyle = 'rgba(8,12,30,0.62)'

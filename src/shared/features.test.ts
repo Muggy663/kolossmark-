@@ -215,3 +215,36 @@ describe('Tiefe: Klassen, Membran, Bauplatz, Planeten, Minispiel', () => {
     expect(PLANETS.every((p) => !!traitOf(p))).toBe(true)
   })
 })
+
+describe('Kolonien, Markt, Forschungsplatz', () => {
+  it('Kolonien liefern Rohstoffe und Slots hängen am Kolossherz', async () => {
+    const { colonySlots, colonyOutput } = await import('./colonies')
+    expect(colonySlots(2)).toBe(0); expect(colonySlots(3)).toBe(1); expect(colonySlots(12)).toBe(4)
+    const s = newPlayerState(0)
+    s.colonies = [{ id: 'w', name: 'W', level: 2, tier: 1, tamedAt: 0 }]
+    const c = makePlayerColossus(0, 'x', 'X', 'X')
+    const withCol = produce(s, c, generateSystem(WORLD_SEED).belts, 0, HOUR)
+    const without = produce({ ...s, colonies: [] }, c, generateSystem(WORLD_SEED).belts, 0, HOUR)
+    expect(withCol.erz - without.erz).toBeCloseTo(colonyOutput({ level: 2, tier: 1 }).erz, 0)
+  })
+  it('Markt lehnt Verschenken ab', async () => {
+    const { offerValid } = await import('./market')
+    expect(offerValid({ key: 'erz', amount: 1000 }, { key: 'kristall', amount: 600 })).toBe(true)
+    expect(offerValid({ key: 'kristall', amount: 100000 }, { key: 'erz', amount: 1 })).toBe(false)
+    expect(offerValid({ key: 'erz', amount: 1 }, { key: 'urkern', amount: 5 })).toBe(false)
+    expect(offerValid({ key: 'erz', amount: 100 }, { key: 'erz', amount: 100 })).toBe(false)
+  })
+  it('Zweiter Forschungsplatz', async () => {
+    const { buyLab2, LAB2_COST } = await import('./economy')
+    const s = newPlayerState(0)
+    s.res = { erz: 1e6, kristall: 1e6, plasma: 1e6 }; s.buildings.genlabor = 2; s.chronit = LAB2_COST
+    const a = startResearch(s, 'stoffwechsel', 0)
+    if (typeof a === 'string') throw new Error(a)
+    expect(startResearch(a, 'panzerhaut', 0)).toBe('busy')
+    const b = buyLab2(a, 0)
+    if (b === 'chronit') throw new Error('chronit')
+    const c = startResearch(b, 'panzerhaut', 0)
+    if (typeof c === 'string') throw new Error(c)
+    expect(c.research2?.gene).toBe('panzerhaut')
+  })
+})

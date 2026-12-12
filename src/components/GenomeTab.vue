@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { GENES, GENE_KEYS, geneCost, geneTime, geneCap, type GeneKey } from '../shared/genome'
-import { RESOURCE_KEYS, WORLD_SPEED, speedCost, refundShare, type PlayerState } from '../shared/economy'
+import { RESOURCE_KEYS, WORLD_SPEED, speedCost, refundShare, hasLab2, LAB2_COST, type PlayerState } from '../shared/economy'
 import QueueActions from './QueueActions.vue'
 import TipBox from './TipBox.vue'
 import { api, errMsg } from '../firebase'
@@ -19,6 +19,16 @@ function canAfford(g: GeneKey) {
 async function go(g: GeneKey) {
   busy.value = true; error.value = ''
   try { await api.research({ gene: g }) } catch (e) { error.value = errMsg(e) } finally { busy.value = false }
+}
+const lab2On = computed(() => hasLab2(props.live, props.now))
+const canResearch = (g: GeneKey) => {
+  const s = props.live
+  if (s.research?.gene === g || s.research2?.gene === g) return false
+  return !s.research || (lab2On.value && !s.research2)
+}
+async function buyLab() {
+  busy.value = true; error.value = ''
+  try { await api.buyLabSlot() } catch (e) { error.value = errMsg(e) } finally { busy.value = false }
 }
 const progress = computed(() => {
   const r = props.live.research
@@ -42,9 +52,18 @@ const progress = computed(() => {
       <div class="pbar"><div class="pfill" :style="{ width: progress * 100 + '%' }" /></div>
       <QueueActions kind="research" :cost="speedCost(live, 'research', now)" :chronit="live.chronit" :refund="refundShare(live, 'research', 0, now)" />
     </div>
+    <div v-if="live.research2" class="queue q2">
+      <span class="slot">2. Labor</span> {{ GENES[live.research2.gene].icon }} {{ GENES[live.research2.gene].name }} → Stufe {{ live.research2.level }}
+      <strong>{{ fmtDur(live.research2.finishAt - now) }}</strong>
+      <QueueActions kind="research2" :cost="speedCost(live, 'research2', now)" :chronit="live.chronit" :refund="refundShare(live, 'research2', 0, now)" />
+    </div>
+    <div v-if="live.research" class="slot2">
+      <span>{{ lab2On ? `⧗ Zweiter Forschungsplatz aktiv · noch ${fmtDur((live.lab2Until ?? 0) - now)}` : 'Zwei Gene gleichzeitig erforschen? Zweiter Forschungsplatz für 24 h.' }}</span>
+      <button :disabled="busy || live.chronit < LAB2_COST" @click="buyLab">{{ lab2On ? '+24 h' : 'Freischalten' }} ({{ LAB2_COST }} ⧗)</button>
+    </div>
 
     <ul class="glist">
-      <li v-for="g in GENE_KEYS" :key="g" :class="{ active: live.research?.gene === g }">
+      <li v-for="g in GENE_KEYS" :key="g" :class="{ active: live.research?.gene === g || live.research2?.gene === g }">
         <div class="head">
           <span class="ic">{{ GENES[g].icon }}</span>
           <strong>{{ GENES[g].name }}</strong>
@@ -64,7 +83,7 @@ const progress = computed(() => {
           </template>
           <span>⏱ {{ fmtDur(geneTime(g, live.genes[g] + 1, Math.max(1, lab), WORLD_SPEED)) }}</span>
         </div>
-        <button :disabled="busy || !!live.research || !lab || live.genes[g] >= geneCap(g, lab) || !canAfford(g)" @click="go(g)">
+        <button :disabled="busy || !canResearch(g) || !lab || live.genes[g] >= geneCap(g, lab) || !canAfford(g)" @click="go(g)">
           {{ live.genes[g] >= GENES[g].maxLevel ? 'Voll entwickelt'
             : live.genes[g] >= geneCap(g, lab) ? `Genlabor ${Math.ceil((live.genes[g] + 1) / 2)} nötig`
             : 'Erforschen' }}
@@ -115,4 +134,8 @@ h4 { font-family: var(--display); }
 .glist li strong { font-family: var(--display); font-weight: 600; }
 .glist button { border-radius: 10px; padding: 7px; font-weight: 600; }
 .glist button:not(:disabled) { background: linear-gradient(100deg, rgba(127,227,255,0.22), rgba(169,155,255,0.22) 55%, rgba(255,155,230,0.2)); border-color: rgba(170,200,255,0.55); }.glist li { --acc: #7dffb0; }
+.queue.q2 { margin-top: 6px; border-color: rgba(255,155,230,0.45); }
+.queue .slot { font-size: 10px; letter-spacing: 0.5px; text-transform: uppercase; color: #ffb8ee; margin-right: 4px; }
+.slot2 { display: flex; align-items: center; gap: 8px; font-size: 11.5px; color: #bdf4ff; margin: 6px 0 8px; padding: 6px 8px; border-radius: 12px; border: 1px dashed rgba(127,227,255,0.35); }
+.slot2 span { flex: 1; } .slot2 button { white-space: nowrap; border-radius: 9px; padding: 5px 8px; font-size: 11.5px; }
 </style>

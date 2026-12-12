@@ -16,8 +16,10 @@ export const claimMinigame = onCall(async (req) => {
   let written: ReturnType<typeof stateFields> | null = null
   await db.runTransaction(async (tx) => {
     const now = Date.now()
-    const { doc, state } = await loadPlayer(tx, uid, now, req)
     const today = dayOf(now)
+    const topRef = db.doc(`minigameTop/${today}`)
+    const topSnap = await tx.get(topRef)
+    const { doc, state } = await loadPlayer(tx, uid, now, req)
     const m = (doc as typeof doc & { minigame?: MinigameState }).minigame
     if (playsLeft(m, today) <= 0) throw new HttpsError('failed-precondition', 'Für heute sind alle Runden gespielt. Morgen geht es weiter!')
     if (m && now - m.lastAt < MINIGAME_SECONDS * 1000 + MINIGAME_COOLDOWN_MS - 20_000) throw new HttpsError('failed-precondition', 'Kurz durchatmen – die nächste Runde geht gleich.')
@@ -32,6 +34,12 @@ export const claimMinigame = onCall(async (req) => {
       ...written,
       minigame: { day: today, plays: (m?.day === today ? m.plays : 0) + 1, lastAt: now },
     })
+    // Tagesbestenliste (beste Runde je Kommandant, Top 10)
+    const s = Math.min(MINIGAME_MAX_SCORE, Math.floor(score))
+    const list = ((topSnap.data()?.list ?? []) as { uid: string; name: string; score: number }[]).filter((e) => e.uid !== uid || e.score > s)
+    if (!list.some((e) => e.uid === uid)) list.push({ uid, name: doc.name, score: s })
+    list.sort((a, b) => b.score - a.score)
+    tx.set(topRef, { day: today, list: list.slice(0, 10) })
   })
   return { ok: true, reward: out, state: written }
 })

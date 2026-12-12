@@ -4,7 +4,7 @@ import { api, errMsg } from '../firebase'
 import { toast } from '../toast'
 import { sfx } from '../sound'
 
-const props = defineProps<{ kind: 'build' | 'build2' | 'research' | 'units'; index?: number; cost?: number; chronit: number; speed?: boolean; refund?: number }>()
+const props = defineProps<{ kind: 'build' | 'build2' | 'research' | 'research2' | 'units'; index?: number; cost?: number; chronit: number; speed?: boolean; refund?: number }>()
 const busy = ref(false)
 const confirm = ref(false)
 const error = ref('')

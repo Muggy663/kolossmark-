@@ -14,7 +14,7 @@ import * as logger from 'firebase-functions/logger'
 import { makePlayerColossus, colossusPos, dist, HOUR, WORLD_SEED, type Colossus, type Vec } from '../../src/shared/world'
 import {
   newPlayerState, startBuild, orderUnits, startResearch, BUILDING_KEYS, RESOURCE_KEYS, resolve, isOverloaded,
-  cancelBuild, cancelResearch, cancelUnits, speedUp, speedCost, repairedShips, buySlot2, SLOT2_COST, sonarRange, type SpeedKind,
+  cancelBuild, cancelResearch, cancelUnits, speedUp, speedCost, repairedShips, buySlot2, SLOT2_COST, buyLab2, LAB2_COST, sonarRange, type SpeedKind,
   type BuildingKey, type PlayerState, type Resources,
 } from '../../src/shared/economy'
 import {
@@ -45,6 +45,8 @@ export * from './community'
 export * from './quests'
 export * from './admin'
 export * from './minigame'
+export * from './colonies'
+export * from './market'
 export * from './trade'
 export * from './protection'
 export { registerPush } from './push'
@@ -172,12 +174,12 @@ export const cancelQueue = onCall(async (req) => {
   const uid = requireAuth(req)
   const kind = String(req.data?.kind ?? '')
   const index = Number(req.data?.index ?? 0)
-  if (!['build', 'build2', 'research', 'units'].includes(kind)) throw new HttpsError('invalid-argument', 'Unbekannter Auftrag.')
+  if (!['build', 'build2', 'research', 'research2', 'units'].includes(kind)) throw new HttpsError('invalid-argument', 'Unbekannter Auftrag.')
   let written: ReturnType<typeof stateFields> | null = null
   await db.runTransaction(async (tx) => {
     const now = Date.now()
     const { state } = await loadPlayer(tx, uid, now, req)
-    const r = kind === 'build' || kind === 'build2' ? cancelBuild(state, now, kind === 'build2') : kind === 'research' ? cancelResearch(state, now) : cancelUnits(state, index, now)
+    const r = kind === 'build' || kind === 'build2' ? cancelBuild(state, now, kind === 'build2') : kind === 'research' || kind === 'research2' ? cancelResearch(state, now, kind === 'research2') : cancelUnits(state, index, now)
     if (r === 'none') throw new HttpsError('failed-precondition', 'Da läuft nichts, was man abbrechen könnte.')
     tx.update(playerRef(uid), (written = stateFields(r)))
   })
@@ -197,11 +199,24 @@ export const buyBuildSlot = onCall(async (req) => {
   return { ok: true, state: written }
 })
 
+/** Zweiten Forschungsplatz für 24 h mit Chronit freischalten. */
+export const buyLabSlot = onCall(async (req) => {
+  const uid = requireAuth(req)
+  let written: ReturnType<typeof stateFields> | null = null
+  await db.runTransaction(async (tx) => {
+    const { state } = await loadPlayer(tx, uid, Date.now(), req)
+    const r = buyLab2(state, Date.now())
+    if (r === 'chronit') throw new HttpsError('failed-precondition', `Dafür brauchst du ${LAB2_COST} Chronit.`)
+    tx.update(playerRef(uid), (written = stateFields(r)))
+  })
+  return { ok: true, state: written }
+})
+
 /** Mit Chronit sofort fertigstellen. */
 export const speedUpQueue = onCall(async (req) => {
   const uid = requireAuth(req)
   const kind = String(req.data?.kind ?? '') as SpeedKind
-  if (!['build', 'build2', 'research', 'units'].includes(kind)) throw new HttpsError('invalid-argument', 'Unbekannter Auftrag.')
+  if (!['build', 'build2', 'research', 'research2', 'units'].includes(kind)) throw new HttpsError('invalid-argument', 'Unbekannter Auftrag.')
   let paid = 0
   let written: ReturnType<typeof stateFields> | null = null
   await db.runTransaction(async (tx) => {
@@ -312,6 +327,8 @@ export const launchFleet = onCall(async (req) => {
         }
         target = BOSS_COLOSSUS
       } else if (wild) {
+        const tamed = (await tx.get(wildRef(targetId))).data()?.tamedBy as string | undefined
+        if (tamed) throw new HttpsError('failed-precondition', tamed === uid ? 'Das ist deine eigene Kolonie.' : 'Dieser Koloss ist gezähmt und gehört einem anderen Kommandanten.')
         target = wild
       } else if (isSwarm) {
         target = SWARM_COLOSSUS
@@ -625,6 +642,13 @@ async function processFleet(fleetId: string) {
       const wild = wildById.get(f.target)!
       const wSnap = await tx.get(wildRef(f.target))
       const lastRaidAt = (wSnap.data()?.lastRaidAt as number | undefined) ?? 0
+      if (wSnap.data()?.tamedBy) {
+        // Inzwischen gezähmt: kein Kampf, Flotte kehrt um
+        const rr = reports.doc()
+        tx.set(rr, { kind: 'blocked', participants: [f.owner], createdAt: f.arriveAt, attackerName: f.ownerName, defenderName: f.targetName, targetKind: 'wild', text: 'Dieser Koloss wurde inzwischen gezähmt.' })
+        sendHome(tx, fSnap.ref, f, attackerCol, { ...emptyShips(), ...f.ships }, null, null, rr.id)
+        return
+      }
       defenderArmy = wildDefense(wild)
       defenderRes = boostWild(wildResources(wild, lastRaidAt, f.arriveAt), f.arriveAt)
       applyDefender = (_end, _rebuilt, loot) => {
@@ -706,6 +730,7 @@ async function processFleet(fleetId: string) {
       tx.set(playerRef(f.owner), {
         stats: { battles: FieldValue.increment(1), ...(statKey ? { [statKey]: FieldValue.increment(1) } : {}) },
       }, { merge: true })
+      if (won && f.targetKind === 'wild') tx.set(playerRef(f.owner), { wildWins: { [f.target]: FieldValue.increment(1) } }, { merge: true })
       let daily = bumpDaily(attackerDoc?.daily, now, 'battles')
       if (statKey === 'raidsWon') daily = bumpDaily(daily, now, 'raids')
       if (statKey === 'bossHits') daily = bumpDaily(daily, now, 'boss')

@@ -14,6 +14,7 @@ import { toast } from '../toast'
 import { fmt, fmtDur, fmtClock } from '../format'
 import { totalHint, herdProjects } from '../away'
 import { SWARM_ID, SWARM_MAX_WAVES, swarmArmy, swarmReward } from '../shared/swarm'
+import { TAME_WINS, TAME_COST, colonySlots } from '../shared/colonies'
 import { herdSpeedMult } from '../shared/herds'
 
 const props = defineProps<{
@@ -21,6 +22,8 @@ const props = defineProps<{
   boss?: BossState | null; myHerdId?: string | null; myId?: string
   intel?: { intel: ScoutIntel; at: number } | null
   swarmWins?: number
+  wildWins?: number
+  tamed?: { tamedBy: string; tamedName: string } | null
 }>()
 const emit = defineEmits<{ launched: [] }>()
 
@@ -71,7 +74,20 @@ const topDamage = computed(() => {
   return Object.entries(b.damage).sort((a, c) => c[1] - a[1]).slice(0, 5)
     .map(([uid, d]) => ({ uid, name: b.names[uid] ?? '?', pct: (d / sum) * 100 }))
 })
-const canAttack = computed(() => !isBoss.value || (!!props.myHerdId && bossAlive.value))
+const canAttack = computed(() => (!isBoss.value || (!!props.myHerdId && bossAlive.value)) && !props.tamed)
+// Zähmen
+const slots = computed(() => colonySlots(props.live.buildings.nervenzentrum))
+const coloniesUsed = computed(() => props.live.colonies?.length ?? 0)
+const canTame = computed(() => isWild.value && !props.tamed && (props.wildWins ?? 0) >= TAME_WINS && coloniesUsed.value < slots.value)
+const taming = ref(false)
+async function tame() {
+  taming.value = true; error.value = ''
+  try {
+    await api.tameColossus({ wildId: props.target.id })
+    toast('🐋 Koloss gezähmt!', `${props.target.name} ist jetzt deine Kolonie und liefert Rohstoffe. Ausbauen im Tab „Bauen“.`, 'epic', 6000)
+    sfx('reward')
+  } catch (e) { error.value = errMsg(e) } finally { taming.value = false }
+}
 
 function all() { for (const k of rows.value) pick[k] = props.live.ships[k] }
 
@@ -118,6 +134,13 @@ async function launch() {
       <p v-if="!myHerdId" class="need">🐋 Nur Mitglieder einer Herde können den Urkoloss angreifen.</p>
     </div>
 
+    <!-- Kolonie / Zähmung -->
+    <div v-if="tamed" class="colony">🐋 Gezähmt – Kolonie von <b>{{ tamed.tamedName }}</b>. Kolonien kann man nicht überfallen.</div>
+    <div v-else-if="isWild" class="tame">
+      <div class="tbar"><span>Zähmung: {{ Math.min(wildWins ?? 0, TAME_WINS) }}/{{ TAME_WINS }} Siege</span><i :style="{ width: Math.min(1, (wildWins ?? 0) / TAME_WINS) * 100 + '%' }" /></div>
+      <p class="thint">Nach {{ TAME_WINS }} Siegen lässt sich der Koloss zähmen ({{ fmt(TAME_COST.res.erz) }} Erz · {{ fmt(TAME_COST.res.kristall) }} Kristall · {{ fmt(TAME_COST.res.plasma) }} Plasma · ✴ {{ TAME_COST.splitter }} · 🔮 {{ TAME_COST.perlen }}). Kolonien: {{ coloniesUsed }}/{{ slots }} (mehr mit höherem Kolossherz).</p>
+      <button v-if="canTame" class="tamebtn" :disabled="taming" @click="tame">🐋 Koloss zähmen</button>
+    </div>
     <p v-if="known" class="intel">
       🔎 {{ known.source }}: {{ Object.entries(known.army).filter(([, n]) => n).map(([k, n]) => `${fmt(n as number)}× ${UNITS[k as keyof typeof UNITS].name}`).join(', ') || 'keine Abwehr' }}
     </p>
@@ -186,6 +209,13 @@ async function launch() {
 .go:disabled { opacity: 0.4; }
 .err { margin: 0; color: #ff8a8a; }
 .ok { margin: 0; color: #7dffb0; }
+.colony { background: rgba(201,182,255,0.12); border: 1px solid rgba(201,182,255,0.45); border-radius: 12px; padding: 8px; margin-bottom: 6px; font-size: 12px; }
+.tame { border: 1px dashed rgba(125,255,176,0.4); border-radius: 12px; padding: 7px 8px; margin-bottom: 6px; display: grid; gap: 4px; }
+.tbar { position: relative; height: 18px; border-radius: 9px; background: rgba(255,255,255,0.06); overflow: hidden; font-size: 11px; display: flex; align-items: center; padding: 0 8px; }
+.tbar span { position: relative; z-index: 1; }
+.tbar i { position: absolute; left: 0; top: 0; bottom: 0; background: linear-gradient(90deg, rgba(125,255,176,0.45), rgba(127,227,255,0.45)); }
+.thint { margin: 0; font-size: 11px; color: var(--muted); }
+.tamebtn { padding: 7px !important; font-weight: 700; color: #04140b !important; border: none !important; background: linear-gradient(100deg, #7dffb0, #7fe3ff) !important; border-radius: 10px; }
 .swarm { background: linear-gradient(135deg, rgba(120,20,90,0.35), rgba(30,10,40,0.4)); border: 1px solid rgba(255,58,208,0.4); border-radius: 12px; padding: 8px; margin-bottom: 6px; }
 .swarm .lore { margin: 0 0 4px; font-size: 11.5px; color: #ffc4f0; }
 .boss { display: grid; gap: 5px; }

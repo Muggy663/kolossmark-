@@ -52,6 +52,16 @@ export interface ChangelogEntry { version: string; date: string; items: string[]
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.14.0', date: '2026-12-12',
+    items: [
+      '🐋 Kolonien: Besiege einen wilden Koloss 3-mal und zähme ihn. Er zieht weiter seine Bahn, liefert rund um die Uhr Rohstoffe und lässt sich bis Stufe 12 ausbauen (Plätze ab Kolossherz 3, 5, 8, 12)',
+      'Gezähmte Kolosse stehen auf der Karte als „Kolonie von …“ und können nicht mehr überfallen werden',
+      '⚖ Spielermarkt im Handel-Reiter: Angebote einstellen, annehmen, zurückziehen – Ware liegt in Treuhand, 5 % Gebühr, keine Wucher- oder Geschenkpreise',
+      '🧬 Zweiter Forschungsplatz für 24 h gegen 35 Chronit: zwei Gene gleichzeitig',
+      '✨ Splitterjagd mit Tagesbestenliste',
+    ],
+  },
+  {
     version: '0.13.0', date: '2026-12-12',
     items: [
       '🧊 3D-Stadtansicht: dein Koloss als drehbares 3D-Modell mit wachsenden Gebäuden, Hologramm-Baustellen und kreisenden Schiffen (Umschalter 2D/3D)',

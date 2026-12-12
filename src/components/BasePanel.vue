@@ -28,6 +28,7 @@ import { speedCost, refundShare, isOverloaded, OVERLOAD_DECAY, hasSlot2, SLOT2_C
 import TradeTab from './TradeTab.vue'
 import TipBox from './TipBox.vue'
 import { planetsNear, traitOf } from '../shared/planets'
+import { TAME_WINS, COLONY_MAX_LEVEL, colonySlots, colonyOutput, colonyTotal, colonyUpgradeCost } from '../shared/colonies'
 import { GOODS, GOOD_KEYS } from '../shared/frontier'
 import { kolossTier, buildingCap, BUILDING_UNLOCK } from '../shared/economy'
 // Hauptgebäude zuerst
@@ -66,6 +67,8 @@ const prod = computed(() => {
   const p = baseProduction(props.live.buildings)
   const g = productionMult(props.live.genes)
   for (const k of RESOURCE_KEYS) p[k] *= factors.value[k] * g
+  const col = colonyTotal(props.live.colonies)
+  for (const k of RESOURCE_KEYS) p[k] += col[k]
   return p
 })
 const cap = computed(() => capacity(props.live.buildings.lager))
@@ -102,6 +105,10 @@ async function buySlot() {
   error.value = ''; busy.value = true
   try { await api.buyBuildSlot(); toast('⧗ Zweiter Bauplatz', `Für ${SLOT2_HOURS} h kannst du zwei Gebäude gleichzeitig bauen.`, 'success', 3500) }
   catch (e) { error.value = errMsg(e) } finally { busy.value = false }
+}
+async function upColony(id: string) {
+  error.value = ''; busy.value = true
+  try { await api.upgradeColony({ id }); sfx('build') } catch (e) { error.value = errMsg(e) } finally { busy.value = false }
 }
 const nearPlanets = computed(() => planetsNear(props.colossus, props.now))
 const fillOf = (k: (typeof RESOURCE_KEYS)[number]) => Math.min(1, props.live.res[k] / Math.max(1, cap.value))
@@ -281,6 +288,24 @@ watch(() => UNIT_KEYS.map(unitCount), (now, old) => {
           </button>
         </li>
       </ul>
+      <h4 class="colh">🐋 Kolonien <span>{{ live.colonies?.length ?? 0 }}/{{ colonySlots(live.buildings.nervenzentrum) }}</span></h4>
+      <p v-if="!live.colonies?.length" class="colhint">
+        Besiege einen wilden Koloss {{ TAME_WINS }}-mal, dann kannst du ihn im Zielfenster zähmen. Kolonien ziehen ihre eigene Bahn
+        und liefern rund um die Uhr Rohstoffe. Erste Kolonie ab Kolossherz 3, weitere ab 5, 8 und 12.
+      </p>
+      <ul v-else class="clist">
+        <li v-for="c in live.colonies" :key="c.id">
+          <div class="head"><strong class="bname"><span class="bico">🐋</span>{{ c.name }}</strong><span class="lvl">Stufe {{ c.level }}<small> / {{ Math.min(COLONY_MAX_LEVEL, live.buildings.nervenzentrum + 2) }}</small></span></div>
+          <p class="effect"><span class="now">+{{ fmt(colonyOutput(c).erz) }} Erz · +{{ fmt(colonyOutput(c).kristall) }} Kristall · +{{ fmt(colonyOutput(c).plasma) }} Plasma /h</span></p>
+          <template v-if="c.level < Math.min(COLONY_MAX_LEVEL, live.buildings.nervenzentrum + 2)">
+            <p class="effect"><span class="arrow">➜</span><span class="up">+{{ fmt(colonyOutput({ ...c, level: c.level + 1 }).erz) }} Erz/h</span></p>
+            <div class="cost">
+              <span v-for="k in RESOURCE_KEYS" :key="k" :class="k" :style="{ opacity: live.res[k] >= colonyUpgradeCost(c.level + 1)[k] ? 1 : 0.45 }">{{ labels[k] }} {{ fmt(colonyUpgradeCost(c.level + 1)[k]) }}</span>
+            </div>
+            <button :disabled="busy || RESOURCE_KEYS.some((k) => live.res[k] < colonyUpgradeCost(c.level + 1)[k])" @click="upColony(c.id)">Kolonie ausbauen (sofort)</button>
+          </template>
+        </li>
+      </ul>
       <p v-if="error" class="err">{{ error }}</p>
     </template>
     <GenomeTab v-else-if="tab === 'genom'" :live="live" :now="now" />
@@ -373,6 +398,12 @@ h2 { font-size: 17px; }
 :deep(button:disabled) { opacity: 0.4; cursor: default; }
 .err { color: #ff8a8a; }
 /* ───── Look 2030 ───── */
+.colh { margin: 14px 0 6px; font-family: var(--display); color: #c9b6ff; display: flex; justify-content: space-between; }
+.colh span { font-size: 11px; color: var(--muted); font-family: var(--font); }
+.colhint { font-size: 12px; color: var(--muted); margin: 0; }
+.clist { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; }
+.clist li { --acc: #c9b6ff; position: relative; border-radius: 14px; padding: 10px 11px; background: linear-gradient(160deg, rgba(60,40,120,0.4), rgba(10,14,34,0.55)); border: 1px solid rgba(201,182,255,0.3); }
+.clist button { width: 100%; border-radius: 10px; padding: 7px; font-weight: 600; }
 .viewwrap { position: relative; }
 .dim { position: absolute; top: 8px; right: 8px; z-index: 2; font-size: 11px; font-weight: 700; padding: 3px 9px; border-radius: 9px; background: rgba(8,12,30,0.75); border-color: rgba(170,200,255,0.45); }
 .base { background: linear-gradient(160deg, rgba(20,26,60,0.72), rgba(8,11,28,0.82)); backdrop-filter: blur(18px) saturate(1.5); -webkit-backdrop-filter: blur(18px) saturate(1.5);

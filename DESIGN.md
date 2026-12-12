@@ -31,11 +31,15 @@ Stadtansicht im 2030-Look (antippbar), Basisfenster überarbeitet, Systemereigni
 8 Schiffe und 5 Türme, Gene als Voraussetzung, 4 neue Gene, zweiter Bauplatz (Chronit), Piratenschwarm (`swarm.ts`),
 Minispiel Splitterjagd (`minigame.ts`), Planeten-Besonderheiten (`planets.ts`), Sonar (`sonarScan`), Flotten-Abbruch.
 
+## Neu in v0.14
+Kolonien (`colonies.ts`, `tameColossus`, `upgradeColony`; Feld `colonies` im Spielstand, `wildWins`, `world/seraph7/wild/{id}.tamedBy`),
+Spielermarkt (`market.ts`, Sammlung `market`, Treuhand, Preisgrenzen 40–250 % des Grundwerts), zweiter Forschungsplatz, Splitterjagd-Bestenliste (`minigameTop/{tag}`).
+
 ## Roadmap (Stand v0.13)
-1. **Kolosse zähmen (Kolonien)** – nächster großer Baustein. Plan: wilder Koloss nach 3 Siegen + „Zähmungskern“ (Urkern + 10 Splitter)
+1. ~~**Kolosse zähmen (Kolonien)**~~ – Grundversion in v0.14 (Produktion + Ausbau). Offen: eigene Gebäude/Flotten je Kolonie, Kolonie als Startpunkt. Plan: wilder Koloss nach 3 Siegen + „Zähmungskern“ (Urkern + 10 Splitter)
    übernehmen; `players/{uid}/colonies/{id}` mit eigenem PlayerState; Umschalter im Basisfenster; Anzahl durch Kolossherz-Rang begrenzt.
-2. **Forschungs-Zweitplatz** gegen Chronit (wie Bauplatz) und **Ausrüstung** für Schiffe (Module: Panzerplatten, Triebwerke, Frachtnetze).
-3. **Spielermarkt** an den Stationen (Angebote, Gebühr an Nomaden, nur Rohstoffe und Güter).
+2. ~~**Forschungs-Zweitplatz**~~ (v0.14). Offen: **Ausrüstung** für Schiffe (Module: Panzerplatten, Triebwerke, Frachtnetze).
+3. ~~**Spielermarkt**~~ (v0.14) an den Stationen (Angebote, Gebühr an Nomaden, nur Rohstoffe und Güter).
 4. **Bosse mit Stufen** – mehrere Urkolosse; Belohnung skaliert mit Herdengröße.
 5. **Weitere Systeme** – Sprungtor, eigenes Seed, langsame Reise ganzer Herden.
 6. Weitere Minispiele (z. B. „Strömungsrennen“, Kristall-Puzzle) und tägliche Bestenliste der Splitterjagd.
