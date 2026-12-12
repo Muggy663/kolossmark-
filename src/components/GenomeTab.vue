@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { GENES, GENE_KEYS, geneCost, geneTime, geneCap, type GeneKey } from '../shared/genome'
-import { RESOURCE_KEYS, WORLD_SPEED, type PlayerState } from '../shared/economy'
+import { RESOURCE_KEYS, WORLD_SPEED, speedCost, refundShare, type PlayerState } from '../shared/economy'
+import QueueActions from './QueueActions.vue'
 import { api, errMsg } from '../firebase'
 import { RES_LABEL, fmt, fmtDur } from '../format'
 
@@ -38,6 +39,7 @@ const progress = computed(() => {
       {{ GENES[live.research.gene].icon }} {{ GENES[live.research.gene].name }} → Stufe {{ live.research.level }}
       <strong>{{ fmtDur(live.research.finishAt - now) }}</strong>
       <div class="pbar"><div class="pfill" :style="{ width: progress * 100 + '%' }" /></div>
+      <QueueActions kind="research" :cost="speedCost(live, 'research', now)" :chronit="live.chronit" :refund="refundShare(live, 'research', 0, now)" />
     </div>
 
     <ul class="glist">

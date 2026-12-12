@@ -31,7 +31,7 @@ export async function computeRankings(): Promise<Rankings> {
     db.collection('players').get(), worldRef.collection('colossi').get(), db.collection('herds').get(),
   ])
   const cols = new Map(colossi.docs.map((d) => [d.id, d.data() as Colossus]))
-  const list: (RankPlayer & { herdId: string | null })[] = []
+  const list: (RankPlayer & { herdId: string | null; active: boolean; herz: number })[] = []
   for (const p of players.docs) {
     const doc = p.data() as PlayerDoc & { stats?: { raidsWon?: number } }
     const col = cols.get(p.id)
@@ -39,6 +39,7 @@ export async function computeRankings(): Promise<Rankings> {
     const sc = playerScore(resolve(doc, col, belts, now))
     list.push({
       uid: p.id, name: doc.name, colossus: col.name, herdTag: col.herdTag ?? null, herdId: doc.herdId ?? null,
+      active: (doc.lastUpdate ?? 0) > now - 3 * 24 * 3_600_000, herz: doc.buildings.nervenzentrum ?? 1,
       score: sc.total, build: sc.build, genes: sc.genes, army: sc.army, raids: doc.stats?.raidsWon ?? 0,
     })
   }
@@ -46,11 +47,14 @@ export async function computeRankings(): Promise<Rankings> {
   const herdList: RankHerd[] = herds.docs.map((h) => {
     const d = h.data() as Herd
     const score = list.filter((p) => p.herdId === h.id).reduce((a, p) => a + p.score, 0) + (d.bossKills ?? 0) * 100
+    const mem = list.filter((p) => p.herdId === h.id)
+    // Kennzahlen für Herden-Empfehlungen direkt an der Herde speichern
+    void h.ref.update({ stats: { score, active: mem.filter((m) => m.active).length, topHerz: Math.max(1, ...mem.map((m) => m.herz)), at: now } })
     return { id: h.id, name: d.name, tag: d.tag, members: d.memberCount, score, bossKills: d.bossKills ?? 0 }
   }).sort((a, b) => b.score - a.score)
   const r: Rankings = {
     updatedAt: now,
-    players: list.slice(0, 100).map(({ herdId: _h, ...p }) => p),
+    players: list.slice(0, 100).map(({ herdId: _h, active: _a, herz: _z, ...p }) => p),
     herds: herdList.slice(0, 50),
   }
   await rankingsRef.set(r)

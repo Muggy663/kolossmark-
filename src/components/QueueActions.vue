@@ -1,0 +1,49 @@
+<script setup lang="ts">
+import { ref } from 'vue'
+import { api, errMsg } from '../firebase'
+import { toast } from '../toast'
+import { sfx } from '../sound'
+
+const props = defineProps<{ kind: 'build' | 'research' | 'units'; index?: number; cost?: number; chronit: number; speed?: boolean; refund?: number }>()
+const busy = ref(false)
+const confirm = ref(false)
+const error = ref('')
+
+async function doSpeed() {
+  busy.value = true; error.value = ''
+  try {
+    await api.speedUpQueue({ kind: props.kind })
+    sfx('done')
+    toast('⧗ Beschleunigt!', `${props.cost} Chronit eingesetzt – sofort fertig.`, 'success', 3000)
+  } catch (e) { error.value = errMsg(e) } finally { busy.value = false }
+}
+async function cancel() {
+  if (!confirm.value) { confirm.value = true; setTimeout(() => { confirm.value = false }, 3000); return }
+  busy.value = true; error.value = ''
+  try {
+    await api.cancelQueue({ kind: props.kind, index: props.index ?? 0 })
+    toast('Auftrag abgebrochen', `${Math.round((props.refund ?? 0) * 100)} % der Kosten wurden erstattet.`, 'info', 3000)
+  } catch (e) { error.value = errMsg(e) } finally { busy.value = false; confirm.value = false }
+}
+</script>
+
+<template>
+  <div class="qa">
+    <button v-if="props.speed !== false && cost" class="sp" :disabled="busy || chronit < cost" :title="chronit < cost ? `Du hast ${chronit} Chronit` : 'Sofort fertigstellen'" @click="doSpeed">
+      ⧗ Sofort <b>{{ cost }}</b>
+    </button>
+    <button class="cx" :class="{ sure: confirm }" :disabled="busy" @click="cancel">{{ confirm ? `Abbrechen? +${Math.round((refund ?? 0) * 100)} % zurück` : '✕' }}</button>
+    <span v-if="error" class="err">{{ error }}</span>
+  </div>
+</template>
+
+<style scoped>
+.qa { display: flex; gap: 5px; align-items: center; margin-top: 6px; flex-wrap: wrap; }
+.qa button { padding: 3px 9px; font-size: 12px; border-radius: 7px; }
+.sp { border-color: rgba(120, 220, 255, 0.7) !important; color: #c8f3ff !important;
+  background: linear-gradient(90deg, rgba(40, 120, 200, 0.45), rgba(80, 60, 200, 0.45)) !important; }
+.sp b { margin-left: 3px; }
+.cx { color: #ffb0b0 !important; border-color: rgba(255, 106, 106, 0.5) !important; }
+.cx.sure { background: rgba(140, 20, 30, 0.6) !important; }
+.err { font-size: 11px; color: #ff8a8a; }
+</style>

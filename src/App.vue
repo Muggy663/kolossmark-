@@ -1,19 +1,25 @@
-<script setup lang="ts">
+﻿<script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { onAuthStateChanged, signOut, sendEmailVerification, type User } from 'firebase/auth'
 import {
-  collection, doc, limit, onSnapshot, orderBy, query, where, type Unsubscribe,
+  collection, doc, getDocFromServer, limit, onSnapshot, orderBy, query, where, type Unsubscribe,
 } from 'firebase/firestore'
-import { api, auth, db, errMsg, SESSION_ID, DEVICE, sessionLost } from './firebase'
+import { api, auth, db, errMsg, SESSION_ID, DEVICE, sessionLost, afterMutation } from './firebase'
 import { APP_VERSION } from './version'
 import CommunityModal from './components/CommunityModal.vue'
 import ToastHost from './components/ToastHost.vue'
 import { toast } from './toast'
+import { Building2, Siren, MessageSquareHeart, Trophy, Volume2, VolumeX, Music, ShieldCheck, MailCheck, CircleHelp, LogOut, Bell, BellOff } from 'lucide-vue-next'
+import { notifyOn, enableNotifications, disableNotifications, registerSW, scheduleUpcoming, localNotify, type Upcoming } from './notify'
+import { BUILDINGS } from './shared/economy'
+import { GENES } from './shared/genome'
+import { UNITS } from './shared/units'
 import { soundOn, ambientOn, toggleSound, setAmbient } from './sound'
 import TutorialOverlay from './components/TutorialOverlay.vue'
 import MissionTracker from './components/MissionTracker.vue'
 import RankingModal from './components/RankingModal.vue'
 import AdminModal from './components/AdminModal.vue'
+import ProtectionModal from './components/ProtectionModal.vue'
 import type { DailyState } from './shared/daily'
 import { emptyStats, type PlayerStats, type QuestContext } from './shared/quests'
 import { tutorial, startTutorial } from './tutorial'
@@ -37,6 +43,7 @@ type PlayerDoc = PlayerState & {
   quests?: string[]
   stats?: Partial<PlayerStats>
   daily?: DailyState | null
+  shieldCooldownUntil?: number
 }
 
 const { belts } = generateSystem(WORLD_SEED)
@@ -52,11 +59,21 @@ const replay = ref<Report | null>(null)
 const herd = ref<Herd | null>(null)
 let unsubHerd: Unsubscribe = () => {}
 const showBase = ref(true)
+const mapRef = ref<InstanceType<typeof StarMap> | null>(null)
+// Auf kleinen Bildschirmen ist immer nur ein großes Fenster offen
+const isSmall = () => window.innerWidth <= 760 || window.innerHeight <= 520
+let baseBeforeSelect: boolean | null = null
+function onSelect(c: Colossus | null) {
+  if (!isSmall()) return
+  if (c && baseBeforeSelect === null) { baseBeforeSelect = showBase.value; showBase.value = false }
+  else if (!c && baseBeforeSelect !== null) { showBase.value = baseBeforeSelect; baseBeforeSelect = null }
+}
 const loadError = ref('')
 const syncError = ref('')
 const now = ref(gameNow())
 const community = ref(false)
 const ranking = ref(false)
+const protOpen = ref(false)
 const adminOpen = ref(false)
 const isAdmin = ref(false)
 const needsVerify = ref(false)
@@ -65,7 +82,7 @@ async function verifyEmail() {
   await sendEmailVerification(auth.currentUser)
   toast('📧 Bestätigungs-E-Mail gesendet', 'Klicke auf den Link in der Mail, melde dich danach ab und wieder an.', 'info', 9000)
 }
-const ALPHA_KEY = 'km-alpha-ack-0.9'
+const ALPHA_KEY = 'km-alpha-ack-0.10'
 const alphaAck = ref(localStorage.getItem(ALPHA_KEY) === '1')
 function ackAlpha(withTutorial = false) {
   localStorage.setItem(ALPHA_KEY, '1'); alphaAck.value = true
@@ -78,8 +95,10 @@ const boss = computed(() => effectiveBoss(bossRaw.value, now.value))
 const claimed = ref(false)
 async function claim() {
   try {
-    await api.claimSession({ device: DEVICE })
+    const r = await api.claimSession({ device: DEVICE })
     claimed.value = true
+    const b = r.data.bonus
+    if (b) toast(`🔥 Tagesserie: ${b.streak} ${b.streak === 1 ? 'Tag' : 'Tage'}`, `Willkommen zurück! +${b.chronit} Chronit · +${b.erz.toLocaleString('de-DE')} Erz`, 'epic', 6000)
     api.adminStatus().then((r) => { isAdmin.value = r.data.admin; needsVerify.value = !!r.data.needsVerify }).catch(() => {})
     sessionLost.value = false
   } catch (e) { syncError.value = errMsg(e) }
@@ -99,7 +118,29 @@ watch(user, (u) => {
   playerLoaded.value = false
   colossi.value = []; ownFleets.value = []; incomingFleets.value = []; reports.value = []
   claimed.value = false
+  if (u) subscribe(u)
+})
+
+/** Spielstand direkt vom Server holen (falls die Live-Verbindung hängt). */
+async function refreshPlayer() {
+  const u = user.value
   if (!u) return
+  try {
+    const s = await getDocFromServer(doc(db, 'players', u.uid))
+    if (s.exists()) player.value = s.data() as PlayerDoc
+  } catch { /* offline */ }
+}
+afterMutation.push(() => { void refreshPlayer() })
+
+// Nach Rückkehr in die App (Handy) Live-Verbindungen neu aufbauen
+let hiddenAt = 0
+function onVisibility() {
+  if (document.hidden) { hiddenAt = Date.now(); return }
+  if (user.value && Date.now() - hiddenAt > 5000) { stopListeners(); subscribe(user.value); void refreshPlayer() }
+}
+document.addEventListener('visibilitychange', onVisibility)
+
+function subscribe(u: User) {
   const onErr = (e: Error) => { loadError.value = e.message }
   unsubs.push(onSnapshot(doc(db, 'players', u.uid), (s) => {
     player.value = s.exists() ? (s.data() as PlayerDoc) : null
@@ -124,7 +165,7 @@ watch(user, (u) => {
     orderBy('createdAt', 'desc'), limit(25)), (s) => {
     reports.value = s.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<Report, 'id'>) }))
   }, onErr))
-})
+}
 
 const fleets = computed(() => [...ownFleets.value, ...incomingFleets.value.filter((f) => f.owner !== user.value?.uid)])
 const myColossus = computed(() => colossi.value.find((c) => c.id === user.value?.uid) ?? null)
@@ -154,13 +195,38 @@ const questCtx = computed<QuestContext | null>(() => live.value
 const nextIncoming = computed(() => incomingFleets.value
   .filter((f) => f.status === 'outbound').sort((a, b) => a.arriveAt - b.arriveAt)[0] ?? null)
 
+// ── Benachrichtigungen ──
+void registerSW()
+async function toggleNotify() {
+  if (notifyOn.value) { disableNotifications(); toast('🔕 Benachrichtigungen aus', '', 'info', 2500); return }
+  const msg = await enableNotifications()
+  if (msg) toast('🔔 Benachrichtigungen', msg, 'info', 9000)
+  else toast('🔔 Benachrichtigungen an', 'Du wirst informiert, wenn Bauten fertig sind oder Angriffe drohen.', 'success', 4000)
+}
+// Fertigstellungen und Ankünfte planen (Meldung nur, wenn der Tab im Hintergrund ist)
+watch(() => {
+  const s = live.value
+  if (!s) return [] as Upcoming[]
+  const list: Upcoming[] = []
+  if (s.queue) list.push({ at: s.queue.finishAt, title: '🏗 Ausbau fertig', body: ` Stufe `, tag: 'build' })
+  if (s.research) list.push({ at: s.research.finishAt, title: '🧬 Forschung fertig', body: ` Stufe `, tag: 'research' })
+  const last = s.unitQueue[s.unitQueue.length - 1]
+  if (last) list.push({ at: last.startAt + last.count * last.unitMs, title: '🐣 Zucht abgeschlossen', body: `× `, tag: 'units' })
+  for (const f of ownFleets.value) list.push({ at: f.nextAt, title: f.status === 'returning' ? '🛬 Flotte zurück' : '✈ Flotte am Ziel', body: f.targetName, tag: 'fleet-' + f.id })
+  for (const f of incomingFleets.value) if (f.status === 'outbound' && f.owner !== user.value?.uid) list.push({ at: f.arriveAt - 10 * 60_000, title: '⚠ Einschlag in 10 Minuten', body: ` greift an`, tag: 'attack-' + f.id })
+  return list
+}, (list) => scheduleUpcoming(list, gameNow()), { deep: true })
+
 // Neue Angriffe sofort melden
 watch(() => incomingFleets.value.filter((f) => f.status === 'outbound').map((f) => f.id).join(), (ids, old) => {
   if (old === undefined || !ids) return
   const fresh = ids.split(',').filter((id) => !old.split(',').includes(id))
   for (const id of fresh) {
     const f = incomingFleets.value.find((x) => x.id === id)
-    if (f) toast('⚠ Angriff im Anflug!', `${f.ownerName} greift an – Einschlag in ${fmtDur(f.arriveAt - gameNow())}`, 'warn', 8000)
+    if (f) {
+      toast('⚠ Angriff im Anflug!', `${f.ownerName} greift an – Einschlag in ${fmtDur(f.arriveAt - gameNow())}`, 'warn', 8000)
+      localNotify('⚠ Angriff im Anflug!', `${f.ownerName} greift an – Einschlag in ${fmtDur(f.arriveAt - gameNow())}`, 'attack')
+    }
   }
 })
 
@@ -178,7 +244,7 @@ const timer = window.setInterval(async () => {
   try { await api.sync(); syncError.value = '' } catch (e) { syncError.value = errMsg(e) } finally { syncing = false }
 }, 1000)
 
-onBeforeUnmount(() => { stopAuth(); stopListeners(); unsubHerd(); clearInterval(timer) })
+onBeforeUnmount(() => { stopAuth(); stopListeners(); unsubHerd(); clearInterval(timer); document.removeEventListener('visibilitychange', onVisibility) })
 </script>
 
 <template>
@@ -187,36 +253,42 @@ onBeforeUnmount(() => { stopAuth(); stopListeners(); unsubHerd(); clearInterval(
   <div v-else-if="loadError" class="screen"><p class="err">Fehler: {{ loadError }}</p></div>
   <div v-else-if="!playerLoaded" class="screen"><p class="loading">Lade Spielstand …</p></div>
   <JoinView v-else-if="!player" />
-  <StarMap v-else :players="colossi" :my-id="user.uid" :fleets="fleets" :my-herd-id="myHerdId" :boss="boss">
+  <StarMap v-else :players="colossi" :my-id="user.uid" :fleets="fleets" :my-herd-id="myHerdId" :boss="boss"
+    ref="mapRef" :panel-open="showBase" @select="onSelect">
     <template #toolbar>
-      <button @click="showBase = !showBase">{{ showBase ? 'Basis ✕' : 'Basis' }}</button>
-      <span v-if="nextIncoming" class="alarm">⚠ Angriff in {{ fmtDur(nextIncoming.arriveAt - now) }}</span>
+      <button :class="['tb', { on: showBase }]" title="Basis" @click="showBase = !showBase"><Building2 :size="16" /><span class="lbl">Basis</span></button>
+      <span v-if="nextIncoming" class="alarm" @click="showBase = true"><Siren :size="14" /> {{ fmtDur(nextIncoming.arriveAt - now) }}</span>
       <span v-if="syncError" class="err small">{{ syncError }}</span>
-      <button class="community" @click="community = true">💬 Feedback & Ideen</button>
-      <button title="Ranglisten" @click="ranking = true">🏆</button>
-      <button :title="soundOn ? 'Ton aus' : 'Ton an'" @click="toggleSound">{{ soundOn ? '🔊' : '🔇' }}</button>
-      <button v-if="soundOn" :class="{ amb: ambientOn }" title="Klangteppich: Gesang der Kolosse" @click="setAmbient(!ambientOn)">🎵</button>
-      <button v-if="isAdmin" class="adminbtn" title="Admin" @click="adminOpen = true">🛠</button>
-      <button v-else-if="needsVerify" class="adminbtn" title="Für Admin-Zugang E-Mail bestätigen" @click="verifyEmail">🛠 E-Mail bestätigen</button>
-      <button title="Tutorial starten" @click="showBase = true; startTutorial()">❓</button>
-      <span class="who">{{ player.name }}</span>
-      <span class="badge" title="Alpha-Version" @click="community = true">ALPHA v{{ APP_VERSION }}</span>
-      <button @click="signOut(auth)">Abmelden</button>
+      <span class="grow" />
+      <button class="tb community" title="Feedback & Ideen" @click="community = true"><MessageSquareHeart :size="16" /><span class="lbl">Feedback</span></button>
+      <button class="tb" title="Ranglisten" @click="ranking = true"><Trophy :size="16" /></button>
+      <button :class="['tb', { on: notifyOn }]" :title="notifyOn ? 'Benachrichtigungen aus' : 'Benachrichtigungen an'" @click="toggleNotify"><Bell v-if="notifyOn" :size="16" /><BellOff v-else :size="16" /></button>
+      <button class="tb" :title="soundOn ? 'Ton aus' : 'Ton an'" @click="toggleSound"><Volume2 v-if="soundOn" :size="16" /><VolumeX v-else :size="16" /></button>
+      <button v-if="soundOn" :class="['tb', 'hide-s', { amb: ambientOn }]" title="Klangteppich: Gesang der Kolosse" @click="setAmbient(!ambientOn)"><Music :size="16" /></button>
+      <button v-if="isAdmin" class="tb adminbtn" title="Admin" @click="adminOpen = true"><ShieldCheck :size="16" /></button>
+      <button v-else-if="needsVerify" class="tb adminbtn" title="Für Admin-Zugang E-Mail bestätigen" @click="verifyEmail"><MailCheck :size="16" /><span class="lbl">E-Mail bestätigen</span></button>
+      <button class="tb hide-s" title="Einführung" @click="showBase = true; startTutorial()"><CircleHelp :size="16" /></button>
+      <span class="who"><span class="avatar">{{ player.name.slice(0, 1).toUpperCase() }}</span><span class="lbl">{{ player.name }}</span></span>
+      <span class="badge hide-s" title="Alpha-Version" @click="community = true">α {{ APP_VERSION }}</span>
+      <button class="tb" title="Abmelden" @click="signOut(auth)"><LogOut :size="16" /></button>
     </template>
     <template #target="{ target }">
       <p v-if="myHerdId && target.herdId === myHerdId" class="ally">🤝 Verbündeter deiner Herde</p>
       <AttackPanel v-else-if="live && myColossus" :target="target" :home="myColossus" :live="live" :now="now"
-        :boss="boss" :my-herd-id="myHerdId" :my-id="user.uid" :intel="intelFor(target.id)" />
+        :boss="boss" :my-herd-id="myHerdId" :my-id="user.uid" :intel="intelFor(target.id)"
+        @launched="mapRef?.clearSelection()" />
     </template>
     <BasePanel v-if="showBase && myColossus && live" :live="live" :now="now" :colossus="myColossus" :belts="belts"
       :fleets="fleets" :reports="reports" :my-id="user.uid" :my-name="player.name"
-      :herd="herd" :allies="allies" @replay="replay = $event" />
+      :herd="herd" :allies="allies" :all-colossi="colossi" @replay="replay = $event" @protection="protOpen = true" />
     <MissionTracker v-if="questCtx" :ctx="questCtx" :claimed="player.quests ?? []" :uid="user.uid" :daily="player.daily" :now="now" />
   </StarMap>
   <BattleReplay v-if="replay" :key="replay.id" :report="replay" @close="replay = null" />
   <CommunityModal v-if="community && user" :my-id="user.uid" @close="community = false" />
   <RankingModal v-if="ranking && user" :my-id="user.uid" :my-herd-id="myHerdId" @close="ranking = false" />
   <AdminModal v-if="adminOpen && isAdmin" @close="adminOpen = false" />
+  <ProtectionModal v-if="protOpen && live && myColossus" :live="live" :colossus="myColossus" :now="now"
+    :cooldown-until="player?.shieldCooldownUntil" :protected-until="player?.protectedUntil" @close="protOpen = false" />
   <ToastHost />
   <TutorialOverlay v-if="user && player && alphaAck && tutorial.active && !otherDevice" :live="live" :in-herd="!!myHerdId" />
 
@@ -248,11 +320,17 @@ onBeforeUnmount(() => { stopAuth(); stopListeners(); unsubHerd(); clearInterval(
 </template>
 
 <style scoped>
-.who { margin-left: auto; color: #ffd76a; }
+.grow { flex: 1; }
+.tb { display: inline-flex; align-items: center; gap: 6px; }
+.tb.on { border-color: rgba(127,227,255,0.8) !important; box-shadow: 0 0 14px rgba(127,227,255,0.35); }
+.who { display: inline-flex; align-items: center; gap: 6px; color: var(--text); font-weight: 600; white-space: nowrap; }
+.avatar { width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; font-size: 12px; font-weight: 800; color: #0a0a18;
+  background: linear-gradient(135deg, #ffd76a, #ff8ae0); box-shadow: 0 0 10px rgba(255,190,140,0.5); }
+@media (max-width: 760px), (max-height: 520px) { .lbl, .hide-s { display: none !important; } .alarm { font-size: 12px; } }
 .community { border-color: #ff8ae0 !important; color: #ffc4f0 !important; }
 .adminbtn { border-color: #ff8a3a !important; }
 .amb { border-color: var(--violet) !important; box-shadow: 0 0 12px rgba(201,182,255,0.45); }
-.badge { font-size: 10px; letter-spacing: 1px; padding: 2px 6px; border-radius: 4px; background: linear-gradient(90deg, #7a2a6a, #3a2a7a); color: #ffd0f4; cursor: pointer; }
+.badge { font-size: 10px; letter-spacing: 1px; padding: 3px 7px; border-radius: 20px; background: linear-gradient(90deg, rgba(122,42,106,0.8), rgba(58,42,122,0.8)); color: #ffd0f4; cursor: pointer; border: 1px solid rgba(255,138,224,0.4); white-space: nowrap; }
 .lock { position: fixed; inset: 0; z-index: 40; background: rgba(2,3,10,0.8); display: flex; align-items: center; justify-content: center; padding: 16px; backdrop-filter: blur(4px); }
 .lockcard { max-width: 420px; background: #0a0f24; border: 1px solid #ffd76a; border-radius: 12px; padding: 22px; color: #dfe7ff; font: 14px system-ui; box-shadow: 0 0 50px rgba(255,215,106,0.2); display: grid; gap: 10px; }
 .lockcard h2 { margin: 0; color: #ffd76a; }
@@ -262,7 +340,7 @@ onBeforeUnmount(() => { stopAuth(); stopListeners(); unsubHerd(); clearInterval(
 .lockcard button.ghost { border-color: #3a4a8a; background: #1a2348; color: #dfe7ff; font-size: 13px; }
 .lockcard.alpha { border-color: #ff8ae0; box-shadow: 0 0 50px rgba(255,138,224,0.25); }
 .lockcard.alpha h2 { color: #ff8ae0; }
-.alarm { color: #ff6a6a; font-weight: 700; animation: blink 1s infinite alternate; }
+.alarm { color: #ff8a8a; font-weight: 700; animation: blink 1s infinite alternate; display: inline-flex; gap: 4px; align-items: center; cursor: pointer; white-space: nowrap; }
 .small { font-size: 12px; }
 .ally { color: #7dffb0; margin: 8px 0 0; }
 @keyframes blink { to { opacity: 0.5; } }

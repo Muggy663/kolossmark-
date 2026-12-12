@@ -1,12 +1,12 @@
 import { ref } from 'vue'
 import { initializeApp } from 'firebase/app'
 import { getAuth, connectAuthEmulator } from 'firebase/auth'
-import { getFirestore, connectFirestoreEmulator } from 'firebase/firestore'
+import { initializeFirestore, connectFirestoreEmulator } from 'firebase/firestore'
 import { getFunctions, connectFunctionsEmulator, httpsCallable } from 'firebase/functions'
 import { setServerTime } from './clock'
 
 // Öffentliche Web-Konfiguration (kein Geheimnis, Zugriff wird über Security Rules geregelt).
-const app = initializeApp({
+export const app = initializeApp({
   apiKey: 'AIzaSyCY8J75upznAhp_UGtWM1-sktcd2Ws-_Cg',
   authDomain: 'kolossmark.firebaseapp.com',
   projectId: 'kolossmark',
@@ -16,7 +16,11 @@ const app = initializeApp({
 })
 
 export const auth = getAuth(app)
-export const db = getFirestore(app)
+// Long-Polling-Erkennung: stabiler in Mobilfunknetzen und nach App-Wechseln
+export const db = initializeFirestore(app, { experimentalAutoDetectLongPolling: true })
+
+/** Wird nach jeder erfolgreichen Server-Aktion aufgerufen (Spielstand nachladen). */
+export const afterMutation: Array<() => void> = []
 const functions = getFunctions(app, 'europe-west3')
 
 // Lokale Entwicklung gegen Emulatoren: `npm run dev:local` (Vite-Modus "emu")
@@ -41,6 +45,7 @@ function fn<Req extends object | void, Res>(name: string) {
       const r = await callable({ ...(data ?? {}), session: SESSION_ID })
       const serverNow = (r.data as { now?: number } | null)?.now
       if (typeof serverNow === 'number') setServerTime(serverNow, t0, Date.now())
+      if (name !== 'adminStatus' && name !== 'adminListChats') afterMutation.forEach((h) => h())
       return r
     } catch (e) {
       if (String((e as Error).message).startsWith('SESSION:')) sessionLost.value = true
@@ -51,9 +56,17 @@ function fn<Req extends object | void, Res>(name: string) {
 
 export const api = {
   joinWorld: fn<{ name: string; colossusName: string }, { ok: true }>('joinWorld'),
-  claimSession: fn<{ device: string }, { ok: true; now: number }>('claimSession'),
+  claimSession: fn<{ device: string }, { ok: true; now: number; bonus: { streak: number; chronit: number; erz: number } | null }>('claimSession'),
   build: fn<{ building: string }, { ok: true }>('build'),
   research: fn<{ gene: string }, { ok: true }>('research'),
+  inviteToHerd: fn<{ name: string }, { ok: true }>('inviteToHerd'),
+  answerInvite: fn<{ herdId: string; accept: boolean }, { ok: true }>('answerInvite'),
+  registerPush: fn<{ token: string }, { ok: true }>('registerPush'),
+  buyShield: fn<{ hours: number }, { ok: true; until: number }>('buyShield'),
+  startCloak: fn<void, { ok: true }>('startCloak'),
+  endCloak: fn<void, { ok: true }>('endCloak'),
+  cancelQueue: fn<{ kind: string; index?: number }, { ok: true }>('cancelQueue'),
+  speedUpQueue: fn<{ kind: string }, { ok: true; paid: number }>('speedUpQueue'),
   claimQuest: fn<{ id: string }, { ok: true }>('claimQuest'),
   claimDaily: fn<{ id: string }, { ok: true }>('claimDaily'),
   adminStatus: fn<void, { admin: boolean; needsVerify?: boolean }>('adminStatus'),

@@ -59,40 +59,91 @@ export function sfx(kind: Sfx) {
   } catch { /* Audio nicht verfügbar */ }
 }
 
-// Ambient: tiefer, langsam atmender Klangteppich ("Gesang der Kolosse")
+// Ambient-Musik: langsame Akkordflächen, pentatonische Melodie mit Echo, gelegentlicher Walgesang.
+// Alles in Echtzeit synthetisiert – keine Dateien, keine Lizenzfragen.
 let amb: { stop: () => void } | null = null
+const CHORDS = [
+  [57, 60, 64, 67],   // Am7
+  [53, 57, 60, 64],   // Fmaj7
+  [48, 52, 55, 59],   // Cmaj7
+  [55, 59, 62, 66],   // G(maj7)
+]
+const SCALE = [69, 72, 74, 76, 79, 81, 84]   // A-Moll-Pentatonik
+const mtof = (m: number) => 440 * Math.pow(2, (m - 69) / 12)
+
 export function setAmbient(on: boolean) {
   ambientOn.value = on
   localStorage.setItem('km-ambient', on ? '1' : '0')
   if (!on) { amb?.stop(); amb = null; return }
   if (amb) return
   const c = ac()
-  const out = c.createGain(); out.gain.value = 0; out.connect(master!)
-  out.gain.linearRampToValueAtTime(0.25, c.currentTime + 4)
-  const oscs = [55, 82.4, 110, 164.8].map((f, i) => {
-    const o = c.createOscillator(); o.type = i % 2 ? 'triangle' : 'sine'; o.frequency.value = f
-    const g = c.createGain(); g.gain.value = 0.12 / (i + 1)
-    const lfo = c.createOscillator(); lfo.frequency.value = 0.05 + i * 0.03
-    const lg = c.createGain(); lg.gain.value = 0.06 / (i + 1)
-    lfo.connect(lg); lg.connect(g.gain)
-    o.connect(g); g.connect(out); o.start(); lfo.start()
-    return [o, lfo]
-  })
-  // gelegentlicher Walgesang
-  const song = window.setInterval(() => {
+  const out = c.createGain(); out.gain.value = 0
+  out.gain.linearRampToValueAtTime(0.9, c.currentTime + 3)
+  // Hall/Echo: Feedback-Delay mit Tiefpass
+  const delay = c.createDelay(2); delay.delayTime.value = 0.42
+  const fb = c.createGain(); fb.gain.value = 0.45
+  const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 2200
+  delay.connect(lp); lp.connect(fb); fb.connect(delay)
+  const wet = c.createGain(); wet.gain.value = 0.5
+  lp.connect(wet); wet.connect(out)
+  out.connect(master!)
+  const timers: number[] = []
+  const nodes: AudioScheduledSourceNode[] = []
+
+  function pad(notes: number[], dur: number) {
+    const t = c.currentTime
+    for (const n of notes) {
+      for (const det of [-6, 6]) {
+        const o = c.createOscillator(); o.type = 'sawtooth'; o.frequency.value = mtof(n - 12); o.detune.value = det
+        const f = c.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 700; f.Q.value = 0.7
+        const g = c.createGain(); g.gain.setValueAtTime(0, t)
+        g.gain.linearRampToValueAtTime(0.022, t + dur * 0.35)
+        g.gain.linearRampToValueAtTime(0, t + dur * 1.05)
+        o.connect(f); f.connect(g); g.connect(out); g.connect(delay)
+        o.start(t); o.stop(t + dur * 1.1); nodes.push(o)
+      }
+    }
+  }
+  function note(m: number, at: number) {
+    const t = c.currentTime + at
+    const o = c.createOscillator(); o.type = 'triangle'; o.frequency.value = mtof(m)
+    const g = c.createGain(); g.gain.setValueAtTime(0, t)
+    g.gain.linearRampToValueAtTime(0.07, t + 0.03); g.gain.exponentialRampToValueAtTime(0.0001, t + 2.2)
+    o.connect(g); g.connect(out); g.connect(delay)
+    o.start(t); o.stop(t + 2.3); nodes.push(o)
+  }
+  function bass(m: number, dur: number) {
+    const t = c.currentTime
+    const o = c.createOscillator(); o.type = 'sine'; o.frequency.value = mtof(m - 24)
+    const g = c.createGain(); g.gain.setValueAtTime(0, t)
+    g.gain.linearRampToValueAtTime(0.12, t + 1.5); g.gain.linearRampToValueAtTime(0, t + dur)
+    o.connect(g); g.connect(out); o.start(t); o.stop(t + dur + 0.1); nodes.push(o)
+  }
+
+  let step = 0
+  const BAR = 8   // Sekunden pro Akkord
+  const loop = () => {
     if (!ambientOn.value) return
-    const base = 180 + Math.random() * 120
-    tone(base, 2.8, { type: 'sine', to: base * (0.6 + Math.random() * 0.8), vol: 0.05, attack: 0.8 })
-  }, 9000)
+    const chord = CHORDS[step % CHORDS.length]
+    pad(chord, BAR); bass(chord[0], BAR)
+    // 3–5 Melodietöne pro Takt, zufällig aus der Pentatonik
+    const n = 3 + Math.floor(Math.random() * 3)
+    for (let i = 0; i < n; i++) note(SCALE[Math.floor(Math.random() * SCALE.length)], 0.5 + i * (BAR / n) + Math.random() * 0.4)
+    // Walgesang alle paar Takte
+    if (step % 3 === 2) tone(200 + Math.random() * 120, 3.5, { type: 'sine', to: 120 + Math.random() * 160, vol: 0.06, attack: 1 })
+    step++
+  }
+  loop()
+  timers.push(window.setInterval(loop, BAR * 1000))
   amb = {
     stop: () => {
+      timers.forEach(clearInterval)
+      out.gain.cancelScheduledValues(c.currentTime)
       out.gain.linearRampToValueAtTime(0, c.currentTime + 1.5)
-      setTimeout(() => oscs.flat().forEach((o) => o.stop()), 1600)
-      clearInterval(song)
+      setTimeout(() => { nodes.forEach((o) => { try { o.stop() } catch { /* schon beendet */ } }); out.disconnect() }, 1700)
     },
   }
 }
-
 export function toggleSound() {
   soundOn.value = !soundOn.value
   localStorage.setItem('km-sound', soundOn.value ? '1' : '0')

@@ -20,6 +20,9 @@ import { alliesInRange, RESONANCE_RANGE, type Herd } from '../shared/herds'
 import { productionFactors } from '../shared/economy'
 import { productionMult, rangeBonus, stormResist, GENES, GENE_KEYS } from '../shared/genome'
 import GenomeTab from './GenomeTab.vue'
+import QueueActions from './QueueActions.vue'
+import { Shield, CloudFog, Hammer, Dna, Rocket, Navigation, ScrollText, Scale, Users } from 'lucide-vue-next'
+import { speedCost, refundShare, isOverloaded, OVERLOAD_DECAY } from '../shared/economy'
 import TradeTab from './TradeTab.vue'
 import { GOODS, GOOD_KEYS } from '../shared/frontier'
 import { kolossTier, buildingCap, BUILDING_UNLOCK } from '../shared/economy'
@@ -29,9 +32,10 @@ const BUILDING_ORDER = ['nervenzentrum', 'erzbohrer', 'kristallsieb', 'plasmazap
 const props = defineProps<{
   live: PlayerState; now: number; colossus: Colossus; belts: Belt[]
   fleets: Fleet[]; reports: Report[]; myId: string; myName: string
-  herd: Herd | null; allies: Colossus[]
+  herd: Herd | null; allies: Colossus[]; allColossi: Colossus[]
 }>()
-defineEmits<{ replay: [r: Report] }>()
+defineEmits<{ replay: [r: Report]; protection: [] }>()
+const shieldOn = computed(() => (props.colossus.shieldUntil ?? 0) > props.now)
 
 type Tab = 'bau' | 'genom' | 'werft' | 'flotten' | 'berichte' | 'handel' | 'herde'
 const compact = ref(localStorage.getItem('km-compact') === '1')
@@ -59,6 +63,7 @@ const prod = computed(() => {
   return p
 })
 const cap = computed(() => capacity(props.live.buildings.lager))
+const overloaded = computed(() => isOverloaded(props.live))
 const resoPct = computed(() => Math.round((factors.value.reso - 1) * 100))
 const stormShelter = computed(() => alliesInRange(props.colossus, props.allies, props.now, range.value).length)
 const incomingCount = computed(() => props.fleets.filter((f) => f.target === props.myId && f.status === 'outbound').length)
@@ -131,7 +136,10 @@ watch(() => UNIT_KEYS.map(unitCount), (now, old) => {
           <span v-if="tier.next" class="rankbar"><i :style="{ width: tierProgress * 100 + '%' }" /></span>
         </div>
       </div>
-      <button class="fold" :title="compact ? 'Ansicht ausklappen' : 'Ansicht einklappen'" @click="toggleCompact">{{ compact ? '▾' : '▴' }}</button>
+      <button :class="['protbtn', { on: shieldOn || live.cloakedSince }]" title="Schutz: Schildkuppel und Tarnnebel" @click="$emit('protection')">
+        <Shield v-if="!live.cloakedSince" :size="15" /><CloudFog v-else :size="15" />
+      </button>
+      <button class="fold" :title="compact ? 'Ansicht ausklappen' : 'Ansicht einklappen'" @click="toggleCompact">{{ compact ? '▴' : '▾' }}</button>
     </div>
     <ColossusView v-show="!compact" ref="view" :live="live" :hue="colossus.hue" :now="now" :storm="factors.storm" />
     <p class="sub">
@@ -147,24 +155,25 @@ watch(() => UNIT_KEYS.map(unitCount), (now, old) => {
     <div class="res">
       <div v-for="k in RESOURCE_KEYS" :key="k" :class="['r', k]">
         <span class="n">{{ labels[k] }}</span>
-        <span class="v" :class="{ full: live.res[k] >= cap }">{{ fmt(live.res[k]) }}</span>
+        <span class="v" :class="{ full: live.res[k] >= cap, over: live.res[k] > cap * 1.001 }">{{ fmt(live.res[k]) }}</span>
         <span class="p">+{{ fmt(prod[k]) }}/h</span>
       </div>
-      <div class="cap">Lager: {{ fmt(cap) }}
+      <div v-if="overloaded" class="overwarn">⚠ Überladen! Der Überschuss verdunstet ({{ OVERLOAD_DECAY * 100 }} %/h) und lockt Piraten an. Ausgeben, handeln oder Frachtgewölbe ausbauen.</div>
+      <div class="cap">Lager: {{ fmt(cap) }} <span class="chronit" title="Chronit: Zeitwährung zum Beschleunigen. Gibt es für Missionen.">⧗ {{ live.chronit }}</span>
         <span v-for="g in GOOD_KEYS" v-show="live.goods[g]" :key="g" class="goodpill" :title="GOODS[g].name">{{ GOODS[g].icon }} {{ live.goods[g] }}</span>
       </div>
     </div>
 
     <nav class="tabs">
-      <button data-tab="bau" :class="{ on: tab === 'bau' }" @click="tab = 'bau'"><i>🏗</i>Bauen</button>
-      <button data-tab="genom" :class="{ on: tab === 'genom', glow: !!live.research }" @click="tab = 'genom'"><i>🧬</i>Genom</button>
-      <button data-tab="werft" :class="{ on: tab === 'werft' }" @click="tab = 'werft'"><i>🚀</i>Werft</button>
+      <button data-tab="bau" :class="{ on: tab === 'bau' }" @click="tab = 'bau'"><i><Hammer :size="16" /></i>Bauen</button>
+      <button data-tab="genom" :class="{ on: tab === 'genom', glow: !!live.research }" @click="tab = 'genom'"><i><Dna :size="16" /></i>Genom</button>
+      <button data-tab="werft" :class="{ on: tab === 'werft' }" @click="tab = 'werft'"><i><Rocket :size="16" /></i>Werft</button>
       <button data-tab="flotten" :class="{ on: tab === 'flotten', alarm: incomingCount }" @click="tab = 'flotten'">
-        <i>✈</i>Flotten<span v-if="ownCount || incomingCount" class="badge">{{ incomingCount ? '⚠' + incomingCount : ownCount }}</span>
+        <i><Navigation :size="16" /></i>Flotten<span v-if="ownCount || incomingCount" class="badge">{{ incomingCount ? '⚠' + incomingCount : ownCount }}</span>
       </button>
-      <button data-tab="berichte" :class="{ on: tab === 'berichte' }" @click="tab = 'berichte'"><i>📜</i>Berichte</button>
-      <button data-tab="handel" :class="{ on: tab === 'handel' }" @click="tab = 'handel'"><i>⚖</i>Handel</button>
-      <button data-tab="herde" :class="{ on: tab === 'herde' }" @click="tab = 'herde'"><i>🐋</i>Herde</button>
+      <button data-tab="berichte" :class="{ on: tab === 'berichte' }" @click="tab = 'berichte'"><i><ScrollText :size="16" /></i>Berichte</button>
+      <button data-tab="handel" :class="{ on: tab === 'handel' }" @click="tab = 'handel'"><i><Scale :size="16" /></i>Handel</button>
+      <button data-tab="herde" :class="{ on: tab === 'herde' }" @click="tab = 'herde'"><i><Users :size="16" /></i>Herde</button>
     </nav>
 
     <template v-if="tab === 'bau'">
@@ -172,6 +181,7 @@ watch(() => UNIT_KEYS.map(unitCount), (now, old) => {
         🏗 {{ BUILDINGS[live.queue.building].name }} → Stufe {{ live.queue.level }}
         <strong>{{ fmtDur(live.queue.finishAt - now) }}</strong>
         <div class="pbar"><div class="pfill" :style="{ width: queueProgress * 100 + '%' }" /></div>
+        <QueueActions kind="build" :cost="speedCost(live, 'build', now)" :chronit="live.chronit" :refund="refundShare(live, 'build', 0, now)" />
       </div>
       <ul class="blist">
         <li v-for="b in BUILDING_ORDER" :key="b" :class="{ launch: launching?.b === b, active: live.queue?.building === b, heart: b === 'nervenzentrum' }">
@@ -209,7 +219,7 @@ watch(() => UNIT_KEYS.map(unitCount), (now, old) => {
     <FleetList v-else-if="tab === 'flotten'" :fleets="fleets" :my-id="myId" :now="now" :live="live" />
     <TradeTab v-else-if="tab === 'handel'" :live="live" :colossus="colossus" :now="now" />
     <HerdTab v-else-if="tab === 'herde'" :herd="herd" :my-id="myId" :my-name="myName" :live="live"
-      :colossus="colossus" :allies="allies" :now="now" />
+      :colossus="colossus" :allies="allies" :now="now" :all-colossi="allColossi" />
     <ReportList v-else :reports="reports" :my-name="myName" @open="$emit('replay', $event)" />
   </aside>
 </template>
@@ -224,7 +234,11 @@ h2 { margin: 0; color: #ffd76a; letter-spacing: 1px; }
 .rankbar { display: inline-block; width: 60px; height: 4px; border-radius: 2px; background: rgba(201,182,255,0.2); overflow: hidden; }
 .rankbar i { display: block; height: 100%; background: linear-gradient(90deg, #8a6aff, #ff8ae0); }
 .fold { padding: 2px 9px !important; font-size: 14px; }
+.titlebar > button { flex: 0 0 auto; }
+.protbtn { padding: 4px 7px !important; margin-left: auto; display: grid; place-items: center; }
+.protbtn.on { color: #9fe8ff !important; border-color: rgba(127,227,255,0.8) !important; box-shadow: 0 0 14px rgba(127,227,255,0.45) !important; }
 .goodpill { margin-left: 6px; color: #e0d4ff; }
+.chronit { margin-left: 8px; color: #9fe8ff; font-weight: 700; text-shadow: 0 0 8px rgba(120,220,255,0.6); }
 .lvl small { opacity: 0.5; }
 .blist li.heart { border: 1px solid rgba(255,215,106,0.35); background: linear-gradient(135deg, rgba(80,60,10,0.4), rgba(30,40,80,0.45)); }
 .blist button.main { border-color: #ffd76a; color: #ffd76a; }
@@ -233,7 +247,10 @@ h2 { margin: 0; color: #ffd76a; letter-spacing: 1px; }
 .res { display: grid; gap: 4px; margin-bottom: 10px; }
 .r { display: grid; grid-template-columns: 70px 1fr auto; gap: 6px; }
 .v { font-weight: 600; text-align: right; }
-.v.full { color: #ff8a8a; }
+.v.full { color: #ffb38a; }
+.v.over { color: #ff5a5a; animation: overPulse 1s infinite alternate; }
+@keyframes overPulse { to { text-shadow: 0 0 10px #ff3a3a; } }
+.overwarn { font-size: 11.5px; color: #ffc0c0; background: rgba(150,20,30,0.35); border: 1px solid rgba(255,90,90,0.5); border-radius: 8px; padding: 5px 7px; }
 .p { opacity: 0.7; font-size: 12px; }
 .cap { font-size: 12px; opacity: 0.6; }
 .erz .n, span.erz { color: #e0a878; }
@@ -241,7 +258,7 @@ h2 { margin: 0; color: #ffd76a; letter-spacing: 1px; }
 .plasma .n, span.plasma { color: #ff8ae0; }
 .tabs { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; margin-bottom: 10px; position: sticky; top: -12px; background: rgba(8,12,28,0.95); padding: 4px 0; z-index: 1; }
 .tabs button { padding: 3px 0 4px; font-size: 9.5px; display: grid; justify-items: center; gap: 1px; position: relative; }
-.tabs button i { font-style: normal; font-size: 15px; line-height: 1; }
+.tabs button i { font-style: normal; line-height: 0; display: grid; place-items: center; height: 17px; }
 .tabs button.glow { border-color: rgba(125,255,176,0.6); box-shadow: 0 0 8px rgba(125,255,176,0.3); }
 .tabs .badge { position: absolute; top: -4px; right: -3px; background: #3a4a8a; border-radius: 6px; padding: 0 3px; font-size: 9px; }
 .stormwarn { margin: -6px 0 10px; font-size: 12px; color: #c9a8ff; background: rgba(120,60,200,0.18); border: 1px solid rgba(180,140,255,0.5); border-radius: 6px; padding: 5px 7px; animation: stormPulse 1.4s infinite alternate; }
@@ -285,8 +302,12 @@ h2 { font-size: 17px; }
 .blist button { width: 100%; }
 :deep(button:disabled) { opacity: 0.4; cursor: default; }
 .err { color: #ff8a8a; }
-@media (max-width: 700px) {
-  .base { top: auto; left: 6px; right: 6px; width: auto; height: 46vh; bottom: 6px; transition: height .3s; }
-  .base.compact { height: 30vh; }
+@media (max-width: 760px) {
+  .base { top: auto; left: 6px; right: 6px; width: auto; height: 46vh; bottom: 6px; transition: height .3s; padding: 10px; }
+  .base.compact { height: 32vh; }
+}
+@media (max-height: 520px) {
+  .base { top: 46px; bottom: 6px; left: 6px; right: auto; width: 46vw; height: auto; padding: 10px; }
+  .base.compact { height: auto; }
 }
 </style>

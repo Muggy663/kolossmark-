@@ -4,7 +4,7 @@ import {
   QUESTS, TUTORIAL, STORY, currentTutorial, currentStory, isDone, rewardText, type Quest, type QuestContext,
 } from '../shared/quests'
 import {
-  dailyList, dailyState, dailyReward, nextReset, canReroll, DAILY_BONUS, type DailyDef, type DailyState,
+  dailyList, dailyState, dailyReward, dailyChronit, nextReset, canReroll, DAILY_BONUS, type DailyDef, type DailyState,
 } from '../shared/daily'
 import { api, errMsg } from '../firebase'
 import { toast } from '../toast'
@@ -13,6 +13,8 @@ import { fmtDur } from '../format'
 const props = defineProps<{ ctx: QuestContext; claimed: string[]; uid: string; daily: DailyState | null | undefined; now: number }>()
 
 const open = ref(false)
+// Auf dem Handy startet der Tracker als schmale Leiste
+const mini = ref(window.innerWidth <= 760 || window.innerHeight <= 520)
 const busy = ref('')
 const error = ref('')
 const burst = ref(0)
@@ -100,8 +102,19 @@ watch(() => tut.value && isDone(tut.value, props.ctx), (d, old) => {
 </script>
 
 <template>
-  <div :class="['mt', { open, ready: readyCount > 0, flash: justDone }]">
+  <div :class="['mt', { open, mini, ready: readyCount > 0, flash: justDone }]">
     <div :key="burst" class="burst" />
+    <!-- Schmale Leiste (Handy) -->
+    <div v-if="mini" class="pill" @click="mini = false">
+      <span class="pl">📋</span>
+      <span class="pt">{{ tut ? tut.title : story ? story.title : 'Missionen' }}</span>
+      <span v-if="tut" class="pg">{{ prog(tut) }}</span>
+      <span v-else-if="story" class="pg">{{ prog(story) }}</span>
+      <span v-if="readyCount" class="badge">🎁 {{ readyCount }}</span>
+      <span class="chev">▸</span>
+    </div>
+    <template v-else>
+    <button class="minbtn" title="Einklappen" @click="mini = true; open = false">–</button>
 
     <!-- Einweisung (Pflicht) -->
     <div v-if="tut" class="cur">
@@ -145,13 +158,13 @@ watch(() => tut.value && isDone(tut.value, props.ctx), (d, old) => {
             <p class="desc">{{ d.desc }}</p>
             <div class="bar"><div :style="{ width: dCount(d) / d.goal * 100 + '%' }" /></div>
             <div class="row">
-              <span class="rw">🎁 {{ rewardText(dailyReward(ctx.s)) }}</span>
+              <span class="rw">🎁 {{ rewardText({ ...dailyReward(ctx.s), chronit: dailyChronit() }) }}</span>
               <span v-if="dClaimed(d.id)" class="got">✓</span>
               <button v-else-if="dDone(d)" class="claim sm" :disabled="!!busy" @click="claimD(d.id, d.title)">Abholen</button>
             </div>
           </div>
           <div :class="['chest', { ready: bonusReady, got: dClaimed(DAILY_BONUS) }]">
-            🧰 Tagestruhe ({{ dailies.filter((d) => dClaimed(d.id)).length }}/3): {{ rewardText(dailyReward(ctx.s, true)) }}
+            🧰 Tagestruhe ({{ dailies.filter((d) => dClaimed(d.id)).length }}/3): {{ rewardText({ ...dailyReward(ctx.s, true), chronit: dailyChronit(true) }) }}
             <button v-if="bonusReady" class="claim sm" :disabled="!!busy" @click="claimD(DAILY_BONUS, 'Truhe')">Öffnen</button>
             <span v-else-if="dClaimed(DAILY_BONUS)" class="got">✓</span>
           </div>
@@ -172,6 +185,7 @@ watch(() => tut.value && isDone(tut.value, props.ctx), (d, old) => {
           <li v-if="!free.length" class="empty">Alle Missionen erfüllt. Neue folgen!</li>
         </ul>
       </template>
+    </template>
     </template>
     <p v-if="error" class="err">{{ error }}</p>
   </div>
@@ -226,10 +240,19 @@ button { background: linear-gradient(180deg, rgba(40,52,110,0.85), rgba(22,30,70
 .chest.ready { border-style: solid; border-color: #7dffb0; animation: glow 1s infinite alternate; }
 .chest.got { opacity: 0.5; }
 .dice { border-color: #c9b6ff; color: #e0d4ff; font-size: 12px; }
-@media (max-width: 700px) {
-  .mt { top: 96px; bottom: auto; left: 6px; right: 6px; width: auto; padding: 7px 10px; }
+.minbtn { position: absolute; top: 4px; right: 6px; width: 22px !important; height: 22px; padding: 0 !important; line-height: 1; border-radius: 6px; z-index: 2; }
+.mt.mini { padding: 6px 10px; cursor: pointer; }
+.pill { display: flex; align-items: center; gap: 7px; white-space: nowrap; overflow: hidden; }
+.pill .pt { font-weight: 600; overflow: hidden; text-overflow: ellipsis; flex: 1; }
+@media (max-width: 760px) {
+  .mt { top: 100px; bottom: auto; left: 6px; right: 54px; width: auto; padding: 7px 10px; }
   .mt.open { max-height: 45vh; }
   .cur .rw, .story .lore { display: none; }
+}
+@media (max-height: 520px) {
+  .mt { top: 46px; bottom: auto; left: auto; right: 6px; width: 46vw; }
+  .mt.mini { width: auto; max-width: 46vw; }
+  .mt.open, .mt:not(.mini) { max-height: calc(100vh - 110px); overflow-y: auto; }
   .desc { margin-bottom: 4px; }
 }
 </style>

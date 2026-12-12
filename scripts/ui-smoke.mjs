@@ -89,8 +89,9 @@ async function desktop() {
   const cbox = await page.locator('.wrap > canvas').boundingBox()
   await page.mouse.move(cbox.x + cbox.width * 0.6, cbox.y + cbox.height * 0.5)
   for (let i = 0; i < 9; i++) { await page.mouse.wheel(0, 300); await page.waitForTimeout(60) }
-  await page.selectOption('.top select', '600')
-  await page.waitForSelector('.stormchip.active', { timeout: 50000 })
+  await page.selectOption('.top select', '3600')
+  await page.waitForSelector('.stormchip.active', { timeout: 40000 })
+  await page.selectOption('.top select', '60')
   await page.waitForTimeout(2500)
   await shot(page, 'desktop-s1-storm')
   console.log(`[desktop] Sturm: ${(await page.textContent('.stormchip'))?.trim()}`)
@@ -117,7 +118,7 @@ async function desktop() {
   await page.waitForSelector('.queue', { timeout: 10000 })
   await shot(page, 'desktop-2-werft')
 
-  await page.click('text=Basis ✕')
+  await page.click('button[title="Basis"]')
   await page.mouse.wheel(0, 600)
   await page.waitForTimeout(400)
   const found = await selectTarget(page)
@@ -127,7 +128,9 @@ async function desktop() {
   await page.waitForTimeout(300)
   await shot(page, 'desktop-3-attack')
   await page.click('text=⚔ Angriff starten')
-  await page.waitForSelector('text=Flotte gestartet!', { timeout: 10000 })
+  await page.waitForSelector('text=Flotte gestartet', { timeout: 10000 })
+  await page.waitForSelector('.panel', { state: 'detached', timeout: 5000 })
+  console.log('[desktop] Zielfenster nach Start geschlossen: true')
   await page.waitForTimeout(1200)
   await shot(page, 'desktop-4-fleet')
 
@@ -135,7 +138,7 @@ async function desktop() {
   const fl = await adb.collection('fleets').where('owner', '==', uid).get()
   const past = Date.now() - 1000
   await fl.docs[0].ref.update({ arriveAt: past, nextAt: past })
-  await page.click('text=Basis')
+  await page.click('button[title="Basis"]')
   await page.click('nav.tabs >> text=Berichte')
   await page.waitForSelector('.rlist li', { timeout: 20000 })
   await shot(page, 'desktop-5-reports')
@@ -168,7 +171,7 @@ async function desktop() {
   console.log(`[desktop] Herde: ${(await page.textContent('.herd h3'))?.trim()}`)
 
   // Community-Tafel
-  await page.click('text=💬 Feedback & Ideen')
+  await page.click('button[title="Feedback & Ideen"]')
   await page.click('text=＋ Neuer Beitrag')
   await page.fill('.form input[placeholder="Kurzer Titel"]', 'Kolosse sollen singen')
   await page.fill('.form textarea', 'Ein Gesang, der Verbündete herbeiruft. Wäre episch!')
@@ -188,6 +191,12 @@ async function desktop() {
   await shot(page, 'desktop-13-daily')
   console.log(`[desktop] Tagesmissionen: ${await page.locator('.mt .dq').count()}`)
   await page.click('.mt .head')
+
+  // Schutz
+  await page.click('button.protbtn')
+  await page.waitForSelector('text=Schutz deines Kolosses', { timeout: 5000 })
+  await shot(page, 'desktop-15-protection')
+  await page.click('.modal .x')
 
   // Rangliste
   await page.click('button[title="Ranglisten"]')
@@ -214,6 +223,24 @@ async function desktop() {
   await page.close()
 }
 
+async function landscape() {
+  const page = await browser.newPage({ viewport: { width: 844, height: 390 }, isMobile: true, hasTouch: true })
+  await joinGame(page, 'quer')
+  await page.waitForTimeout(1500)
+  await shot(page, 'quer-1-game')
+  // Ziel antippen: Basis macht Platz, Zielfenster rechts
+  const box = await page.locator('.wrap > canvas').boundingBox()
+  let found = false
+  for (let y = 0.2; y < 0.95 && !found; y += 0.06) for (let x = 0.5; x < 0.95 && !found; x += 0.05) {
+    await page.mouse.click(box.x + box.width * x, box.y + box.height * y)
+    found = (await page.locator('.panel h3').count()) > 0
+  }
+  await page.waitForTimeout(400)
+  await shot(page, 'quer-2-target')
+  console.log(`[quer] Ziel gewählt: ${found}, Basis sichtbar: ${await page.locator('aside.base').count() > 0}`)
+  await page.close()
+}
+
 async function mobile() {
   const page = await browser.newPage({ viewport: { width: 390, height: 844 } })
   await joinGame(page, 'mobile')
@@ -228,6 +255,7 @@ async function mobile() {
 try {
   await desktop()
   await mobile()
+  await landscape()
 } catch (e) {
   errors.push(`Abbruch: ${e.message}`)
 } finally {

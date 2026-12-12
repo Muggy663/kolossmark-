@@ -27,7 +27,7 @@ export interface Quest {
   hint?: string               // Tipp, wo man es macht
   target?: string             // CSS-Selektor zum Hervorheben
   progress: (c: QuestContext) => [number, number]
-  reward: Partial<Resources> & { ships?: Partial<Ships> }
+  reward: Partial<Resources> & { ships?: Partial<Ships>; chronit?: number }
 }
 
 const lvl = (k: keyof PlayerState['buildings'], n: number) => (c: QuestContext): [number, number] => [Math.min(c.s.buildings[k] ?? 0, n), n]
@@ -100,6 +100,10 @@ export const QUESTS: Quest[] = [
   { id: 'f_def20', chain: 'frei', title: 'Stachelpanzer', desc: 'Besitze 20 Stacheltürme.', progress: (c) => [Math.min(c.s.defense.stachel, 20), 20], reward: { erz: 4000, kristall: 2000 } },
 ]
 
+// Jede Mission bringt zusätzlich Chronit (Zeitwährung zum Beschleunigen)
+const CHRONIT_BY_CHAIN: Record<Quest['chain'], number> = { einweisung: 5, story: 12, frei: 15 }
+for (const q of QUESTS) q.reward.chronit ??= CHRONIT_BY_CHAIN[q.chain]
+
 export const QUEST_BY_ID = new Map(QUESTS.map((q) => [q.id, q]))
 export const TUTORIAL = QUESTS.filter((q) => q.chain === 'einweisung')
 export const STORY = QUESTS.filter((q) => q.chain === 'story')
@@ -143,5 +147,6 @@ export function rewardText(r: Quest['reward']): string {
   if (r.plasma) parts.push(`${n(r.plasma)} Plasma`)
   const names: Record<string, string> = { jaeger: 'Schwarmjäger', frachter: 'Frachtlarve', lanze: 'Lanzenkreuzer', spaeher: 'Späherdrohne' }
   for (const [k, v] of Object.entries(r.ships ?? {})) if (v) parts.push(`${v}× ${names[k]}`)
+  if (r.chronit) parts.push(`⧗ ${r.chronit} Chronit`)
   return parts.join(' · ')
 }

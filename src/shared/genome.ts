@@ -1,7 +1,7 @@
 // Genom-Forschung: Der Koloss selbst verändert sich. Jede Gensequenz hat Stufen.
 import { HOUR } from './world'
 
-export type GeneKey = 'stoffwechsel' | 'brutinstinkt' | 'panzerhaut' | 'sternenstrom' | 'schwarmsinn' | 'sturmhaut'
+export type GeneKey = 'stoffwechsel' | 'brutinstinkt' | 'panzerhaut' | 'sternenstrom' | 'schwarmsinn' | 'sturmhaut' | 'spaehsinn'
 export type Genes = Record<GeneKey, number>
 
 export interface GeneDef {
@@ -34,6 +34,10 @@ export const GENES: Record<GeneKey, GeneDef> = {
     name: 'Schwarmsinn', icon: '📡', desc: 'Spürt Verbündete auf größere Entfernung.',
     effect: (l) => `+${l * 40} Resonanzreichweite`, baseCost: { erz: 200, kristall: 400, plasma: 200 }, maxLevel: 10,
   },
+  spaehsinn: {
+    name: 'Spähersinn', icon: '🛰', desc: 'Schärft die Sinne der Späherdrohnen: schneller und schwerer abzufangen.',
+    effect: (l) => `+${l * 12} % Drohnentempo · +${l * 10} % Spionagestärke`, baseCost: { erz: 200, kristall: 500, plasma: 150 }, maxLevel: 10,
+  },
   sturmhaut: {
     name: 'Sturmhaut', icon: '⚡', desc: 'Schützt vor den Folgen des Leerensturms.',
     effect: (l) => `−${Math.min(100, l * 15)} % Sturmschaden`, baseCost: { erz: 500, kristall: 500, plasma: 100 }, maxLevel: 7,
@@ -43,10 +47,10 @@ export const GENES: Record<GeneKey, GeneDef> = {
 export const GENE_KEYS = Object.keys(GENES) as GeneKey[]
 
 export const emptyGenes = (): Genes => ({
-  stoffwechsel: 0, brutinstinkt: 0, panzerhaut: 0, sternenstrom: 0, schwarmsinn: 0, sturmhaut: 0,
+  stoffwechsel: 0, brutinstinkt: 0, panzerhaut: 0, sternenstrom: 0, schwarmsinn: 0, sturmhaut: 0, spaehsinn: 0,
 })
 
-export interface ResearchQueue { gene: GeneKey; level: number; finishAt: number }
+export interface ResearchQueue { gene: GeneKey; level: number; finishAt: number; startAt?: number }
 
 export function geneCost(g: GeneKey, level: number) {
   const b = GENES[g].baseCost, f = Math.pow(1.8, level - 1)
@@ -68,5 +72,8 @@ export const productionMult = (g: Partial<Genes>) => 1 + (g.stoffwechsel ?? 0) *
 export const breedMult = (g: Partial<Genes>) => Math.pow(0.92, g.brutinstinkt ?? 0)
 export const hullMult = (g: Partial<Genes>) => 1 + (g.panzerhaut ?? 0) * 0.1
 export const speedMult = (g: Partial<Genes>) => 1 + (g.sternenstrom ?? 0) * 0.08
+/** Tempo-Faktor einer Flotte: reine Drohnenflüge profitieren zusätzlich vom Spähersinn. */
+export const fleetSpeedMult = (g: Partial<Genes>, droneOnly: boolean) => speedMult(g) * (droneOnly ? 1 + (g.spaehsinn ?? 0) * 0.12 : 1)
+export const scoutPower = (g: Partial<Genes>) => 1 + (g.spaehsinn ?? 0) * 0.1
 export const rangeBonus = (g: Partial<Genes>) => (g.schwarmsinn ?? 0) * 40
 export const stormResist = (g: Partial<Genes>) => Math.min(1, (g.sturmhaut ?? 0) * 0.15)

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
-import { collection, limit, onSnapshot, orderBy, query } from 'firebase/firestore'
+import { collection, limit, onSnapshot, orderBy, query, where } from 'firebase/firestore'
 import { api, db, errMsg } from '../firebase'
 import {
   HERD_COST, HERD_MAX_MEMBERS, RESONANCE_PER_ALLY, RESONANCE_MAX_ALLIES, RESONANCE_RANGE,
@@ -13,8 +13,37 @@ import HerdChat from './HerdChat.vue'
 
 const props = defineProps<{
   herd: Herd | null; myId: string; myName: string; live: PlayerState
-  colossus: Colossus; allies: Colossus[]; now: number
+  colossus: Colossus; allies: Colossus[]; now: number; allColossi: Colossus[]
 }>()
+
+// ── Empfehlungen: Stärke, aktive Mitglieder, Nähe der Bahnen ──
+type HerdStats = { score?: number; active?: number; topHerz?: number }
+const stats = (h: Herd) => ((h as Herd & { stats?: HerdStats }).stats ?? {}) as HerdStats
+/** Anteil der nächsten 24 h, in denen mindestens ein Mitglied in Resonanzreichweite schwimmt. */
+function nearness(h: Herd) {
+  const mem = props.allColossi.filter((c) => c.herdId === h.id)
+  if (!mem.length) return 0
+  let hits = 0
+  for (let i = 0; i < 24; i++) if (alliesInRange(props.colossus, mem, props.now + i * 3_600_000).length) hits++
+  return hits / 24
+}
+const ranked = computed(() => {
+  const maxScore = Math.max(1, ...list.value.map((h) => stats(h).score ?? 0))
+  return list.value.map((h) => {
+    const s = stats(h), near = nearness(h)
+    const full = h.memberCount >= HERD_MAX_MEMBERS
+    const fit = full ? -1 : ((s.score ?? 0) / maxScore) * 0.35 + Math.min(1, (s.active ?? 0) / 5) * 0.35 + near * 0.3
+    return { h, s, near, fit }
+  }).sort((a, b) => b.fit - a.fit)
+})
+
+// ── Einladungen ──
+interface Invite { herdId: string; herdName: string; tag: string; fromName: string }
+const invites = ref<Invite[]>([])
+const unsubInv = onSnapshot(query(collection(db, 'herdInvites'), where('uid', '==', props.myId)),
+  (s) => { invites.value = s.docs.map((d) => d.data() as Invite) }, () => {})
+onBeforeUnmount(() => unsubInv())
+const inviteName = ref('')
 
 const error = ref('')
 const info = ref('')
@@ -81,15 +110,35 @@ watch(() => props.herd?.description, (d) => { desc.value = d ?? '' }, { immediat
         (max. +{{ RESONANCE_PER_ALLY * RESONANCE_MAX_ALLIES * 100 }} %). Herdenmitglieder können sich nicht angreifen.
       </p>
 
+      <template v-if="invites.length">
+        <h4 class="inv">✉ Einladungen</h4>
+        <ul class="hlist">
+          <li v-for="i in invites" :key="i.herdId" class="invite">
+            <div><strong>[{{ i.tag }}] {{ i.herdName }}</strong> lädt dich ein <small>(von {{ i.fromName }})</small></div>
+            <div class="row2">
+              <button class="ok" :disabled="busy" @click="run(() => api.answerInvite({ herdId: i.herdId, accept: true }), 'Willkommen in der Herde!')">Annehmen</button>
+              <button :disabled="busy" @click="run(() => api.answerInvite({ herdId: i.herdId, accept: false }))">Ablehnen</button>
+            </div>
+          </li>
+        </ul>
+      </template>
+
       <h4>Herden im System</h4>
       <p v-if="!list.length" class="empty">Noch keine Herden. Gründe die erste!</p>
       <ul class="hlist">
-        <li v-for="h in list" :key="h.id">
-          <div class="head"><strong>[{{ h.tag }}] {{ h.name }}</strong><span>{{ h.memberCount }}/{{ HERD_MAX_MEMBERS }}</span></div>
-          <p v-if="h.description" class="d">{{ h.description }}</p>
-          <button :disabled="busy || h.memberCount >= HERD_MAX_MEMBERS"
-            @click="run(() => api.joinHerd({ herdId: h.id }), h.open ? 'Willkommen in der Herde!' : 'Anfrage gesendet. Ein Anführer muss zustimmen.')">
-            {{ h.open ? 'Beitreten' : 'Anfrage senden' }}
+        <li v-for="(r, idx) in ranked" :key="r.h.id" :class="{ rec: idx === 0 && r.fit > 0 }">
+          <span v-if="idx === 0 && r.fit > 0" class="recbadge">⭐ Empfohlen für dich</span>
+          <div class="head"><strong>[{{ r.h.tag }}] {{ r.h.name }}</strong><span>{{ r.h.memberCount }}/{{ HERD_MAX_MEMBERS }}</span></div>
+          <div class="metrics">
+            <span title="Ranglistenpunkte">🏆 {{ fmt(r.s.score ?? 0) }}</span>
+            <span title="In den letzten 3 Tagen aktiv">🟢 {{ r.s.active ?? '–' }} aktiv</span>
+            <span title="Stärkster Koloss (Kolossherz)">❤ {{ r.s.topHerz ?? '–' }}</span>
+            <span title="Wie oft Mitglieder in den nächsten 24 h in deiner Nähe schwimmen">📡 Nähe {{ Math.round(r.near * 100) }} %</span>
+          </div>
+          <p v-if="r.h.description" class="d">{{ r.h.description }}</p>
+          <button :disabled="busy || r.h.memberCount >= HERD_MAX_MEMBERS"
+            @click="run(() => api.joinHerd({ herdId: r.h.id }), r.h.open ? 'Willkommen in der Herde!' : 'Anfrage gesendet. Ein Anführer muss zustimmen.')">
+            {{ r.h.open ? 'Beitreten' : 'Anfrage senden' }}
           </button>
         </li>
       </ul>
@@ -140,6 +189,11 @@ watch(() => props.herd?.description, (d) => { desc.value = d ?? '' }, { immediat
         </ul>
       </template>
 
+      <form v-if="canManage" class="invform" @submit.prevent="run(() => api.inviteToHerd({ name: inviteName }), 'Einladung verschickt.').then(() => { inviteName = '' })">
+        <input v-model="inviteName" placeholder="Kommandant einladen (Name)" maxlength="20" />
+        <button :disabled="busy || inviteName.length < 3">✉ Einladen</button>
+      </form>
+
       <h4>Herdenchat</h4>
       <HerdChat :herd-id="herd.id" :my-id="myId" :my-name="myName" />
 
@@ -189,5 +243,13 @@ h4.warn { color: #ffb36a; }
 .settings textarea { width: 100%; box-sizing: border-box; }
 .leave { margin-top: 6px; color: #ff8a8a !important; }
 .err { color: #ff8a8a; margin: 0; }
+.hlist li { position: relative; }
+.hlist li.rec { border: 1px solid rgba(255,215,106,0.6); box-shadow: 0 0 18px rgba(255,215,106,0.18); background: linear-gradient(135deg, rgba(80,60,10,0.35), rgba(30,40,80,0.45)); }
+.recbadge { font-size: 10px; color: #ffd76a; letter-spacing: 0.5px; font-weight: 700; }
+.metrics { display: flex; flex-wrap: wrap; gap: 8px; font-size: 11px; color: var(--muted); }
+h4.inv { color: #9fe8ff; }
+.invite { border: 1px solid rgba(127,227,255,0.5); }
+.row2 { display: flex; gap: 6px; } .row2 button { flex: 1; } .row2 .ok { border-color: #7dffb0; color: #7dffb0; }
+.invform { display: flex; gap: 5px; } .invform input { flex: 1; min-width: 0; background: #0d1430; color: #fff; border: 1px solid #3a4a8a; border-radius: 6px; padding: 5px; }
 .ok { color: #7dffb0; margin: 0; }
 </style>

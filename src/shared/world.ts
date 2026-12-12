@@ -42,6 +42,8 @@ export interface Colossus {
   herdId?: string | null
   herdTag?: string | null
   protectedUntil?: number
+  shieldUntil?: number
+  cloakedSince?: number | null
 }
 
 export const HOUR = 3_600_000

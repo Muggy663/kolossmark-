@@ -1,15 +1,16 @@
 <script setup lang="ts">
 import { computed, reactive, ref } from 'vue'
-import { SHIP_KEYS, UNITS, fleetCargo, type Ships, type ShipKey } from '../shared/units'
+import { SHIP_KEYS, UNITS, fleetCargo, fleetSpeed, type Ships, type ShipKey } from '../shared/units'
 import { planFlight, wildDefense } from '../shared/missions'
 import type { Colossus } from '../shared/world'
 import type { PlayerState } from '../shared/economy'
-import { speedMult } from '../shared/genome'
+import { fleetSpeedMult } from '../shared/genome'
 import { BOSS_ID, bossHealth, bossReward, isBossAlive, type BossState } from '../shared/boss'
 import { estimateWin, type ScoutIntel } from '../shared/frontier'
 import type { Army } from '../shared/combat'
 import { api, errMsg } from '../firebase'
 import { sfx } from '../sound'
+import { toast } from '../toast'
 import { fmt, fmtDur, fmtClock } from '../format'
 
 const props = defineProps<{
@@ -35,7 +36,9 @@ const sel = computed<Ships>(() => {
   return s
 })
 const total = computed(() => SHIP_KEYS.reduce((s, k) => s + sel.value[k], 0))
-const plan = computed(() => total.value ? planFlight(props.home, props.target, sel.value, props.now, speedMult(props.live.genes)) : null)
+const sMult = computed(() => fleetSpeedMult(props.live.genes, mode.value === 'scout'))
+const speed = computed(() => Math.round(fleetSpeed(sel.value) * sMult.value))
+const plan = computed(() => total.value ? planFlight(props.home, props.target, sel.value, props.now, sMult.value) : null)
 
 /** Bekannte Abwehr: wild/Urkoloss offen, Spieler nur per Spionagebericht. */
 const known = computed<{ army: Army; source: string; genes?: PlayerState['genes'] } | null>(() => {
@@ -64,12 +67,19 @@ const canAttack = computed(() => !isBoss.value || (!!props.myHerdId && bossAlive
 
 function all() { for (const k of rows.value) pick[k] = props.live.ships[k] }
 
+// Eigener Neulingsschutz endet nur bei Angriffen auf echte Spieler
+const myProtected = computed(() => (props.home.protectedUntil ?? 0) > props.now)
+const losesProtection = computed(() => mode.value === 'attack' && !isWild.value && !isBoss.value && myProtected.value)
+const confirmLoss = ref(false)
+
 async function launch() {
+  if (losesProtection.value && !confirmLoss.value) { confirmLoss.value = true; return }
+  confirmLoss.value = false
   error.value = ''; info.value = ''; busy.value = true
   try {
     sfx('launch')
     await api.launchFleet({ target: props.target.id, ships: { ...sel.value }, mission: mode.value })
-    info.value = mode.value === 'scout' ? '🛰 Drohnen unterwegs!' : isBoss.value ? 'Die Flotte stürzt sich auf den Urkoloss!' : 'Flotte gestartet!'
+    toast(mode.value === 'scout' ? '🛰 Drohnen unterwegs' : isBoss.value ? '🔥 Auf zum Urkoloss!' : '⚔ Flotte gestartet', `Ziel: ${props.target.name} · Ankunft ${plan.value ? fmtClock(plan.value.arriveAt) : ''}`, 'success', 3500)
     for (const k of SHIP_KEYS) pick[k] = 0
     emit('launched')
   } catch (e) { error.value = errMsg(e) } finally { busy.value = false }
@@ -109,7 +119,7 @@ async function launch() {
     <p v-if="isProtected && mode === 'attack'" class="prot">🛡 Neulingsschutz bis {{ fmtClock(target.protectedUntil!) }} – Spionage ist erlaubt.</p>
     <template v-else-if="canAttack || mode === 'scout'">
       <div v-for="k in rows" :key="k" class="row">
-        <label>{{ UNITS[k].name }}</label>
+        <label>{{ UNITS[k].name }} <small class="us">➤{{ UNITS[k].speed }}</small></label>
         <input v-model.number="pick[k]" type="number" min="0" :max="live.ships[k]" />
         <span class="avail">/ {{ live.ships[k] }}</span>
       </div>
@@ -120,10 +130,15 @@ async function launch() {
         <div class="cbar"><div :style="{ width: chance * 100 + '%', background: chanceColor }" /></div>
       </div>
       <p v-if="plan" class="eta">
+        <span class="spd">➤ {{ speed }} E/h<template v-if="sMult > 1.001"> (+{{ Math.round((sMult - 1) * 100) }} % Gene)</template></span><br />
         Flugzeit {{ fmtDur(plan.arriveAt - now) }} · Ankunft {{ fmtClock(plan.arriveAt) }}<br />
         <template v-if="mode === 'attack'">Laderaum {{ fmt(fleetCargo(sel)) }}</template>
       </p>
       <p v-else-if="total" class="miss">Ziel ist mit diesem Tempo nicht innerhalb von 48 h erreichbar.</p>
+      <p v-if="losesProtection" :class="['warnprot', { loud: confirmLoss }]">
+        🛡 Achtung: Mit einem Angriff auf einen Spieler endet dein Neulingsschutz sofort.
+        <template v-if="confirmLoss"> Klicke erneut, um trotzdem anzugreifen.</template>
+      </p>
       <button class="go" :disabled="busy || !plan" @click="launch">
         {{ mode === 'scout' ? '🛰 Drohnen losschicken' : isBoss ? '🔥 Urkoloss angreifen' : '⚔ Angriff starten' }}
       </button>
@@ -138,6 +153,8 @@ async function launch() {
 .intel { margin: 0; font-size: 12px; color: #ffb38a; }
 .unknown { margin: 0; font-size: 12px; color: #9fb4ff; }
 .prot { margin: 0; color: #7dffb0; font-size: 12px; }
+.warnprot { margin: 0; font-size: 12px; color: #ffd76a; }
+.warnprot.loud { color: #ff8a8a; font-weight: 700; }
 .modes { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
 .modes button.on { border-color: #ffd76a !important; color: #ffd76a !important; }
 .row { display: grid; grid-template-columns: 1fr 64px 40px; gap: 6px; align-items: center; font-size: 12px; }
@@ -149,6 +166,8 @@ async function launch() {
 .cbar { height: 5px; background: rgba(0,0,0,0.4); border-radius: 3px; overflow: hidden; margin-top: 4px; }
 .cbar div { height: 100%; transition: width .3s; }
 .eta { margin: 0; font-size: 12px; color: #ffd76a; }
+.spd { color: #9fe8ff; font-weight: 600; }
+.us { opacity: 0.5; font-size: 10px; }
 .miss { margin: 0; font-size: 12px; color: #999; }
 .go { padding: 6px !important; border-color: #ff5a5a !important; color: #ffb0b0 !important; background: #3a1018 !important; }
 .go:disabled { opacity: 0.4; }

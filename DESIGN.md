@@ -14,6 +14,16 @@ Herden (Gilden) profitieren von Nähe. Spieler sollen sich frei entwickeln könn
 - Missionen: Pflicht-Einweisung, Kapitel 2, freie Missionen, Würfel-Tagesmissionen
 - Herden, Chat, Ranglisten, Community-Tafel, Admin
 
+## Neu in v0.10
+Chronit, Abbrechen nach Restzeit, Schildkuppel, Tarnnebel, Überladung, Herden-Empfehlungen und Einladungen,
+Tagesserie, Push/PWA, Gen Spähersinn, neuer Look (siehe .kiro/steering/design-system.md).
+
+## Ideen aus der Recherche
+- **Herdenangriff** (vgl. OGame-ACS): Mitglieder hängen ihre Flotten an eine gemeinsame Mission, Ankunft gleichzeitig.
+- **Herdenverteidigung**: Flotten parken beim Verbündeten und kämpfen mit.
+- **Sonar** (vgl. Sensorphalanx): Gebäude, das Flottenbewegungen in Reichweite sichtbar macht.
+- **Tagesserie** mit fairer Halbierung statt Neustart (umgesetzt).
+
 ## Nächste große Bausteine
 1. **Kolosse zähmen (Kolonien)** – wilde Kolosse nach mehreren Siegen und mit einem „Zähmungskern“
    (aus Urkern + Splittern) übernehmen. Zweiter Koloss mit eigener Bahn, eigenen Gebäuden, eigener Flotte.

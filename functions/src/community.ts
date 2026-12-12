@@ -5,6 +5,7 @@ import { db, playerRef, requireAuth, type PlayerDoc } from './common'
 import {
   FEEDBACK_CATEGORIES, FEEDBACK_TITLE_MAX, FEEDBACK_TEXT_MAX, FEEDBACK_PER_DAY,
 } from '../../src/shared/community'
+import { dayOf } from '../../src/shared/daily'
 
 /** Macht dieses Gerät zum aktiven Gerät. Andere Geräte werden dadurch abgemeldet. */
 export const claimSession = onCall(async (req) => {
@@ -13,10 +14,29 @@ export const claimSession = onCall(async (req) => {
   if (!/^[a-z0-9-]{8,64}$/i.test(id)) throw new HttpsError('invalid-argument', 'Ungültige Sitzung.')
   const device = String(req.data?.device ?? '').slice(0, 60)
   const ref = playerRef(uid)
-  const snap = await ref.get()
-  if (!snap.exists) throw new HttpsError('failed-precondition', 'Kein Spielstand vorhanden.')
-  await ref.update({ session: { id, at: Date.now(), device } })
-  return { ok: true, now: Date.now() }
+  let bonus: { streak: number; chronit: number; erz: number } | null = null
+  await db.runTransaction(async (tx) => {
+    const snap = await tx.get(ref)
+    if (!snap.exists) throw new HttpsError('failed-precondition', 'Kein Spielstand vorhanden.')
+    const d = snap.data() as PlayerDoc & { streak?: { day: string; count: number } }
+    const update: { [k: string]: object | number | string } = { session: { id, at: Date.now(), device } }
+    // Tagesserie: erster Besuch des Tages bringt einen wachsenden Bonus.
+    // Ein verpasster Tag halbiert die Serie nur (kein harter Neustart).
+    const today = dayOf(Date.now())
+    const prev = d.streak
+    if (prev?.day !== today) {
+      const yesterday = dayOf(Date.now() - 24 * 3_600_000)
+      const count = !prev ? 1 : prev.day === yesterday ? prev.count + 1 : Math.max(1, Math.floor(prev.count / 2))
+      const chronit = Math.min(10, 1 + count)
+      const erz = Math.min(5000, 300 * count)
+      update.streak = { day: today, count }
+      update.chronit = FieldValue.increment(chronit)
+      update['res.erz'] = FieldValue.increment(erz)
+      bonus = { streak: count, chronit, erz }
+    }
+    tx.update(ref, update)
+  })
+  return { ok: true, now: Date.now(), bonus }
 })
 
 const feedback = db.collection('feedback')

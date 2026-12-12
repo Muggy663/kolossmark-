@@ -33,7 +33,7 @@ export const UNITS: Record<UnitKey, UnitDef> = {
   },
   spaeher: {
     name: 'Späherdrohne', desc: 'Schnell und unbewaffnet. Spioniert Ziele aus. Je mehr Drohnen, desto genauer der Bericht.', kind: 'ship',
-    cost: { erz: 100, kristall: 300, plasma: 0 }, attack: 0, hull: 10, shield: 0, speed: 650, cargo: 5, werft: 1,
+    cost: { erz: 100, kristall: 300, plasma: 0 }, attack: 0, hull: 10, shield: 0, speed: 850, cargo: 5, werft: 1,
   },
   stachel: {
     name: 'Stachelturm', desc: 'Einfacher Turm auf dem Rücken des Kolosses.', kind: 'defense',

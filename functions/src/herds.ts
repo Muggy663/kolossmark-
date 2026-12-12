@@ -120,6 +120,49 @@ export const joinHerd = onCall(async (req) => {
   return { ok: true, joined }
 })
 
+const inviteRef = (uid: string, herdId: string) => db.doc(`herdInvites/${uid}_${herdId}`)
+
+/** Anführer/Offiziere laden einen Kommandanten per Name ein. */
+export const inviteToHerd = onCall(async (req) => {
+  const uid = requireAuth(req)
+  const name = str(req.data?.name, 40)
+  if (!name) throw new HttpsError('invalid-argument', 'Kein Name angegeben.')
+  await db.runTransaction(async (tx) => {
+    const me = (await tx.get(playerRef(uid))).data() as PlayerDoc | undefined
+    if (!me?.herdId) throw new HttpsError('failed-precondition', 'Du bist in keiner Herde.')
+    checkSession(me, req)
+    const nameDoc = await tx.get(db.doc(`names/${name.toLowerCase()}`))
+    if (!nameDoc.exists) throw new HttpsError('not-found', 'Diesen Kommandanten gibt es nicht.')
+    const target = nameDoc.data()!.uid as string
+    const [h, t] = await Promise.all([getHerd(tx, me.herdId), tx.get(playerRef(target))])
+    if (roleOf(h, uid) === 'member') throw new HttpsError('permission-denied', 'Nur Anführer und Offiziere dürfen einladen.')
+    if ((t.data() as PlayerDoc | undefined)?.herdId) throw new HttpsError('failed-precondition', 'Dieser Kommandant ist bereits in einer Herde.')
+    if (h.members.length >= HERD_MAX_MEMBERS) throw new HttpsError('failed-precondition', 'Die Herde ist voll.')
+    tx.set(inviteRef(target, h.id), { uid: target, herdId: h.id, herdName: h.name, tag: h.tag, fromName: me.name, at: Date.now() })
+  })
+  return { ok: true }
+})
+
+/** Einladung annehmen (auch bei geschlossenen Herden) oder ablehnen. */
+export const answerInvite = onCall(async (req) => {
+  const uid = requireAuth(req)
+  const herdId = str(req.data?.herdId)
+  const accept = req.data?.accept === true
+  await db.runTransaction(async (tx) => {
+    const inv = await tx.get(inviteRef(uid, herdId))
+    if (!inv.exists) throw new HttpsError('not-found', 'Einladung nicht gefunden.')
+    if (!accept) { tx.delete(inv.ref); return }
+    const [h, p] = await Promise.all([getHerd(tx, herdId), tx.get(playerRef(uid))])
+    const doc = p.data() as PlayerDoc | undefined
+    if (!doc) throw new HttpsError('failed-precondition', 'Kein Spielstand vorhanden.')
+    checkSession(doc, req)
+    if (doc.herdId) throw new HttpsError('failed-precondition', 'Du bist bereits in einer Herde.')
+    addMember(tx, h, uid, doc.name)
+    tx.delete(inv.ref)
+  })
+  return { ok: true }
+})
+
 /** Anführer/Offiziere nehmen eine Anfrage an oder lehnen sie ab. */
 export const respondHerdRequest = onCall(async (req) => {
   const uid = requireAuth(req)

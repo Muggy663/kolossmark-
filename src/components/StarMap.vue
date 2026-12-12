@@ -10,11 +10,14 @@ import { RESONANCE_RANGE } from '../shared/herds'
 import { BOSS_COLOSSUS, BOSS_ID, bossHealth, isBossAlive, type BossState } from '../shared/boss'
 import { stormAt, nextStorm, STORM_INNER, STORM_OUTER, STORM_WIDTH } from '../shared/storm'
 import { fmtDur } from '../format'
+import { isShielded, isCloaked } from '../shared/protection'
+import { Crosshair, Telescope, CloudLightning } from 'lucide-vue-next'
 import type { Fleet } from '../shared/types'
 
 const props = defineProps<{
-  players: Colossus[]; myId: string; fleets?: Fleet[]; myHerdId?: string | null; boss?: BossState | null
+  players: Colossus[]; myId: string; fleets?: Fleet[]; myHerdId?: string | null; boss?: BossState | null; panelOpen?: boolean
 }>()
+const emit = defineEmits<{ select: [c: Colossus | null] }>()
 const isAlly = (c: Colossus) => !!props.myHerdId && c.herdId === props.myHerdId && c.id !== props.myId
 
 const sys = generateSystem(WORLD_SEED)
@@ -43,7 +46,15 @@ const pointers = new Map<number, { x: number; y: number }>()
 
 // Hintergrundsterne (fest, deterministisch)
 const starRand = rng(42)
-const stars = Array.from({ length: 600 }, () => ({
+const STAR_COLORS = ['#ffffff', '#cfe0ff', '#bcd4ff', '#ffe9c4', '#ffd2e8', '#c4fff0']
+const NEBULAE = [
+  { x: 600, y: -400, r: 900, c: 'rgba(110,60,220,0.30)', ph: 0 },
+  { x: -700, y: 300, r: 800, c: 'rgba(30,110,220,0.26)', ph: 2 },
+  { x: 200, y: 700, r: 700, c: 'rgba(220,60,160,0.16)', ph: 4 },
+  { x: -200, y: -800, r: 600, c: 'rgba(40,200,200,0.12)', ph: 1 },
+]
+const stars = Array.from({ length: 900 }, () => ({
+  col: STAR_COLORS[Math.floor(starRand() * STAR_COLORS.length)],
   x: (starRand() - 0.5) * 4000, y: (starRand() - 0.5) * 4000,
   s: starRand() * 1.6 + 0.2, d: starRand() * 0.6 + 0.2, tw: starRand() * 6,
 }))
@@ -85,6 +96,8 @@ function drawColossus(ctx: CanvasRenderingContext2D, c: Colossus, t: number, w: 
   const s = toScreen(p, w, h)
   const isBoss = c.id === BOSS_ID
   if (isBoss && !bossAlive.value) return drawSleepingBoss(ctx, c, t, w, h)
+  // Fremde Kolosse im Tarnnebel: nur ein Nebelschleier
+  if (isCloaked(c) && c.id !== props.myId) return drawFog(ctx, colossusPos(c, t), w, h, c.size)
   // Größe wächst gedämpft mit dem Zoom, damit sich Kolosse beim Hineinzoomen nicht überdecken
   const size = Math.max(isBoss ? 9 : 3.5, c.size * 0.75 * Math.pow(cam.zoom, 0.6))
   if (s.x < -100 || s.y < -100 || s.x > w + 100 || s.y > h + 100) return
@@ -121,12 +134,18 @@ function drawColossus(ctx: CanvasRenderingContext2D, c: Colossus, t: number, w: 
   ctx.fillStyle = g
   ctx.beginPath(); ctx.arc(0, 0, L * 1.4, 0, Math.PI * 2); ctx.fill()
 
-  const bodyFill = `hsl(${c.hue},${wild ? 18 : 38}%,${wild ? 18 : 24}%)`
+  // Körper mit Verlauf: heller Rücken, dunkler Bauch – wirkt plastisch statt flach
+  const bodyFill = ctx.createLinearGradient(0, -W * 1.2, 0, W * 1.2)
+  bodyFill.addColorStop(0, `hsla(${c.hue},${wild ? 25 : 60}%,${wild ? 32 : 46}%,0.95)`)
+  bodyFill.addColorStop(0.55, `hsla(${c.hue},${wild ? 20 : 45}%,${wild ? 16 : 22}%,0.95)`)
+  bodyFill.addColorStop(1, `hsla(${(c.hue + 30) % 360},40%,8%,0.95)`)
   const ally = isAlly(c)
   const edge = isMe ? '#ffd76a' : isSel ? '#ffffff' : ally ? '#7dffb0' : `hsla(${c.hue},70%,${wild ? 45 : 62}%,0.9)`
   ctx.fillStyle = bodyFill
   ctx.strokeStyle = edge
-  ctx.lineWidth = isMe || isSel || ally ? 1.8 : 1
+  ctx.lineWidth = isMe || isSel || ally ? 1.6 : 0.8
+  ctx.shadowColor = isMe ? 'rgba(255,215,106,0.9)' : `hsla(${c.hue},90%,65%,${wild ? 0.3 : 0.7})`
+  ctx.shadowBlur = (isMe || isSel ? 14 : 8) * Math.min(1.5, cam.zoom + 0.4)
 
   // Brustflossen (schlagen im Rhythmus)
   const fin = 0.35 + swim * 0.25
@@ -156,6 +175,7 @@ function drawColossus(ctx: CanvasRenderingContext2D, c: Colossus, t: number, w: 
   ctx.quadraticCurveTo(-L * 1.2, sway + W * 0.4, -L * 1.0, sway)
   ctx.fill(); ctx.stroke()
 
+  ctx.shadowBlur = 0
   // Biolumineszente Punkte entlang der Wirbelsäule
   for (let i = 0; i < 6; i++) {
     const x = L * 0.6 - i * L * 0.27
@@ -183,9 +203,20 @@ function drawColossus(ctx: CanvasRenderingContext2D, c: Colossus, t: number, w: 
   }
   ctx.restore()
 
+  // Schildkuppel: schimmernde Blase mit wanderndem Glanz
+  if (isShielded(c, t)) {
+    const r = L * 1.7, ph = performance.now() / 900
+    const sg = ctx.createRadialGradient(s.x, s.y, r * 0.6, s.x, s.y, r)
+    sg.addColorStop(0, 'rgba(127,227,255,0)'); sg.addColorStop(0.85, 'rgba(127,227,255,0.10)'); sg.addColorStop(1, 'rgba(160,235,255,0.35)')
+    ctx.fillStyle = sg; ctx.beginPath(); ctx.arc(s.x, s.y, r, 0, Math.PI * 2); ctx.fill()
+    ctx.strokeStyle = 'rgba(170,240,255,0.55)'; ctx.lineWidth = 1.2
+    ctx.beginPath(); ctx.arc(s.x, s.y, r, ph, ph + 1.2); ctx.stroke()
+    ctx.beginPath(); ctx.arc(s.x, s.y, r, ph + Math.PI, ph + Math.PI + 0.7); ctx.stroke()
+  }
+  if (isCloaked(c)) drawFog(ctx, colossusPos(c, t), w, h, c.size)
   if (cam.zoom > 0.45 || isMe || isSel) {
     ctx.fillStyle = isMe ? '#ffd76a' : ally ? '#7dffb0' : wild ? 'rgba(180,190,210,0.5)' : 'rgba(220,230,255,0.85)'
-    ctx.font = '11px Exo 2, system-ui'
+    ctx.font = '11px Inter, system-ui'
     ctx.textAlign = 'center'
     const tag = c.herdTag ? `[${c.herdTag}] ` : ''
     if (isBoss) { ctx.fillStyle = '#ffb36a'; ctx.font = 'bold 13px system-ui' }
@@ -201,12 +232,24 @@ function drawColossus(ctx: CanvasRenderingContext2D, c: Colossus, t: number, w: 
   }
 }
 
+function drawFog(ctx: CanvasRenderingContext2D, p: Vec, w: number, h: number, size: number) {
+  const s = toScreen(p, w, h)
+  const t = performance.now() / 2000
+  for (let i = 0; i < 4; i++) {
+    const ox = Math.cos(t + i * 1.7) * size * 0.8 * cam.zoom, oy = Math.sin(t * 0.8 + i) * size * 0.5 * cam.zoom
+    const r = Math.max(14, size * 2.6 * Math.pow(cam.zoom, 0.6))
+    const g = ctx.createRadialGradient(s.x + ox, s.y + oy, 0, s.x + ox, s.y + oy, r)
+    g.addColorStop(0, 'rgba(190,180,255,0.14)'); g.addColorStop(1, 'transparent')
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(s.x + ox, s.y + oy, r, 0, Math.PI * 2); ctx.fill()
+  }
+}
+
 function drawSleepingBoss(ctx: CanvasRenderingContext2D, c: Colossus, t: number, w: number, h: number) {
   const s = toScreen(colossusPos(c, t), w, h)
   const r = Math.max(10, 26 * Math.pow(cam.zoom, 0.6))
   ctx.fillStyle = `rgba(120,140,200,${0.12 + 0.06 * Math.sin(performance.now() / 1500)})`
   ctx.beginPath(); ctx.arc(s.x, s.y, r, 0, Math.PI * 2); ctx.fill()
-  ctx.fillStyle = 'rgba(180,190,220,0.6)'; ctx.font = '11px Exo 2, system-ui'; ctx.textAlign = 'center'
+  ctx.fillStyle = 'rgba(180,190,220,0.6)'; ctx.font = '11px Inter, system-ui'; ctx.textAlign = 'center'
   ctx.fillText(`💤 ${c.name} ruht`, s.x, s.y - r - 4)
 }
 
@@ -264,8 +307,8 @@ function drawStorm(ctx: CanvasRenderingContext2D, angle: number, sun: Vec, now: 
 const stormInfo = computed(() => {
   const s = nextStorm(simNow.value)
   return s.active || (simNow.value >= s.startsAt && simNow.value < s.endsAt)
-    ? { active: true, text: `⚡ Leerensturm tobt · noch ${fmtDur(s.endsAt - simNow.value)}` }
-    : { active: false, text: `⚡ Nächster Leerensturm in ${fmtDur(s.startsAt - simNow.value)}` }
+    ? { active: true, text: `Leerensturm tobt · noch ${fmtDur(s.endsAt - simNow.value)}`, short: fmtDur(s.endsAt - simNow.value) }
+    : { active: false, text: `Nächster Leerensturm in ${fmtDur(s.startsAt - simNow.value)}`, short: fmtDur(s.startsAt - simNow.value) }
 })
 
 let lastIntercept = 0
@@ -291,59 +334,95 @@ function frame(now: number) {
   const ctx = el.getContext('2d')!
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
 
-  // Hintergrund mit Nebel
-  ctx.fillStyle = '#04050c'
+  // Hintergrund: tiefes Blau-Schwarz mit mehrlagigen, sanft wandernden Nebeln
+  const bg = ctx.createLinearGradient(0, 0, 0, h)
+  bg.addColorStop(0, '#05061a'); bg.addColorStop(1, '#020309')
+  ctx.fillStyle = bg
   ctx.fillRect(0, 0, w, h)
-  const neb = ctx.createRadialGradient(w * 0.7, h * 0.3, 0, w * 0.7, h * 0.3, Math.max(w, h))
-  neb.addColorStop(0, 'rgba(90,40,140,0.25)')
-  neb.addColorStop(0.5, 'rgba(20,60,120,0.12)')
-  neb.addColorStop(1, 'transparent')
-  ctx.fillStyle = neb
-  ctx.fillRect(0, 0, w, h)
+  ctx.globalCompositeOperation = 'screen'
+  for (const nb of NEBULAE) {
+    const nx = (nb.x - cam.x * 0.15) * Math.pow(cam.zoom, 0.3) + w / 2 + Math.sin(now / 9000 + nb.ph) * 30
+    const ny = (nb.y - cam.y * 0.15) * Math.pow(cam.zoom, 0.3) + h / 2 + Math.cos(now / 11000 + nb.ph) * 20
+    const rad = nb.r * Math.pow(cam.zoom, 0.25) * Math.max(w, h) / 1000
+    const g = ctx.createRadialGradient(nx, ny, 0, nx, ny, rad)
+    g.addColorStop(0, nb.c); g.addColorStop(0.5, nb.c.replace(/[\d.]+\)$/, '0.05)')); g.addColorStop(1, 'transparent')
+    ctx.fillStyle = g
+    ctx.fillRect(0, 0, w, h)
+  }
+  ctx.globalCompositeOperation = 'source-over'
 
-  // Parallax-Sterne
+  // Sterne: runde Lichtpunkte in drei Tiefenebenen, die hellsten mit Glanz
   for (const st of stars) {
     const sx = (st.x - cam.x * st.d) * cam.zoom * st.d + w / 2
     const sy = (st.y - cam.y * st.d) * cam.zoom * st.d + h / 2
-    if (sx < 0 || sy < 0 || sx > w || sy > h) continue
-    ctx.globalAlpha = 0.5 + Math.sin(now / 900 + st.tw) * 0.3
-    ctx.fillStyle = '#cfe0ff'
-    ctx.fillRect(sx, sy, st.s, st.s)
+    if (sx < -4 || sy < -4 || sx > w + 4 || sy > h + 4) continue
+    const tw = 0.55 + Math.sin(now / 1300 + st.tw) * 0.35
+    ctx.globalAlpha = tw * (0.4 + st.d)
+    ctx.fillStyle = st.col
+    ctx.beginPath(); ctx.arc(sx, sy, st.s * 0.7, 0, Math.PI * 2); ctx.fill()
+    if (st.s > 1.55) {
+      ctx.globalAlpha = tw * 0.25
+      ctx.beginPath(); ctx.arc(sx, sy, st.s * 2.6, 0, Math.PI * 2); ctx.fill()
+    }
   }
   ctx.globalAlpha = 1
 
-  // Sonne
+  // Sonne: Kern, Korona, langsam rotierende Strahlen
   const sun = toScreen({ x: 0, y: 0 }, w, h)
   const sr = 40 * cam.zoom
-  const sg = ctx.createRadialGradient(sun.x, sun.y, 0, sun.x, sun.y, sr * 5)
-  sg.addColorStop(0, '#fff6d0'); sg.addColorStop(0.2, '#ffb340'); sg.addColorStop(1, 'transparent')
-  ctx.fillStyle = sg
-  ctx.beginPath(); ctx.arc(sun.x, sun.y, sr * 5, 0, Math.PI * 2); ctx.fill()
+  ctx.globalCompositeOperation = 'lighter'
+  const corona = ctx.createRadialGradient(sun.x, sun.y, 0, sun.x, sun.y, sr * 7)
+  corona.addColorStop(0, 'rgba(255,240,210,0.95)'); corona.addColorStop(0.12, 'rgba(255,190,90,0.7)')
+  corona.addColorStop(0.35, 'rgba(255,110,40,0.18)'); corona.addColorStop(1, 'transparent')
+  ctx.fillStyle = corona
+  ctx.beginPath(); ctx.arc(sun.x, sun.y, sr * 7, 0, Math.PI * 2); ctx.fill()
+  ctx.save(); ctx.translate(sun.x, sun.y); ctx.rotate(now / 40000)
+  for (let i = 0; i < 12; i++) {
+    ctx.rotate(Math.PI / 6)
+    const len = sr * (3.2 + Math.sin(now / 1800 + i * 1.7) * 0.8)
+    const rg = ctx.createLinearGradient(0, 0, len, 0)
+    rg.addColorStop(0, 'rgba(255,210,140,0.22)'); rg.addColorStop(1, 'transparent')
+    ctx.fillStyle = rg
+    ctx.beginPath(); ctx.moveTo(0, -sr * 0.08); ctx.lineTo(len, 0); ctx.lineTo(0, sr * 0.08); ctx.fill()
+  }
+  ctx.restore()
+  ctx.globalCompositeOperation = 'source-over'
 
-  // Planetenbahnen und Planeten
+  // Planetenbahnen (hauchdünn) und Planeten mit Atmosphäre
+  ctx.lineWidth = 1
   for (const p of sys.planets) {
-    ctx.strokeStyle = 'rgba(120,150,220,0.12)'
+    ctx.strokeStyle = 'rgba(140,170,255,0.07)'
     ctx.beginPath(); ctx.arc(sun.x, sun.y, p.orbitRadius * cam.zoom, 0, Math.PI * 2); ctx.stroke()
     const s = toScreen(planetPos(p, simTime), w, h)
-    const pr = p.size * cam.zoom * 1.4
-    const pg = ctx.createRadialGradient(s.x - pr / 3, s.y - pr / 3, 0, s.x, s.y, pr)
-    pg.addColorStop(0, '#ffffff'); pg.addColorStop(0.25, p.color); pg.addColorStop(1, '#111')
+    const pr = Math.max(3, p.size * cam.zoom * 1.4)
+    const atm = ctx.createRadialGradient(s.x, s.y, pr * 0.8, s.x, s.y, pr * 2.2)
+    atm.addColorStop(0, p.color + '66'); atm.addColorStop(1, 'transparent')
+    ctx.fillStyle = atm
+    ctx.beginPath(); ctx.arc(s.x, s.y, pr * 2.2, 0, Math.PI * 2); ctx.fill()
+    // Tag-/Nachtseite: Licht kommt von der Sonne
+    const la = Math.atan2(sun.y - s.y, sun.x - s.x)
+    const pg = ctx.createRadialGradient(s.x + Math.cos(la) * pr * 0.45, s.y + Math.sin(la) * pr * 0.45, pr * 0.1, s.x, s.y, pr)
+    pg.addColorStop(0, '#ffffff'); pg.addColorStop(0.3, p.color); pg.addColorStop(1, '#05060f')
     ctx.fillStyle = pg
     ctx.beginPath(); ctx.arc(s.x, s.y, pr, 0, Math.PI * 2); ctx.fill()
-    ctx.fillStyle = 'rgba(200,210,240,0.6)'; ctx.font = '10px system-ui'; ctx.textAlign = 'center'
-    ctx.fillText(p.name, s.x, s.y + pr + 12)
+    if (cam.zoom > 0.35) {
+      ctx.fillStyle = 'rgba(200,210,240,0.55)'; ctx.font = '500 10px "Inter", system-ui'; ctx.textAlign = 'center'
+      ctx.fillText(p.name.toUpperCase(), s.x, s.y + pr + 13)
+    }
   }
 
-  // Asteroidengürtel (drehen langsam)
-  ctx.globalAlpha = 0.55
+  // Asteroidengürtel: weiche, leuchtende Partikel
+  ctx.globalCompositeOperation = 'lighter'
   for (const a of asteroids) {
     const ang = a.a + simTime / (HOUR * 200)
     const s = toScreen({ x: Math.cos(ang) * a.r, y: Math.sin(ang) * a.r }, w, h)
+    if (s.x < -5 || s.y < -5 || s.x > w + 5 || s.y > h + 5) continue
+    ctx.globalAlpha = 0.35
     ctx.fillStyle = beltColor[a.belt.resource]
-    ctx.fillRect(s.x, s.y, a.s * cam.zoom * 1.5, a.s * cam.zoom * 1.5)
+    ctx.beginPath(); ctx.arc(s.x, s.y, Math.max(0.6, a.s * cam.zoom * 0.9), 0, Math.PI * 2); ctx.fill()
   }
   ctx.globalAlpha = 1
-
+  ctx.globalCompositeOperation = 'source-over'
   // Leerensturm
   const storm = stormAt(simTime)
   if (storm.active) drawStorm(ctx, storm.angle, sun, now)
@@ -356,7 +435,7 @@ function frame(now: number) {
     ctx.strokeRect(-8, -8, 16, 16)
     ctx.rotate(Math.PI / 4); ctx.strokeRect(-6, -6, 12, 12)
     ctx.restore()
-    ctx.fillStyle = '#7dffb0'; ctx.font = '11px Exo 2, system-ui'; ctx.textAlign = 'center'
+    ctx.fillStyle = '#7dffb0'; ctx.font = '11px Inter, system-ui'; ctx.textAlign = 'center'
     ctx.fillText(st.name, s.x, s.y + 22)
   }
 
@@ -466,6 +545,7 @@ function onUp(e: PointerEvent) {
     const wp = toWorld(e.clientX - r.left, e.clientY - r.top, r.width, r.height)
     let best: Colossus | null = null, bestD = 40 / cam.zoom
     for (const c of allColossi.value) {
+      if (isCloaked(c) && c.id !== props.myId) continue
       const p = colossusPos(c, simTime)
       const d = Math.hypot(p.x - wp.x, p.y - wp.y)
       if (d < bestD) { best = c; bestD = d }
@@ -479,15 +559,21 @@ function onWheel(e: WheelEvent) {
   e.preventDefault()
   cam.zoom = clampZoom(cam.zoom * (e.deltaY < 0 ? 1.12 : 0.89))
 }
+/** Kamera auf den eigenen Koloss – in den freien Bereich neben bzw. über den Panels. */
 function focusMe() {
   const p = colossusPos(meRef.value, simTime)
-  cam.zoom = 1.2
-  cam.x = p.x
-  // Auf schmalen Bildschirmen liegt das Basis-Panel unten: Koloss ins obere Drittel rücken
   const el = canvas.value
-  const shift = el && el.clientWidth < 700 ? el.clientHeight * 0.22 : 0
-  cam.y = p.y + shift / cam.zoom
+  const w = el?.clientWidth ?? 1000, h = el?.clientHeight ?? 800
+  cam.zoom = w < 760 || h < 520 ? 1.0 : 1.2
+  let sx = 0, sy = 0
+  if (h <= 520) sx = w * 0.24             // Handy quer: Panel links
+  else if (w < 760) sy = -h * 0.2          // Handy hoch: Panel unten
+  else if (props.panelOpen) sx = 160      // PC: Panel links
+  cam.x = p.x - sx / cam.zoom
+  cam.y = p.y - sy / cam.zoom
 }
+defineExpose({ focusMe, clearSelection: () => { selected.value = null } })
+watch(selected, (s) => emit('select', s))
 function resetTime() { timeScale.value = 1; previewOffset = 0; simTime = gameNow() }
 // Zurück auf Echtzeit = auch zurück zum Jetzt-Zeitpunkt
 watch(timeScale, (v) => { if (v === 1) resetTime() })
@@ -509,13 +595,11 @@ const fmtTime = (t: number) => new Date(t).toLocaleString('de-DE', { weekday: 's
       @pointerdown="onDown" @pointermove="onMove" @pointerup="onUp" @pointercancel="onUp"
       @wheel="onWheel"
     />
-    <div class="hud top">
-      <strong>KOLOSSMARK</strong>
-      <span class="sys">System Seraph-7</span>
-      <button @click="focusMe">Mein Koloss</button>
-      <label>
-        Kartenvorschau
-        <select v-model.number="timeScale" title="Spult nur die Karte vor, um Routen zu planen">
+    <header class="hud top">
+      <div class="brand"><span class="logo">K</span><strong>KOLOSSMARK</strong><span class="sys">Seraph-7</span></div>
+      <label class="prev" title="Spult nur die Karte vor, um Routen zu planen">
+        <Telescope :size="15" />
+        <select v-model.number="timeScale">
           <option :value="1">Echtzeit</option>
           <option :value="60">60×</option>
           <option :value="600">600×</option>
@@ -523,19 +607,21 @@ const fmtTime = (t: number) => new Date(t).toLocaleString('de-DE', { weekday: 's
         </select>
       </label>
       <button v-if="timeScale !== 1 || Math.abs(previewMs) > 5000" @click="resetTime">Jetzt</button>
+      <span :class="['stormchip', { active: stormInfo.active }]" :title="stormInfo.text + ' – im Sturm weniger Erz/Kristall, aber mehr Plasma. Verbündete in der Nähe schirmen ab.'">
+        <CloudLightning :size="14" /> <span>{{ stormInfo.short }}</span>
+      </span>
       <slot name="toolbar" />
-    </div>
+    </header>
     <slot />
     <div v-if="Math.abs(previewMs) > 60_000" class="hud preview">
-      🔭 Kartenvorschau: {{ previewMs > 0 ? '+' : '−' }}{{ fmtOffset(Math.abs(previewMs)) }} ·
-      nur Anzeige – Bauen und Rohstoffe laufen in Echtzeit
+      <Telescope :size="15" /> Vorschau {{ previewMs > 0 ? '+' : '−' }}{{ fmtOffset(Math.abs(previewMs)) }} · nur Anzeige
       <button @click="resetTime">Zurück zu jetzt</button>
     </div>
     <div v-if="selected" class="hud panel">
       <button class="close" @click="selected = null">×</button>
       <h3>{{ selected.name }}</h3>
-      <p>{{ selected.owner ? 'Kommandant: ' + selected.owner : 'Wilder Koloss (herrenlos)' }}</p>
-      <p>Bahnradius ≈ {{ Math.round(selected.baseRadius) }} · Umlauf {{ Math.abs(Math.round(selected.periodH)) }} h</p>
+      <p class="who">{{ selected.owner ? 'Kommandant: ' + selected.owner : 'Wilder Koloss (herrenlos)' }}</p>
+      <p class="orb">Bahnradius ≈ {{ Math.round(selected.baseRadius) }} · Umlauf {{ Math.abs(Math.round(selected.periodH)) }} h</p>
       <template v-if="selected.id !== meRef.id">
         <slot name="target" :target="selected">
           <p v-if="interceptInfo" class="hit">
@@ -547,7 +633,7 @@ const fmtTime = (t: number) => new Date(t).toLocaleString('de-DE', { weekday: 's
       </template>
       <p v-else>Das ist dein Sternenkoloss.</p>
     </div>
-    <div :class="['hud', 'stormchip', { active: stormInfo.active }]" title="Im Sturm: weniger Erz/Kristall, aber dreifach Plasma. Herdenmitglieder in der Nähe schirmen ab.">{{ stormInfo.text }}</div>
+    <button class="gps" title="Zu meinem Koloss" @click="focusMe"><Crosshair :size="22" /></button>
     <div class="hud hint">Ziehen = verschieben · Mausrad/Zwei Finger = zoomen · Klick auf Koloss = Route &amp; Abfangkurs</div>
   </div>
 </template>
@@ -555,33 +641,56 @@ const fmtTime = (t: number) => new Date(t).toLocaleString('de-DE', { weekday: 's
 <style scoped>
 .wrap { position: fixed; inset: 0; }
 canvas { width: 100%; height: 100%; display: block; touch-action: none; cursor: grab; }
-.hud { position: absolute; color: var(--text); font: 13px var(--font); background: linear-gradient(160deg, rgba(16,22,52,0.82), rgba(8,11,28,0.82));
-  border: 1px solid var(--line); border-radius: var(--radius); padding: 8px 12px; backdrop-filter: blur(10px) saturate(1.3);
-  box-shadow: 0 10px 30px rgba(0,0,0,0.35), inset 0 1px 0 rgba(255,255,255,0.05); }
-.top { top: 12px; left: 12px; right: 12px; display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
-.top strong { font-family: var(--display); font-weight: 800; letter-spacing: 4px; font-size: 14px;
-  background: linear-gradient(90deg, #ffe9a8, #ffb347); -webkit-background-clip: text; background-clip: text; color: transparent; }
-.top { border-color: rgba(255,215,106,0.25); }
-.panel { top: 70px; right: 12px; width: 260px; max-height: calc(100% - 140px); overflow-y: auto; z-index: 2; }
-.panel h3 { margin: 0 0 6px; color: #fff; }
-.panel p { margin: 4px 0; }
-.close { position: absolute; top: 4px; right: 6px; border: none; background: none; font-size: 16px; cursor: pointer; }
+.hud { position: absolute; color: var(--text); font: 13px var(--font);
+  background: linear-gradient(160deg, rgba(20,26,60,0.62), rgba(8,11,28,0.72));
+  border: 1px solid var(--line); border-radius: 16px; padding: 8px 12px; backdrop-filter: blur(18px) saturate(1.5);
+  box-shadow: 0 18px 50px rgba(0,0,0,0.45), inset 0 1px 0 rgba(255,255,255,0.08); }
+.top { top: 10px; left: 10px; right: 10px; display: flex; gap: 8px; align-items: center; flex-wrap: nowrap; padding: 6px 10px; z-index: 4; }
+.brand { display: flex; align-items: center; gap: 8px; margin-right: 6px; white-space: nowrap; }
+.logo { width: 26px; height: 26px; border-radius: 8px; display: grid; place-items: center; font-weight: 800; font-family: var(--display);
+  color: #0a0a18; background: conic-gradient(from 200deg, #7fe3ff, #c9b6ff, #ffd76a, #7fe3ff); box-shadow: 0 0 16px rgba(160,180,255,0.6); }
+.brand strong { font-family: var(--display); font-weight: 700; letter-spacing: 3px; font-size: 13px;
+  background: linear-gradient(90deg, #ffffff, #c9d6ff); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.sys { font-size: 11px; color: var(--muted); letter-spacing: 1px; }
+.prev { display: flex; align-items: center; gap: 4px; color: var(--muted); }
+.panel { top: 64px; right: 10px; width: 280px; max-height: calc(100% - 140px); overflow-y: auto; z-index: 3; padding: 12px 14px; }
+.panel h3 { margin: 0 0 4px; color: #fff; font-size: 16px; }
+.panel p { margin: 3px 0; }
+.who { color: var(--muted); font-size: 12px; } .orb { color: var(--muted); font-size: 11px; }
+.close { position: absolute; top: 6px; right: 8px; border: none !important; background: none !important; font-size: 18px; box-shadow: none !important; }
 .hit { color: #ff8a8a; }
 .miss { color: #999; }
-.hint { bottom: 12px; right: 12px; opacity: 0.7; font-size: 12px; }
-.stormchip { bottom: 12px; left: 12px; font-size: 12px; color: #c9a8ff; border-color: rgba(180,140,255,0.35); }
-.stormchip.active { color: #fff; border-color: #b48cff; background: rgba(70,30,140,0.75); animation: stormGlow 1.2s infinite alternate; }
-@keyframes stormGlow { to { box-shadow: 0 0 18px rgba(180,140,255,0.6); } }
-.preview { top: 66px; left: 50%; transform: translateX(-50%); border-color: #7fe3ff; color: #bff2ff;
+.hint { bottom: 12px; right: 76px; opacity: 0.65; font-size: 11.5px; }
+.gps { position: absolute; right: 14px; bottom: 12px; width: 48px; height: 48px; border-radius: 50%; display: grid; place-items: center; z-index: 3;
+  color: #fff !important; border: 1px solid rgba(160,200,255,0.6) !important;
+  background: radial-gradient(circle at 35% 30%, rgba(120,170,255,0.9), rgba(60,40,180,0.85)) !important;
+  box-shadow: 0 8px 28px rgba(80,120,255,0.55), inset 0 1px 0 rgba(255,255,255,0.4) !important; }
+.gps::after { content: ''; position: absolute; inset: -6px; border-radius: 50%; border: 1px solid rgba(140,190,255,0.5); animation: ping 2.4s ease-out infinite; }
+@keyframes ping { from { transform: scale(0.85); opacity: 1; } to { transform: scale(1.35); opacity: 0; } }
+.stormchip { display: inline-flex; gap: 5px; align-items: center; font-size: 12px; color: #c9a8ff; padding: 4px 9px; border-radius: 20px; border: 1px solid rgba(180,140,255,0.35); white-space: nowrap; }
+.stormchip.active { color: #fff; border-color: #b48cff; background: linear-gradient(90deg, rgba(90,40,180,0.8), rgba(40,20,100,0.8)); animation: stormGlow 1.2s infinite alternate; }
+@keyframes stormGlow { to { box-shadow: 0 0 22px rgba(180,140,255,0.7); } }
+.preview { top: 64px; left: 50%; transform: translateX(-50%); border-color: rgba(127,227,255,0.6); color: #bff2ff;
   display: flex; gap: 10px; align-items: center; z-index: 3; white-space: nowrap; }
-@media (max-width: 700px) { .preview { white-space: normal; width: 80%; font-size: 12px; } }
-:deep(button), select { padding: 4px 10px; font-size: 12.5px; }
-select { background: rgba(22,30,70,0.85); color: var(--text); border: 1px solid rgba(110,135,220,0.45); border-radius: 8px; font-family: var(--font); }
-@media (max-width: 700px) {
-  .sys, .hint, .top label { display: none; }
-  .stormchip { top: auto; bottom: calc(46vh + 14px); left: 6px; font-size: 11px; padding: 4px 8px; }
-  .top { gap: 6px; padding: 6px 8px; top: 6px; left: 6px; right: 6px; }
-  .top strong { letter-spacing: 1px; font-size: 12px; }
-  .panel { top: 60px; left: 8px; right: 8px; width: auto; }
+:deep(button), select { padding: 5px 11px; font-size: 12.5px; }
+select { background: rgba(22,30,70,0.7); color: var(--text); border: 1px solid rgba(110,135,220,0.45); border-radius: 9px; font-family: var(--font); padding: 4px 6px; }
+
+/* ───────── Tablets / Handy hochkant ───────── */
+@media (max-width: 760px) {
+  .brand strong, .sys, .hint, .prev { display: none; }
+  .top { gap: 5px; padding: 5px 6px; top: 6px; left: 6px; right: 6px; border-radius: 14px; }
+  :deep(.top button) { padding: 6px 8px; }
+  .panel { top: 104px; left: 6px; right: 6px; width: auto; max-height: calc(54vh - 110px); }
+  .preview { top: 104px; white-space: normal; width: 80%; font-size: 12px; }
+  .gps { bottom: auto; top: 56px; right: 8px; width: 40px; height: 40px; }
+}
+/* ───────── Handy quer: Panels links/rechts statt übereinander ───────── */
+@media (max-height: 520px) {
+  .brand strong, .sys, .hint, .prev { display: none; }
+  .top { left: 6px; right: 6px; top: 4px; padding: 3px 6px; gap: 4px; }
+  :deep(.top button) { padding: 4px 7px; font-size: 12px; }
+  .panel { top: 46px; right: 6px; left: auto; width: 44vw; max-height: calc(100vh - 54px); }
+  .gps { top: auto; bottom: 6px; right: 6px; width: 44px; height: 44px; }
+  .preview { top: 46px; }
 }
 </style>

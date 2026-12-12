@@ -22,6 +22,8 @@ export type PlayerDoc = PlayerState & {
   session?: { id: string; at: number; device: string } | null
   daily?: DailyState | null
   quests?: string[]
+  shieldUntil?: number
+  shieldCooldownUntil?: number
 }
 
 /** Nur das zuletzt angemeldete Gerät darf handeln. Ohne registrierte Sitzung (z. B. Tests) keine Prüfung. */
@@ -40,7 +42,7 @@ export function requireAuth(req: CallableRequest): string {
 export function stateFields(s: PlayerState) {
   return {
     res: s.res, buildings: s.buildings, queue: s.queue, ships: s.ships, defense: s.defense,
-    unitQueue: s.unitQueue, genes: s.genes, research: s.research, goods: s.goods, lastUpdate: s.lastUpdate,
+    unitQueue: s.unitQueue, genes: s.genes, research: s.research, goods: s.goods, chronit: s.chronit, cloakedSince: s.cloakedSince ?? null, lastUpdate: s.lastUpdate,
   }
 }
 

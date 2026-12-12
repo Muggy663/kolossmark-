@@ -7,6 +7,7 @@ import {
 } from './genome'
 import { inStorm, stormFactors } from './storm'
 import { emptyGoods, type Goods } from './frontier'
+import { CLOAK_PRODUCTION } from './protection'
 import {
   UNITS, MAX_ORDER, MAX_ORDERS, unitTime, emptyShips, emptyDefense,
   type Ships, type Defense, type UnitKey, type UnitOrder, type ShipKey, type DefenseKey,
@@ -66,7 +67,7 @@ export const BUILDING_KEYS = Object.keys(BUILDINGS) as BuildingKey[]
 /** Im passenden Asteroidengürtel produziert ein Gebäude so viel mehr. */
 export const BELT_BONUS = 3
 
-export interface BuildQueue { building: BuildingKey; level: number; finishAt: number }
+export interface BuildQueue { building: BuildingKey; level: number; finishAt: number; startAt?: number }
 
 export interface PlayerState {
   res: Resources
@@ -78,6 +79,9 @@ export interface PlayerState {
   genes: Genes
   research: ResearchQueue | null
   goods: Goods
+  chronit: number
+  /** Seit wann der Tarnnebel aktiv ist (Produktion gedrosselt). */
+  cloakedSince?: number | null
   lastUpdate: number
 }
 
@@ -92,6 +96,7 @@ export function newPlayerState(now: number): PlayerState {
     genes: emptyGenes(),
     research: null,
     goods: emptyGoods(),
+    chronit: START_CHRONIT,
     lastUpdate: now,
   }
 }
@@ -105,13 +110,15 @@ export function cloneState(s: PlayerState): PlayerState {
   return {
     res: { erz: s.res.erz, kristall: s.res.kristall, plasma: s.res.plasma },
     buildings: { ...fresh.buildings, ...s.buildings },
-    queue: s.queue ? { building: s.queue.building, level: s.queue.level, finishAt: s.queue.finishAt } : null,
+    queue: s.queue ? { building: s.queue.building, level: s.queue.level, finishAt: s.queue.finishAt, ...(s.queue.startAt ? { startAt: s.queue.startAt } : {}) } : null,
     ships: { ...fresh.ships, ...(s.ships ?? {}) },
     defense: { ...fresh.defense, ...(s.defense ?? {}) },
     unitQueue: (s.unitQueue ?? []).map((o) => ({ key: o.key, count: o.count, unitMs: o.unitMs, startAt: o.startAt })),
     genes: { ...fresh.genes, ...(s.genes ?? {}) },
-    research: s.research ? { gene: s.research.gene, level: s.research.level, finishAt: s.research.finishAt } : null,
+    research: s.research ? { gene: s.research.gene, level: s.research.level, finishAt: s.research.finishAt, ...(s.research.startAt ? { startAt: s.research.startAt } : {}) } : null,
     goods: { ...fresh.goods, ...(s.goods ?? {}) },
+    chronit: s.chronit ?? START_CHRONIT,
+    cloakedSince: s.cloakedSince ?? null,
     lastUpdate: s.lastUpdate,
   }
 }
@@ -154,6 +161,13 @@ export function buildingEffect(b: BuildingKey, level: number): string {
   }
 }
 
+/** Verdunstungsrate des Überschusses über dem Lager (pro Stunde). */
+export const OVERLOAD_DECAY = 0.03
+export function isOverloaded(s: PlayerState) {
+  const cap = capacity(s.buildings.lager)
+  return RESOURCE_KEYS.some((k) => s.res[k] > cap * 1.001)
+}
+
 export function capacity(lagerLevel: number): number {
   return Math.round(5000 * Math.pow(1.8, lagerLevel))
 }
@@ -187,7 +201,7 @@ export function produce(
 ): Resources {
   const base = baseProduction(state.buildings)
   const genes = state.genes ?? emptyGenes()
-  const gene = productionMult(genes)
+  const gene = productionMult(genes) * (state.cloakedSince ? CLOAK_PRODUCTION : 1)
   const range = RESONANCE_RANGE + rangeBonus(genes)
   const resist = stormResist(genes)
   const gained: Resources = { erz: 0, kristall: 0, plasma: 0 }
@@ -246,8 +260,11 @@ export function resolve(state: PlayerState, c: Colossus, belts: Belt[], now: num
     if (until <= s.lastUpdate) return
     const g = produce(s, c, belts, s.lastUpdate, until, allies)
     const cap = capacity(s.buildings.lager)
+    const dtH = (until - s.lastUpdate) / HOUR
     for (const k of RESOURCE_KEYS) {
       if (s.res[k] < cap) s.res[k] = Math.min(cap, s.res[k] + g[k])
+      // Überladung: der Überschuss über dem Lager verdunstet langsam
+      else if (s.res[k] > cap) s.res[k] = cap + (s.res[k] - cap) * Math.exp(-OVERLOAD_DECAY * dtH)
     }
     s.lastUpdate = until
   }
@@ -302,7 +319,119 @@ export function startBuild(s: PlayerState, b: BuildingKey, now: number): PlayerS
   if (RESOURCE_KEYS.some((k) => s.res[k] < c[k])) return 'resources'
   const n = cloneState(s)
   for (const k of RESOURCE_KEYS) n.res[k] -= c[k]
-  n.queue = { building: b, level, finishAt: now + buildTime(b, level, s.buildings.nervenzentrum) }
+  n.queue = { building: b, level, startAt: now, finishAt: now + buildTime(b, level, s.buildings.nervenzentrum) }
+  return n
+}
+
+// ───────── Chronit: Beschleunigen, Abbrechen ─────────
+export const CHRONIT_MINUTES = 5
+export const START_CHRONIT = 25
+/** Chronit-Preis, um `ms` Restzeit zu überspringen (1 Chronit je angefangene 5 Minuten). */
+export const chronitCost = (ms: number) => Math.max(1, Math.ceil(ms / (CHRONIT_MINUTES * 60_000)))
+
+/** Restzeit der aktuellen Zucht (erster Auftrag). */
+export function unitOrderRemaining(s: PlayerState, i: number, now: number) {
+  const o = s.unitQueue[i]
+  return o ? Math.max(0, o.startAt + o.count * o.unitMs - now) : 0
+}
+
+/** Startzeiten der Aufträge nach einer Änderung neu verketten. */
+function rechain(s: PlayerState, now: number) {
+  // Der erste Auftrag läuft weiter bzw. startet jetzt, alle weiteren schließen lückenlos an
+  if (s.unitQueue[0] && s.unitQueue[0].startAt > now) s.unitQueue[0].startAt = now
+  for (let i = 1; i < s.unitQueue.length; i++) {
+    const p = s.unitQueue[i - 1]
+    s.unitQueue[i].startAt = Math.max(now, p.startAt + p.count * p.unitMs)
+  }
+}
+
+export type CancelError = 'none'
+/** Höchste Erstattung beim Abbrechen (sofortiges Abbrechen kostet 5 %). */
+export const MAX_REFUND = 0.95
+
+/** Anteil der Restzeit (0..1) → Erstattungsquote. */
+const refundOf = (remaining: number, total: number) => Math.min(MAX_REFUND, Math.max(0, total > 0 ? remaining / total : 0))
+
+/** Erstattungsquote, falls jetzt abgebrochen wird. */
+export function refundShare(s: PlayerState, kind: SpeedKind, index: number, now: number): number {
+  if (kind === 'build' && s.queue) {
+    const q = s.queue
+    const total = q.startAt ? q.finishAt - q.startAt : buildTime(q.building, q.level, s.buildings.nervenzentrum)
+    return refundOf(q.finishAt - now, total)
+  }
+  if (kind === 'research' && s.research) {
+    const r = s.research
+    const total = r.startAt ? r.finishAt - r.startAt : geneTime(r.gene, r.level, Math.max(1, s.buildings.genlabor), WORLD_SPEED)
+    return refundOf(r.finishAt - now, total)
+  }
+  if (kind === 'units' && s.unitQueue[index]) {
+    const o = s.unitQueue[index]
+    return refundOf(unitOrderRemaining(s, index, now), o.count * o.unitMs)
+  }
+  return 0
+}
+
+const scaled = (c: Resources, f: number): Resources =>
+  ({ erz: Math.floor(c.erz * f), kristall: Math.floor(c.kristall * f), plasma: Math.floor(c.plasma * f) })
+
+export function cancelBuild(s: PlayerState, now: number): PlayerState | CancelError {
+  if (!s.queue) return 'none'
+  const n = cloneState(s)
+  const back = scaled(cost(s.queue.building, s.queue.level), refundShare(s, 'build', 0, now))
+  for (const k of RESOURCE_KEYS) n.res[k] += back[k]
+  n.queue = null
+  return n
+}
+
+export function cancelResearch(s: PlayerState, now: number): PlayerState | CancelError {
+  if (!s.research) return 'none'
+  const n = cloneState(s)
+  const back = scaled(geneCost(s.research.gene, s.research.level), refundShare(s, 'research', 0, now))
+  for (const k of RESOURCE_KEYS) n.res[k] += back[k]
+  n.research = null
+  return n
+}
+
+/** Bricht einen Zuchtauftrag ab. Erstattet wird anteilig nach Restzeit. */
+export function cancelUnits(s: PlayerState, i: number, now: number): PlayerState | CancelError {
+  const o = s.unitQueue[i]
+  if (!o) return 'none'
+  const n = cloneState(s)
+  const total = UNITS[o.key].cost
+  const back = scaled({ erz: total.erz * o.count, kristall: total.kristall * o.count, plasma: total.plasma * o.count }, refundShare(s, 'units', i, now))
+  for (const k of RESOURCE_KEYS) n.res[k] += back[k]
+  n.unitQueue.splice(i, 1)
+  rechain(n, now)
+  return n
+}
+export type SpeedKind = 'build' | 'research' | 'units'
+export type SpeedError = 'none' | 'chronit'
+
+/** Preis für sofortiges Fertigstellen. */
+export function speedCost(s: PlayerState, kind: SpeedKind, now: number): number {
+  if (kind === 'build') return s.queue ? chronitCost(s.queue.finishAt - now) : 0
+  if (kind === 'research') return s.research ? chronitCost(s.research.finishAt - now) : 0
+  return s.unitQueue[0] ? chronitCost(unitOrderRemaining(s, 0, now)) : 0
+}
+
+/** Stellt Bau, Forschung oder den ersten Zuchtauftrag sofort fertig. Danach `resolve` aufrufen. */
+export function speedUp(s: PlayerState, kind: SpeedKind, now: number): PlayerState | SpeedError {
+  const price = speedCost(s, kind, now)
+  if (!price) return 'none'
+  if ((s.chronit ?? 0) < price) return 'chronit'
+  const n = cloneState(s)
+  n.chronit -= price
+  if (kind === 'build') n.queue!.finishAt = now
+  else if (kind === 'research') n.research!.finishAt = now
+  else {
+    const o = n.unitQueue[0]
+    o.startAt = now - o.count * o.unitMs
+    let prevEnd = now
+    for (let i = 1; i < n.unitQueue.length; i++) {
+      n.unitQueue[i].startAt = prevEnd
+      prevEnd += n.unitQueue[i].count * n.unitQueue[i].unitMs
+    }
+  }
   return n
 }
 
@@ -338,6 +467,6 @@ export function startResearch(s: PlayerState, g: GeneKey, now: number): PlayerSt
   if (RESOURCE_KEYS.some((k) => s.res[k] < c[k])) return 'resources'
   const n = cloneState(s)
   for (const k of RESOURCE_KEYS) n.res[k] -= c[k]
-  n.research = { gene: g, level, finishAt: now + geneTime(g, level, s.buildings.genlabor, WORLD_SPEED) }
+  n.research = { gene: g, level, startAt: now, finishAt: now + geneTime(g, level, s.buildings.genlabor, WORLD_SPEED) }
   return n
 }

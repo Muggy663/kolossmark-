@@ -80,6 +80,8 @@ export function dailyReward(s: PlayerState, bonus = false): Resources {
   return { erz: Math.round(1200 * f), kristall: Math.round(800 * f), plasma: Math.round(300 * f) }
 }
 
+export const dailyChronit = (bonus = false) => bonus ? 10 : 3
+
 export type DailyError = 'unknown' | 'claimed' | 'notDone'
 
 export function canClaimDaily(uid: string, d: DailyState, id: string): DailyError | null {

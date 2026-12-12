@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import { reactive, ref } from 'vue'
 import { UNITS, SHIP_KEYS, DEFENSE_KEYS, MAX_ORDER, unitTime, type UnitKey } from '../shared/units'
-import { RESOURCE_KEYS, WORLD_SPEED, type PlayerState } from '../shared/economy'
+import { RESOURCE_KEYS, WORLD_SPEED, speedCost, refundShare, type PlayerState } from '../shared/economy'
+import QueueActions from './QueueActions.vue'
+import { toast } from '../toast'
 import { breedMult } from '../shared/genome'
 import { api, errMsg } from '../firebase'
 import { RES_LABEL, fmt, fmtDur } from '../format'
@@ -22,7 +24,10 @@ function maxAffordable(k: UnitKey) {
 async function order(k: UnitKey) {
   const n = Math.floor(amount[k] || 1)
   error.value = ''; busy.value = true
-  try { await api.buildUnits({ unit: k, count: n }); amount[k] = 1 }
+  try {
+    await api.buildUnits({ unit: k, count: n }); amount[k] = 1
+    toast(`🥚 ${n}× ${UNITS[k].name} in der Brut`, 'Die Zucht hat begonnen.', 'success', 2500)
+  }
   catch (e) { error.value = errMsg(e) } finally { busy.value = false }
 }
 
@@ -43,8 +48,9 @@ function queueEta(i: number) {
     </p>
 
     <div v-if="live.unitQueue.length" class="queue">
-      <div v-for="(o, i) in live.unitQueue" :key="i">
-        {{ o.count }}× {{ UNITS[o.key].name }} · fertig in <strong>{{ fmtDur(queueEta(i)) }}</strong>
+      <div v-for="(o, i) in live.unitQueue" :key="i + ':' + o.startAt" class="qrow">
+        <span>{{ o.count }}× {{ UNITS[o.key].name }} · fertig in <strong>{{ fmtDur(queueEta(i)) }}</strong></span>
+        <QueueActions kind="units" :index="i" :speed="i === 0" :cost="i === 0 ? speedCost(live, 'units', now) : 0" :chronit="live.chronit" :refund="refundShare(live, 'units', i, now)" />
       </div>
     </div>
 
@@ -59,7 +65,7 @@ function queueEta(i: number) {
           <p class="desc">{{ UNITS[k].desc }}</p>
           <p class="stats">
             ⚔ {{ UNITS[k].attack }} · ♥ {{ UNITS[k].hull }} · ◈ {{ UNITS[k].shield }}
-            <template v-if="UNITS[k].speed"> · ➤ {{ UNITS[k].speed }} · ▣ {{ UNITS[k].cargo }}</template>
+            <template v-if="UNITS[k].speed"> · <b class="spd">➤ {{ UNITS[k].speed }} E/h</b> · ▣ {{ UNITS[k].cargo }}</template>
           </p>
           <div class="cost">
             <template v-for="r in RESOURCE_KEYS" :key="r">
@@ -83,7 +89,8 @@ function queueEta(i: number) {
 <style scoped>
 h4 { margin: 12px 0 6px; color: #9fb4ff; font-weight: 600; letter-spacing: 1px; }
 .note { background: rgba(120,160,255,0.1); border-radius: 6px; padding: 8px; }
-.queue { background: rgba(255,215,106,0.12); border: 1px solid rgba(255,215,106,0.4); border-radius: 6px; padding: 6px 8px; display: grid; gap: 2px; }
+.queue { background: rgba(255,215,106,0.12); border: 1px solid rgba(255,215,106,0.4); border-radius: 8px; padding: 6px 8px; display: grid; gap: 6px; }
+.qrow { display: grid; } .qrow .qa { margin-top: 2px; }
 .ulist { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; }
 .ulist li { background: rgba(30,40,80,0.45); border-radius: 6px; padding: 8px; }
 .ulist li.locked { opacity: 0.55; }
@@ -92,6 +99,7 @@ h4 { margin: 12px 0 6px; color: #9fb4ff; font-weight: 600; letter-spacing: 1px; 
 .desc, .stats { margin: 3px 0; font-size: 12px; opacity: 0.75; }
 .cost { display: flex; flex-wrap: wrap; gap: 8px; font-size: 12px; margin-bottom: 6px; }
 .erz { color: #e0a878; } .kristall { color: #7fe3ff; } .plasma { color: #ff8ae0; }
+.spd { color: #9fe8ff; font-weight: 600; }
 .req { margin: 0; font-size: 12px; color: #ffb38a; }
 .row { display: flex; gap: 6px; }
 .row input { width: 70px; background: #0d1430; color: #fff; border: 1px solid #3a4a8a; border-radius: 4px; padding: 4px; }

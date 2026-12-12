@@ -37,6 +37,8 @@ export const ROADMAP: RoadmapItem[] = [
   { title: 'Admin-Werkzeuge', desc: 'Status von Community-Beiträgen pflegen, Chat-Moderation.', status: 'fertig' },
   { title: 'Nomadenhandel', desc: 'Tausch mit NPC-Nomaden zu Tageskursen.', status: 'fertig' },
   { title: 'Spionage, Expeditionen, Piraten', desc: 'Späherdrohnen, Reisen in die Leere, NPC-Überfälle.', status: 'fertig' },
+  { title: 'Schutz, Chronit, Benachrichtigungen', desc: 'Schildkuppel, Tarnnebel, Beschleunigen, Push und installierbare App.', status: 'fertig' },
+  { title: 'Herdenangriff', desc: 'Mehrere Herdenmitglieder bündeln ihre Flotten zu einem gemeinsamen Schlag.', status: 'geplant' },
   { title: 'Spielermarkt', desc: 'Spieler handeln untereinander Rohstoffe und Sondergüter.', status: 'geplant' },
   { title: 'Kolosse erobern & besiedeln', desc: 'Wilde Kolosse zähmen und als zweite Kolonie ausbauen.', status: 'geplant' },
   { title: 'Weitere Sternensysteme', desc: 'Reisen durch Sprungtore in neue Systeme mit eigenen Gefahren.', status: 'idee' },
@@ -49,6 +51,23 @@ export const ROADMAP: RoadmapItem[] = [
 export interface ChangelogEntry { version: string; date: string; items: string[] }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: '0.10.0', date: '2026-12-12',
+    items: [
+      'Neuer Look: Linien-Icons, Schriften Inter und Space Grotesk, leuchtende Sterne, Nebel, Sonne mit Korona, plastische Kolosse',
+      'Handy: Fenster überdecken sich nicht mehr (Hoch- und Querformat), Missionen als schmale Leiste, GPS-Knopf zum eigenen Koloss',
+      'Stabilere Verbindung: Änderungen erscheinen sofort, auch nach App-Wechsel',
+      '⧗ Chronit: Bauten, Forschung und Zucht beschleunigen – aus Missionen, Tagesmissionen, Tagesserie und Piratenabwehr',
+      'Abbrechen mit Erstattung nach Restzeit (max. 95 %)',
+      'Tempoanzeige für alle Schiffe und Flotten; Späherdrohnen jetzt 850 E/h; neues Gen Spähersinn',
+      'Schildkuppel (8/24/72 h) und Tarnnebel (Urlaubsmodus)',
+      'Überladung: Überschuss über dem Lager verdunstet und lockt Piraten an',
+      'Herden: Empfehlungen (Stärke, aktive Mitglieder, Nähe) und Einladungen',
+      'Tagesserie: täglicher Bonus, ein verpasster Tag halbiert die Serie nur',
+      'Benachrichtigungen und installierbare App (iPhone: Teilen → Zum Home-Bildschirm)',
+      'Neue Hintergrundmusik, Sturmanzeige in der Leiste, Zielfenster schließt nach dem Start',
+    ],
+  },
   {
     version: '0.9.0', date: '2026-12-12',
     items: [

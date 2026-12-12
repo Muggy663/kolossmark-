@@ -62,7 +62,7 @@ async function launchExp() {
         <p class="hint">Schicke Schiffe über die Bahnen hinaus. Mögliche Funde: Rohstoffe, Sternensplitter, Leerenperlen, verwaiste Schiffe –
           aber auch Piraten oder Gravitationsstrudel. Längere Reisen bringen mehr, sind aber riskanter.</p>
         <div v-for="k in SHIP_KEYS" :key="k" class="row">
-          <label>{{ UNITS[k].name }}</label>
+          <label>{{ UNITS[k].name }} <small style="opacity:.5">➤{{ UNITS[k].speed }}</small></label>
           <input v-model.number="pick[k]" type="number" min="0" :max="live.ships[k]" />
           <span class="avail">/ {{ live.ships[k] }}</span>
         </div>
@@ -82,7 +82,7 @@ async function launchExp() {
         <strong>{{ f.status === 'outbound' ? '→' : '←' }} {{ f.targetName }}</strong>
         <span class="tag">{{ missionLabel(f) }}</span>
         <div class="t">{{ f.status === 'outbound' ? (f.mission === 'expedition' ? 'Erkundet noch' : 'Ankunft in') : 'Heimkehr in' }} {{ fmtDur(f.nextAt - now) }}</div>
-        <div class="s">{{ shipsText(f) }}</div>
+        <div class="s">{{ shipsText(f) }} · <span class="spd">➤ {{ Math.round(f.speed) }} E/h</span></div>
         <div v-if="lootText(f)" class="l">{{ lootText(f) }}</div>
       </li>
     </ul>
@@ -104,6 +104,7 @@ h4.warn { color: #ff6a6a; }
 .s, .l, .tip { font-size: 12px; opacity: 0.8; margin-top: 2px; }
 .l { color: #7dffb0; opacity: 1; }
 .tip { color: #ffc4f0; }
+.spd { color: #9fe8ff; }
 .exp { margin: 8px 0; }
 .expbtn { width: 100%; border-color: #c9b6ff !important; color: #e0d4ff !important; background: linear-gradient(90deg, rgba(80,50,160,0.5), rgba(20,30,70,0.5)) !important; padding: 7px !important; }
 .expform { display: grid; gap: 5px; margin-top: 6px; background: rgba(60,40,120,0.2); border-radius: 8px; padding: 8px; }

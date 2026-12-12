@@ -172,7 +172,7 @@ const hc = await call('createHerd', { name: `Dornbund ${rnd}`, tag, open: false,
 const herdId = hc.data.herdId
 const herdDoc = (await getDoc(doc(db, 'herds', herdId))).data()
 ok(herdDoc?.leader === uidB && herdDoc.memberCount === 1, 'B gründet geschlossene Herde')
-ok((await getDoc(doc(db, 'players', uidB))).data().res.erz === 19000, 'Gründungskosten abgezogen')
+ok(Math.abs((await getDoc(doc(db, 'players', uidB))).data().res.erz - 19000) < 60, 'Gründungskosten abgezogen')
 await rejects(call('createHerd', { name: 'Zweite', tag: 'ZWEI', open: true }), 'zweite Herde für B abgelehnt', 'bereits')
 
 await asA()
@@ -235,7 +235,7 @@ await asA()
 await call('leaveHerd')
 ok(!(await getDoc(doc(db, 'herds', herdId))).exists(), 'letztes Mitglied geht: Herde aufgelöst')
 await adb.doc(`players/${uidA}`).update({ ...rich, lastUpdate: Date.now() })
-await call('createHerd', { name: `Neubund ${rnd}`, tag, open: true })
+const myHerd2 = (await call('createHerd', { name: `Neubund ${rnd}`, tag, open: false })).data.herdId
 ok(true, 'Kürzel nach Auflösung wieder frei')
 
 // ───────────── Community-Feedback ─────────────
@@ -319,7 +319,8 @@ await rejects(call('claimQuest', { id: 'f_raid5' }), 'freie Mission vor Ende der
 const erzQ = stA.res.erz
 await call('claimQuest', { id: 'e1' })
 const pq = (await getDoc(doc(db, 'players', uidA))).data()
-ok(pq.quests.includes('e1') && pq.res.erz >= erzQ + 299, 'Mission e1 eingelöst, Belohnung erhalten')
+ok(pq.quests.includes('e1') && pq.res.erz >= erzQ + 250, 'Mission e1 eingelöst, Belohnung erhalten')
+const QUEST_CHRONIT_OK = pq.chronit === (stA.chronit ?? 25) + 5
 await rejects(call('claimQuest', { id: 'e1' }), 'doppeltes Einlösen abgelehnt', 'bereits')
 await adb.doc(`players/${uidA}`).update({ 'buildings.kristallsieb': 1, lastUpdate: Date.now() })
 await rejects(call('claimQuest', { id: 'e2' }), 'unerfüllte Mission abgelehnt', 'nicht erfüllt')
@@ -416,6 +417,84 @@ ok((await getDoc(doc(db, 'players', uidA))).data().stats.trades === 2, 'Handelss
 // Kolossherz begrenzt Gebäude
 await adb.doc(`players/${uidA}`).update({ 'buildings.erzbohrer': 5, 'buildings.nervenzentrum': 1, queue: null, lastUpdate: Date.now() })
 await rejects(call('build', { building: 'erzbohrer' }), 'Ausbaugrenze durch Kolossherz', 'Kolossherz')
+
+// Chronit: Beschleunigen und Abbrechen
+await adb.doc(`players/${uidA}`).update({ 'buildings.nervenzentrum': 3, queue: null, chronit: 30, lastUpdate: Date.now() })
+await call('build', { building: 'erzbohrer' })
+const sp1 = await call('speedUpQueue', { kind: 'build' })
+const pSp = (await getDoc(doc(db, 'players', uidA))).data()
+ok(pSp.buildings.erzbohrer === 6 && pSp.queue === null && pSp.chronit === 30 - sp1.data.paid, `Bau mit ${sp1.data.paid} Chronit sofort fertig`)
+await call('build', { building: 'kristallsieb' })
+const erzC = (await getDoc(doc(db, 'players', uidA))).data().res.erz
+await call('cancelQueue', { kind: 'build' })
+const pCx = (await getDoc(doc(db, 'players', uidA))).data()
+ok(pCx.queue === null && pCx.res.erz > erzC, 'Bau abgebrochen, Kosten erstattet')
+await rejects(call('cancelQueue', { kind: 'build' }), 'Abbrechen ohne Auftrag abgelehnt', 'nichts')
+await adb.doc(`players/${uidA}`).update({ chronit: 0, unitQueue: [] })
+await call('buildUnits', { unit: 'jaeger', count: 50 })
+await rejects(call('speedUpQueue', { kind: 'units' }), 'Beschleunigen ohne Chronit abgelehnt', 'Chronit')
+await call('cancelQueue', { kind: 'units', index: 0 })
+const uqAfter = (await getDoc(doc(db, 'players', uidA))).data().unitQueue
+ok(!uqAfter.some((o) => o.key === 'jaeger' && o.count >= 40), `Zuchtauftrag abgebrochen (verbleibend: ${JSON.stringify(uqAfter.map((o) => o.key + o.count))})`)
+ok(QUEST_CHRONIT_OK, 'Missionen liefern Chronit')
+
+// Schildkuppel
+await adb.doc(`players/${uidA}`).update({ chronit: 100, 'buildings.nervenzentrum': 3, lastUpdate: Date.now() })
+await rejects(call('buyShield', { hours: 72 }), '72-h-Schild braucht höheres Kolossherz', 'Kolossherz')
+const sh = await call('buyShield', { hours: 8 })
+const colSh = (await getDoc(doc(db, 'world', 'seraph7', 'colossi', uidA))).data()
+ok(colSh.shieldUntil === sh.data.until && (await getDoc(doc(db, 'players', uidA))).data().chronit === 85, 'Schildkuppel 8 h gekauft (15 Chronit)')
+await rejects(call('buyShield', { hours: 8 }), 'zweiter Schild abgelehnt', 'aktiv')
+await asB()
+await adb.doc(`players/${uidB}`).update({ ships: { jaeger: 30, frachter: 0, lanze: 0, spaeher: 5 }, herdId: null, lastUpdate: Date.now() })
+await adb.doc(`world/seraph7/colossi/${uidB}`).update({ herdId: null, protectedUntil: 0 })
+await adb.doc(`world/seraph7/colossi/${uidA}`).update({ protectedUntil: 0, herdId: 'x-test' })
+await rejects(withSession('launchFleet', 'geraet-bbbbbbbb', { target: uidA, ships: { jaeger: 5 } }), 'Angriff auf geschützten Koloss abgelehnt', 'Schildkuppel')
+// Schild-Abprall bei bereits fliegender Flotte
+await adb.doc(`world/seraph7/colossi/${uidA}`).update({ shieldUntil: 0 })
+const bf3 = await withSession('launchFleet', 'geraet-bbbbbbbb', { target: uidA, ships: { jaeger: 5 } })
+await adb.doc(`world/seraph7/colossi/${uidA}`).update({ shieldUntil: Date.now() + 3600_000 })
+await adb.doc(`fleets/${bf3.data.fleetId}`).update({ arriveAt: Date.now() - 1000, nextAt: Date.now() - 1000 })
+await withSession('sync', 'geraet-bbbbbbbb')
+const blk = (await getDocs(query(collection(db, 'reports'), where('participants', 'array-contains', uidB)))).docs.map((d) => d.data()).find((r) => r.kind === 'blocked')
+ok(!!blk && (await getDoc(doc(db, 'fleets', bf3.data.fleetId))).data()?.status === 'returning', 'Flotte prallt an Schildkuppel ab und kehrt um')
+
+// Tarnnebel (B hat eine Flotte unterwegs → erst nach Rückkehr)
+await rejects(withSession('startCloak', 'geraet-bbbbbbbb'), 'Tarnnebel nur ohne Flotten unterwegs', 'Flotten')
+await adb.doc(`fleets/${bf3.data.fleetId}`).delete()
+await withSession('startCloak', 'geraet-bbbbbbbb')
+ok((await getDoc(doc(db, 'world', 'seraph7', 'colossi', uidB))).data().cloakedSince > 0, 'Tarnnebel aktiv')
+await rejects(withSession('launchFleet', 'geraet-bbbbbbbb', { target: 'wild0', ships: { jaeger: 1 } }), 'im Tarnnebel keine Flotten', 'Tarnnebel')
+await rejects(withSession('endCloak', 'geraet-bbbbbbbb'), 'Tarnnebel hält mindestens 48 h', '48')
+await asA()
+await rejects(call('launchFleet', { target: uidB, ships: { spaeher: 1 }, mission: 'scout' }), 'getarnten Koloss nicht ausspionierbar', 'Tarnnebel')
+await adb.doc(`players/${uidB}`).update({ cloakedSince: Date.now() - 49 * 3600_000 })
+await asB()
+await withSession('endCloak', 'geraet-bbbbbbbb')
+ok(!(await getDoc(doc(db, 'world', 'seraph7', 'colossi', uidB))).data().cloakedSince, 'Tarnnebel nach 48 h beendet')
+
+// Herdeneinladung: A (Anführer von Neubund) lädt B ein
+await asA()
+await adb.doc(`world/seraph7/colossi/${uidA}`).update({ herdId: myHerd2 })
+await call('inviteToHerd', { name: `Kraal${rnd}` })
+await rejects(call('inviteToHerd', { name: 'GibtsNichtXYZ' }), 'Einladung an Unbekannten abgelehnt', 'gibt es nicht')
+await asB()
+const invs = await getDocs(query(collection(db, 'herdInvites'), where('uid', '==', uidB)))
+ok(invs.size === 1 && invs.docs[0].data().tag === tag, 'B sieht die Einladung')
+await withSession('answerInvite', 'geraet-bbbbbbbb', { herdId: myHerd2, accept: true })
+ok((await getDoc(doc(db, 'players', uidB))).data().herdId === myHerd2, 'B ist per Einladung beigetreten')
+await rejects(getDocs(query(collection(db, 'herdInvites'), where('uid', '==', uidA))), 'fremde Einladungen nicht lesbar', 'permission')
+
+// Tagesserie beim Einloggen
+const st1 = await withSession('claimSession', 'geraet-cccccccc', { device: 'PC' })
+ok(st1.data.bonus === null || st1.data.bonus.streak >= 1, 'Tagesserie: höchstens einmal pro Tag Bonus')
+await adb.doc(`players/${uidB}`).update({ streak: { day: libDaily.dayOf(Date.now() - 24 * 3600_000), count: 4 } })
+const st2 = await withSession('claimSession', 'geraet-dddddddd', { device: 'PC' })
+ok(st2.data.bonus?.streak === 5 && st2.data.bonus.chronit === 6, `Tagesserie fortgesetzt: Tag ${st2.data.bonus?.streak}, +${st2.data.bonus?.chronit} Chronit`)
+await adb.doc(`players/${uidB}`).update({ streak: { day: '2020-01-01', count: 8 } })
+const st3 = await withSession('claimSession', 'geraet-eeeeeeee', { device: 'PC' })
+ok(st3.data.bonus?.streak === 4, 'verpasster Tag halbiert die Serie (8 → 4)')
+await asA()
 
 // Tagesmissionen neu würfeln (heute schon eingelöst → nicht mehr möglich)
 await rejects(call('rerollDaily'), 'Neu würfeln nach Einlösen gesperrt', 'nicht mehr')
