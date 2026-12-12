@@ -23,7 +23,7 @@ import ProtectionModal from './components/ProtectionModal.vue'
 import type { DailyState } from './shared/daily'
 import { emptyStats, type PlayerStats, type QuestContext } from './shared/quests'
 import { tutorial, startTutorial } from './tutorial'
-import { effectiveBoss, type BossState } from './shared/boss'
+import { effectiveBoss, BOSS_IDS, BOSSES, bossDocId, type BossState, type BossId } from './shared/boss'
 import { generateSystem, WORLD_ID, WORLD_SEED, type Colossus } from './shared/world'
 import { resolve, type PlayerState } from './shared/economy'
 import type { Fleet, Report } from './shared/types'
@@ -104,9 +104,11 @@ function ackAlpha(withTutorial = false) {
   localStorage.setItem(ALPHA_KEY, '1'); alphaAck.value = true
   if (withTutorial) { showBase.value = true; startTutorial(true) }
 }
-const bossRaw = ref<BossState | null>(null)
+const bossRaw = ref<Partial<Record<BossId, BossState>>>({})
 const tamed = ref<Record<string, { tamedBy: string; tamedName: string }>>({})
-const boss = computed(() => effectiveBoss(bossRaw.value, now.value))
+// Alle Urkolosse mit automatischem Wiedererwachen
+const bosses = computed(() => Object.fromEntries(BOSS_IDS.map((id) => [id, effectiveBoss(bossRaw.value[id], now.value, id)])) as Record<BossId, BossState>)
+const boss = computed(() => bosses.value.urkoloss)
 
 // Ein aktives Gerät pro Konto: beim Laden dieses Gerät aktivieren
 const claimed = ref(false)
@@ -188,11 +190,13 @@ function subscribe(u: User) {
     for (const d of s.docs) { const x = d.data() as { tamedBy?: string; tamedName?: string }; if (x.tamedBy) m[d.id] = { tamedBy: x.tamedBy, tamedName: x.tamedName ?? '?' } }
     tamed.value = m
   }, () => {}))
-  unsubs.push(onSnapshot(doc(db, 'world', WORLD_ID, 'boss', 'state'), (s) => {
+  unsubs.push(onSnapshot(collection(db, 'world', WORLD_ID, 'boss'), (s) => {
     const prev = bossRaw.value
-    bossRaw.value = s.exists() ? (s.data() as BossState) : null
-    if (prev && !prev.killedAt && bossRaw.value?.killedAt) {
-      toast('🔥 Der Urkoloss ist gefallen!', `Erlegt von ${bossRaw.value.lastKiller ?? 'einer Herde'}. Die Beute wurde verteilt.`, 'epic', 8000)
+    const next: Partial<Record<BossId, BossState>> = {}
+    for (const id of BOSS_IDS) { const d = s.docs.find((x) => x.id === bossDocId(id)); if (d) next[id] = d.data() as BossState }
+    bossRaw.value = next
+    for (const id of BOSS_IDS) if (prev[id] && !prev[id]!.killedAt && next[id]?.killedAt) {
+      toast(`🔥 ${BOSSES[id].colossus.name} ist gefallen!`, `Erlegt von ${next[id]!.lastKiller ?? 'einer Herde'}. Die Beute wurde verteilt.`, 'epic', 8000)
     }
   }, () => { /* noch kein Boss-Dokument */ }))
   const asFleets = (s: { docs: { id: string; data: () => unknown }[] }) =>
@@ -319,7 +323,7 @@ onBeforeUnmount(() => { stopAuth(); stopListeners(); unsubHerd(); clearInterval(
   <div v-else-if="loadError" class="screen"><p class="err">Fehler: {{ loadError }}</p></div>
   <div v-else-if="!playerLoaded" class="screen"><p class="loading">Lade Spielstand …</p></div>
   <JoinView v-else-if="!player" />
-  <StarMap v-else :players="colossi" :my-id="user.uid" :fleets="fleets" :my-herd-id="myHerdId" :boss="boss" :tamed="tamed"
+  <StarMap v-else :players="colossi" :my-id="user.uid" :fleets="fleets" :my-herd-id="myHerdId" :boss="boss" :bosses="bosses" :tamed="tamed"
     ref="mapRef" :panel-open="showBase" @select="onSelect">
     <template #toolbar>
       <button :class="['tb', { on: showBase }]" title="Basis" @click="showBase = !showBase"><Building2 :size="16" /><span class="lbl">Basis</span></button>
@@ -346,7 +350,7 @@ onBeforeUnmount(() => { stopAuth(); stopListeners(); unsubHerd(); clearInterval(
     <template #target="{ target }">
       <DefendPanel v-if="myHerdId && target.herdId === myHerdId && live && myColossus" :target="target" :home="myColossus" :live="live" :now="now" @launched="mapRef?.clearSelection()" />
       <AttackPanel v-else-if="live && myColossus" :target="target" :home="myColossus" :live="live" :now="now"
-        :boss="boss" :my-herd-id="myHerdId" :my-id="user.uid" :intel="intelFor(target.id)" :swarm-wins="swarmWins(player.swarm, now)" :wild-wins="player.wildWins?.[target.id] ?? 0" :tamed="tamed[target.id] ?? null"
+        :boss="bosses[target.id as BossId] ?? null" :my-herd-id="myHerdId" :my-id="user.uid" :intel="intelFor(target.id)" :swarm-wins="swarmWins(player.swarm, now)" :wild-wins="player.wildWins?.[target.id] ?? 0" :tamed="tamed[target.id] ?? null"
         @launched="mapRef?.clearSelection()" />
     </template>
     <BasePanel v-if="showBase && myColossus && live" :live="live" :now="now" :colossus="myColossus" :belts="belts"

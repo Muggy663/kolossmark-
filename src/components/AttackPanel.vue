@@ -5,7 +5,7 @@ import { planFlight, wildDefense } from '../shared/missions'
 import type { Colossus } from '../shared/world'
 import type { PlayerState } from '../shared/economy'
 import { fleetSpeedMult } from '../shared/genome'
-import { BOSS_ID, bossHealth, bossReward, isBossAlive, type BossState } from '../shared/boss'
+import { BOSSES, isBossId, bossHealth, bossReward, isBossAlive, type BossState, type BossId } from '../shared/boss'
 import { estimateWin, type ScoutIntel } from '../shared/frontier'
 import type { Army } from '../shared/combat'
 import { api, errMsg } from '../firebase'
@@ -35,7 +35,11 @@ const busy = ref(false)
 const error = ref('')
 const info = ref('')
 
-const isBoss = computed(() => props.target.id === BOSS_ID)
+const isBoss = computed(() => isBossId(props.target.id))
+const bossId = computed<BossId>(() => isBossId(props.target.id) ? props.target.id : 'urkoloss')
+const bossDef = computed(() => BOSSES[bossId.value])
+const herzOk = computed(() => props.live.buildings.nervenzentrum >= bossDef.value.minHerz)
+const herdOk = computed(() => !bossDef.value.herdOnly || !!props.myHerdId)
 const isSwarm = computed(() => props.target.id === SWARM_ID)
 const wave = computed(() => Math.min(SWARM_MAX_WAVES - 1, props.swarmWins ?? 0))
 const reward = computed(() => swarmReward(wave.value))
@@ -76,7 +80,7 @@ const topDamage = computed(() => {
   return Object.entries(b.damage).sort((a, c) => c[1] - a[1]).slice(0, 5)
     .map(([uid, d]) => ({ uid, name: b.names[uid] ?? '?', pct: (d / sum) * 100 }))
 })
-const canAttack = computed(() => (!isBoss.value || (!!props.myHerdId && bossAlive.value)) && !props.tamed)
+const canAttack = computed(() => (!isBoss.value || (herdOk.value && herzOk.value && bossAlive.value)) && !props.tamed)
 // Zähmen
 const slots = computed(() => colonySlots(props.live.buildings.nervenzentrum))
 const coloniesUsed = computed(() => props.live.colonies?.length ?? 0)
@@ -105,7 +109,7 @@ async function launch() {
   try {
     sfx('launch')
     await api.launchFleet({ target: props.target.id, ships: { ...sel.value }, mission: mode.value })
-    toast(mode.value === 'scout' ? '🛰 Drohnen unterwegs' : isBoss.value ? '🔥 Auf zum Urkoloss!' : '⚔ Flotte gestartet', `Ziel: ${props.target.name} · Ankunft ${plan.value ? fmtClock(plan.value.arriveAt) : ''}`, 'success', 3500)
+    toast(mode.value === 'scout' ? '🛰 Drohnen unterwegs' : isBoss.value ? `🔥 Auf zu ${props.target.name}!` : '⚔ Flotte gestartet', `Ziel: ${props.target.name} · Ankunft ${plan.value ? fmtClock(plan.value.arriveAt) : ''}`, 'success', 3500)
     for (const k of SHIP_KEYS) pick[k] = 0
     emit('launched')
   } catch (e) { error.value = errMsg(e) } finally { busy.value = false }
@@ -121,19 +125,22 @@ async function launch() {
     </div>
     <!-- Urkoloss -->
     <div v-if="isBoss" class="boss">
-      <p class="lore">Ein uralter Gigant. Seine Panzer wachsen nicht nach – jede Herde, die ihn angreift, bringt ihn dem Fall näher.
+      <p class="lore">{{ bossDef.lore }} Die Panzer der Uralten wachsen nicht nach.
         Wer ihn erlegt, teilt die Beute nach Schadensanteil, und wer mindestens 5 % beiträgt, erhält einen 🔥 Urkern.</p>
       <template v-if="boss && bossAlive">
         <div class="hpbar"><div class="hp" :style="{ width: hp * 100 + '%' }" /><span>{{ (hp * 100).toFixed(1) }} %</span></div>
-        <p class="gen"><b>Stufe {{ boss.generation + 1 }}</b> – nach jedem Fall kehrt er 50 % stärker zurück. Mehr Angreifer = mehr Beute (+10 % je Kommandant, bis +100 %). Grundbeute: {{ fmt(bossReward(boss.generation).erz) }} Erz,
-          {{ fmt(bossReward(boss.generation).kristall) }} Kristall, {{ fmt(bossReward(boss.generation).plasma) }} Plasma</p>
+        <p class="gen"><b>Stufe {{ boss.generation + 1 }}</b> – nach jedem Fall kehrt der Uralte 50 % stärker zurück. Mehr Angreifer = mehr Beute (+10 % je Kommandant, bis +100 %). Grundbeute: {{ fmt(bossReward(boss.generation, bossId).erz) }} Erz,
+          {{ fmt(bossReward(boss.generation, bossId).kristall) }} Kristall, {{ fmt(bossReward(boss.generation, bossId).plasma) }} Plasma</p>
         <ol v-if="topDamage.length" class="top">
           <li v-for="t in topDamage" :key="t.uid" :class="{ me: t.uid === myId }">{{ t.name }} <span>{{ t.pct.toFixed(1) }} %</span></li>
         </ol>
       </template>
-      <p v-else-if="boss" class="rest">💤 Der Urkoloss ruht<template v-if="boss.respawnAt"> bis {{ fmtClock(boss.respawnAt) }}</template>.
+      <p v-else-if="boss" class="rest">💤 {{ target.name }} ruht<template v-if="boss.respawnAt"> bis {{ fmtClock(boss.respawnAt) }}</template>.
         <template v-if="boss.lastKiller"> Zuletzt erlegt von {{ boss.lastKiller }}.</template></p>
-      <p v-if="!myHerdId" class="need">🐋 Nur Mitglieder einer Herde können den Urkoloss angreifen.</p>
+      <p v-if="!herdOk" class="need">🐋 Nur Mitglieder einer Herde können {{ target.name }} angreifen.</p>
+      <p v-else-if="!bossDef.herdOnly" class="gen">⚔ Auch allein angreifbar.</p>
+      <p v-if="!herzOk" class="need">🫀 Benötigt Kolossherz {{ bossDef.minHerz }} (du: {{ live.buildings.nervenzentrum }}).</p>
+      <p class="gen">Erwacht {{ Math.round(bossDef.respawnMs / 3600000) }} h nach dem Fall neu.</p>
     </div>
 
     <!-- Kolonie / Zähmung -->
@@ -178,7 +185,7 @@ async function launch() {
         <template v-if="confirmLoss"> Klicke erneut, um trotzdem anzugreifen.</template>
       </p>
       <button class="go" :disabled="busy || !plan" @click="launch">
-        {{ mode === 'scout' ? '🛰 Drohnen losschicken' : isBoss ? '🔥 Urkoloss angreifen' : '⚔ Angriff starten' }}
+        {{ mode === 'scout' ? '🛰 Drohnen losschicken' : isBoss ? '🔥 Uralten angreifen' : '⚔ Angriff starten' }}
       </button>
     </template>
     <p v-if="error" class="err">{{ error }}</p>

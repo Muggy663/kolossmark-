@@ -3,6 +3,7 @@ import { onCall, HttpsError } from 'firebase-functions/v2/https'
 import { RESOURCE_KEYS } from '../../src/shared/economy'
 import {
   TAME_WINS, TAME_COST, COLONY_MAX_LEVEL, colonySlots, colonyUpgradeCost, wildTier, type Colony,
+  COLONY_MODULES, colonyModuleBlock, colonyModuleCost, type ColonyModuleKey,
 } from '../../src/shared/colonies'
 import { db, system, worldRef, playerRef, requireAuth, stateFields, loadPlayer } from './common'
 
@@ -58,6 +59,30 @@ export const upgradeColony = onCall(async (req) => {
     if (RESOURCE_KEYS.some((k) => state.res[k] < cost[k])) throw new HttpsError('failed-precondition', 'Nicht genug Rohstoffe.')
     for (const k of RESOURCE_KEYS) state.res[k] -= cost[k]
     state.colonies = list.map((x) => x.id === id ? { ...x, level: x.level + 1 } : x)
+    written = stateFields(state)
+    tx.update(playerRef(uid), written)
+  })
+  return { ok: true, state: written }
+})
+/** Kolonie-Gebäude eine Stufe ausbauen (sofort, Modulstufen gesamt ≤ Kolonie-Stufe). */
+export const upgradeColonyModule = onCall(async (req) => {
+  const uid = requireAuth(req)
+  const id = String(req.data?.id ?? '')
+  const mod = String(req.data?.module ?? '') as ColonyModuleKey
+  if (!Object.prototype.hasOwnProperty.call(COLONY_MODULES, mod)) throw new HttpsError('invalid-argument', 'Unbekanntes Kolonie-Gebäude.')
+  let written: ReturnType<typeof stateFields> | null = null
+  await db.runTransaction(async (tx) => {
+    const { state } = await loadPlayer(tx, uid, Date.now(), req)
+    const list = state.colonies ?? []
+    const c = list.find((x) => x.id === id)
+    if (!c) throw new HttpsError('not-found', 'Kolonie nicht gefunden.')
+    const block = colonyModuleBlock(c, mod)
+    if (block) throw new HttpsError('failed-precondition', block + '.')
+    const next = (c.modules?.[mod] ?? 0) + 1
+    const cost = colonyModuleCost(next)
+    if (RESOURCE_KEYS.some((k) => state.res[k] < cost[k])) throw new HttpsError('failed-precondition', 'Nicht genug Rohstoffe.')
+    for (const k of RESOURCE_KEYS) state.res[k] -= cost[k]
+    state.colonies = list.map((x) => x.id === id ? { ...x, modules: { ...(x.modules ?? {}), [mod]: next } } : x)
     written = stateFields(state)
     tx.update(playerRef(uid), written)
   })

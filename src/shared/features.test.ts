@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest'
 import { newPlayerState, resolve, startResearch, orderUnits, produce, productionFactors, WORLD_SPEED } from './economy'
 import { GENE_KEYS, geneCost, geneTime, productionMult, hullMult, breedMult, speedMult } from './genome'
 import { stormAt, nextStorm, inStorm, stormFactors, STORM_PERIOD, STORM_DURATION, STORM_MALUS } from './storm'
-import { bossArmy, freshBoss, effectiveBoss, armyValue, bossHealth, BOSS_RESPAWN_MS } from './boss'
+import { bossArmy, freshBoss, effectiveBoss, armyValue, bossHealth, BOSS_RESPAWN_MS, BOSSES, BOSS_IDS, bossReward, bossDocId } from './boss'
 import { simulate } from './combat'
 import { unitTime } from './units'
 import { generateSystem, makePlayerColossus, colossusPos, HOUR, WORLD_SEED } from './world'
@@ -229,6 +229,16 @@ describe('Kolonien, Markt, Forschungsplatz', () => {
     const without = produce({ ...s, colonies: [] }, c, generateSystem(WORLD_SEED).belts, 0, HOUR)
     expect(withCol.erz - without.erz).toBeCloseTo(colonyOutput({ level: 2, tier: 1 }).erz, 0)
   })
+  it('Kolonie-Gebäude steigern die Produktion und sind begrenzt', async () => {
+    const { colonyOutput, colonyModuleBlock } = await import('./colonies')
+    const base = colonyOutput({ level: 3, tier: 0 })
+    const boosted = colonyOutput({ level: 3, tier: 0, modules: { erzader: 2 } })
+    expect(boosted.erz).toBe(Math.round(base.erz * 1.5))
+    expect(boosted.kristall).toBe(base.kristall)
+    expect(colonyModuleBlock({ level: 3, modules: { erzader: 2 } }, 'plasmaquelle')).toBeNull()
+    expect(colonyModuleBlock({ level: 3, modules: { erzader: 2, plasmaquelle: 1 } }, 'kristallgarten')).toMatch('Bauplätze')
+    expect(colonyModuleBlock({ level: 12, modules: { erzader: 5 } }, 'erzader')).toMatch('Höchst')
+  })
   it('Markt lehnt Verschenken ab', async () => {
     const { offerValid } = await import('./market')
     expect(offerValid({ key: 'erz', amount: 1000 }, { key: 'kristall', amount: 600 })).toBe(true)
@@ -325,5 +335,30 @@ describe('Forschungsbaum und Bauwarteschlange', () => {
     expect(done.buildings.erzbohrer).toBe(3)
     expect(done.buildings.kristallsieb).toBe(2)
     expect(done.buildQueue?.length).toBe(0)
+  })
+})
+
+describe('mehrere Urkolosse', () => {
+  it('Größenordnung Brutmutter < Vhaal < Sternfresser', () => {
+    const v = BOSS_IDS.map((id) => [id, armyValue(bossArmy(0, id))] as const)
+    const m = Object.fromEntries(v)
+    expect(m.brutmutter).toBeLessThan(m.urkoloss)
+    expect(m.urkoloss).toBeLessThan(m.sternfresser)
+    expect(bossReward(0, 'brutmutter').erz).toBeLessThan(bossReward(0, 'sternfresser').erz)
+  })
+  it('Brutmutter allein, die großen nur mit Herde', () => {
+    expect(BOSSES.brutmutter.herdOnly).toBe(false)
+    expect(BOSSES.urkoloss.herdOnly).toBe(true)
+    expect(BOSSES.sternfresser.minHerz).toBeGreaterThan(BOSSES.urkoloss.minHerz)
+  })
+  it('Vhaal behält sein altes Dokument', () => {
+    expect(bossDocId('urkoloss')).toBe('state')
+    expect(bossDocId('brutmutter')).toBe('brutmutter')
+  })
+  it('Wiedererwachen nach eigener Ruhezeit', () => {
+    const b = { ...freshBoss(0, 'brutmutter'), defense: {}, killedAt: T0, respawnAt: T0 + BOSSES.brutmutter.respawnMs }
+    const r = effectiveBoss(b, T0 + BOSSES.brutmutter.respawnMs + 1, 'brutmutter')
+    expect(r.generation).toBe(1)
+    expect(armyValue(r.defense)).toBe(armyValue(bossArmy(1, 'brutmutter')))
   })
 })

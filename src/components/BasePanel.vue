@@ -30,7 +30,7 @@ import TipBox from './TipBox.vue'
 import { webglOk, notify3dFailed } from '../webgl'
 import { planetsNear, traitOf } from '../shared/planets'
 import { relicBuild, relicProd } from '../shared/relics'
-import { TAME_WINS, COLONY_MAX_LEVEL, colonySlots, colonyOutput, colonyTotal, colonyUpgradeCost } from '../shared/colonies'
+import { TAME_WINS, COLONY_MAX_LEVEL, colonySlots, colonyOutput, colonyTotal, colonyUpgradeCost, COLONY_MODULES, COLONY_MODULE_KEYS, COLONY_MODULE_MAX, colonyModuleCost, colonyModuleBlock, colonyModuleSum, type ColonyModuleKey } from '../shared/colonies'
 import { GOODS, GOOD_KEYS } from '../shared/frontier'
 import { kolossTier, buildingCap, BUILDING_UNLOCK } from '../shared/economy'
 // Hauptgebäude zuerst
@@ -108,6 +108,11 @@ async function buySlot() {
   try { await api.buyBuildSlot(); toast('⧗ Zweiter Bauplatz', `Für ${SLOT2_HOURS} h kannst du zwei Gebäude gleichzeitig bauen.`, 'success', 3500) }
   catch (e) { error.value = errMsg(e) } finally { busy.value = false }
 }
+async function upModule(id: string, module: ColonyModuleKey) {
+  error.value = ''; busy.value = true
+  try { await api.upgradeColonyModule({ id, module }); sfx('build') } catch (e) { error.value = errMsg(e) } finally { busy.value = false }
+}
+const modAffordable = (n: number) => { const c = colonyModuleCost(n); return RESOURCE_KEYS.every((k) => props.live.res[k] >= c[k]) }
 async function upColony(id: string) {
   error.value = ''; busy.value = true
   try { await api.upgradeColony({ id }); sfx('build') } catch (e) { error.value = errMsg(e) } finally { busy.value = false }
@@ -335,6 +340,17 @@ watch(() => UNIT_KEYS.map(unitCount), (now, old) => {
             </div>
             <button :disabled="busy || RESOURCE_KEYS.some((k) => live.res[k] < colonyUpgradeCost(c.level + 1)[k])" @click="upColony(c.id)">Kolonie ausbauen (sofort)</button>
           </template>
+          <div class="cmods">
+            <p class="cmhead">Kolonie-Gebäude <span>{{ colonyModuleSum(c) }}/{{ c.level }} Bauplätze</span></p>
+            <div v-for="k in COLONY_MODULE_KEYS" :key="k" class="cmod">
+              <span class="cmname">{{ COLONY_MODULES[k].icon }} {{ COLONY_MODULES[k].name }} <b>{{ c.modules?.[k] ?? 0 }}/{{ COLONY_MODULE_MAX }}</b></span>
+              <small>{{ COLONY_MODULES[k].desc }}</small>
+              <span v-if="!colonyModuleBlock(c, k)" class="cmcost">
+                <span v-for="r in RESOURCE_KEYS" :key="r" :class="r" :style="{ opacity: live.res[r] >= colonyModuleCost((c.modules?.[k] ?? 0) + 1)[r] ? 1 : 0.45 }">{{ labels[r] }} {{ fmt(colonyModuleCost((c.modules?.[k] ?? 0) + 1)[r]) }}</span>
+              </span>
+              <button class="cmbtn" :disabled="busy || !!colonyModuleBlock(c, k) || !modAffordable((c.modules?.[k] ?? 0) + 1)" :title="colonyModuleBlock(c, k) ?? ''" @click="upModule(c.id, k)">{{ colonyModuleBlock(c, k) ? (c.modules?.[k] ?? 0) >= COLONY_MODULE_MAX ? 'Max' : 'Voll' : 'Ausbauen' }}</button>
+            </div>
+          </div>
         </li>
       </ul>
       <p v-if="error" class="err">{{ error }}</p>
@@ -443,6 +459,13 @@ h2 { font-size: 17px; }
 .clist { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; }
 .clist li { --acc: #c9b6ff; position: relative; border-radius: 14px; padding: 10px 11px; background: linear-gradient(160deg, rgba(60,40,120,0.4), rgba(10,14,34,0.55)); border: 1px solid rgba(201,182,255,0.3); }
 .clist button { width: 100%; border-radius: 10px; padding: 7px; font-weight: 600; }
+.cmods { margin-top: 8px; display: grid; gap: 6px; border-top: 1px solid rgba(201,182,255,0.18); padding-top: 7px; }
+.cmhead { margin: 0; font-size: 12px; font-weight: 600; display: flex; justify-content: space-between; }
+.cmhead span { color: var(--muted); font-weight: 400; }
+.cmod { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; align-items: center; font-size: 12px; }
+.cmod small { color: var(--muted); grid-column: 1; }
+.cmcost { grid-column: 1; display: flex; flex-wrap: wrap; gap: 6px; font-size: 11px; }
+.clist .cmbtn { grid-column: 2; grid-row: 1 / span 3; width: auto; min-width: 78px; padding: 6px 10px; font-size: 12px; }
 .viewwrap { position: relative; }
 .dim { position: absolute; top: 8px; right: 8px; z-index: 2; font-size: 11px; font-weight: 700; padding: 3px 9px; border-radius: 9px; background: rgba(8,12,30,0.75); border-color: rgba(170,200,255,0.45); }
 .base { background: linear-gradient(160deg, rgba(20,26,60,0.72), rgba(8,11,28,0.82)); backdrop-filter: blur(18px) saturate(1.5); -webkit-backdrop-filter: blur(18px) saturate(1.5);

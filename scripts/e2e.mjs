@@ -343,6 +343,24 @@ const myHerd = (await getDoc(doc(db, 'players', uidA))).data().herdId
 ok((await getDoc(doc(db, 'herds', myHerd))).data().bossKills === 1, 'Herde erhält Trophäe (bossKills)')
 await rejects(call('launchFleet', { target: 'urkoloss', ships: { lanze: 1 } }), 'ruhender Urkoloss kann nicht angegriffen werden', 'ruht')
 
+// ───────────── Brutmutter (solo) ─────────────
+await asB()
+const bBefore = (await adb.doc(`players/${uidB}`).get()).data()
+await adb.doc(`players/${uidB}`).update({ 'buildings.nervenzentrum': 1, ships: { jaeger: 0, frachter: 0, lanze: 400 }, lastUpdate: Date.now() })
+await rejects(withSession('launchFleet', 'geraet-bbbbbbbb', { target: 'brutmutter', ships: { lanze: 10 } }), 'Brutmutter braucht Kolossherz 2', 'Kolossherz')
+await adb.doc(`players/${uidB}`).update({ 'buildings.nervenzentrum': 2, lastUpdate: Date.now() })
+const bmf = await withSession('launchFleet', 'geraet-bbbbbbbb', { target: 'brutmutter', ships: { lanze: 400 } })
+ok(!!bmf.data.fleetId, 'Brutmutter ohne Herde angreifbar')
+await adb.doc(`fleets/${bmf.data.fleetId}`).update({ arriveAt: Date.now() - 1000, nextAt: Date.now() - 1000 })
+await withSession('sync', 'geraet-bbbbbbbb')
+const bmDoc = (await getDoc(doc(db, 'world', 'seraph7', 'boss', 'brutmutter'))).data()
+ok(bmDoc && bmDoc.damage[uidB] > 0, `Brutmutter eigenes Dokument, Schaden ${bmDoc?.damage[uidB]}`)
+const vhaalDoc = (await getDoc(doc(db, 'world', 'seraph7', 'boss', 'state'))).data()
+ok(!vhaalDoc.damage[uidB], 'Schaden an der Brutmutter zählt nicht für Vhaal')
+await adb.doc(`fleets/${bmf.data.fleetId}`).delete()
+await adb.doc(`players/${uidB}`).update({ 'buildings.nervenzentrum': bBefore.buildings.nervenzentrum, ships: bBefore.ships, lastUpdate: Date.now() })
+await asA()
+
 // ───────────── Missionen ─────────────
 const stA = (await getDoc(doc(db, 'players', uidA))).data()
 ok(stA.stats?.raidsWon >= 1 && stA.stats?.bossHits >= 2 && stA.stats?.battles >= 3,
@@ -611,6 +629,12 @@ await adb.doc(`players/${uidA}`).update({ [`wildWins.${wild1.id}`]: 5 })
 await rejects(call('tameColossus', { wildId: wild1.id }), 'Kolonie-Grenze durch Kolossherz', 'höchstens')
 await call('upgradeColony', { id: wild0.id })
 ok((await adb.doc(`players/${uidA}`).get()).data().colonies[0].level === 2, 'Kolonie auf Stufe 2 ausgebaut')
+await rejects(call('upgradeColonyModule', { id: wild0.id, module: 'hack' }), 'unbekanntes Kolonie-Gebäude abgelehnt', 'Unbekannt')
+await call('upgradeColonyModule', { id: wild0.id, module: 'erzader' })
+await call('upgradeColonyModule', { id: wild0.id, module: 'erzader' })
+const colM = (await adb.doc(`players/${uidA}`).get()).data().colonies[0]
+ok(colM.modules?.erzader === 2, 'Kolonie-Gebäude Erzader-Bohrer auf Stufe 2')
+await rejects(call('upgradeColonyModule', { id: wild0.id, module: 'kristallgarten' }), 'Kolonie-Bauplätze begrenzt durch Kolonie-Stufe', 'Bauplätze')
 // Spielermarkt: A bietet Erz gegen Kristall, B nimmt an
 pa = (await adb.doc(`players/${uidA}`).get()).data()
 await rejects(call('createOffer', { give: { key: 'kristall', amount: 50000 }, want: { key: 'erz', amount: 1 } }), 'Verschenken abgelehnt', 'unrealistisch')

@@ -52,6 +52,13 @@ export interface ChangelogEntry { version: string; date: string; items: string[]
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.17.0', date: '2026-12-13',
+    items: [
+      '🔥 Drei Uralte im System: Brutmutter Ysra (klein, auch allein angreifbar ab Kolossherz 2, erwacht nach 6 h), Urkoloss Vhaal (Herden, 12 h) und Sternfresser Kor’thal (riesig, Herden ab Kolossherz 6, 24 h)',
+      '📊 Jeder Uralte hat eigene Stufen, eigene Lebensanzeige und eigene Beute – Schaden zählt nur für den angegriffenen Boss',
+    ],
+  },
+  {
     version: '0.16.1', date: '2026-12-12',
     items: [
       '☠ Piraten herausfordern (Flotten → „Wann kommen Piraten?“): Einschlag in 10–15 Minuten, höchstens alle 6 Stunden – ideal für die Mission „Piratenplage“',

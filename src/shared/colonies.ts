@@ -7,6 +7,28 @@ export interface Colony {
   /** Größenstufe des Kolosses (größere liefern mehr). */
   tier: number
   tamedAt: number
+  /** Kolonie-Gebäude (Stufe je Modul). */
+  modules?: Partial<Record<ColonyModuleKey, number>>
+}
+export type ColonyModuleKey = 'erzader' | 'kristallgarten' | 'plasmaquelle'
+export const COLONY_MODULES: Record<ColonyModuleKey, { name: string; icon: string; res: 'erz' | 'kristall' | 'plasma'; desc: string }> = {
+  erzader: { name: 'Erzader-Bohrer', icon: '⛏', res: 'erz', desc: '+25 % Erz dieser Kolonie je Stufe' },
+  kristallgarten: { name: 'Kristallgarten', icon: '💎', res: 'kristall', desc: '+25 % Kristall dieser Kolonie je Stufe' },
+  plasmaquelle: { name: 'Plasmaquelle', icon: '🔥', res: 'plasma', desc: '+25 % Plasma dieser Kolonie je Stufe' },
+}
+export const COLONY_MODULE_KEYS = Object.keys(COLONY_MODULES) as ColonyModuleKey[]
+export const COLONY_MODULE_MAX = 5
+/** Summe aller Modulstufen einer Kolonie – höchstens so hoch wie die Kolonie-Stufe. */
+export const colonyModuleSum = (c: Pick<Colony, 'modules'>) => COLONY_MODULE_KEYS.reduce((s, k) => s + (c.modules?.[k] ?? 0), 0)
+export function colonyModuleCost(next: number): ColonyRes {
+  const f = Math.pow(1.8, next - 1)
+  return { erz: Math.round(3000 * f), kristall: Math.round(2200 * f), plasma: Math.round(900 * f) }
+}
+/** Warum das Modul nicht ausgebaut werden kann (oder null). */
+export function colonyModuleBlock(c: Pick<Colony, 'level' | 'modules'>, k: ColonyModuleKey): string | null {
+  if ((c.modules?.[k] ?? 0) >= COLONY_MODULE_MAX) return 'Höchststufe erreicht'
+  if (colonyModuleSum(c) >= c.level) return `Alle Bauplätze belegt (Modulstufen gesamt höchstens Kolonie-Stufe ${c.level})`
+  return null
 }
 export interface ColonyRes { erz: number; kristall: number; plasma: number }
 
@@ -22,9 +44,10 @@ export function colonySlots(herz: number) {
 export const wildTier = (size: number) => Math.max(0, Math.floor((size - 10) / 2.5))
 
 /** Produktion einer Kolonie pro Stunde. */
-export function colonyOutput(c: Pick<Colony, 'level' | 'tier'>): ColonyRes {
+export function colonyOutput(c: Pick<Colony, 'level' | 'tier'> & Partial<Pick<Colony, 'modules'>>): ColonyRes {
   const f = c.level * Math.pow(1.12, c.level) * (1 + c.tier * 0.25)
-  return { erz: Math.round(260 * f), kristall: Math.round(170 * f), plasma: Math.round(70 * f) }
+  const m = (k: ColonyModuleKey) => 1 + 0.25 * (c.modules?.[k] ?? 0)
+  return { erz: Math.round(260 * f * m('erzader')), kristall: Math.round(170 * f * m('kristallgarten')), plasma: Math.round(70 * f * m('plasmaquelle')) }
 }
 export function colonyTotal(list: Colony[] | null | undefined): ColonyRes {
   const s = { erz: 0, kristall: 0, plasma: 0 }

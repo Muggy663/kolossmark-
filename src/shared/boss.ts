@@ -1,39 +1,67 @@
-// Der Urkoloss: ein riesiger Weltboss, den Herden gemeinsam erlegen.
-// Seine Verteidigung regeneriert nicht – jeder Angriff zählt. Belohnung nach Schadensanteil.
+// Urkolosse: Weltbosse in drei Größen. Ihre Verteidigung regeneriert nicht – jeder Angriff zählt.
+// Belohnung nach Schadensanteil. Nach dem Fall kehren sie stärker zurück (Stufen).
 import { HOUR, type Colossus } from './world'
 import { UNITS, type UnitKey } from './units'
 import type { Army } from './combat'
 
-export const BOSS_ID = 'urkoloss'
-export const BOSS_RESPAWN_MS = 12 * HOUR
-
-export const BOSS_COLOSSUS: Colossus = {
-  id: BOSS_ID,
-  name: 'Urkoloss Vhaal',
-  owner: '',
-  baseRadius: 540,
-  wobble: 90,
-  wobblePeriodH: 30,
-  periodH: 320,
-  phase: 1.7,
-  size: 34,
-  hue: 18,
+export type BossId = 'urkoloss' | 'brutmutter' | 'sternfresser'
+export interface BossDef {
+  id: BossId
+  colossus: Colossus
+  /** Kurzbeschreibung für das Zielfenster. */
+  lore: string
+  /** Grundarmee (Stufe 1). */
+  army: Army
+  reward: { erz: number; kristall: number; plasma: number }
+  herdOnly: boolean
+  minHerz: number
+  respawnMs: number
+  color: number
 }
+export const BOSSES: Record<BossId, BossDef> = {
+  brutmutter: {
+    id: 'brutmutter',
+    colossus: { id: 'brutmutter', name: 'Brutmutter Ysra', owner: '', baseRadius: 380, wobble: 60, wobblePeriodH: 14, periodH: -140, phase: 4.6, size: 22, hue: 300 },
+    lore: 'Die kleinste der Uralten – sie brütet Schwärme aus. Auch allein zu bezwingen, ideal für junge Kolosse und kleine Herden.',
+    army: { stachel: 220, nessel: 90, plasmawerfer: 25, membran: 10 },
+    reward: { erz: 9000, kristall: 6000, plasma: 2500 }, herdOnly: false, minHerz: 2, respawnMs: 6 * HOUR, color: 0xff6ad5,
+  },
+  urkoloss: {
+    id: 'urkoloss',
+    colossus: { id: 'urkoloss', name: 'Urkoloss Vhaal', owner: '', baseRadius: 540, wobble: 90, wobblePeriodH: 30, periodH: 320, phase: 1.7, size: 34, hue: 18 },
+    lore: 'Ein uralter Gigant. Seine Panzer wachsen nicht nach – jede Herde, die ihn angreift, bringt ihn dem Fall näher.',
+    army: { stachel: 2600, plasmawerfer: 500, membran: 220 },
+    reward: { erz: 40000, kristall: 26000, plasma: 12000 }, herdOnly: true, minHerz: 1, respawnMs: 12 * HOUR, color: 0xff7a30,
+  },
+  sternfresser: {
+    id: 'sternfresser',
+    colossus: { id: 'sternfresser', name: 'Sternfresser Kor’thal', owner: '', baseRadius: 980, wobble: 120, wobblePeriodH: 50, periodH: 600, phase: 0.4, size: 46, hue: 255 },
+    lore: 'Er frisst ganze Sonnen. Nur große, starke Herden mit Flaggschiffen und Sporenkanonen haben eine Chance.',
+    army: { stachel: 5200, plasmawerfer: 1800, sporenkanone: 700, membran: 500 },
+    reward: { erz: 150000, kristall: 100000, plasma: 50000 }, herdOnly: true, minHerz: 6, respawnMs: 24 * HOUR, color: 0x9a7aff,
+  },
+}
+export const BOSS_IDS = Object.keys(BOSSES) as BossId[]
+export const isBossId = (id: string): id is BossId => (BOSS_IDS as string[]).includes(id)
+export const BOSS_COLOSSI = BOSS_IDS.map((id) => BOSSES[id].colossus)
+/** Firestore-Dokument je Boss (Vhaal behält sein altes Dokument „state“). */
+export const bossDocId = (id: BossId) => id === 'urkoloss' ? 'state' : id
 
-export function bossArmy(generation: number): Army {
+// Abwärtskompatibel
+export const BOSS_ID: BossId = 'urkoloss'
+export const BOSS_COLOSSUS = BOSSES.urkoloss.colossus
+export const BOSS_RESPAWN_MS = BOSSES.urkoloss.respawnMs
+
+export function bossArmy(generation: number, id: BossId = 'urkoloss'): Army {
   const f = 1 + generation * 0.5
-  // Bewusst so stark, dass eine Herde mehrere Angriffswellen braucht
-  return {
-    stachel: Math.round(2600 * f),
-    plasmawerfer: Math.round(500 * f),
-    membran: Math.round(220 * f),
-  }
+  const a: Army = {}
+  for (const [k, n] of Object.entries(BOSSES[id].army)) a[k as UnitKey] = Math.round((n ?? 0) * f)
+  return a
 }
-
 /** Belohnungstopf, der beim Erlegen nach Schadensanteil verteilt wird. */
-export function bossReward(generation: number) {
-  const f = 1 + generation * 0.6
-  return { erz: Math.round(40000 * f), kristall: Math.round(26000 * f), plasma: Math.round(12000 * f) }
+export function bossReward(generation: number, id: BossId = 'urkoloss') {
+  const f = 1 + generation * 0.6, r = BOSSES[id].reward
+  return { erz: Math.round(r.erz * f), kristall: Math.round(r.kristall * f), plasma: Math.round(r.plasma * f) }
 }
 
 export interface BossState {
@@ -46,31 +74,27 @@ export interface BossState {
   respawnAt: number | null
   lastKiller?: string | null
 }
-
-export function freshBoss(generation: number): BossState {
-  const a = bossArmy(generation)
+export function freshBoss(generation: number, id: BossId = 'urkoloss'): BossState {
+  const a = bossArmy(generation, id)
   return { generation, defense: { ...a }, maxDefense: { ...a }, damage: {}, names: {}, killedAt: null, respawnAt: null }
 }
-
 /** Aktueller Zustand inkl. automatischem Wiedererwachen. */
-export function effectiveBoss(s: BossState | null | undefined, now: number): BossState {
-  if (!s) return freshBoss(0)
-  if (s.killedAt && s.respawnAt && now >= s.respawnAt) return freshBoss(s.generation + 1)
+export function effectiveBoss(s: BossState | null | undefined, now: number, id: BossId = 'urkoloss'): BossState {
+  if (!s) return freshBoss(0, id)
+  if (s.killedAt && s.respawnAt && now >= s.respawnAt) return freshBoss(s.generation + 1, id)
   return s
 }
-
 export const isBossAlive = (s: BossState) => !s.killedAt
 
 /** Wert einer Armee in Rohstoffpunkten (für Schaden und Lebensbalken). */
 export function armyValue(a: Army): number {
   let v = 0
   for (const [k, n] of Object.entries(a) as [UnitKey, number][]) {
-    const c = UNITS[k].cost
-    v += (n ?? 0) * (c.erz + c.kristall + c.plasma)
+    const c = UNITS[k]?.cost
+    if (c) v += (n ?? 0) * (c.erz + c.kristall + c.plasma)
   }
   return v
 }
-
 export function bossHealth(s: BossState): number {
   const max = armyValue(s.maxDefense)
   return max ? armyValue(s.defense) / max : 0

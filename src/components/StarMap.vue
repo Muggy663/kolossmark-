@@ -9,7 +9,7 @@ import {
 } from '../shared/world'
 import { fleetPos } from '../shared/missions'
 import { RESONANCE_RANGE } from '../shared/herds'
-import { BOSS_COLOSSUS, BOSS_ID, bossHealth, isBossAlive, type BossState } from '../shared/boss'
+import { BOSS_COLOSSI, isBossId, bossHealth, isBossAlive, type BossState, type BossId } from '../shared/boss'
 import { stormAt, nextStorm, STORM_INNER, STORM_OUTER, STORM_WIDTH } from '../shared/storm'
 import { fmtDur } from '../format'
 import { eventAt, nextEvent } from '../shared/events'
@@ -22,13 +22,14 @@ import type { Fleet } from '../shared/types'
 const props = defineProps<{
   players: Colossus[]; myId: string; fleets?: Fleet[]; myHerdId?: string | null; boss?: BossState | null; panelOpen?: boolean
   tamed?: Record<string, { tamedBy: string; tamedName: string }>
+  bosses?: Partial<Record<BossId, BossState>>
 }>()
 const emit = defineEmits<{ select: [c: Colossus | null] }>()
 const isAlly = (c: Colossus) => !!props.myHerdId && c.herdId === props.myHerdId && c.id !== props.myId
 
 const sys = generateSystem(WORLD_SEED)
-const allColossi = computed(() => [...sys.colossi, BOSS_COLOSSUS, ...props.players])
-const bossAlive = computed(() => !props.boss || isBossAlive(props.boss))
+const allColossi = computed(() => [...sys.colossi, ...BOSS_COLOSSI, ...props.players])
+const bossOf = (id: string) => props.bosses?.[id as BossId] ?? (id === 'urkoloss' ? props.boss : null) ?? null
 const meRef = computed(() => props.players.find((c) => c.id === props.myId) ?? sys.colossi[0])
 
 const canvas = ref<HTMLCanvasElement | null>(null)
@@ -113,8 +114,9 @@ function drawColossus(ctx: CanvasRenderingContext2D, c: Colossus, t: number, w: 
   const ahead = colossusPos(c, t + HOUR * 0.5)
   const ang = Math.atan2(ahead.y - p.y, ahead.x - p.x)
   const s = toScreen(p, w, h)
-  const isBoss = c.id === BOSS_ID
-  if (isBoss && !bossAlive.value) return drawSleepingBoss(ctx, c, t, w, h)
+  const isBoss = isBossId(c.id)
+  const bst = isBoss ? bossOf(c.id) : null
+  if (isBoss && bst && !isBossAlive(bst)) return drawSleepingBoss(ctx, c, t, w, h)
   // Fremde Kolosse im Tarnnebel: nur ein Nebelschleier
   if (isCloaked(c) && c.id !== props.myId) return drawFog(ctx, colossusPos(c, t), w, h, c.size)
   // Größe wächst gedämpft mit dem Zoom, damit sich Kolosse beim Hineinzoomen nicht überdecken
@@ -261,9 +263,9 @@ function drawColossus(ctx: CanvasRenderingContext2D, c: Colossus, t: number, w: 
     }
     ctx.fillText(label, s.x, ly)
   }
-  if (isBoss && props.boss) {
+  if (isBoss && bst) {
     // Lebensbalken
-    const bw = Math.max(60, L * 3), hp = bossHealth(props.boss)
+    const bw = Math.max(60, L * 3), hp = bossHealth(bst)
     const by = s.y + L * 1.3 + 6
     ctx.fillStyle = 'rgba(40,5,5,0.85)'; ctx.fillRect(s.x - bw / 2, by, bw, 6)
     ctx.fillStyle = '#ff5a2a'; ctx.fillRect(s.x - bw / 2, by, bw * hp, 6)

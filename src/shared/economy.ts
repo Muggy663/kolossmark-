@@ -150,7 +150,7 @@ export function cloneState(s: PlayerState): PlayerState {
     relics: [...(s.relics ?? [])],
     equipment: { ...(s.equipment ?? {}) },
     fragments: { ...(s.fragments ?? {}) },
-    colonies: (s.colonies ?? []).map((c) => ({ id: c.id, name: c.name, level: c.level, tier: c.tier, tamedAt: c.tamedAt })),
+    colonies: (s.colonies ?? []).map((c) => ({ id: c.id, name: c.name, level: c.level, tier: c.tier, tamedAt: c.tamedAt, ...(c.modules ? { modules: { ...c.modules } } : {}) })),
     goods: { ...fresh.goods, ...(s.goods ?? {}) },
     chronit: s.chronit ?? START_CHRONIT,
     cloakedSince: s.cloakedSince ?? null,

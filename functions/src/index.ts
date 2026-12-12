@@ -1,6 +1,6 @@
 import { FieldValue, type Transaction } from 'firebase-admin/firestore'
 import {
-  BOSS_ID, BOSS_COLOSSUS, BOSS_RESPAWN_MS, effectiveBoss, isBossAlive, armyValue, bossHealth, bossReward,
+  BOSSES, isBossId, bossDocId, type BossId, effectiveBoss, isBossAlive, armyValue, bossHealth, bossReward,
   type BossState,
 } from '../../src/shared/boss'
 import { herdBreedMult, herdSpeedMult, motherBossMult } from '../../src/shared/herds'
@@ -57,7 +57,7 @@ export { registerPush } from './push'
 
 const wildById = new Map(system.colossi.map((c) => [c.id, c]))
 const wildRef = (id: string) => worldRef.collection('wild').doc(id)
-const bossRef = worldRef.collection('boss').doc('state')
+const bossRefOf = (id: BossId) => worldRef.collection('boss').doc(bossDocId(id))
 const fleets = db.collection('fleets')
 const reports = db.collection('reports')
 
@@ -323,7 +323,8 @@ export const launchFleet = onCall(async (req) => {
   let herdAlarm: { herdId: string; text: string } | null = null
   await db.runTransaction(async (tx) => {
     const now = Date.now()
-    const isBoss = targetId === BOSS_ID
+    const isBoss = isBossId(targetId)
+    const bossDef = isBoss ? BOSSES[targetId as BossId] : null
     const wild = wildById.get(targetId)
     const isSwarm = targetId === SWARM_ID
     if (isSwarm && mission !== 'attack') throw new HttpsError('invalid-argument', 'Das Mutterschiff kann man nur angreifen.')
@@ -331,12 +332,15 @@ export const launchFleet = onCall(async (req) => {
     const isPlayer = mission !== 'expedition' && !wild && !isBoss && !isSwarm
     if (mission === 'defend' && !isPlayer) throw new HttpsError('invalid-argument', 'Verstärkung geht nur an Kolosse deiner Herde.')
     const targetCol = isPlayer ? await tx.get(colossusRef(targetId)) : null
-    const bossSnap = isBoss ? await tx.get(bossRef) : null
+    const bossSnap = isBoss ? await tx.get(bossRefOf(targetId as BossId)) : null
     const { doc, colossus, state, herd } = await loadPlayer(tx, uid, now, req)
 
     if (state.cloakedSince) throw new HttpsError('failed-precondition', 'Im Tarnnebel kannst du keine Flotten starten.')
-    if (isBoss && mission === 'attack' && !doc.herdId) {
-      throw new HttpsError('failed-precondition', 'Den Urkoloss können nur Mitglieder einer Herde angreifen.')
+    if (bossDef && mission === 'attack' && bossDef.herdOnly && !doc.herdId) {
+      throw new HttpsError('failed-precondition', `${bossDef.colossus.name} können nur Mitglieder einer Herde angreifen.`)
+    }
+    if (bossDef && mission === 'attack' && state.buildings.nervenzentrum < bossDef.minHerz) {
+      throw new HttpsError('failed-precondition', `Für ${bossDef.colossus.name} brauchst du mindestens Kolossherz ${bossDef.minHerz}.`)
     }
     for (const k of SHIP_KEYS) {
       if (ships[k] > state.ships[k]) throw new HttpsError('failed-precondition', `Nicht genug ${UNITS[k].name}.`)
@@ -359,11 +363,10 @@ export const launchFleet = onCall(async (req) => {
     } else {
       let target: Colossus
       if (isBoss) {
-        if (mission === 'attack' && !doc.herdId) throw new HttpsError('failed-precondition', 'Den Urkoloss können nur Mitglieder einer Herde angreifen.')
-        if (!isBossAlive(effectiveBoss(bossSnap?.data() as BossState | undefined, now))) {
-          throw new HttpsError('failed-precondition', 'Der Urkoloss ruht. Er erwacht bald wieder.')
+        if (!isBossAlive(effectiveBoss(bossSnap?.data() as BossState | undefined, now, targetId as BossId))) {
+          throw new HttpsError('failed-precondition', `${bossDef!.colossus.name} ruht. Er erwacht bald wieder.`)
         }
-        target = BOSS_COLOSSUS
+        target = bossDef!.colossus
       } else if (wild) {
         const tamed = (await tx.get(wildRef(targetId))).data()?.tamedBy as string | undefined
         if (tamed) throw new HttpsError('failed-precondition', tamed === uid ? 'Das ist deine eigene Kolonie.' : 'Dieser Koloss ist gezähmt und gehört einem anderen Kommandanten.')
@@ -468,7 +471,7 @@ async function resolveScout(tx: Transaction, ref: FirebaseFirestore.DocumentRefe
     const last = ((await tx.get(wildRef(f.target))).data()?.lastRaidAt as number | undefined) ?? 0
     army = wildDefense(w); res = boostWild(wildResources(w, last, f.arriveAt), f.arriveAt)
   } else if (f.targetKind === 'boss') {
-    army = effectiveBoss((await tx.get(bossRef)).data() as BossState | undefined, now).defense
+    army = effectiveBoss((await tx.get(bossRefOf(f.target as BossId))).data() as BossState | undefined, now, f.target as BossId).defense
   } else {
     const d = await loadPlayer(tx, f.target, now)
     name = `${d.colossus.name} (${d.doc.name})`
@@ -685,12 +688,14 @@ async function processFleet(fleetId: string) {
     let guards: { ref: FirebaseFirestore.DocumentReference; f: FleetDoc; after: Partial<Ships> }[] = []
 
     if (f.targetKind === 'boss') {
-      const bSnap = await tx.get(bossRef)
-      const boss = effectiveBoss(bSnap.data() as BossState | undefined, now)
+      const bid = (isBossId(f.target) ? f.target : 'urkoloss') as BossId
+      const bdef = BOSSES[bid]
+      const bSnap = await tx.get(bossRefOf(bid))
+      const boss = effectiveBoss(bSnap.data() as BossState | undefined, now, bid)
       const alive = isBossAlive(boss)
       defenderArmy = alive ? { ...boss.defense } : {}
       defenderRes = { erz: 0, kristall: 0, plasma: 0 }
-      defenderName = alive ? `${BOSS_COLOSSUS.name} (Generation ${boss.generation + 1})` : `${BOSS_COLOSSUS.name} (ruht)`
+      defenderName = alive ? `${bdef.colossus.name} (Stufe ${boss.generation + 1})` : `${bdef.colossus.name} (ruht)`
       applyDefender = (end) => {
         if (!alive) return
         const dealt = Math.max(0, armyValue(boss.defense) - armyValue(end))
@@ -701,10 +706,10 @@ async function processFleet(fleetId: string) {
         if (armyValue(end) <= 0) {
           // Erlegt: Belohnung nach Schadensanteil an alle Beteiligten, Urkern für jeden mit ≥ 5 %
           next.killedAt = f.arriveAt
-          next.respawnAt = now + BOSS_RESPAWN_MS
+          next.respawnAt = now + bdef.respawnMs
           next.lastKiller = f.ownerName
           // Beute wächst mit der Zahl der Beteiligten (+10 % je weiterem Kommandanten, höchstens +100 %)
-          const base = bossReward(boss.generation)
+          const base = bossReward(boss.generation, bid)
           const crowd = 1 + Math.min(1, 0.1 * Math.max(0, Object.keys(damage).length - 1))
           const pot = { erz: Math.round(base.erz * crowd), kristall: Math.round(base.kristall * crowd), plasma: Math.round(base.plasma * crowd) }
           const total = Object.values(damage).reduce((a, b) => a + b, 0) || 1
@@ -722,7 +727,7 @@ async function processFleet(fleetId: string) {
           if (f.ownerHerd) tx.update(herdRef(f.ownerHerd), { bossKills: FieldValue.increment(1) })
           bossNote = { ...bossNote, killed: true, reward: pot, share: (damage[f.owner] ?? 0) / total }
         }
-        tx.set(bossRef, next)
+        tx.set(bossRefOf(bid), next)
       }
     } else if (f.targetKind === 'swarm') {
       // Piratenschwarm: Welle passend zum eigenen Fortschritt, Belohnung bei Sieg

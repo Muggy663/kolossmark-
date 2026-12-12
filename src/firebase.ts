@@ -101,6 +101,7 @@ export const api = {
   buyLabSlot: fn<void, { ok: true }>('buyLabSlot'),
   tameColossus: fn<{ wildId: string }, { ok: true }>('tameColossus'),
   upgradeColony: fn<{ id: string }, { ok: true }>('upgradeColony'),
+  upgradeColonyModule: fn<{ id: string; module: string }, { ok: true }>('upgradeColonyModule'),
   createOffer: fn<{ give: { key: string; amount: number }; want: { key: string; amount: number }; auction?: { minBid: number; hours: number } | null }, { ok: true; id: string }>('createOffer'),
   bidOffer: fn<{ id: string; amount: number }, { ok: true }>('bidOffer'),
   completeRelic: fn<{ relic: string }, { ok: true }>('completeRelic'),
