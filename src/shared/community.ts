@@ -62,6 +62,7 @@ export const CHANGELOG: ChangelogEntry[] = [
       'Herdenprojekte: Brutverbund (schnellere Zucht), Leitstrahl (schnellere Flotten), Resonanzchor (tägliches Chronit)',
       'Neues Gebäude Heilnest (ab Kolossherz 3): repariert nach Angriffen einen Teil der zerstörten Schiffe',
       'Story Kapitel 3 · Gleichklang mit fünf neuen Missionen',
+      'Bauleiste, Zucht, Forschung und Handel erscheinen sofort nach dem Klick – kein Neuladen mehr nötig',
     ],
   },
   {

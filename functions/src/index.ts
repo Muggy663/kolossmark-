@@ -111,6 +111,7 @@ export const build = onCall(async (req) => {
   const uid = requireAuth(req)
   const b = String(req.data?.building ?? '') as BuildingKey
   if (!BUILDING_KEYS.includes(b)) throw new HttpsError('invalid-argument', 'Unbekanntes Gebäude.')
+  let written: ReturnType<typeof stateFields> | null = null
   await db.runTransaction(async (tx) => {
     const now = Date.now()
     const { state, doc } = await loadPlayer(tx, uid, now, req)
@@ -120,9 +121,9 @@ export const build = onCall(async (req) => {
     if (r === 'unknown') throw new HttpsError('invalid-argument', 'Unbekanntes Gebäude.')
     if (r === 'cap') throw new HttpsError('failed-precondition', 'Baue zuerst das Kolossherz aus – es begrenzt die Stufe aller Gebäude.')
     if (r === 'locked') throw new HttpsError('failed-precondition', 'Dieses Gebäude schaltet erst ein höheres Kolossherz frei.')
-    tx.update(playerRef(uid), { ...stateFields(r), daily: bumpDaily(doc.daily, now, 'builds') })
+    tx.update(playerRef(uid), { ...(written = stateFields(r)), daily: bumpDaily(doc.daily, now, 'builds') })
   })
-  return { ok: true }
+  return { ok: true, state: written }
 })
 
 const UNIT_ERRORS: Record<string, string> = {
@@ -139,14 +140,15 @@ export const buildUnits = onCall(async (req) => {
   const key = String(req.data?.unit ?? '') as UnitKey
   const count = Number(req.data?.count)
   if (!UNIT_KEYS.includes(key)) throw new HttpsError('invalid-argument', UNIT_ERRORS.unknown)
+  let written: ReturnType<typeof stateFields> | null = null
   await db.runTransaction(async (tx) => {
     const now = Date.now()
     const { state, doc, herd } = await loadPlayer(tx, uid, now, req)
     const r = orderUnits(state, key, count, now, herdBreedMult(herd?.projects))
     if (typeof r === 'string') throw new HttpsError('failed-precondition', UNIT_ERRORS[r])
-    tx.update(playerRef(uid), { ...stateFields(r), daily: bumpDaily(doc.daily, now, 'units', count) })
+    tx.update(playerRef(uid), { ...(written = stateFields(r)), daily: bumpDaily(doc.daily, now, 'units', count) })
   })
-  return { ok: true }
+  return { ok: true, state: written }
 })
 
 const RESEARCH_ERRORS: Record<string, string> = {
@@ -163,14 +165,15 @@ export const cancelQueue = onCall(async (req) => {
   const kind = String(req.data?.kind ?? '')
   const index = Number(req.data?.index ?? 0)
   if (!['build', 'research', 'units'].includes(kind)) throw new HttpsError('invalid-argument', 'Unbekannter Auftrag.')
+  let written: ReturnType<typeof stateFields> | null = null
   await db.runTransaction(async (tx) => {
     const now = Date.now()
     const { state } = await loadPlayer(tx, uid, now, req)
     const r = kind === 'build' ? cancelBuild(state, now) : kind === 'research' ? cancelResearch(state, now) : cancelUnits(state, index, now)
     if (r === 'none') throw new HttpsError('failed-precondition', 'Da läuft nichts, was man abbrechen könnte.')
-    tx.update(playerRef(uid), stateFields(r))
+    tx.update(playerRef(uid), (written = stateFields(r)))
   })
-  return { ok: true }
+  return { ok: true, state: written }
 })
 
 /** Mit Chronit sofort fertigstellen. */
@@ -179,6 +182,7 @@ export const speedUpQueue = onCall(async (req) => {
   const kind = String(req.data?.kind ?? '') as SpeedKind
   if (!['build', 'research', 'units'].includes(kind)) throw new HttpsError('invalid-argument', 'Unbekannter Auftrag.')
   let paid = 0
+  let written: ReturnType<typeof stateFields> | null = null
   await db.runTransaction(async (tx) => {
     const now = Date.now()
     const { state, colossus, allies } = await loadPlayer(tx, uid, now, req)
@@ -186,9 +190,9 @@ export const speedUpQueue = onCall(async (req) => {
     const r = speedUp(state, kind, now)
     if (r === 'none') throw new HttpsError('failed-precondition', 'Da läuft nichts, was man beschleunigen könnte.')
     if (r === 'chronit') throw new HttpsError('failed-precondition', `Dafür brauchst du ${paid} Chronit.`)
-    tx.update(playerRef(uid), stateFields(resolve(r, colossus, system.belts, now, allies)))
+    tx.update(playerRef(uid), (written = stateFields(resolve(r, colossus, system.belts, now, allies))))
   })
-  return { ok: true, paid }
+  return { ok: true, state: written, paid }
 })
 
 /** Startet die Erforschung einer Gensequenz. */
@@ -196,14 +200,15 @@ export const research = onCall(async (req) => {
   const uid = requireAuth(req)
   const gene = String(req.data?.gene ?? '') as GeneKey
   if (!GENE_KEYS.includes(gene)) throw new HttpsError('invalid-argument', RESEARCH_ERRORS.unknown)
+  let written: ReturnType<typeof stateFields> | null = null
   await db.runTransaction(async (tx) => {
     const now = Date.now()
     const { state, doc } = await loadPlayer(tx, uid, now, req)
     const r = startResearch(state, gene, now)
     if (typeof r === 'string') throw new HttpsError('failed-precondition', RESEARCH_ERRORS[r])
-    tx.update(playerRef(uid), { ...stateFields(r), daily: bumpDaily(doc.daily, now, 'research') })
+    tx.update(playerRef(uid), { ...(written = stateFields(r)), daily: bumpDaily(doc.daily, now, 'research') })
   })
-  return { ok: true }
+  return { ok: true, state: written }
 })
 
 function parseShips(raw: unknown): Ships {

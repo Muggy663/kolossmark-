@@ -19,6 +19,7 @@ export const trade = onCall(async (req) => {
   if (!Number.isInteger(amount) || amount < 1 || amount > 10_000_000) throw new HttpsError('invalid-argument', 'Ungültige Menge.')
 
   let got = 0
+  let written: ReturnType<typeof stateFields> | null = null
   await db.runTransaction(async (tx) => {
     const now = Date.now()
     const { doc, colossus, state } = await loadPlayer(tx, uid, now, req)
@@ -33,7 +34,7 @@ export const trade = onCall(async (req) => {
     }
     add(from, -amount); add(to, got)
     for (const k of RESOURCE_KEYS) state.res[k] = Math.max(0, state.res[k])
-    tx.update(playerRef(uid), { ...stateFields(state), daily: bumpDaily(doc.daily, now, 'trades'), 'stats.trades': FieldValue.increment(1) })
+    tx.update(playerRef(uid), { ...(written = stateFields(state)), daily: bumpDaily(doc.daily, now, 'trades'), 'stats.trades': FieldValue.increment(1) })
   })
-  return { ok: true, got }
+  return { ok: true, got, state: written }
 })

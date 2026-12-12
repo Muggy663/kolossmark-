@@ -20,7 +20,8 @@ export const auth = getAuth(app)
 export const db = initializeFirestore(app, { experimentalAutoDetectLongPolling: true })
 
 /** Wird nach jeder erfolgreichen Server-Aktion aufgerufen (Spielstand nachladen). */
-export const afterMutation: Array<() => void> = []
+/** Wird nach jeder erfolgreichen Aktion mit der Server-Antwort aufgerufen. */
+export const afterMutation: Array<(data: unknown) => void> = []
 const functions = getFunctions(app, 'europe-west3')
 
 // Lokale Entwicklung gegen Emulatoren: `npm run dev:local` (Vite-Modus "emu")
@@ -45,7 +46,7 @@ function fn<Req extends object | void, Res>(name: string) {
       const r = await callable({ ...(data ?? {}), session: SESSION_ID })
       const serverNow = (r.data as { now?: number } | null)?.now
       if (typeof serverNow === 'number') setServerTime(serverNow, t0, Date.now())
-      if (name !== 'adminStatus' && name !== 'adminListChats') afterMutation.forEach((h) => h())
+      if (name !== 'adminStatus' && name !== 'adminListChats') afterMutation.forEach((h) => h(r.data))
       return r
     } catch (e) {
       if (String((e as Error).message).startsWith('SESSION:')) sessionLost.value = true

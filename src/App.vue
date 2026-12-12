@@ -123,15 +123,29 @@ watch(user, (u) => {
 })
 
 /** Spielstand direkt vom Server holen (falls die Live-Verbindung hängt). */
+/**
+ * Übernimmt einen Spielstand nur, wenn er nicht älter ist als der angezeigte.
+ * Verhindert, dass ein verspäteter Snapshot aus dem Cache einen gerade gestarteten Bau wieder ausblendet.
+ */
+function acceptPlayer(next: PlayerDoc) {
+  const cur = player.value
+  if (cur && (next.lastUpdate ?? 0) < (cur.lastUpdate ?? 0)) return
+  player.value = next
+}
 async function refreshPlayer() {
   const u = user.value
   if (!u) return
   try {
     const s = await getDocFromServer(doc(db, 'players', u.uid))
-    if (s.exists()) player.value = s.data() as PlayerDoc
+    if (s.exists()) acceptPlayer(s.data() as PlayerDoc)
   } catch { /* offline */ }
 }
-afterMutation.push(() => { void refreshPlayer() })
+afterMutation.push((data) => {
+  // Neuen Stand aus der Antwort sofort anzeigen, danach zur Sicherheit vom Server nachladen
+  const st = (data as { state?: Partial<PlayerDoc> | null } | null)?.state
+  if (st && player.value) acceptPlayer({ ...player.value, ...st } as PlayerDoc)
+  void refreshPlayer()
+})
 
 // Nach Rückkehr in die App (Handy) Live-Verbindungen neu aufbauen
 let hiddenAt = 0
@@ -144,7 +158,8 @@ document.addEventListener('visibilitychange', onVisibility)
 function subscribe(u: User) {
   const onErr = (e: Error) => { loadError.value = e.message }
   unsubs.push(onSnapshot(doc(db, 'players', u.uid), (s) => {
-    player.value = s.exists() ? (s.data() as PlayerDoc) : null
+    if (s.exists()) acceptPlayer(s.data() as PlayerDoc)
+    else player.value = null
     playerLoaded.value = true
     if (player.value && !claimed.value && !claiming) { claiming = true; claim().finally(() => { claiming = false }) }
   }, onErr))
