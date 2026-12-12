@@ -24,7 +24,7 @@ import { productionMult, rangeBonus, stormResist, resGeneMult, GENES, GENE_KEYS 
 import GenomeTab from './GenomeTab.vue'
 import QueueActions from './QueueActions.vue'
 import { Shield, CloudFog, Hammer, Dna, Rocket, Navigation, ScrollText, Scale, Users, Pickaxe, Gem, Droplets, Warehouse, Heart, FlaskConical, HeartPulse, Egg, Radar } from 'lucide-vue-next'
-import { speedCost, refundShare, isOverloaded, OVERLOAD_DECAY, hasSlot2, SLOT2_COST, SLOT2_HOURS, BUILD_QUEUE_MAX, plannedLevel, queuedCost } from '../shared/economy'
+import { speedCost, refundShare, isOverloaded, OVERLOAD_DECAY, hasSlot2, SLOT2_COST, SLOT2_HOURS, BUILD_QUEUE_MAX, plannedLevel, queuedCost, buildingRequirements, missingRequirement } from '../shared/economy'
 import TradeTab from './TradeTab.vue'
 import TipBox from './TipBox.vue'
 import { webglOk, notify3dFailed } from '../webgl'
@@ -304,7 +304,11 @@ watch(() => UNIT_KEYS.map(unitCount), (now, old) => {
             </template>
             <span class="time">⏱ {{ fmtDur(buildTime(b, live.buildings[b] + 1, live.buildings.nervenzentrum, live.genes) * relicBuild(live.relics)) }}</span>
           </div>
+          <p v-if="buildingRequirements(b, live.buildings[b] + 1).length" class="reqs">
+            <span v-for="q in buildingRequirements(b, live.buildings[b] + 1)" :key="q.building" :class="{ ok: (live.buildings[q.building] ?? 0) >= q.level }">{{ (live.buildings[q.building] ?? 0) >= q.level ? '✓' : '🔒' }} {{ BUILDINGS[q.building].name }} {{ q.level }}</span>
+          </p>
           <button v-if="lockedBy(b)" disabled>🔒 Benötigt Kolossherz {{ lockedBy(b) }}</button>
+          <button v-else-if="missingRequirement(live, b, live.buildings[b] + 1) && !(live.queue?.building === b)" disabled>🔒 Erst {{ BUILDINGS[missingRequirement(live, b, live.buildings[b] + 1)!.building].name }} Stufe {{ missingRequirement(live, b, live.buildings[b] + 1)!.level }}</button>
           <button v-else-if="live.buildings[b] >= capOf(b)" disabled>🔒 Kolossherz ausbauen (Grenze {{ capOf(b) }})</button>
           <button v-else-if="canStart(b) || !live.queue" :class="{ main: b === 'nervenzentrum' }" :disabled="busy || !canStart(b) || !affordable(b)" @click="doBuild(b)">
             Ausbauen auf {{ live.buildings[b] + 1 }}
@@ -425,6 +429,8 @@ h2 { font-size: 17px; }
 :deep(button:disabled) { opacity: 0.4; cursor: default; }
 .err { color: #ff8a8a; }
 /* ───── Look 2030 ───── */
+.reqs { display: flex; flex-wrap: wrap; gap: 4px 8px; margin: 0 0 6px; font-size: 11px; color: #ffb38a; }
+.reqs .ok { color: var(--mint); }
 .bq { margin: -4px 0 10px; padding: 7px 9px; border-radius: 12px; border: 1px solid rgba(255,215,106,0.35); background: rgba(80,60,10,0.18); display: grid; gap: 4px; font-size: 12px; }
 .bqh { color: var(--gold); font-weight: 600; font-size: 11.5px; }
 .bqr { display: flex; justify-content: space-between; align-items: center; gap: 6px; }

@@ -106,6 +106,7 @@ export const api = {
   completeRelic: fn<{ relic: string }, { ok: true }>('completeRelic'),
   upgradeModule: fn<{ module: string }, { ok: true }>('upgradeModule'),
   queueBuild: fn<{ building: string }, { ok: true }>('queueBuild'),
+  challengePirates: fn<void, { ok: boolean }>('challengePirates'),
   unqueueBuild: fn<{ index: number }, { ok: true }>('unqueueBuild'),
   acceptOffer: fn<{ id: string }, { ok: true }>('acceptOffer'),
   cancelOffer: fn<{ id: string }, { ok: true }>('cancelOffer'),

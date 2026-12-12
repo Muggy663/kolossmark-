@@ -80,7 +80,7 @@ export const QUESTS: Quest[] = [
     lore: 'Splitter entstehen, wenn wilde Kolosse besiegt werden. Die Nomaden zahlen gut dafür.', hint: 'Wilde Kolosse besiegen oder Expeditionen',
     progress: (c) => [Math.min(c.s.goods?.splitter ?? 0, 5), 5], reward: { erz: 4000, kristall: 3000, plasma: 1500 } },
   { id: 's6', chain: 'story', chapter: 'Kapitel 2 · Die Leere ruft', title: 'Piratenplage', desc: 'Wehre einen Überfall der Leerenpiraten ab.',
-    lore: 'Die Piraten haben dich bemerkt. Stacheltürme und Schiffe am Koloss halten sie auf.', hint: 'Türme in der Werft züchten',
+    lore: 'Die Piraten haben dich bemerkt. Stacheltürme und Schiffe am Koloss halten sie auf.', hint: 'Türme züchten, dann Flotten → „Wann kommen Piraten?“ → ☠ Piraten herausfordern', target: '[data-tab=flotten]',
     progress: (c) => [Math.min(c.stats.piratesRepelled, 1), 1], reward: { erz: 5000, kristall: 4000, plasma: 2000, ships: { lanze: 5 } } },
   { id: 's7', chain: 'story', chapter: 'Kapitel 2 · Die Leere ruft', title: 'Das Herz des Giganten', desc: 'Greife gemeinsam mit deiner Herde den Urkoloss an.',
     lore: 'Vhaal ist älter als die Sonne von Seraph. Nur gemeinsam könnt ihr ihn bezwingen.', target: '.wrap > canvas',

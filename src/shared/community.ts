@@ -52,6 +52,14 @@ export interface ChangelogEntry { version: string; date: string; items: string[]
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.16.1', date: '2026-12-12',
+    items: [
+      '☠ Piraten herausfordern (Flotten → „Wann kommen Piraten?“): Einschlag in 10–15 Minuten, höchstens alle 6 Stunden – ideal für die Mission „Piratenplage“',
+      '🏗 Gebäude-Voraussetzungen: Gebäude brauchen jetzt andere Gebäude in bestimmter Stufe (z. B. Heilnest: Brutwerft 3 + Genlabor). Hohe Bohrer- und Siebstufen verlangen ein größeres Frachtgewölbe',
+      '🌳 Vier Meister-Gene als dritte Stufe der Forschungsbäume: Asteroidenmagen, Brutkammern, Titanpanzer, Sternensegel',
+    ],
+  },
+  {
     version: '0.16.0', date: '2026-12-12',
     items: [
       '🌳 Forschungsbäume: Bergbau, Wirtschaft, Kampf und Navigation – mit Voraussetzungen und drei neuen Bergbau-Genen (Tiefbohrung, Kristallsinn, Plasmaader)',

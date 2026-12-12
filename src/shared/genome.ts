@@ -3,6 +3,7 @@ import { HOUR } from './world'
 
 export type GeneKey = 'stoffwechsel' | 'brutinstinkt' | 'panzerhaut' | 'sternenstrom' | 'schwarmsinn' | 'sturmhaut' | 'spaehsinn'
   | 'klingenkiefer' | 'schildgewebe' | 'frachtmagen' | 'baugedaechtnis' | 'tiefbohrung' | 'kristallsinn' | 'plasmaader'
+  | 'asteroidenmagen' | 'brutkammern' | 'titanpanzer' | 'sternensegel'
 export type Genes = Record<GeneKey, number>
 
 export interface GeneDef {
@@ -19,10 +20,10 @@ export interface GeneDef {
 
 export type BranchKey = 'bergbau' | 'wirtschaft' | 'kampf' | 'navigation'
 export const BRANCHES: { key: BranchKey; name: string; icon: string; desc: string; genes: GeneKey[] }[] = [
-  { key: 'bergbau', name: 'Bergbau', icon: '⛏', desc: 'Mehr Rohstoffe aus jedem Asteroiden.', genes: ['stoffwechsel', 'tiefbohrung', 'kristallsinn', 'plasmaader'] },
-  { key: 'wirtschaft', name: 'Wirtschaft', icon: '🏗', desc: 'Schneller bauen, züchten und mehr heimbringen.', genes: ['baugedaechtnis', 'brutinstinkt', 'frachtmagen'] },
-  { key: 'kampf', name: 'Kampf', icon: '⚔', desc: 'Härtere Panzer, schärfere Waffen, stärkere Schilde.', genes: ['panzerhaut', 'klingenkiefer', 'schildgewebe'] },
-  { key: 'navigation', name: 'Navigation & Sinne', icon: '🧭', desc: 'Tempo, Spionage, Herdensinn und Sturmschutz.', genes: ['sternenstrom', 'spaehsinn', 'schwarmsinn', 'sturmhaut'] },
+  { key: 'bergbau', name: 'Bergbau', icon: '⛏', desc: 'Mehr Rohstoffe aus jedem Asteroiden.', genes: ['stoffwechsel', 'tiefbohrung', 'kristallsinn', 'plasmaader', 'asteroidenmagen'] },
+  { key: 'wirtschaft', name: 'Wirtschaft', icon: '🏗', desc: 'Schneller bauen, züchten und mehr heimbringen.', genes: ['baugedaechtnis', 'brutinstinkt', 'frachtmagen', 'brutkammern'] },
+  { key: 'kampf', name: 'Kampf', icon: '⚔', desc: 'Härtere Panzer, schärfere Waffen, stärkere Schilde.', genes: ['panzerhaut', 'klingenkiefer', 'schildgewebe', 'titanpanzer'] },
+  { key: 'navigation', name: 'Navigation & Sinne', icon: '🧭', desc: 'Tempo, Spionage, Herdensinn und Sturmschutz.', genes: ['sternenstrom', 'spaehsinn', 'schwarmsinn', 'sturmhaut', 'sternensegel'] },
 ]
 export const GENES: Record<GeneKey, GeneDef> = {
   stoffwechsel: {
@@ -81,6 +82,22 @@ export const GENES: Record<GeneKey, GeneDef> = {
     name: 'Plasmaader', icon: '🩸', desc: 'Neue Adern leiten mehr Plasma aus dem Kreislauf.',
     effect: (l) => `+${l * 6} % Plasma`, baseCost: { erz: 400, kristall: 400, plasma: 200 }, maxLevel: 15,
   },
+  asteroidenmagen: {
+    name: 'Asteroidenmagen', icon: '🌑', desc: 'Ein zweiter Magen verdaut ganze Asteroiden. Meisterstufe des Bergbaus.',
+    effect: (l) => `+${l * 4} % auf alle Rohstoffe`, baseCost: { erz: 2500, kristall: 2000, plasma: 1000 }, maxLevel: 15,
+  },
+  brutkammern: {
+    name: 'Brutkammern', icon: '🫧', desc: 'Zusätzliche Kammern im Leib: die Brut reift parallel.',
+    effect: (l) => `−${Math.round((1 - Math.pow(0.96, l)) * 100)} % Zuchtzeit`, baseCost: { erz: 2000, kristall: 2500, plasma: 900 }, maxLevel: 15,
+  },
+  titanpanzer: {
+    name: 'Titanpanzer', icon: '🪖', desc: 'Metallische Einlagerungen härten jede Schuppe. Meisterstufe des Kampfes.',
+    effect: (l) => `+${l * 6} % Hülle`, baseCost: { erz: 3000, kristall: 1500, plasma: 1200 }, maxLevel: 15,
+  },
+  sternensegel: {
+    name: 'Sternensegel', icon: '⛵', desc: 'Hauchdünne Segel fangen den Sonnenwind ein.',
+    effect: (l) => `+${l * 5} % Flottentempo`, baseCost: { erz: 1800, kristall: 2600, plasma: 1100 }, maxLevel: 15,
+  },
 }
 // Voraussetzungen im Baum (Zweig wird aus BRANCHES gesetzt)
 const REQ: Partial<Record<GeneKey, [GeneKey, number]>> = {
@@ -88,6 +105,7 @@ const REQ: Partial<Record<GeneKey, [GeneKey, number]>> = {
   brutinstinkt: ['baugedaechtnis', 1], frachtmagen: ['baugedaechtnis', 2],
   klingenkiefer: ['panzerhaut', 1], schildgewebe: ['panzerhaut', 2],
   spaehsinn: ['sternenstrom', 1], schwarmsinn: ['sternenstrom', 1], sturmhaut: ['schwarmsinn', 2],
+  asteroidenmagen: ['tiefbohrung', 3], brutkammern: ['brutinstinkt', 4], titanpanzer: ['panzerhaut', 5], sternensegel: ['sternenstrom', 4],
 }
 for (const b of BRANCHES) for (const g of b.genes) {
   GENES[g].branch = b.key
@@ -101,7 +119,7 @@ export const GENE_KEYS = Object.keys(GENES) as GeneKey[]
 
 export const emptyGenes = (): Genes => ({
   stoffwechsel: 0, brutinstinkt: 0, panzerhaut: 0, sternenstrom: 0, schwarmsinn: 0, sturmhaut: 0, spaehsinn: 0,
-  klingenkiefer: 0, schildgewebe: 0, frachtmagen: 0, baugedaechtnis: 0, tiefbohrung: 0, kristallsinn: 0, plasmaader: 0,
+  klingenkiefer: 0, schildgewebe: 0, frachtmagen: 0, baugedaechtnis: 0, tiefbohrung: 0, kristallsinn: 0, plasmaader: 0, asteroidenmagen: 0, brutkammern: 0, titanpanzer: 0, sternensegel: 0,
 })
 
 export interface ResearchQueue { gene: GeneKey; level: number; finishAt: number; startAt?: number }
@@ -122,10 +140,10 @@ export function geneTime(g: GeneKey, level: number, genlabor: number, worldSpeed
 export const geneCap = (g: GeneKey, genlabor: number) => Math.min(GENES[g].maxLevel, genlabor * 2)
 
 // Effekte
-export const productionMult = (g: Partial<Genes>) => 1 + (g.stoffwechsel ?? 0) * 0.06
-export const breedMult = (g: Partial<Genes>) => Math.pow(0.92, g.brutinstinkt ?? 0)
-export const hullMult = (g: Partial<Genes>) => 1 + (g.panzerhaut ?? 0) * 0.1
-export const speedMult = (g: Partial<Genes>) => 1 + (g.sternenstrom ?? 0) * 0.08
+export const productionMult = (g: Partial<Genes>) => 1 + (g.stoffwechsel ?? 0) * 0.06 + (g.asteroidenmagen ?? 0) * 0.04
+export const breedMult = (g: Partial<Genes>) => Math.pow(0.92, g.brutinstinkt ?? 0) * Math.pow(0.96, g.brutkammern ?? 0)
+export const hullMult = (g: Partial<Genes>) => 1 + (g.panzerhaut ?? 0) * 0.1 + (g.titanpanzer ?? 0) * 0.06
+export const speedMult = (g: Partial<Genes>) => 1 + (g.sternenstrom ?? 0) * 0.08 + (g.sternensegel ?? 0) * 0.05
 /** Tempo-Faktor einer Flotte: reine Drohnenflüge profitieren zusätzlich vom Spähersinn. */
 export const fleetSpeedMult = (g: Partial<Genes>, droneOnly: boolean) => speedMult(g) * (droneOnly ? 1 + (g.spaehsinn ?? 0) * 0.12 : 1)
 export const scoutPower = (g: Partial<Genes>) => 1 + (g.spaehsinn ?? 0) * 0.1

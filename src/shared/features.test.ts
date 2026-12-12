@@ -140,6 +140,8 @@ describe('Heilnest', () => {
     s.res = { erz: 1e6, kristall: 1e6, plasma: 1e6 }
     expect(startBuild(s, 'heilnest', 0)).toBe('locked')
     s.buildings.nervenzentrum = 3
+    expect(startBuild(s, 'heilnest', 0)).toBe('req')
+    s.buildings.werft = 3; s.buildings.genlabor = 1
     expect(typeof startBuild(s, 'heilnest', 0)).toBe('object')
   })
 })

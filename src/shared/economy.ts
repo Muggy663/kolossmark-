@@ -358,6 +358,29 @@ export function buildingCap(b: BuildingKey, herz: number): number {
   return b === 'nervenzentrum' ? 30 : herz * 3 + 2
 }
 /** Benötigte Kolossherz-Stufe, um ein Gebäude zu errichten. */
+/**
+ * Voraussetzungen für eine Gebäudestufe: andere Gebäude müssen mitwachsen.
+ * So entsteht ein Baum: einfache Gebäude zuerst, spezialisierte später.
+ */
+export function buildingRequirements(b: BuildingKey, level: number): { building: BuildingKey; level: number }[] {
+  const r: { building: BuildingKey; level: number }[] = []
+  const add = (building: BuildingKey, lv: number) => { if (lv > 0) r.push({ building, level: lv }) }
+  switch (b) {
+    case 'plasmazapfer': add('kristallsieb', 2); if (level >= 6) add('lager', 2); break
+    case 'werft': add('erzbohrer', 2); if (level >= 4) add('genlabor', 2); if (level >= 6) add('plasmazapfer', 6); break
+    case 'genlabor': add('plasmazapfer', 1); if (level >= 4) add('kristallsieb', 8); break
+    case 'heilnest': add('werft', 3); add('genlabor', 1); break
+    case 'sonar': add('genlabor', 1); if (level >= 3) add('kristallsieb', 6); break
+    case 'erzbohrer': if (level >= 8) add('lager', 3); if (level >= 12) add('lager', 5); break
+    case 'kristallsieb': if (level >= 8) add('lager', 3); if (level >= 12) add('lager', 5); break
+    case 'lager': if (level >= 4) add('erzbohrer', 6); break
+  }
+  return r
+}
+/** Erste fehlende Voraussetzung oder null. */
+export function missingRequirement(s: Pick<PlayerState, 'buildings'>, b: BuildingKey, level: number) {
+  return buildingRequirements(b, level).find((q) => (s.buildings[q.building] ?? 0) < q.level) ?? null
+}
 export const BUILDING_UNLOCK: Partial<Record<BuildingKey, number>> = { genlabor: 2, heilnest: 3, sonar: 2 }
 
 /** Anteil zerstörter Verteidigungsschiffe, den das Heilnest nach dem Kampf repariert. */
@@ -376,7 +399,7 @@ export function repairedShips(before: Partial<Ships>, after: Partial<Ships>, lv:
   return out
 }
 
-export type BuildError = 'busy' | 'resources' | 'unknown' | 'cap' | 'locked'
+export type BuildError = 'busy' | 'resources' | 'unknown' | 'cap' | 'locked' | 'req'
 
 /** Startet einen Ausbau. Erwartet einen bereits auf `now` aufgelösten Zustand. */
 export function startBuild(s: PlayerState, b: BuildingKey, now: number): PlayerState | BuildError {
@@ -388,6 +411,7 @@ export function startBuild(s: PlayerState, b: BuildingKey, now: number): PlayerS
   const level = s.buildings[b] + 1
   if (s.buildings.nervenzentrum < (BUILDING_UNLOCK[b] ?? 0)) return 'locked'
   if (level > buildingCap(b, s.buildings.nervenzentrum)) return 'cap'
+  if (missingRequirement(s, b, level)) return 'req'
   const c = cost(b, level)
   if (RESOURCE_KEYS.some((k) => s.res[k] < c[k])) return 'resources'
   const n = cloneState(s)
@@ -418,7 +442,7 @@ export function queuedCost(s: PlayerState, b: BuildingKey) {
   const c = cost(b, lv)
   return { level: lv, surcharge: sur, cost: { erz: Math.round(c.erz * (1 + sur)), kristall: Math.round(c.kristall * (1 + sur)), plasma: Math.round(c.plasma * (1 + sur)) } }
 }
-export type QueueError = 'busyfree' | 'full' | 'cap' | 'locked' | 'resources' | 'unknown'
+export type QueueError = 'busyfree' | 'full' | 'cap' | 'locked' | 'resources' | 'unknown' | 'req'
 /** Auftrag hinten anhängen (nur wenn der Bauplatz belegt ist). Kosten inkl. Aufschlag werden sofort bezahlt. */
 export function enqueueBuild(s: PlayerState, b: BuildingKey): PlayerState | QueueError {
   if (!BUILDINGS[b]) return 'unknown'
@@ -427,6 +451,7 @@ export function enqueueBuild(s: PlayerState, b: BuildingKey): PlayerState | Queu
   if (s.buildings.nervenzentrum < (BUILDING_UNLOCK[b] ?? 0)) return 'locked'
   const q = queuedCost(s, b)
   if (q.level > buildingCap(b, s.buildings.nervenzentrum)) return 'cap'
+  if (missingRequirement(s, b, q.level)) return 'req'
   if (RESOURCE_KEYS.some((k) => s.res[k] < q.cost[k])) return 'resources'
   const n = cloneState(s)
   for (const k of RESOURCE_KEYS) n.res[k] -= q.cost[k]

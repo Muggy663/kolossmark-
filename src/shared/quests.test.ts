@@ -63,6 +63,8 @@ describe('Kolossherz', () => {
     expect(startBuild(s, 'genlabor', 0)).toBe('locked')
     s.buildings.nervenzentrum = 2
     expect(typeof startBuild(s, 'erzbohrer', 0)).toBe('object')
+    expect(startBuild(s, 'genlabor', 0)).toBe('req')
+    s.buildings.plasmazapfer = 1
     expect(typeof startBuild(s, 'genlabor', 0)).toBe('object')
   })
   it('Ränge', () => {

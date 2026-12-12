@@ -80,6 +80,11 @@ const expPlan = computed(() => {
   const total = leg * 2 + hours.value * 3_600_000
   return { speed: Math.round(speed), leg, total, back: props.now + total }
 })
+async function challenge() {
+  busy.value = true; error.value = ''; info.value = ''
+  try { await api.challengePirates(); sfx('alarm'); info.value = '☠ Die Piraten haben die Herausforderung angenommen – Einschlag in 10–15 Minuten. Stacheltürme und Schiffe daheim behalten!' }
+  catch (e) { error.value = errMsg(e) } finally { busy.value = false }
+}
 async function launchExp() {
   busy.value = true; error.value = ''; info.value = ''
   try {
@@ -192,6 +197,8 @@ async function launchExp() {
       <li>Danach höchstens <b>einmal in 20 Stunden</b>, zufällig – bei überladenem Lager doppelt so oft.</li>
       <li>Du bekommst 1–2 Stunden Vorwarnung. Schildkuppel oder Tarnnebel halten sie fern.</li>
       <li>Abwehr lohnt sich: Kopfgeld, 🔮 Leerenperlen und 3 Chronit.</li>
+      <li>Keine Lust zu warten? <b>Fordere sie heraus</b> – sie kommen dann in 10–15 Minuten (höchstens alle 6 Stunden, auch im Neulingsschutz).</li>
+      <button class="pirbtn" :disabled="busy" @click="challenge">☠ Piraten herausfordern</button>
     </TipBox>
   </div>
 </template>
@@ -226,6 +233,7 @@ h4.sonar { color: #ffe39a; }
 .sc { font-size: 11px; color: #9fe8ff; }
 .spd { color: #9fe8ff; }
 .recall { margin-top: 6px; width: 100%; display: inline-flex; justify-content: center; gap: 6px; align-items: center; border-radius: 10px; padding: 6px !important; color: var(--mint) !important; border-color: rgba(125,255,176,0.45) !important; }
+.pirbtn { margin: 4px 0 0; width: 100%; border-radius: 10px; padding: 7px !important; font-weight: 700; color: #ffd0f4 !important; border-color: rgba(255,58,208,0.55) !important; background: linear-gradient(100deg, rgba(120,20,90,0.55), rgba(60,10,40,0.55)) !important; }
 .fast { margin-top: 6px; width: 100%; border-radius: 10px; padding: 6px !important; font-weight: 600; color: #c8f3ff !important; border-color: rgba(120,220,255,0.6) !important; background: linear-gradient(90deg, rgba(40,120,200,0.4), rgba(80,60,200,0.4)) !important; }
 .recall.warnc { color: #ffd76a !important; border-color: rgba(255,215,106,0.6) !important; }
 .exp { margin: 6px 0; }

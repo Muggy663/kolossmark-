@@ -16,7 +16,7 @@ import * as logger from 'firebase-functions/logger'
 import { makePlayerColossus, colossusPos, dist, HOUR, WORLD_SEED, type Colossus, type Vec } from '../../src/shared/world'
 import {
   newPlayerState, startBuild, orderUnits, startResearch, BUILDING_KEYS, RESOURCE_KEYS, resolve, isOverloaded,
-  cancelBuild, cancelResearch, cancelUnits, speedUp, speedCost, repairedShips, buySlot2, SLOT2_COST, buyLab2, LAB2_COST, sonarRange, chronitCost, enqueueBuild, dequeueBuild, type SpeedKind,
+  cancelBuild, cancelResearch, cancelUnits, speedUp, speedCost, repairedShips, buySlot2, SLOT2_COST, buyLab2, LAB2_COST, sonarRange, chronitCost, enqueueBuild, dequeueBuild, missingRequirement, BUILDINGS, type SpeedKind,
   type BuildingKey, type PlayerState, type Resources,
 } from '../../src/shared/economy'
 import {
@@ -134,6 +134,7 @@ export const build = onCall(async (req) => {
     if (r === 'unknown') throw new HttpsError('invalid-argument', 'Unbekanntes Gebäude.')
     if (r === 'cap') throw new HttpsError('failed-precondition', 'Baue zuerst das Kolossherz aus – es begrenzt die Stufe aller Gebäude.')
     if (r === 'locked') throw new HttpsError('failed-precondition', 'Dieses Gebäude schaltet erst ein höheres Kolossherz frei.')
+    if (r === 'req') { const m = missingRequirement(state, b, state.buildings[b] + 1)!; throw new HttpsError('failed-precondition', `Zuerst muss ${BUILDINGS[m.building].name} Stufe ${m.level} stehen.`) }
     tx.update(playerRef(uid), { ...(written = stateFields(r)), daily: bumpDaily(doc.daily, now, 'builds') })
   })
   return { ok: true, state: written }
@@ -194,7 +195,7 @@ export const cancelQueue = onCall(async (req) => {
 const QUEUE_ERRORS: Record<string, string> = {
   busyfree: 'Der Bauplatz ist frei – baue direkt.', full: 'Die Warteschlange ist voll (höchstens 3).',
   cap: 'Baue zuerst das Kolossherz aus – es begrenzt die Stufe.', locked: 'Dieses Gebäude schaltet erst ein höheres Kolossherz frei.',
-  resources: 'Nicht genug Rohstoffe (inklusive Warteschlangen-Aufschlag).', unknown: 'Unbekanntes Gebäude.',
+  resources: 'Nicht genug Rohstoffe (inklusive Warteschlangen-Aufschlag).', unknown: 'Unbekanntes Gebäude.', req: 'Dafür fehlt noch ein anderes Gebäude (siehe Voraussetzung).',
 }
 /** Bauauftrag in die Warteschlange stellen (Aufschlag je Platz). */
 export const queueBuild = onCall(async (req) => {
@@ -900,7 +901,7 @@ export const tick = onSchedule({ schedule: 'every 1 minutes', region: 'europe-we
 // ───────── Piraten ─────────
 
 /** Schickt eine Piratenflotte gegen einen Spieler. Gibt false zurück, wenn er (noch) kein Ziel ist. */
-export async function spawnPirates(uid: string, force = false): Promise<boolean> {
+export async function spawnPirates(uid: string, force = false, quick = false): Promise<boolean> {
   return db.runTransaction(async (tx) => {
     const now = Date.now()
     const p = await tx.get(playerRef(uid))
@@ -916,7 +917,8 @@ export async function spawnPirates(uid: string, force = false): Promise<boolean>
     const army = armyValue(armyOf(doc as PlayerState))
     const builds = Object.values(doc.buildings ?? {}).reduce((a, b) => a + b, 0)
     const ships = pirateFleet(`${uid}:${now}`, army + builds * 1500)
-    const arriveAt = now + Math.round((60 + Math.random() * 60) * 60_000)
+    // Herausgefordert: in 10–15 Minuten da, sonst 1–2 Stunden Vorwarnung
+    const arriveAt = now + Math.round((quick ? 10 + Math.random() * 5 : 60 + Math.random() * 60) * 60_000)
     const point = colossusPos(col, arriveAt)
     const len = Math.hypot(point.x, point.y) || 1
     const from = { x: (point.x / len) * 1300, y: (point.y / len) * 1300 }
@@ -929,10 +931,27 @@ export async function spawnPirates(uid: string, force = false): Promise<boolean>
     tx.update(playerRef(uid), { lastPirateAt: now })
     return true
   }).then(async (ok) => {
-    if (ok) await sendPushes([{ uid, title: '☠ Leerenpiraten im Anflug!', body: 'Einschlag in 1–2 Stunden. Bereite deine Abwehr vor.', tag: 'attack' }])
+    if (ok) await sendPushes([{ uid, title: '☠ Leerenpiraten im Anflug!', body: quick ? 'Einschlag in 10–15 Minuten. Zeig ihnen, wer hier wohnt!' : 'Einschlag in 1–2 Stunden. Bereite deine Abwehr vor.', tag: 'attack' }])
     return ok
   })
 }
+
+/** Piraten freiwillig herausfordern (nach der Einweisung, höchstens alle 6 Stunden, auch im Neulingsschutz). */
+export const challengePirates = onCall(async (req) => {
+  const uid = requireAuth(req)
+  const [p, c] = await Promise.all([playerRef(uid).get(), colossusRef(uid).get()])
+  const doc = p.data() as (PlayerDoc & { lastPirateAt?: number }) | undefined
+  if (!doc || !c.exists) throw new HttpsError('failed-precondition', 'Kein Spielstand vorhanden.')
+  checkSession(doc, req)
+  const col = c.data() as Colossus
+  if (!(doc.quests ?? []).includes('e10')) throw new HttpsError('failed-precondition', 'Schließe zuerst die Einweisung ab.')
+  if (isCloaked(col) || isShielded(col, Date.now())) throw new HttpsError('failed-precondition', 'Mit Schildkuppel oder Tarnnebel trauen sich die Piraten nicht heran.')
+  const left = (doc.lastPirateAt ?? 0) + 6 * HOUR - Date.now()
+  if (left > 0) throw new HttpsError('failed-precondition', `Die Piraten sammeln sich noch. Wieder möglich in ${Math.ceil(left / 60_000)} Minuten.`)
+  const open = await fleets.where('target', '==', uid).where('owner', '==', PIRATE_OWNER).limit(1).get()
+  if (!open.empty) throw new HttpsError('failed-precondition', 'Es sind schon Piraten zu dir unterwegs.')
+  return { ok: await spawnPirates(uid, true, true) }
+})
 
 /** Alle 30 Minuten: aktive Kommandanten können von Piraten heimgesucht werden (max. 1× pro 20 h). */
 export const piratesTick = onSchedule({ schedule: 'every 30 minutes', region: 'europe-west3' }, async () => {

@@ -696,7 +696,7 @@ ok(pa.equipment.triebwerk === 1 && pa.goods.splitter === 4, 'Ausrüstungsmodul v
 await rejects(call('upgradeModule', { module: 'quatsch' }), 'unbekanntes Modul abgelehnt', 'Unbekannt')
 
 // Bauwarteschlange und Forschungsbaum
-await adb.doc(`players/${uidA}`).update({ queue: null, queue2: null, buildQueue: [], slot2Until: 0, res: { erz: 200000, kristall: 200000, plasma: 50000 }, 'buildings.nervenzentrum': 5, lastUpdate: Date.now() })
+await adb.doc(`players/${uidA}`).update({ queue: null, queue2: null, buildQueue: [], slot2Until: 0, res: { erz: 400000, kristall: 400000, plasma: 90000 }, 'buildings.nervenzentrum': 6, 'buildings.erzbohrer': 4, 'buildings.kristallsieb': 4, 'buildings.lager': 5, lastUpdate: Date.now() })
 await call('build', { building: 'erzbohrer' })
 await call('queueBuild', { building: 'kristallsieb' })
 await call('queueBuild', { building: 'erzbohrer' })
@@ -710,6 +710,18 @@ pa = (await adb.doc(`players/${uidA}`).get()).data()
 ok(pa.queue?.building === 'erzbohrer' && pa.buildQueue.length === 0, 'Nächster Auftrag startet automatisch')
 await adb.doc(`players/${uidA}`).update({ research: null, research2: null, 'genes.stoffwechsel': 0, 'buildings.genlabor': 3 })
 await rejects(call('research', { gene: 'tiefbohrung' }), 'Forschungsbaum: Vorstufe nötig', 'Voraussetzung')
+
+// Piraten herausfordern
+await adb.doc(`players/${uidA}`).update({ quests: ['e1', 'e2', 'e3', 'e4', 'e5', 'e6', 'e7', 'e8', 'e9', 'e10'], lastPirateAt: 0 })
+await adb.doc(`world/seraph7/colossi/${uidA}`).update({ shieldUntil: 0, cloakedSince: null })
+for (const d of (await adb.collection('fleets').where('target', '==', uidA).get()).docs) await d.ref.delete()
+await call('challengePirates')
+const pf = (await adb.collection('fleets').where('target', '==', uidA).where('owner', '==', 'npc:piraten').get()).docs[0]?.data()
+ok(!!pf && pf.arriveAt - Date.now() < 16 * 60_000, 'Piraten herausgefordert: Einschlag in höchstens 15 Minuten')
+await rejects(call('challengePirates'), 'zweite Herausforderung abgelehnt', 'sammeln')
+// Gebäude-Voraussetzungen
+await adb.doc(`players/${uidA}`).update({ queue: null, buildQueue: [], 'buildings.werft': 3, 'buildings.genlabor': 0, 'buildings.heilnest': 0, 'buildings.nervenzentrum': 5, res: { erz: 90000, kristall: 90000, plasma: 30000 }, lastUpdate: Date.now() })
+await rejects(call('build', { building: 'heilnest' }), 'Heilnest braucht ein Genlabor', 'Genlabor')
 
 console.log(failed ? `\n${failed} Test(s) fehlgeschlagen` : '\nAlle E2E-Tests bestanden')
 process.exit(failed ? 1 : 0)
