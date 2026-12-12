@@ -10,6 +10,7 @@ import { RESONANCE_RANGE } from '../shared/herds'
 import { BOSS_COLOSSUS, BOSS_ID, bossHealth, isBossAlive, type BossState } from '../shared/boss'
 import { stormAt, nextStorm, STORM_INNER, STORM_OUTER, STORM_WIDTH } from '../shared/storm'
 import { fmtDur } from '../format'
+import { eventAt, nextEvent } from '../shared/events'
 import { isShielded, isCloaked } from '../shared/protection'
 import { Crosshair, Telescope, CloudLightning } from 'lucide-vue-next'
 import type { Fleet } from '../shared/types'
@@ -304,6 +305,14 @@ function drawStorm(ctx: CanvasRenderingContext2D, angle: number, sun: Vec, now: 
   ctx.setLineDash([])
 }
 
+// Systemereignis (Brutzeit, Splitterregen, Beutezug)
+const eventInfo = computed(() => {
+  const t = simNow.value
+  const cur = eventAt(t)
+  if (cur) return { active: true, icon: cur.icon, name: cur.name, short: fmtDur(cur.endsAt - t), title: `${cur.name} läuft noch ${fmtDur(cur.endsAt - t)}: ${cur.desc}` }
+  const nx = nextEvent(t)
+  return nx ? { active: false, icon: nx.icon, name: '', short: fmtDur(nx.startsAt - t), title: `Nächstes Ereignis: ${nx.name} in ${fmtDur(nx.startsAt - t)}. ${nx.desc}` } : null
+})
 const stormInfo = computed(() => {
   const s = nextStorm(simNow.value)
   return s.active || (simNow.value >= s.startsAt && simNow.value < s.endsAt)
@@ -610,6 +619,9 @@ const fmtTime = (t: number) => new Date(t).toLocaleString('de-DE', { weekday: 's
       <span :class="['stormchip', { active: stormInfo.active }]" :title="stormInfo.text + ' – im Sturm weniger Erz/Kristall, aber mehr Plasma. Verbündete in der Nähe schirmen ab.'">
         <CloudLightning :size="14" /> <span>{{ stormInfo.short }}</span>
       </span>
+      <span v-if="eventInfo" :class="['eventchip', { active: eventInfo.active }]" :title="eventInfo.title">
+        <span>{{ eventInfo.icon }}</span><span v-if="eventInfo.name" class="evname">{{ eventInfo.name }} ·</span><span class="evtime">{{ eventInfo.short }}</span>
+      </span>
       <slot name="toolbar" />
     </header>
     <slot />
@@ -667,6 +679,9 @@ canvas { width: 100%; height: 100%; display: block; touch-action: none; cursor: 
   box-shadow: 0 8px 28px rgba(80,120,255,0.55), inset 0 1px 0 rgba(255,255,255,0.4) !important; }
 .gps::after { content: ''; position: absolute; inset: -6px; border-radius: 50%; border: 1px solid rgba(140,190,255,0.5); animation: ping 2.4s ease-out infinite; }
 @keyframes ping { from { transform: scale(0.85); opacity: 1; } to { transform: scale(1.35); opacity: 0; } }
+.eventchip { display: inline-flex; gap: 5px; align-items: center; font-size: 12px; color: var(--gold); padding: 4px 9px; border-radius: 20px; border: 1px solid rgba(255,215,106,0.3); white-space: nowrap; }
+@media (max-width: 760px) { .eventchip .evname { display: none; } .eventchip:not(.active) .evtime { display: none; } }
+.eventchip.active { color: #1a1204; font-weight: 700; border-color: transparent; background: linear-gradient(100deg, #ffd76a, #ffb36a); box-shadow: 0 0 16px rgba(255,200,90,0.45); }
 .stormchip { display: inline-flex; gap: 5px; align-items: center; font-size: 12px; color: #c9a8ff; padding: 4px 9px; border-radius: 20px; border: 1px solid rgba(180,140,255,0.35); white-space: nowrap; }
 .stormchip.active { color: #fff; border-color: #b48cff; background: linear-gradient(90deg, rgba(90,40,180,0.8), rgba(40,20,100,0.8)); animation: stormGlow 1.2s infinite alternate; }
 @keyframes stormGlow { to { box-shadow: 0 0 22px rgba(180,140,255,0.7); } }

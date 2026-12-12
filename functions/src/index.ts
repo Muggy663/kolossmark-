@@ -4,6 +4,7 @@ import {
   type BossState,
 } from '../../src/shared/boss'
 import { herdBreedMult, herdSpeedMult } from '../../src/shared/herds'
+import { eventBreedMult, eventRaidCargoMult, eventSplitterMult } from '../../src/shared/events'
 import { hullMult, fleetSpeedMult, scoutPower, GENE_KEYS, type GeneKey } from '../../src/shared/genome'
 import { onCall, HttpsError } from 'firebase-functions/v2/https'
 import { onSchedule } from 'firebase-functions/v2/scheduler'
@@ -144,7 +145,7 @@ export const buildUnits = onCall(async (req) => {
   await db.runTransaction(async (tx) => {
     const now = Date.now()
     const { state, doc, herd } = await loadPlayer(tx, uid, now, req)
-    const r = orderUnits(state, key, count, now, herdBreedMult(herd?.projects))
+    const r = orderUnits(state, key, count, now, herdBreedMult(herd?.projects) * eventBreedMult(now))
     if (typeof r === 'string') throw new HttpsError('failed-precondition', UNIT_ERRORS[r])
     tx.update(playerRef(uid), { ...(written = stateFields(r)), daily: bumpDaily(doc.daily, now, 'units', count) })
   })
@@ -348,6 +349,12 @@ function armyOf(s: PlayerState): Army {
 
 const isNpc = (owner: string) => owner.startsWith('npc:')
 
+/** Ereignis „Beutezug“: wilde Kolosse tragen mehr Rohstoffe. */
+const boostWild = (r: Resources, t: number): Resources => {
+  const m = eventRaidCargoMult(t)
+  return m === 1 ? r : { erz: Math.round(r.erz * m), kristall: Math.round(r.kristall * m), plasma: Math.round(r.plasma * m) }
+}
+
 /** Rückkehr zum Heimatkoloss planen oder Flotte auflösen. */
 function sendHome(tx: Transaction, ref: FirebaseFirestore.DocumentReference, f: FleetDoc, home: Colossus | undefined,
   survivors: Ships, loot: Resources | null, goods: Partial<Goods> | null, reportId: string, extraMs = 0) {
@@ -372,7 +379,7 @@ async function resolveScout(tx: Transaction, ref: FirebaseFirestore.DocumentRefe
   if (f.targetKind === 'wild') {
     const w = wildById.get(f.target)!
     const last = ((await tx.get(wildRef(f.target))).data()?.lastRaidAt as number | undefined) ?? 0
-    army = wildDefense(w); res = wildResources(w, last, f.arriveAt)
+    army = wildDefense(w); res = boostWild(wildResources(w, last, f.arriveAt), f.arriveAt)
   } else if (f.targetKind === 'boss') {
     army = effectiveBoss((await tx.get(bossRef)).data() as BossState | undefined, now).defense
   } else {
@@ -518,7 +525,7 @@ async function processFleet(fleetId: string) {
       const wSnap = await tx.get(wildRef(f.target))
       const lastRaidAt = (wSnap.data()?.lastRaidAt as number | undefined) ?? 0
       defenderArmy = wildDefense(wild)
-      defenderRes = wildResources(wild, lastRaidAt, f.arriveAt)
+      defenderRes = boostWild(wildResources(wild, lastRaidAt, f.arriveAt), f.arriveAt)
       applyDefender = (_end, _rebuilt, loot) => {
         const total = defenderRes.erz || 1
         const left = Math.max(0, 1 - loot.erz / total)
@@ -562,12 +569,13 @@ async function processFleet(fleetId: string) {
       attackerHull: f.hullMult ?? 1, defenderHull, noRebuild: f.targetKind === 'boss',
     })
     const survivors = { ...emptyShips(), ...battle.attackerEnd } as Ships
-    const loot = battle.winner === 'attacker' ? plunder(defenderRes, fleetCargo(survivors)) : { erz: 0, kristall: 0, plasma: 0 }
+    const cargo = fleetCargo(survivors) * (f.targetKind === 'wild' ? eventRaidCargoMult(f.arriveAt) : 1)
+    const loot = battle.winner === 'attacker' ? plunder(defenderRes, cargo) : { erz: 0, kristall: 0, plasma: 0 }
     applyDefender(battle.defenderEnd, battle.defenderRebuilt, loot, battle.winner)
 
     // Sternensplitter aus besiegten wilden Kolossen
     const won = battle.winner === 'attacker'
-    const goods: Partial<Goods> | null = won && f.targetKind === 'wild' ? { splitter: 1 + (hashSeed(fleetId) % 3) } : null
+    const goods: Partial<Goods> | null = won && f.targetKind === 'wild' ? { splitter: (1 + (hashSeed(fleetId) % 3)) * eventSplitterMult(f.arriveAt) } : null
 
     if (!npc) {
       // Statistik für Missionen

@@ -9,6 +9,7 @@ import { api, errMsg } from '../firebase'
 import { RES_LABEL, fmt, fmtDur } from '../format'
 import { totalHint, herdProjects } from '../away'
 import { herdBreedMult } from '../shared/herds'
+import { eventBreedMult } from '../shared/events'
 
 const props = defineProps<{ live: PlayerState; now: number }>()
 
@@ -73,7 +74,7 @@ function queueEta(i: number) {
             <template v-for="r in RESOURCE_KEYS" :key="r">
               <span v-if="UNITS[k].cost[r]" :class="r">{{ RES_LABEL[r] }} {{ fmt(UNITS[k].cost[r]) }}</span>
             </template>
-            <span>⏱ {{ fmtDur(unitTime(k, Math.max(1, live.buildings.werft), WORLD_SPEED) * breedMult(live.genes) * herdBreedMult(herdProjects)) }}</span>
+            <span>⏱ {{ fmtDur(unitTime(k, Math.max(1, live.buildings.werft), WORLD_SPEED) * breedMult(live.genes) * herdBreedMult(herdProjects) * eventBreedMult(now)) }}</span>
           </div>
           <p v-if="live.buildings.werft < UNITS[k].werft" class="req">Benötigt Brutwerft Stufe {{ UNITS[k].werft }}</p>
           <div v-else class="row">

@@ -143,3 +143,20 @@ describe('Heilnest', () => {
     expect(typeof startBuild(s, 'heilnest', 0)).toBe('object')
   })
 })
+
+describe('Systemereignisse', () => {
+  it('folgen dem Wochenplan und fassen das Wochenende zusammen', async () => {
+    const { eventAt, nextEvent, eventBreedMult, eventSplitterMult, eventRaidCargoMult } = await import('./events')
+    const tue = Date.UTC(2026, 11, 8, 12), wed = Date.UTC(2026, 11, 9, 12), sat = Date.UTC(2026, 11, 12, 12)
+    expect(eventAt(tue)?.key).toBe('brutzeit')
+    expect(eventBreedMult(tue)).toBe(0.75)
+    expect(eventAt(wed)).toBeNull()
+    expect(nextEvent(wed)?.key).toBe('splitterregen')
+    expect(eventSplitterMult(Date.UTC(2026, 11, 10, 3))).toBe(2)
+    const we = eventAt(sat)!
+    expect(we.key).toBe('beutezug')
+    expect(we.endsAt - we.startsAt).toBe(2 * 86_400_000)
+    expect(eventRaidCargoMult(sat)).toBe(1.5)
+    expect(nextEvent(sat)?.key).toBe('brutzeit')
+  })
+})

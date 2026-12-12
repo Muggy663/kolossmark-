@@ -23,6 +23,9 @@ Herdenschatz (Spenden, Auszahlung bis zur Lagergrenze des Empfängers, nicht an 
 (Brutverbund −4 % Zuchtzeit/Stufe, Leitstrahl +4 % Tempo/Stufe, Resonanzchor +1 Chronit/Tag/Stufe, je max. 5),
 Heilnest (ab Kolossherz 3, repariert 8 % der Schiffsverluste je Stufe, max. 60 %), Story Kapitel 3.
 
+## Neu in v0.11
+Stadtansicht im 2030-Look (antippbar), Basisfenster überarbeitet, Systemereignisse nach Wochentag (src/shared/events.ts).
+
 ## Ideen aus der Recherche
 - **Herdenangriff** (vgl. OGame-ACS): Mitglieder hängen ihre Flotten an eine gemeinsame Mission, Ankunft gleichzeitig.
 - **Herdenverteidigung**: Flotten parken beim Verbündeten und kämpfen mit.
@@ -38,6 +41,6 @@ Heilnest (ab Kolossherz 3, repariert 8 % der Schiffsverluste je Stufe, max. 60 %
 3. **Weitere Systeme** – Sprungtor in der Leere; neues System mit eigenem Seed, eigener Sonne, eigenen Gefahren.
    Kolosse reisen langsam (Tage) hindurch; Herden können gemeinsam umziehen.
 4. **Bosse mit Stufen** – mehrere Urkolosse unterschiedlicher Größe; Belohnung skaliert mit Herdengröße.
-5. **Events** – PvP-Wochenende (doppelte Beute), Splitterregen, Piraten-Invasion mit Mutterschiff.
+5. **Events** – umgesetzt: Brutzeit, Splitterregen, Beutezug (v0.11). Offen: Piraten-Invasion mit Mutterschiff.
 6. **Reparaturbots** – Teil der verlorenen Schiffe nach Kampf zurück (Gebäude „Heilnest“).
 7. **Saisons** – optional; Ruhmespunkte bleiben, Welt beginnt neu. Erst nach Rückmeldung der Community.

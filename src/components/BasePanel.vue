@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import ColossusView from './ColossusView.vue'
 import { toast } from '../toast'
 import { sfx } from '../sound'
@@ -21,13 +21,15 @@ import { productionFactors } from '../shared/economy'
 import { productionMult, rangeBonus, stormResist, GENES, GENE_KEYS } from '../shared/genome'
 import GenomeTab from './GenomeTab.vue'
 import QueueActions from './QueueActions.vue'
-import { Shield, CloudFog, Hammer, Dna, Rocket, Navigation, ScrollText, Scale, Users } from 'lucide-vue-next'
+import { Shield, CloudFog, Hammer, Dna, Rocket, Navigation, ScrollText, Scale, Users, Pickaxe, Gem, Droplets, Warehouse, Heart, FlaskConical, HeartPulse, Egg } from 'lucide-vue-next'
 import { speedCost, refundShare, isOverloaded, OVERLOAD_DECAY } from '../shared/economy'
 import TradeTab from './TradeTab.vue'
 import { GOODS, GOOD_KEYS } from '../shared/frontier'
 import { kolossTier, buildingCap, BUILDING_UNLOCK } from '../shared/economy'
 // Hauptgebäude zuerst
 const BUILDING_ORDER = ['nervenzentrum', 'erzbohrer', 'kristallsieb', 'plasmazapfer', 'lager', 'werft', 'genlabor', 'heilnest'] as const
+const B_ICON = { erzbohrer: Pickaxe, kristallsieb: Gem, plasmazapfer: Droplets, lager: Warehouse, nervenzentrum: Heart, genlabor: FlaskConical, heilnest: HeartPulse, werft: Egg } as const
+const B_ACCENT: Record<BuildingKey, string> = { erzbohrer: '#ffb36a', kristallsieb: '#7fe3ff', plasmazapfer: '#ff8ae0', lager: '#9fb4ff', nervenzentrum: '#ffd76a', genlabor: '#7dffb0', heilnest: '#8dffcf', werft: '#a6f0ff' }
 
 const props = defineProps<{
   live: PlayerState; now: number; colossus: Colossus; belts: Belt[]
@@ -68,6 +70,17 @@ const resoPct = computed(() => Math.round((factors.value.reso - 1) * 100))
 const stormShelter = computed(() => alliesInRange(props.colossus, props.allies, props.now, range.value).length)
 const incomingCount = computed(() => props.fleets.filter((f) => f.target === props.myId && f.status === 'outbound').length)
 const ownCount = computed(() => props.fleets.filter((f) => f.owner === props.myId).length)
+// Gebäude in der Stadtansicht angetippt: Karte in der Bauliste zeigen
+const pickedB = ref<BuildingKey | null>(null)
+async function onPick(b: BuildingKey) {
+  tab.value = 'bau'
+  if (compact.value) toggleCompact()
+  pickedB.value = b
+  await nextTick()
+  document.querySelector(`.blist li[data-b="${b}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+  setTimeout(() => { if (pickedB.value === b) pickedB.value = null }, 1800)
+}
+const fillOf = (k: (typeof RESOURCE_KEYS)[number]) => Math.min(1, props.live.res[k] / Math.max(1, cap.value))
 
 function affordable(b: BuildingKey) {
   const c = cost(b, props.live.buildings[b] + 1)
@@ -141,7 +154,7 @@ watch(() => UNIT_KEYS.map(unitCount), (now, old) => {
       </button>
       <button class="fold" :title="compact ? 'Ansicht ausklappen' : 'Ansicht einklappen'" @click="toggleCompact">{{ compact ? '▴' : '▾' }}</button>
     </div>
-    <ColossusView v-show="!compact" ref="view" :live="live" :hue="colossus.hue" :now="now" :storm="factors.storm" />
+    <ColossusView v-show="!compact" ref="view" :live="live" :hue="colossus.hue" :now="now" :storm="factors.storm" @pick="onPick" />
     <p class="sub">
       <template v-if="belt">Im {{ belt.name }}: ×{{ BELT_BONUS }} {{ labels[belt.resource] }}</template>
       <template v-else>Im freien Raum</template>
@@ -153,10 +166,13 @@ watch(() => UNIT_KEYS.map(unitCount), (now, old) => {
     </p>
 
     <div class="res">
-      <div v-for="k in RESOURCE_KEYS" :key="k" :class="['r', k]">
-        <span class="n">{{ labels[k] }}</span>
-        <span class="v" :class="{ full: live.res[k] >= cap, over: live.res[k] > cap * 1.001 }">{{ fmt(live.res[k]) }}</span>
-        <span class="p">+{{ fmt(prod[k]) }}/h</span>
+      <div class="tiles">
+        <div v-for="k in RESOURCE_KEYS" :key="k" :class="['r', k]">
+          <span class="n">{{ labels[k] }}</span>
+          <span class="v" :class="{ full: live.res[k] >= cap, over: live.res[k] > cap * 1.001 }">{{ fmt(live.res[k]) }}</span>
+          <span class="p">+{{ fmt(prod[k]) }}/h</span>
+          <span class="fill" :title="`${Math.round(fillOf(k) * 100)} % des Lagers`"><i :style="{ width: fillOf(k) * 100 + '%' }" /></span>
+        </div>
       </div>
       <div v-if="overloaded" class="overwarn">⚠ Überladen! Der Überschuss verdunstet ({{ OVERLOAD_DECAY * 100 }} %/h) und lockt Piraten an. Ausgeben, handeln oder Frachtgewölbe ausbauen.</div>
       <div class="cap">Lager: {{ fmt(cap) }} <span class="chronit" title="Chronit: Zeitwährung zum Beschleunigen. Gibt es für Missionen.">⧗ {{ live.chronit }}</span>
@@ -184,10 +200,10 @@ watch(() => UNIT_KEYS.map(unitCount), (now, old) => {
         <QueueActions kind="build" :cost="speedCost(live, 'build', now)" :chronit="live.chronit" :refund="refundShare(live, 'build', 0, now)" />
       </div>
       <ul class="blist">
-        <li v-for="b in BUILDING_ORDER" :key="b" :class="{ launch: launching?.b === b, active: live.queue?.building === b, heart: b === 'nervenzentrum' }">
+        <li v-for="b in BUILDING_ORDER" :key="b" :data-b="b" :style="{ '--acc': B_ACCENT[b] }" :class="{ launch: launching?.b === b, active: live.queue?.building === b, heart: b === 'nervenzentrum', picked: pickedB === b, empty: !live.buildings[b] }">
           <span v-if="launching?.b === b" :key="launching.id" class="float">{{ launching.text }}</span>
           <div class="head">
-            <strong>{{ BUILDINGS[b].name }}</strong>
+            <strong class="bname"><span class="bico"><component :is="B_ICON[b]" :size="14" /></span>{{ BUILDINGS[b].name }}</strong>
             <span class="lvl">Stufe {{ live.buildings[b] }}<small> / {{ capOf(b) }}</small></span>
           </div>
           <p class="desc">{{ BUILDINGS[b].desc }}</p>
@@ -302,7 +318,47 @@ h2 { font-size: 17px; }
 .blist button { width: 100%; }
 :deep(button:disabled) { opacity: 0.4; cursor: default; }
 .err { color: #ff8a8a; }
-@media (max-width: 760px) {
+/* ───── Look 2030 ───── */
+.base { background: linear-gradient(160deg, rgba(20,26,60,0.72), rgba(8,11,28,0.82)); backdrop-filter: blur(18px) saturate(1.5); -webkit-backdrop-filter: blur(18px) saturate(1.5);
+  border-radius: 20px; box-shadow: 0 18px 50px rgba(0,0,0,0.45), inset 0 1px 0 rgba(255,255,255,0.06); width: 320px; }
+h2 { font-family: var(--display); font-weight: 700; background: linear-gradient(90deg, #ffe7a0, #ffd76a 40%, #ffb36a); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.tiles .r { display: grid; grid-template-columns: none; gap: 1px; padding: 7px 8px 8px; border-radius: 12px; position: relative; overflow: hidden;
+  background: linear-gradient(160deg, rgba(30,38,80,0.55), rgba(10,14,34,0.6)); border: 1px solid rgba(150,180,255,0.14); }
+.tiles .r::before { content: ''; position: absolute; inset: 0 0 auto 0; height: 2px; background: var(--rc); opacity: 0.8; }
+.tiles .r.erz { --rc: linear-gradient(90deg, #ffb36a, #e0a878); }
+.tiles .r.kristall { --rc: linear-gradient(90deg, #7fe3ff, #9fb4ff); }
+.tiles .r.plasma { --rc: linear-gradient(90deg, #ff8ae0, #c9b6ff); }
+.tiles .n { font-size: 10.5px; letter-spacing: 0.4px; text-transform: uppercase; opacity: 0.85; }
+.tiles .v { text-align: left; font-family: var(--display); font-size: 15px; font-variant-numeric: tabular-nums; }
+.tiles .p { font-size: 10.5px; color: var(--mint); opacity: 0.85; }
+.fill { display: block; height: 3px; border-radius: 2px; background: rgba(255,255,255,0.08); margin-top: 4px; overflow: hidden; }
+.fill i { display: block; height: 100%; border-radius: 2px; background: var(--rc); transition: width .6s cubic-bezier(.2,.8,.3,1); }
+.cap { margin-top: 2px; display: flex; flex-wrap: wrap; align-items: center; gap: 2px; }
+.tabs { background: rgba(8,12,30,0.88); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); border-radius: 12px; padding: 4px; }
+.tabs button { border-radius: 10px; border-color: transparent; background: transparent; }
+.tabs button:not(.on):hover { background: rgba(120,150,255,0.12); }
+.tabs button.on { border-color: rgba(255,215,106,0.55); }
+.queue { border-radius: 14px; padding: 9px 11px; background: linear-gradient(135deg, rgba(127,227,255,0.14), rgba(169,155,255,0.1)); border: 1px solid rgba(127,227,255,0.45); box-shadow: 0 0 22px rgba(127,227,255,0.12); }
+.queue strong { color: #bdf4ff; font-family: var(--display); }
+.pfill { background: linear-gradient(90deg, #7fe3ff, #a99bff 60%, #ff9be6); box-shadow: 0 0 10px rgba(127,227,255,0.7); }
+.blist li { border-radius: 14px; padding: 10px 11px 11px 13px; background: linear-gradient(160deg, rgba(28,36,78,0.55), rgba(10,14,34,0.55)); border: 1px solid rgba(150,180,255,0.12);
+  transition: border-color .3s cubic-bezier(.2,.8,.3,1), box-shadow .3s, transform .3s cubic-bezier(.2,.8,.3,1); }
+.blist li::before { content: ''; position: absolute; left: 0; top: 12px; bottom: 12px; width: 3px; border-radius: 0 3px 3px 0; background: var(--acc); box-shadow: 0 0 10px var(--acc); opacity: 0.85; }
+.blist li.empty::before { opacity: 0.3; box-shadow: none; }
+.blist li:hover { border-color: color-mix(in srgb, var(--acc) 45%, transparent); }
+.blist li.heart { background: linear-gradient(135deg, rgba(90,70,20,0.42), rgba(28,36,78,0.5)); border-color: rgba(255,215,106,0.35); }
+.blist li.active { border-color: rgba(127,227,255,0.6); background: linear-gradient(135deg, rgba(127,227,255,0.1), rgba(28,36,78,0.5) 60%); }
+.blist li.picked { border-color: var(--acc); box-shadow: 0 0 0 2px color-mix(in srgb, var(--acc) 35%, transparent), 0 0 26px color-mix(in srgb, var(--acc) 35%, transparent); transform: translateX(3px); }
+.bname { display: inline-flex; align-items: center; gap: 7px; font-family: var(--display); font-weight: 600; font-size: 13.5px; }
+.bico { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 8px; color: var(--acc);
+  background: color-mix(in srgb, var(--acc) 14%, transparent); border: 1px solid color-mix(in srgb, var(--acc) 35%, transparent); }
+.lvl { font-variant-numeric: tabular-nums; font-size: 12px; }
+.effect .up { border-radius: 6px; padding: 1px 6px; }
+.blist button { border-radius: 10px; padding: 7px; font-weight: 600; }
+.blist li:not(.empty) button:not(:disabled):not(.main), .blist li.empty button:not(:disabled) { background: linear-gradient(100deg, rgba(127,227,255,0.22), rgba(169,155,255,0.22) 55%, rgba(255,155,230,0.2)); border-color: rgba(170,200,255,0.55); }
+.blist button.main:not(:disabled) { background: linear-gradient(100deg, #ffd76a, #ffb36a); color: #1a1204; border-color: transparent; box-shadow: 0 6px 20px rgba(255,190,90,0.3); }
+@media (max-width: 760px) { .tiles .v { font-size: 14px; } }@media (max-width: 760px) {
   .base { top: auto; left: 6px; right: 6px; width: auto; height: 46vh; bottom: 6px; transition: height .3s; padding: 10px; }
   .base.compact { height: 32vh; }
 }

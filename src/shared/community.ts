@@ -52,6 +52,16 @@ export interface ChangelogEntry { version: string; date: string; items: string[]
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.11.0', date: '2026-12-12',
+    items: [
+      'Neue Stadtansicht: Glas-Module auf leuchtenden Plattformen, Herzschlag im Kolossherz, Leuchtadern, Ringplanet, Wabenschild',
+      'Baustellen als Hologramm mit Scanlinie und Fortschrittsring, Stufen-Plaketten über jedem Gebäude',
+      'Gebäude in der Stadtansicht antippen: die passende Karte in der Bauliste leuchtet auf',
+      'Schickeres Basisfenster: Rohstoff-Kacheln mit Lagerfüllstand, Gebäude-Icons und Farbkanten, neue Knöpfe',
+      'Systemereignisse: Brutzeit (Di, Zucht −25 %), Splitterregen (Do, doppelte Splitter), Beutezug (Sa+So, +50 % Beute bei wilden Kolossen) – Anzeige in der Leiste',
+    ],
+  },
+  {
     version: '0.10.1', date: '2026-12-12',
     items: [
       'Fehler behoben: Spionage bei wilden Kolossen und beim Urkoloss blieb hängen – Bericht kommt jetzt, Drohnen kehren heim',

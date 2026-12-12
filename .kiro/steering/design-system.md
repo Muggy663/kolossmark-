@@ -24,6 +24,10 @@ fileMatchPattern: "src/**/*.{vue,css}"
 - Sterne rund mit leichtem Glanz, mehrlagige Nebel (`screen`), Sonne mit Korona und Strahlen, Planeten mit Atmosphäre und Tag/Nacht.
 - Kolosse mit Körperverlauf und `shadowBlur`-Leuchtrand; Zustände: eigener Koloss gold, Verbündete mint, Schild = cyan Blase, Tarnung = Nebel.
 
+## Stadtansicht (ColossusView)
+- Gebäude als Glas-Module auf Leuchtplattform, Akzentfarbe je Gebäude (gleiche Farbe als Kante und Icon in der Bauliste).
+- Baustelle = Hologramm der nächsten Stufe mit Scanlinie und Fortschrittsring, Stufen-Plakette darüber.
+
 ## Qualität
 - Jede neue Ansicht im UI-Test (`scripts/ui-smoke.mjs`) mit Screenshot auf Desktop, Handy hoch und Handy quer prüfen.
 - Texte auf Deutsch, kurz und konkret.

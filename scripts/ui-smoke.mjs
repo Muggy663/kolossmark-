@@ -78,6 +78,12 @@ async function desktop() {
   if (!barNow) throw new Error('Bauleiste erscheint nicht direkt nach dem Bauen')
   await page.waitForTimeout(500)
   await shot(page, 'desktop-1b-build-anim')
+  await page.locator('.cview').screenshot({ path: 'test-output/desktop-city.png' })
+  // Gebäude in der Stadtansicht antippen → Karte in der Liste markiert
+  const cv = await page.locator('.cview').boundingBox()
+  await page.mouse.click(cv.x + cv.width * 0.545, cv.y + cv.height * 0.5)
+  const pickedOk = await page.waitForSelector('.blist li.picked[data-b="nervenzentrum"]', { timeout: 3000 }).then(() => true, () => false)
+  console.log(`[desktop] Stadtansicht antippbar: ${pickedOk}`)
   await page.waitForTimeout(1800)
   await shot(page, 'desktop-1c-scaffold')
   // Mission erfüllen (Bau vorspulen) und Belohnung abholen
