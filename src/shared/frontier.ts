@@ -1,9 +1,9 @@
 // Grenzland: Sondergüter, Nomadenhandel, Expeditionen, Spionage und Piraten.
 import { rng, colossusPos, dist, HOUR, type Colossus, type Vec, type Station } from './world'
 import { hashSeed, winChance, type Army } from './combat'
-import { UNITS, SHIP_KEYS, type Ships } from './units'
+import { UNITS, SHIP_KEYS, emptyShips, type Ships } from './units'
 import type { PlayerState, Resources } from './economy'
-import { hullMult } from './genome'
+import { hullMult, attackMult, shieldMult } from './genome'
 
 // ───────── Sondergüter ─────────
 export type GoodKey = 'splitter' | 'perlen' | 'urkern'
@@ -79,7 +79,15 @@ export function strikeForce(ships: Partial<Ships>): Army {
 }
 
 export function estimateWin(attShips: Partial<Ships>, attGenes: PlayerState['genes'] | undefined, defender: Army, defGenes?: PlayerState['genes']) {
-  return winChance(strikeForce(attShips), defender, { attackerHull: hullMult(attGenes ?? {}), defenderHull: hullMult(defGenes ?? {}) })
+  return winChance(strikeForce(attShips), defender, genesMods(attGenes, defGenes))
+}
+/** Kampfmodifikatoren beider Seiten aus dem Genom. */
+export function genesMods(att?: Partial<PlayerState['genes']>, def?: Partial<PlayerState['genes']>) {
+  return {
+    attackerHull: hullMult(att ?? {}), defenderHull: hullMult(def ?? {}),
+    attackerAttack: attackMult(att ?? {}), defenderAttack: attackMult(def ?? {}),
+    attackerShield: shieldMult(att ?? {}), defenderShield: shieldMult(def ?? {}),
+  }
 }
 
 // ───────── Expeditionen ─────────
@@ -151,7 +159,8 @@ export const PIRATE_COOLDOWN = 20 * HOUR
 export function pirateFleet(seed: string, targetValue: number): Ships {
   const r = rng(hashSeed(seed))
   const value = Math.max(6000, targetValue * (0.55 + r() * 0.35))
-  const lanze = Math.floor((value * 0.45) / 1470)
-  const jaeger = Math.max(8, Math.floor((value * 0.55) / 400))
-  return { jaeger, lanze, frachter: Math.ceil(jaeger / 10), spaeher: 0 }
+  const lanze = Math.floor((value * 0.4) / 1470)
+  const jaeger = Math.max(8, Math.floor((value * 0.4) / 400))
+  const wespe = value > 20000 ? Math.floor((value * 0.2) / 850) : 0
+  return { ...emptyShips(), jaeger, lanze, wespe, frachter: Math.ceil(jaeger / 10) }
 }

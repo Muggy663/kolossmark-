@@ -28,6 +28,10 @@ fileMatchPattern: "src/**/*.{vue,css}"
 - Gebäude als Glas-Module auf Leuchtplattform, Akzentfarbe je Gebäude (gleiche Farbe als Kante und Icon in der Bauliste).
 - Baustelle = Hologramm der nächsten Stufe mit Scanlinie und Fortschrittsring, Stufen-Plakette darüber.
 
+## 3D
+- Three.js nur in der Stadtansicht (Colossus3D.vue, per defineAsyncComponent nachgeladen). Immer mit 2D-Fallback und Umschalter.
+- Licht: warme Sonne + Gegenlicht in Kolossfarbe, Emissive statt Postprocessing (Akku auf dem iPhone). Pixelratio höchstens 2.
+
 ## Qualität
 - Jede neue Ansicht im UI-Test (`scripts/ui-smoke.mjs`) mit Screenshot auf Desktop, Handy hoch und Handy quer prüfen.
 - Texte auf Deutsch, kurz und konkret.

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, reactive, ref } from 'vue'
-import { SHIP_KEYS, UNITS, fleetCargo, fleetSpeed, type Ships, type ShipKey } from '../shared/units'
+import { emptyShips, SHIP_KEYS, UNITS, fleetCargo, fleetSpeed, type Ships, type ShipKey } from '../shared/units'
 import { planFlight, wildDefense } from '../shared/missions'
 import type { Colossus } from '../shared/world'
 import type { PlayerState } from '../shared/economy'
@@ -13,27 +13,32 @@ import { sfx } from '../sound'
 import { toast } from '../toast'
 import { fmt, fmtDur, fmtClock } from '../format'
 import { totalHint, herdProjects } from '../away'
+import { SWARM_ID, SWARM_MAX_WAVES, swarmArmy, swarmReward } from '../shared/swarm'
 import { herdSpeedMult } from '../shared/herds'
 
 const props = defineProps<{
   target: Colossus; home: Colossus; live: PlayerState; now: number
   boss?: BossState | null; myHerdId?: string | null; myId?: string
   intel?: { intel: ScoutIntel; at: number } | null
+  swarmWins?: number
 }>()
 const emit = defineEmits<{ launched: [] }>()
 
 const mode = ref<'attack' | 'scout'>('attack')
-const pick = reactive<Ships>({ jaeger: 0, frachter: 0, lanze: 0, spaeher: 0 })
+const pick = reactive<Ships>(emptyShips())
 const busy = ref(false)
 const error = ref('')
 const info = ref('')
 
 const isBoss = computed(() => props.target.id === BOSS_ID)
-const isWild = computed(() => !props.target.owner && !isBoss.value)
+const isSwarm = computed(() => props.target.id === SWARM_ID)
+const wave = computed(() => Math.min(SWARM_MAX_WAVES - 1, props.swarmWins ?? 0))
+const reward = computed(() => swarmReward(wave.value))
+const isWild = computed(() => !props.target.owner && !isBoss.value && !isSwarm.value)
 const isProtected = computed(() => (props.target.protectedUntil ?? 0) > props.now)
 const rows = computed<ShipKey[]>(() => mode.value === 'scout' ? ['spaeher'] : SHIP_KEYS.filter((k) => k !== 'spaeher'))
 const sel = computed<Ships>(() => {
-  const s: Ships = { jaeger: 0, frachter: 0, lanze: 0, spaeher: 0 }
+  const s: Ships = emptyShips()
   for (const k of rows.value) s[k] = Math.max(0, Math.min(props.live.ships[k], Math.floor(pick[k] || 0)))
   return s
 })
@@ -44,6 +49,7 @@ const plan = computed(() => total.value ? planFlight(props.home, props.target, s
 
 /** Bekannte Abwehr: wild/Urkoloss offen, Spieler nur per Spionagebericht. */
 const known = computed<{ army: Army; source: string; genes?: PlayerState['genes'] } | null>(() => {
+  if (isSwarm.value) return { army: swarmArmy(wave.value), source: `Welle ${wave.value + 1}` }
   if (isWild.value) return { army: wildDefense(props.target), source: 'Späherbericht' }
   if (isBoss.value && props.boss) return { army: props.boss.defense, source: 'Beobachtung' }
   const i = props.intel
@@ -90,6 +96,11 @@ async function launch() {
 
 <template>
   <div class="attack">
+    <!-- Piratenschwarm -->
+    <div v-if="isSwarm" class="swarm">
+      <p class="lore">☠ Das Mutterschiff der Leerenpiraten. Freiwilliger Kampf: Jeder Sieg bringt eine Belohnung, danach wartet eine stärkere Welle (bis {{ SWARM_MAX_WAVES }}). Verlierst du, sind die Schiffe weg – also gut abwägen.</p>
+      <p class="gen">Belohnung Welle {{ wave + 1 }}: {{ fmt(reward.res.erz) }} Erz · {{ fmt(reward.res.kristall) }} Kristall · {{ fmt(reward.res.plasma) }} Plasma · 🔮 {{ reward.perlen }} · ⧗ {{ reward.chronit }}<template v-if="reward.urkern"> · 🔥 Urkern</template></p>
+    </div>
     <!-- Urkoloss -->
     <div v-if="isBoss" class="boss">
       <p class="lore">Ein uralter Gigant. Seine Panzer wachsen nicht nach – jede Herde, die ihn angreift, bringt ihn dem Fall näher.
@@ -126,7 +137,7 @@ async function launch() {
         <span class="avail">/ {{ live.ships[k] }} <small>{{ totalHint(live.ships[k], k) }}</small></span>
       </div>
       <button class="mini" @click="all">{{ mode === 'scout' ? 'Alle Drohnen' : 'Alle Schiffe' }}</button>
-      <p v-if="mode === 'scout'" class="hint">Mehr Drohnen als das Ziel besitzt = genauerer Bericht. Hat das Ziel doppelt so viele, werden deine abgefangen und gehen verloren. Sonst kehren sie nach dem Bericht zurück. Wild- und Urkolosse liefern immer einen vollständigen Bericht.</p>
+      <p v-if="mode === 'scout'" class="hint">Mehr Drohnen als das Ziel besitzt = genauerer Bericht. Hat das Ziel doppelt so viele, werden deine abgefangen. Drohnen sind Einwegsonden und vergehen nach dem Bericht. Wild- und Urkolosse liefern immer einen vollständigen Bericht.</p>
       <div v-if="chance !== null" class="chance" :style="{ borderColor: chanceColor, color: chanceColor }">
         Siegchance ≈ <strong>{{ Math.round(chance * 100) }} %</strong>
         <div class="cbar"><div :style="{ width: chance * 100 + '%', background: chanceColor }" /></div>
@@ -175,6 +186,8 @@ async function launch() {
 .go:disabled { opacity: 0.4; }
 .err { margin: 0; color: #ff8a8a; }
 .ok { margin: 0; color: #7dffb0; }
+.swarm { background: linear-gradient(135deg, rgba(120,20,90,0.35), rgba(30,10,40,0.4)); border: 1px solid rgba(255,58,208,0.4); border-radius: 12px; padding: 8px; margin-bottom: 6px; }
+.swarm .lore { margin: 0 0 4px; font-size: 11.5px; color: #ffc4f0; }
 .boss { display: grid; gap: 5px; }
 .lore { margin: 0; font-size: 12px; opacity: 0.8; font-style: italic; }
 .hpbar { position: relative; height: 14px; border-radius: 7px; background: #2a0a0a; border: 1px solid #ff6a3a; overflow: hidden; }

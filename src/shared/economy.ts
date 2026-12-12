@@ -2,10 +2,11 @@
 import { colossusPos, HOUR, type Belt, type Colossus } from './world'
 import { alliesInRange, resonanceFactor, RESONANCE_RANGE } from './herds'
 import {
-  emptyGenes, geneCost, geneTime, geneCap, GENES, productionMult, breedMult, rangeBonus, stormResist,
+  emptyGenes, geneCost, geneTime, geneCap, GENES, productionMult, breedMult, rangeBonus, stormResist, buildGeneMult,
   type Genes, type GeneKey, type ResearchQueue,
 } from './genome'
 import { inStorm, stormFactors } from './storm'
+import { planetFactors } from './planets'
 import { emptyGoods, type Goods } from './frontier'
 import { CLOAK_PRODUCTION } from './protection'
 import {
@@ -17,7 +18,7 @@ export type ResourceKey = 'erz' | 'kristall' | 'plasma'
 export type Resources = Record<ResourceKey, number>
 export const RESOURCE_KEYS: ResourceKey[] = ['erz', 'kristall', 'plasma']
 
-export type BuildingKey = 'erzbohrer' | 'kristallsieb' | 'plasmazapfer' | 'lager' | 'nervenzentrum' | 'werft' | 'genlabor' | 'heilnest'
+export type BuildingKey = 'erzbohrer' | 'kristallsieb' | 'plasmazapfer' | 'lager' | 'nervenzentrum' | 'werft' | 'genlabor' | 'heilnest' | 'sonar'
 
 export interface BuildingDef {
   name: string
@@ -64,6 +65,10 @@ export const BUILDINGS: Record<BuildingKey, BuildingDef> = {
     name: 'Heilnest', desc: 'Reparaturschwärme flicken nach einem Kampf um deinen Koloss einen Teil der zerstörten Schiffe. Jede Stufe +8 % (höchstens 60 %).',
     baseCost: { erz: 700, kristall: 550, plasma: 300 }, costFactor: 1.8,
   },
+  sonar: {
+    name: 'Sonar', desc: 'Ein Echoorgan im Schädel des Kolosses. Zeigt fremde Flotten in der Umgebung auf der Karte – auch, wenn sie gar nicht zu dir wollen. Jede Stufe vergrößert die Reichweite.',
+    baseCost: { erz: 500, kristall: 800, plasma: 200 }, costFactor: 1.7,
+  },
 }
 
 export const BUILDING_KEYS = Object.keys(BUILDINGS) as BuildingKey[]
@@ -77,6 +82,9 @@ export interface PlayerState {
   res: Resources
   buildings: Record<BuildingKey, number>
   queue: BuildQueue | null
+  /** Zweiter Bauplatz (mit Chronit freigeschaltet bis slot2Until). */
+  queue2?: BuildQueue | null
+  slot2Until?: number
   ships: Ships
   defense: Defense
   unitQueue: UnitOrder[]
@@ -92,7 +100,7 @@ export interface PlayerState {
 export function newPlayerState(now: number): PlayerState {
   return {
     res: { erz: 500, kristall: 300, plasma: 100 },
-    buildings: { erzbohrer: 1, kristallsieb: 1, plasmazapfer: 0, lager: 0, nervenzentrum: 1, werft: 0, genlabor: 0, heilnest: 0 },
+    buildings: { erzbohrer: 1, kristallsieb: 1, plasmazapfer: 0, lager: 0, nervenzentrum: 1, werft: 0, genlabor: 0, heilnest: 0, sonar: 0 },
     queue: null,
     ships: emptyShips(),
     defense: emptyDefense(),
@@ -115,6 +123,8 @@ export function cloneState(s: PlayerState): PlayerState {
     res: { erz: s.res.erz, kristall: s.res.kristall, plasma: s.res.plasma },
     buildings: { ...fresh.buildings, ...s.buildings },
     queue: s.queue ? { building: s.queue.building, level: s.queue.level, finishAt: s.queue.finishAt, ...(s.queue.startAt ? { startAt: s.queue.startAt } : {}) } : null,
+    queue2: s.queue2 ? { building: s.queue2.building, level: s.queue2.level, finishAt: s.queue2.finishAt, ...(s.queue2.startAt ? { startAt: s.queue2.startAt } : {}) } : null,
+    slot2Until: s.slot2Until ?? 0,
     ships: { ...fresh.ships, ...(s.ships ?? {}) },
     defense: { ...fresh.defense, ...(s.defense ?? {}) },
     unitQueue: (s.unitQueue ?? []).map((o) => ({ key: o.key, count: o.count, unitMs: o.unitMs, startAt: o.startAt })),
@@ -138,9 +148,9 @@ export function cost(b: BuildingKey, level: number): Resources {
 }
 
 /** Bauzeit in Millisekunden. */
-export function buildTime(b: BuildingKey, level: number, nervenzentrum: number): number {
+export function buildTime(b: BuildingKey, level: number, nervenzentrum: number, genes?: Partial<Genes>): number {
   const c = cost(b, level)
-  const hours = (c.erz + c.kristall) / 2500 / (1 + nervenzentrum * 0.1) / WORLD_SPEED
+  const hours = (c.erz + c.kristall) / 2500 / (1 + nervenzentrum * 0.1) / WORLD_SPEED * buildGeneMult(genes)
   return Math.max(10_000, Math.round(hours * HOUR))
 }
 
@@ -161,6 +171,7 @@ export function buildingEffect(b: BuildingKey, level: number): string {
     case 'nervenzentrum': return `Bauzeit −${Math.round((1 - 1 / (1 + level * 0.1)) * 100)} % · Grenze ${level * 3 + 2}`
     case 'werft': return level ? `Zucht ${level + 1}× so schnell` : 'keine Zucht'
     case 'genlabor': return level ? `Gene bis Stufe ${level * 2}` : 'keine Forschung'
+    case 'sonar': return level ? `Reichweite ${sonarRange(level)}` : 'kein Sonar'
     case 'heilnest': return level ? `repariert ${Math.round(Math.min(0.6, 0.08 * level) * 100)} % der Schiffsverluste` : 'keine Reparatur'
     default: return ''
   }
@@ -221,13 +232,14 @@ export function produce(
 /** Alle ortsabhängigen Faktoren (Gürtel, Resonanz, Sturm) zum Zeitpunkt t. */
 export function productionFactors(
   c: Colossus, belts: Belt[], t: number, allies: Colossus[], range = RESONANCE_RANGE, resist = 0,
-): Resources & { storm: boolean; belt: Belt | null; reso: number } {
+): Resources & { storm: boolean; belt: Belt | null; reso: number; planet: Resources } {
   const belt = beltAt(c, belts, t)
   const reso = resonanceFactor(c, allies, t, range)
   const storm = inStorm(colossusPos(c, t), t)
   const sf = storm ? stormFactors(resist, allies.length ? alliesInRange(c, allies, t, range).length : 0) : { erz: 1, kristall: 1, plasma: 1 }
-  const out = { storm, belt, reso, erz: 0, kristall: 0, plasma: 0 }
-  for (const k of RESOURCE_KEYS) out[k] = reso * sf[k] * (belt?.resource === k ? BELT_BONUS : 1)
+  const planet = planetFactors(c, t)
+  const out = { storm, belt, reso, planet, erz: 0, kristall: 0, plasma: 0 }
+  for (const k of RESOURCE_KEYS) out[k] = reso * sf[k] * planet[k] * (belt?.resource === k ? BELT_BONUS : 1)
   return out
 }
 
@@ -279,6 +291,10 @@ export function resolve(state: PlayerState, c: Colossus, belts: Belt[], now: num
     const q = s.queue
     events.push({ at: q.finishAt, apply: () => { s.buildings[q.building] = q.level; s.queue = null } })
   }
+  if (s.queue2 && s.queue2.finishAt <= now) {
+    const q = s.queue2
+    events.push({ at: q.finishAt, apply: () => { s.buildings[q.building] = q.level; s.queue2 = null } })
+  }
   if (s.research && s.research.finishAt <= now) {
     const r = s.research
     events.push({ at: r.finishAt, apply: () => { s.genes[r.gene] = r.level; s.research = null } })
@@ -309,9 +325,11 @@ export function buildingCap(b: BuildingKey, herz: number): number {
   return b === 'nervenzentrum' ? 30 : herz * 3 + 2
 }
 /** Benötigte Kolossherz-Stufe, um ein Gebäude zu errichten. */
-export const BUILDING_UNLOCK: Partial<Record<BuildingKey, number>> = { genlabor: 2, heilnest: 3 }
+export const BUILDING_UNLOCK: Partial<Record<BuildingKey, number>> = { genlabor: 2, heilnest: 3, sonar: 2 }
 
 /** Anteil zerstörter Verteidigungsschiffe, den das Heilnest nach dem Kampf repariert. */
+/** Sonar-Reichweite in Karteneinheiten. */
+export const sonarRange = (lv: number) => lv > 0 ? 220 + lv * 110 : 0
 export const heilnestShare = (lv: number) => Math.min(0.6, 0.08 * (lv || 0))
 /** Reparierte Schiffe: Anteil der Verluste, abgerundet. */
 export function repairedShips(before: Partial<Ships>, after: Partial<Ships>, lv: number): Partial<Ships> {
@@ -330,7 +348,10 @@ export type BuildError = 'busy' | 'resources' | 'unknown' | 'cap' | 'locked'
 /** Startet einen Ausbau. Erwartet einen bereits auf `now` aufgelösten Zustand. */
 export function startBuild(s: PlayerState, b: BuildingKey, now: number): PlayerState | BuildError {
   if (!BUILDINGS[b]) return 'unknown'
-  if (s.queue) return 'busy'
+  // Zweiter Bauplatz: nur wenn freigeschaltet und nicht dasselbe Gebäude
+  const useSlot2 = !!s.queue && hasSlot2(s, now)
+  if (s.queue && (!useSlot2 || s.queue2)) return 'busy'
+  if (s.queue?.building === b || s.queue2?.building === b) return 'busy'
   const level = s.buildings[b] + 1
   if (s.buildings.nervenzentrum < (BUILDING_UNLOCK[b] ?? 0)) return 'locked'
   if (level > buildingCap(b, s.buildings.nervenzentrum)) return 'cap'
@@ -338,10 +359,23 @@ export function startBuild(s: PlayerState, b: BuildingKey, now: number): PlayerS
   if (RESOURCE_KEYS.some((k) => s.res[k] < c[k])) return 'resources'
   const n = cloneState(s)
   for (const k of RESOURCE_KEYS) n.res[k] -= c[k]
-  n.queue = { building: b, level, startAt: now, finishAt: now + buildTime(b, level, s.buildings.nervenzentrum) }
+  const q = { building: b, level, startAt: now, finishAt: now + buildTime(b, level, s.buildings.nervenzentrum, s.genes) }
+  if (useSlot2) n.queue2 = q; else n.queue = q
   return n
 }
 
+// ───────── Zweiter Bauplatz ─────────
+export const SLOT2_COST = 30
+export const SLOT2_HOURS = 24
+export const hasSlot2 = (s: Pick<PlayerState, 'slot2Until'>, now: number) => (s.slot2Until ?? 0) > now
+/** Zweiten Bauplatz für 24 h freischalten oder verlängern. */
+export function buySlot2(s: PlayerState, now: number): PlayerState | 'chronit' {
+  if ((s.chronit ?? 0) < SLOT2_COST) return 'chronit'
+  const n = cloneState(s)
+  n.chronit -= SLOT2_COST
+  n.slot2Until = Math.max(now, s.slot2Until ?? 0) + SLOT2_HOURS * HOUR
+  return n
+}
 // ───────── Chronit: Beschleunigen, Abbrechen ─────────
 export const CHRONIT_MINUTES = 5
 export const START_CHRONIT = 25
@@ -373,9 +407,10 @@ const refundOf = (remaining: number, total: number) => Math.min(MAX_REFUND, Math
 
 /** Erstattungsquote, falls jetzt abgebrochen wird. */
 export function refundShare(s: PlayerState, kind: SpeedKind, index: number, now: number): number {
-  if (kind === 'build' && s.queue) {
-    const q = s.queue
-    const total = q.startAt ? q.finishAt - q.startAt : buildTime(q.building, q.level, s.buildings.nervenzentrum)
+  const bq = kind === 'build' ? s.queue : kind === 'build2' ? s.queue2 : null
+  if (bq) {
+    const q = bq
+    const total = q.startAt ? q.finishAt - q.startAt : buildTime(q.building, q.level, s.buildings.nervenzentrum, s.genes)
     return refundOf(q.finishAt - now, total)
   }
   if (kind === 'research' && s.research) {
@@ -393,12 +428,13 @@ export function refundShare(s: PlayerState, kind: SpeedKind, index: number, now:
 const scaled = (c: Resources, f: number): Resources =>
   ({ erz: Math.floor(c.erz * f), kristall: Math.floor(c.kristall * f), plasma: Math.floor(c.plasma * f) })
 
-export function cancelBuild(s: PlayerState, now: number): PlayerState | CancelError {
-  if (!s.queue) return 'none'
+export function cancelBuild(s: PlayerState, now: number, slot2 = false): PlayerState | CancelError {
+  const q = slot2 ? s.queue2 : s.queue
+  if (!q) return 'none'
   const n = cloneState(s)
-  const back = scaled(cost(s.queue.building, s.queue.level), refundShare(s, 'build', 0, now))
+  const back = scaled(cost(q.building, q.level), refundShare(s, slot2 ? 'build2' : 'build', 0, now))
   for (const k of RESOURCE_KEYS) n.res[k] += back[k]
-  n.queue = null
+  if (slot2) n.queue2 = null; else n.queue = null
   return n
 }
 
@@ -423,12 +459,13 @@ export function cancelUnits(s: PlayerState, i: number, now: number): PlayerState
   rechain(n, now)
   return n
 }
-export type SpeedKind = 'build' | 'research' | 'units'
+export type SpeedKind = 'build' | 'build2' | 'research' | 'units'
 export type SpeedError = 'none' | 'chronit'
 
 /** Preis für sofortiges Fertigstellen. */
 export function speedCost(s: PlayerState, kind: SpeedKind, now: number): number {
   if (kind === 'build') return s.queue ? chronitCost(s.queue.finishAt - now) : 0
+  if (kind === 'build2') return s.queue2 ? chronitCost(s.queue2.finishAt - now) : 0
   if (kind === 'research') return s.research ? chronitCost(s.research.finishAt - now) : 0
   return s.unitQueue[0] ? chronitCost(unitOrderRemaining(s, 0, now)) : 0
 }
@@ -441,6 +478,7 @@ export function speedUp(s: PlayerState, kind: SpeedKind, now: number): PlayerSta
   const n = cloneState(s)
   n.chronit -= price
   if (kind === 'build') n.queue!.finishAt = now
+  else if (kind === 'build2') n.queue2!.finishAt = now
   else if (kind === 'research') n.research!.finishAt = now
   else {
     const o = n.unitQueue[0]
@@ -454,7 +492,7 @@ export function speedUp(s: PlayerState, kind: SpeedKind, now: number): PlayerSta
   return n
 }
 
-export type UnitError = 'unknown' | 'count' | 'werft' | 'resources' | 'queue'
+export type UnitError = 'unknown' | 'count' | 'werft' | 'gene' | 'resources' | 'queue'
 
 /**
  * Gibt einen Zuchtauftrag in Auftrag. Erwartet einen bereits auf `now` aufgelösten Zustand.
@@ -465,6 +503,7 @@ export function orderUnits(s: PlayerState, key: UnitKey, count: number, now: num
   if (!d) return 'unknown'
   if (!Number.isInteger(count) || count < 1 || count > MAX_ORDER) return 'count'
   if (s.buildings.werft < d.werft) return 'werft'
+  if (d.gene && (s.genes[d.gene.key as GeneKey] ?? 0) < d.gene.level) return 'gene'
   if (s.unitQueue.length >= MAX_ORDERS) return 'queue'
   if (RESOURCE_KEYS.some((k) => s.res[k] < d.cost[k] * count)) return 'resources'
   const n = cloneState(s)

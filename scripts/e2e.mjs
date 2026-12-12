@@ -425,7 +425,7 @@ const scoutRep = (await getDocs(query(collection(db, 'reports'), where('particip
   .docs.map((d) => d.data()).find((r) => r.kind === 'scout')
 ok(scoutRep?.intel?.level === 3 && scoutRep.intel.army && typeof scoutRep.intel.winChance === 'number',
   `Spionagebericht Stufe ${scoutRep?.intel?.level}, Siegchance ${Math.round((scoutRep?.intel?.winChance ?? 0) * 100)} %`)
-ok((await getDoc(doc(db, 'fleets', sf.data.fleetId))).data()?.status === 'returning', 'Drohnen kehren heim')
+ok(!(await adb.doc(`fleets/${sf.data.fleetId}`).get()).exists, 'Drohnen vergehen nach dem Bericht')
 
 // Expedition
 await rejects(call('launchFleet', { ships: { jaeger: 5 }, mission: 'expedition', hours: 3 }), 'ungültige Expeditionsdauer abgelehnt', 'Dauer')
@@ -567,7 +567,35 @@ await asA()
 await call('recallFleet', { fleetId: df.data.fleetId })
 dfd = (await adb.doc(`fleets/${df.data.fleetId}`).get()).data()
 ok(!dfd || dfd.status === 'returning', 'Verstärkung zurückgerufen')
-await rejects(call('recallFleet', { fleetId: df.data.fleetId }), 'zweimal zurückrufen abgelehnt', 'stationiert')
+await rejects(call('recallFleet', { fleetId: df.data.fleetId }), 'zweimal zurückrufen abgelehnt', 'Heimweg')
 
+// Angriff unterwegs abbrechen
+const af = await call('launchFleet', { target: libWorld.generateSystem(libWorld.WORLD_SEED).colossi[0].id, ships: { jaeger: 3 } })
+await call('recallFleet', { fleetId: af.data.fleetId })
+const afd = (await adb.doc(`fleets/${af.data.fleetId}`).get()).data()
+ok(afd?.status === 'returning' && !afd.reportId && afd.returnAt <= afd.launchAt + 2 * (Date.now() - afd.launchAt) + 60_000, `Angriff auf dem Hinweg abgebrochen, Flotte kehrt um (${afd?.status})`)
+
+// ───────── Zweiter Bauplatz, Minispiel, Piratenschwarm, Sonar ─────────
+await adb.doc(`players/${uidA}`).update({ chronit: 40, queue: null, queue2: null, slot2Until: 0, res: { erz: 90000, kristall: 90000, plasma: 30000 }, lastUpdate: Date.now(), 'buildings.nervenzentrum': 4, 'buildings.werft': 3, 'genes.klingenkiefer': 0 })
+await call('build', { building: 'erzbohrer' })
+await rejects(call('build', { building: 'kristallsieb' }), 'ohne zweiten Bauplatz nur ein Bau', 'bereits')
+await call('buyBuildSlot')
+await call('build', { building: 'kristallsieb' })
+let pa = (await adb.doc(`players/${uidA}`).get()).data()
+ok(pa.queue?.building === 'erzbohrer' && pa.queue2?.building === 'kristallsieb' && pa.chronit === 10, 'Zweiter Bauplatz: zwei Gebäude gleichzeitig (30 Chronit)')
+await call('cancelQueue', { kind: 'build2' })
+ok(!(await adb.doc(`players/${uidA}`).get()).data().queue2, 'Zweiten Bauauftrag abgebrochen')
+const mg = await call('claimMinigame', { score: 20 })
+ok(mg.data.reward.res.erz > 0 && mg.data.reward.chronit === 1, `Minispiel: +${mg.data.reward.res.erz} Erz, +${mg.data.reward.chronit} Chronit`)
+await rejects(call('claimMinigame', { score: 20 }), 'Minispiel nicht sofort wieder', 'durchatmen')
+await rejects(call('claimMinigame', { score: 99999 }), 'absurde Punktzahl abgelehnt', 'Punktzahl')
+const libEvents = requireFn('./lib/src/shared/events.js')
+if (libEvents.eventAt(Date.now())?.key !== 'piratenschwarm') {
+  await rejects(call('launchFleet', { target: 'mutterschiff', ships: { jaeger: 5 } }), 'Mutterschiff nur am Schwarm-Tag', 'nicht im System')
+}
+await adb.doc(`players/${uidA}`).update({ 'buildings.sonar': 1 })
+const sn = await call('sonarScan')
+ok(sn.data.range > 0 && Array.isArray(sn.data.contacts), `Sonar Reichweite ${sn.data.range}, ${sn.data.contacts.length} Kontakte`)
+await rejects(call('buildUnits', { unit: 'rochen', count: 1 }), 'Stachelrochen braucht Klingenkiefer', 'Genstufe')
 console.log(failed ? `\n${failed} Test(s) fehlgeschlagen` : '\nAlle E2E-Tests bestanden')
 process.exit(failed ? 1 : 0)

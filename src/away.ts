@@ -1,16 +1,16 @@
 // Schiffe, die gerade unterwegs sind (eigene Flotten). Wird in App.vue gepflegt.
 import { ref } from 'vue'
-import { SHIP_KEYS, type Ships } from './shared/units'
+import { SHIP_KEYS, emptyShips, type Ships } from './shared/units'
 import type { Fleet } from './shared/types'
 import type { HerdProjects } from './shared/herds'
 
 /** Ausgebaute Projekte der eigenen Herde (für Vorschauen von Zuchtzeit und Flugtempo). */
 export const herdProjects = ref<HerdProjects>({})
 
-export const shipsAway = ref<Ships>({ jaeger: 0, frachter: 0, lanze: 0, spaeher: 0 })
+export const shipsAway = ref<Ships>(emptyShips())
 
 export function setAwayFrom(fleets: Fleet[]) {
-  const s: Ships = { jaeger: 0, frachter: 0, lanze: 0, spaeher: 0 }
+  const s: Ships = emptyShips()
   for (const f of fleets) for (const k of SHIP_KEYS) s[k] += f.ships[k] ?? 0
   shipsAway.value = s
 }

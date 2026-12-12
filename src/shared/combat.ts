@@ -1,6 +1,6 @@
 // Deterministische Kampfsimulation (gleicher Seed = gleiches Ergebnis).
 import { rng } from './world'
-import { UNITS, type UnitKey } from './units'
+import { UNITS, MEMBRANE_BONUS, MEMBRANE_MAX, type UnitKey } from './units'
 
 export type Army = Partial<Record<UnitKey, number>>
 
@@ -21,33 +21,35 @@ export const MAX_ROUNDS = 4
 export const DEFENSE_REBUILD = 0.7
 
 interface Unit { key: UnitKey; hull: number; shield: number }
-
 function expand(a: Army, hullMult = 1): Unit[] {
   const out: Unit[] = []
   for (const [k, n] of Object.entries(a) as [UnitKey, number][]) {
     const d = UNITS[k]
+    if (!d) continue
     for (let i = 0; i < (n ?? 0); i++) out.push({ key: k, hull: d.hull * hullMult, shield: d.shield })
   }
   return out
 }
-
 function count(units: Unit[]): Army {
   const a: Army = {}
   for (const u of units) a[u.key] = (a[u.key] ?? 0) + 1
   return a
 }
-
-function fire(shooters: Unit[], targets: Unit[], r: () => number): number {
+/** Schaden eines Schützen gegen ein Ziel: Grundangriff × Klassenfaktor × Angriffsbonus. */
+export function damageVs(shooter: UnitKey, target: UnitKey, attackMult = 1): number {
+  const s = UNITS[shooter]
+  return s.attack * (s.vs?.[UNITS[target].cls] ?? 1) * attackMult
+}
+function fire(shooters: Unit[], targets: Unit[], r: () => number, attackMult: number): number {
   let shots = 0
   if (!targets.length) return 0
   for (const s of shooters) {
-    const atk = UNITS[s.key].attack
-    if (atk <= 0) continue
+    if (UNITS[s.key].attack <= 0) continue
     const t = targets[Math.floor(r() * targets.length)]
     shots++
+    let dmg = damageVs(s.key, t.key, attackMult)
     // Schüsse unter 1 % des maximalen Schilds prallen ab
-    if (atk < UNITS[t.key].shield * 0.01) continue
-    let dmg = atk
+    if (dmg < UNITS[t.key].shield * 0.01) continue
     const absorbed = Math.min(t.shield, dmg)
     t.shield -= absorbed
     dmg -= absorbed
@@ -55,26 +57,32 @@ function fire(shooters: Unit[], targets: Unit[], r: () => number): number {
   }
   return shots
 }
-
-/** Modifikatoren aus dem Genom (Panzerhaut). */
-export interface BattleMods { attackerHull?: number; defenderHull?: number; noRebuild?: boolean }
-
+/** Modifikatoren aus dem Genom (Panzerhaut, Klingenkiefer, Schildgewebe). */
+export interface BattleMods {
+  attackerHull?: number; defenderHull?: number; noRebuild?: boolean
+  attackerAttack?: number; defenderAttack?: number; attackerShield?: number; defenderShield?: number
+}
+/** Schildbonus der Verteidiger durch lebende Schildmembranen. */
+function membraneBonus(units: Unit[]) {
+  const n = units.reduce((a, u) => a + (u.key === 'membran' ? 1 : 0), 0)
+  return Math.min(MEMBRANE_MAX, n * MEMBRANE_BONUS)
+}
 export function simulate(attacker: Army, defender: Army, seed: number, mods: BattleMods = {}): BattleResult {
   const r = rng(seed)
   let att = expand(attacker, mods.attackerHull ?? 1)
   let def = expand(defender, mods.defenderHull ?? 1)
   const rounds: RoundSnapshot[] = []
-
   for (let i = 0; i < MAX_ROUNDS && att.length && def.length; i++) {
-    for (const u of [...att, ...def]) u.shield = UNITS[u.key].shield   // Schilde laden jede Runde neu
-    const as = fire(att, def, r)
-    const ds = fire(def, att, r)
+    // Schilde laden jede Runde neu (Verteidiger zusätzlich mit Membran-Bonus)
+    const mb = membraneBonus(def)
+    for (const u of att) u.shield = UNITS[u.key].shield * (mods.attackerShield ?? 1)
+    for (const u of def) u.shield = UNITS[u.key].shield * (mods.defenderShield ?? 1) * (u.key === 'membran' ? 1 : 1 + mb)
+    const as = fire(att, def, r, mods.attackerAttack ?? 1)
+    const ds = fire(def, att, r, mods.defenderAttack ?? 1)
     att = att.filter((u) => u.hull > 0)
     def = def.filter((u) => u.hull > 0)
     rounds.push({ attacker: count(att), defender: count(def), attackerShots: as, defenderShots: ds })
-  }
-
-  const defenderEnd = count(def)
+  }  const defenderEnd = count(def)
   const rebuilt: Army = {}
   for (const [k, n] of Object.entries(defender) as [UnitKey, number][]) {
     if (UNITS[k].kind !== 'defense' || mods.noRebuild) continue

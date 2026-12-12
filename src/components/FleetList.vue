@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, reactive, ref } from 'vue'
-import { SHIP_KEYS, UNITS, type Ships } from '../shared/units'
+import { emptyShips, SHIP_KEYS, UNITS, type Ships } from '../shared/units'
 import type { Fleet } from '../shared/types'
 import type { PlayerState } from '../shared/economy'
 import { EXPEDITION_HOURS, GOODS, GOOD_KEYS, expeditionLegMs } from '../shared/frontier'
@@ -17,9 +17,10 @@ import TipBox from './TipBox.vue'
 import { Swords, Radar, Orbit, ShieldPlus, Undo2, Siren } from 'lucide-vue-next'
 
 const props = defineProps<{ fleets: Fleet[]; myId: string; now: number; live: PlayerState }>()
-const own = computed(() => props.fleets.filter((f) => f.owner === props.myId).sort((a, b) => a.nextAt - b.nextAt))
-const toMe = computed(() => props.fleets.filter((f) => f.target === props.myId && f.owner !== props.myId && f.status !== 'returning'))
+const own = computed(() => props.fleets.filter((f) => f.owner === props.myId && !f.sonar).sort((a, b) => a.nextAt - b.nextAt))
+const toMe = computed(() => props.fleets.filter((f) => !f.sonar && f.target === props.myId && f.owner !== props.myId && f.status !== 'returning'))
 const incoming = computed(() => toMe.value.filter((f) => f.status === 'outbound' && f.mission !== 'defend'))
+const contacts = computed(() => props.fleets.filter((f) => f.sonar))
 const helpers = computed(() => toMe.value.filter((f) => f.mission === 'defend'))
 
 const shipsText = (f: Fleet) => SHIP_KEYS.filter((k) => f.ships[k]).map((k) => `${fmt(f.ships[k])}× ${UNITS[k].name}`).join(', ')
@@ -42,21 +43,24 @@ function progress(f: Fleet) {
 }
 
 const recalling = ref('')
+const confirmId = ref('')
 async function recall(f: Fleet) {
+  if (f.status === 'outbound' && confirmId.value !== f.id) { confirmId.value = f.id; return }
+  confirmId.value = ''
   recalling.value = f.id; error.value = ''
   try { await api.recallFleet({ fleetId: f.id }); sfx('launch') } catch (e) { error.value = errMsg(e) } finally { recalling.value = '' }
 }
 
 // Expedition
 const showExp = ref(false)
-const pick = reactive<Ships>({ jaeger: 0, frachter: 0, lanze: 0, spaeher: 0 })
+const pick = reactive<Ships>(emptyShips())
 const hours = ref(2)
 const busy = ref(false)
 const error = ref('')
 const info = ref('')
 // Zeitplan der Expedition: Hinflug, Erkundung, Rückflug
 const expShips = computed<Ships>(() => {
-  const s: Ships = { jaeger: 0, frachter: 0, lanze: 0, spaeher: 0 }
+  const s: Ships = emptyShips()
   for (const k of SK) s[k] = Math.max(0, Math.min(props.live.ships[k], Math.floor(pick[k] || 0)))
   return s
 })
@@ -108,6 +112,17 @@ async function launchExp() {
       </ul>
     </template>
 
+    <template v-if="live.buildings.sonar">
+      <h4 class="sonar"><Radar :size="14" /> Sonar <span class="count">{{ contacts.length }} Kontakte</span></h4>
+      <p v-if="!contacts.length" class="empty">Keine fremden Flotten in Reichweite. Das Sonar lauscht jede Minute.</p>
+      <ul v-else class="flist">
+        <li v-for="f in contacts" :key="f.id" class="card sonarc">
+          <div class="top"><strong>{{ f.owner.startsWith('npc:') ? '☠ ' : '' }}{{ f.ownerName }}</strong><span class="tag">{{ missionLabel(f) }}</span></div>
+          <div class="s">→ {{ f.targetName }} · ca. {{ f.size }} Schiffe · {{ f.status === 'returning' ? 'Heimkehr' : 'Ankunft' }} in {{ fmtDur(f.nextAt - now) }}</div>
+        </li>
+      </ul>
+    </template>
+
     <div class="exp">
       <button class="expbtn" @click="showExp = !showExp"><Orbit :size="15" /> Expedition in die Leere <span class="chev">{{ showExp ? '▾' : '▸' }}</span></button>
       <div v-if="showExp" class="expform">
@@ -149,7 +164,9 @@ async function launchExp() {
           : 'Bericht liegt vor (Tab „Berichte“). Die Drohnen kehren heim.' }}</div>
         <div v-if="f.mission === 'expedition' && f.status === 'outbound'" class="sc">Danach Rückflug ≈ {{ fmtDur(expeditionLegMs(f.speed)) }}. Der Bericht kommt, sobald die Erkundung endet.</div>
         <div v-if="f.mission === 'defend' && f.status === 'outbound'" class="sc">Bleibt nach der Ankunft {{ f.hours }} h und kämpft bei Angriffen mit.</div>
-        <button v-if="f.status === 'stationed'" class="recall" :disabled="recalling === f.id" @click="recall(f)"><Undo2 :size="14" /> Zurückrufen</button>
+        <button v-if="f.status === 'stationed' || (f.status === 'outbound' && f.arriveAt > now)" :class="['recall', { warnc: confirmId === f.id }]" :disabled="recalling === f.id" @click="recall(f)">
+          <Undo2 :size="14" /> {{ f.status === 'stationed' ? 'Zurückrufen' : confirmId === f.id ? (f.mission === 'expedition' ? 'Wirklich abbrechen? Funde gehen verloren' : 'Wirklich umkehren?') : 'Abbrechen & umkehren' }}
+        </button>
       </li>
     </ul>
     <p v-if="error" class="err">{{ error }}</p>
@@ -183,6 +200,8 @@ h4.warn { color: #ff7a7a; } h4.mint { color: var(--mint); }
 .card.scout { --c: #7fe3ff; } .card.expedition { --c: #c9b6ff; } .card.defend { --c: #7dffb0; } .card.returning { --c: #7dffb0; }
 .card.in { --c: #ff5a5a; background: linear-gradient(135deg, rgba(120,20,30,0.5), rgba(40,10,20,0.5)); border-color: rgba(255,90,90,0.45); animation: inPulse 1.6s ease-in-out infinite; }
 .card.in.pir { --c: #ff3ad0; border-color: rgba(255,58,208,0.5); }
+.card.sonarc { --c: #ffe39a; }
+h4.sonar { color: #ffe39a; }
 .card.help { --c: #7dffb0; border-color: rgba(125,255,176,0.35); }
 @keyframes inPulse { 50% { box-shadow: 0 0 22px rgba(255,80,80,0.3); } }
 .top { display: flex; align-items: center; gap: 6px; }
@@ -198,6 +217,7 @@ h4.warn { color: #ff7a7a; } h4.mint { color: var(--mint); }
 .sc { font-size: 11px; color: #9fe8ff; }
 .spd { color: #9fe8ff; }
 .recall { margin-top: 6px; width: 100%; display: inline-flex; justify-content: center; gap: 6px; align-items: center; border-radius: 10px; padding: 6px !important; color: var(--mint) !important; border-color: rgba(125,255,176,0.45) !important; }
+.recall.warnc { color: #ffd76a !important; border-color: rgba(255,215,106,0.6) !important; }
 .exp { margin: 6px 0; }
 .expbtn { width: 100%; display: flex; align-items: center; gap: 8px; border-radius: 12px; padding: 9px 11px !important; border-color: rgba(201,182,255,0.5) !important; color: #e0d4ff !important;
   background: linear-gradient(100deg, rgba(80,50,160,0.5), rgba(20,30,70,0.5)) !important; }

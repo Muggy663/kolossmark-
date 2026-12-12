@@ -9,11 +9,11 @@ import { APP_VERSION } from './version'
 import CommunityModal from './components/CommunityModal.vue'
 import ToastHost from './components/ToastHost.vue'
 import { toast } from './toast'
-import { Building2, Siren, MessageSquareHeart, Trophy, Volume2, VolumeX, Music, ShieldCheck, MailCheck, CircleHelp, LogOut, Bell, BellOff, Menu } from 'lucide-vue-next'
+import { Building2, Siren, MessageSquareHeart, Trophy, Volume2, VolumeX, Music, ShieldCheck, MailCheck, CircleHelp, LogOut, Bell, BellOff, Menu, Sparkles } from 'lucide-vue-next'
 import { notifyOn, enableNotifications, disableNotifications, registerSW, scheduleUpcoming, localNotify, type Upcoming } from './notify'
 import { BUILDINGS } from './shared/economy'
 import { GENES } from './shared/genome'
-import { UNITS } from './shared/units'
+import { UNITS, emptyShips } from './shared/units'
 import { soundOn, ambientOn, toggleSound, setAmbient } from './sound'
 import TutorialOverlay from './components/TutorialOverlay.vue'
 import MissionTracker from './components/MissionTracker.vue'
@@ -31,15 +31,20 @@ import type { Herd } from './shared/herds'
 import { fmtDur } from './format'
 import { gameNow } from './clock'
 import { setAwayFrom, herdProjects } from './away'
+import { swarmWins, type SwarmProgress } from './shared/swarm'
 import StarMap from './components/StarMap.vue'
 import LoginView from './components/LoginView.vue'
 import JoinView from './components/JoinView.vue'
 import BasePanel from './components/BasePanel.vue'
 import AttackPanel from './components/AttackPanel.vue'
 import DefendPanel from './components/DefendPanel.vue'
+import MiniGame from './components/MiniGame.vue'
+import { playsLeft, type MinigameState } from './shared/minigame'
+import { dayOf } from './shared/daily'
 import BattleReplay from './components/BattleReplay.vue'
 
 type PlayerDoc = PlayerState & {
+  swarm?: SwarmProgress
   name: string; colossusId: string; protectedUntil?: number; herdId?: string | null
   session?: { id: string; at: number; device: string } | null
   quests?: string[]
@@ -76,6 +81,8 @@ const now = ref(gameNow())
 const community = ref(false)
 const ranking = ref(false)
 const moreOpen = ref(false)
+const miniOpen = ref(false)
+const gamesLeft = computed(() => playsLeft((player.value as { minigame?: MinigameState } | null)?.minigame, dayOf(now.value)))
 // Menü schließen, wenn außerhalb getippt wird
 window.addEventListener('pointerdown', (e) => {
   if (moreOpen.value && !(e.target as HTMLElement).closest('.tbmore, .morebtn')) moreOpen.value = false
@@ -189,7 +196,19 @@ function subscribe(u: User) {
   }, onErr))
 }
 
-const fleets = computed(() => [...ownFleets.value, ...incomingFleets.value.filter((f) => f.owner !== user.value?.uid)])
+// Sonar: fremde Flotten in Reichweite (jede Minute abfragen)
+const sonarFleets = ref<Fleet[]>([])
+let lastSonar = 0
+async function scanSonar() {
+  if (!live.value?.buildings.sonar || otherDevice.value) { sonarFleets.value = []; return }
+  lastSonar = Date.now()
+  try {
+    const r = await api.sonarScan()
+    sonarFleets.value = r.data.contacts.map((c) => ({ ...c, ships: emptyShips(), sonar: true }) as Fleet)
+  } catch { /* Sonar kurz gestört */ }
+}
+const fleets = computed(() => [...ownFleets.value, ...incomingFleets.value.filter((f) => f.owner !== user.value?.uid),
+  ...sonarFleets.value.filter((s) => !ownFleets.value.some((f) => f.id === s.id) && !incomingFleets.value.some((f) => f.id === s.id))])
 const myColossus = computed(() => colossi.value.find((c) => c.id === user.value?.uid) ?? null)
 const myHerdId = computed(() => player.value?.herdId ?? null)
 // Verbündete = Kolosse der übrigen Herdenmitglieder
@@ -233,6 +252,7 @@ watch(() => {
   if (!s) return [] as Upcoming[]
   const list: Upcoming[] = []
   if (s.queue) list.push({ at: s.queue.finishAt, title: '🏗 Ausbau fertig', body: `${BUILDINGS[s.queue.building].name} Stufe ${s.queue.level}`, tag: 'build' })
+  if (s.queue2) list.push({ at: s.queue2.finishAt, title: '🏗 Ausbau fertig (2. Bauplatz)', body: `${BUILDINGS[s.queue2.building].name} Stufe ${s.queue2.level}`, tag: 'build2' })
   if (s.research) list.push({ at: s.research.finishAt, title: '🧬 Forschung fertig', body: `${GENES[s.research.gene].name} Stufe ${s.research.level}`, tag: 'research' })
   const last = s.unitQueue[s.unitQueue.length - 1]
   if (last) list.push({ at: last.startAt + last.count * last.unitMs, title: '🐣 Zucht abgeschlossen', body: `${last.count}× ${UNITS[last.key].name}`, tag: 'units' })
@@ -270,9 +290,10 @@ let syncing = false
 let lastSync = 0
 const timer = window.setInterval(async () => {
   now.value = gameNow()
+  if (Date.now() - lastSonar > 60_000 && live.value?.buildings.sonar) void scanSonar()
   const p = player.value
   if (!p || syncing || otherDevice.value || now.value - lastSync < 3000) return
-  const due = (p.queue && p.queue.finishAt <= now.value) ||
+  const due = (p.queue && p.queue.finishAt <= now.value) || (p.queue2 && p.queue2.finishAt <= now.value) ||
     fleets.value.some((f) => f.nextAt <= now.value)
   if (!due) return
   syncing = true; lastSync = now.value
@@ -292,6 +313,7 @@ onBeforeUnmount(() => { stopAuth(); stopListeners(); unsubHerd(); clearInterval(
     ref="mapRef" :panel-open="showBase" @select="onSelect">
     <template #toolbar>
       <button :class="['tb', { on: showBase }]" title="Basis" @click="showBase = !showBase"><Building2 :size="16" /><span class="lbl">Basis</span></button>
+      <button class="tb game" :title="`Splitterjagd – Minispiel für die Wartezeit (noch ${gamesLeft} Runden heute)`" @click="miniOpen = true"><Sparkles :size="16" /><span class="lbl">Splitterjagd</span><span v-if="gamesLeft > 0" class="gbadge">{{ gamesLeft }}</span></button>
       <span v-if="nextIncoming" class="alarm" @click="showBase = true"><Siren :size="14" /> {{ fmtDur(nextIncoming.arriveAt - now) }}</span>
       <span v-if="syncError" class="err small">{{ syncError }}</span>
       <span class="grow" />
@@ -299,6 +321,7 @@ onBeforeUnmount(() => { stopAuth(); stopListeners(); unsubHerd(); clearInterval(
       <button :class="['tb', 'morebtn', { on: moreOpen }]" title="Menü" @click="moreOpen = !moreOpen"><Menu :size="17" /></button>
       <div :class="['tbmore', { open: moreOpen }]" @click="moreOpen = false">
         <span class="who"><span class="avatar">{{ player.name.slice(0, 1).toUpperCase() }}</span><span class="lbl mshow">{{ player.name }}</span></span>
+        <button class="tb monly" title="Feedback & Ideen" @click="community = true"><MessageSquareHeart :size="16" /><span class="mlbl">Feedback &amp; Ideen</span></button>
         <button class="tb" title="Ranglisten" @click="ranking = true"><Trophy :size="16" /><span class="mlbl">Ranglisten</span></button>
         <button :class="['tb', { on: notifyOn }]" :title="notifyOn ? 'Benachrichtigungen aus' : 'Benachrichtigungen an'" @click="toggleNotify"><Bell v-if="notifyOn" :size="16" /><BellOff v-else :size="16" /><span class="mlbl">Benachrichtigungen {{ notifyOn ? 'an' : 'aus' }}</span></button>
         <button class="tb" :title="soundOn ? 'Ton aus' : 'Ton an'" @click="toggleSound"><Volume2 v-if="soundOn" :size="16" /><VolumeX v-else :size="16" /><span class="mlbl">Ton {{ soundOn ? 'an' : 'aus' }}</span></button>
@@ -313,7 +336,7 @@ onBeforeUnmount(() => { stopAuth(); stopListeners(); unsubHerd(); clearInterval(
     <template #target="{ target }">
       <DefendPanel v-if="myHerdId && target.herdId === myHerdId && live && myColossus" :target="target" :home="myColossus" :live="live" :now="now" @launched="mapRef?.clearSelection()" />
       <AttackPanel v-else-if="live && myColossus" :target="target" :home="myColossus" :live="live" :now="now"
-        :boss="boss" :my-herd-id="myHerdId" :my-id="user.uid" :intel="intelFor(target.id)"
+        :boss="boss" :my-herd-id="myHerdId" :my-id="user.uid" :intel="intelFor(target.id)" :swarm-wins="swarmWins(player.swarm, now)"
         @launched="mapRef?.clearSelection()" />
     </template>
     <BasePanel v-if="showBase && myColossus && live" :live="live" :now="now" :colossus="myColossus" :belts="belts"
@@ -321,6 +344,7 @@ onBeforeUnmount(() => { stopAuth(); stopListeners(); unsubHerd(); clearInterval(
       :herd="herd" :allies="allies" :all-colossi="colossi" @replay="replay = $event" @protection="protOpen = true" />
     <MissionTracker v-if="questCtx" :ctx="questCtx" :claimed="player.quests ?? []" :uid="user.uid" :daily="player.daily" :now="now" />
   </StarMap>
+  <MiniGame v-if="miniOpen && player" :plays-left="gamesLeft" @close="miniOpen = false" />
   <BattleReplay v-if="replay" :key="replay.id" :report="replay" @close="replay = null" />
   <CommunityModal v-if="community && user" :my-id="user.uid" @close="community = false" />
   <RankingModal v-if="ranking && user" :my-id="user.uid" :my-herd-id="myHerdId" @close="ranking = false" />
@@ -359,7 +383,12 @@ onBeforeUnmount(() => { stopAuth(); stopListeners(); unsubHerd(); clearInterval(
 
 <style scoped>
 .grow { flex: 1; }
+@media (max-width: 1500px) { .tb.game .lbl, .tb.community .lbl { display: none; } }
+.tb.game { color: #bdf4ff; border-color: rgba(127,227,255,0.5); position: relative; }
+.gbadge { position: absolute; top: -5px; right: -5px; min-width: 15px; height: 15px; border-radius: 8px; font-size: 9.5px; display: grid; place-items: center; color: #06081a; background: linear-gradient(100deg, #7fe3ff, #ff9be6); font-weight: 700; }
 .morebtn { display: none !important; }
+.monly { display: none !important; }
+@media (max-width: 760px), (max-height: 520px) { .tb.community { display: none !important; } .tbmore .monly { display: inline-flex !important; } }
 .tbmore { display: contents; }
 .mlbl { display: none; }
 @media (max-width: 760px), (max-height: 520px) {

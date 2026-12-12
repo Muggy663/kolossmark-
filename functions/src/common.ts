@@ -43,7 +43,7 @@ export function requireAuth(req: CallableRequest): string {
 
 export function stateFields(s: PlayerState) {
   return {
-    res: s.res, buildings: s.buildings, queue: s.queue, ships: s.ships, defense: s.defense,
+    res: s.res, buildings: s.buildings, queue: s.queue, queue2: s.queue2 ?? null, slot2Until: s.slot2Until ?? 0, ships: s.ships, defense: s.defense,
     unitQueue: s.unitQueue, genes: s.genes, research: s.research, goods: s.goods, chronit: s.chronit, cloakedSince: s.cloakedSince ?? null, lastUpdate: s.lastUpdate,
   }
 }

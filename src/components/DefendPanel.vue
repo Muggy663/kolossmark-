@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // Herdenverteidigung: Schiffe zu einem Verbündeten schicken, die dort eine Zeit lang mitkämpfen.
 import { computed, reactive, ref } from 'vue'
-import { SHIP_KEYS, UNITS, fleetSpeed, type Ships } from '../shared/units'
+import { emptyShips, SHIP_KEYS, UNITS, fleetSpeed, type Ships } from '../shared/units'
 import { planFlight, DEFEND_HOURS } from '../shared/missions'
 import type { Colossus } from '../shared/world'
 import type { PlayerState } from '../shared/economy'
@@ -17,13 +17,13 @@ import { ShieldPlus } from 'lucide-vue-next'
 const props = defineProps<{ target: Colossus; home: Colossus; live: PlayerState; now: number }>()
 const emit = defineEmits<{ launched: [] }>()
 
-const pick = reactive<Ships>({ jaeger: 0, frachter: 0, lanze: 0, spaeher: 0 })
+const pick = reactive<Ships>(emptyShips())
 const hours = ref(8)
 const busy = ref(false)
 const error = ref('')
 const rows = SHIP_KEYS.filter((k) => k !== 'spaeher')
 const sel = computed<Ships>(() => {
-  const s: Ships = { jaeger: 0, frachter: 0, lanze: 0, spaeher: 0 }
+  const s: Ships = emptyShips()
   for (const k of rows) s[k] = Math.max(0, Math.min(props.live.ships[k], Math.floor(pick[k] || 0)))
   return s
 })

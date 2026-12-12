@@ -10,7 +10,7 @@ export interface Fleet {
   owner: string
   ownerName: string
   target: string
-  targetKind: 'player' | 'wild' | 'boss' | 'void'
+  targetKind: 'player' | 'wild' | 'boss' | 'void' | 'swarm'
   targetName: string
   ships: Ships
   speed: number
@@ -26,6 +26,9 @@ export interface Fleet {
   nextAt: number
   reportId: string | null
   mission?: 'attack' | 'scout' | 'expedition' | 'defend'
+  /** Vom eigenen Sonar erfasster fremder Kontakt (ohne Schiffsdetails). */
+  sonar?: boolean
+  size?: number
   hours?: number
 }
 
@@ -42,7 +45,7 @@ export interface Report {
   loot: Resources
   goods?: Partial<Goods> | null
   pirates?: boolean
-  boss?: { damage: number; healthAfter: number; killed?: boolean; reward?: Resources; share?: number } | null
+  boss?: { damage: number; healthAfter: number; killed?: boolean; reward?: Resources; share?: number; swarm?: boolean; wave?: number; chronit?: number } | null
   /** Vom Heilnest des Verteidigers reparierte Schiffe. */
   repaired?: Partial<Record<string, number>>
   /** Verbündete Verstärkungen im Kampf: Schiffe vorher/nachher. */

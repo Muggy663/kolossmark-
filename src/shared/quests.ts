@@ -10,9 +10,11 @@ export interface PlayerStats {
   donated: number
   /** Verstärkungen zu Verbündeten geschickt. */
   defends: number
+  /** Besiegte Wellen des Piraten-Mutterschiffs. */
+  swarmWins: number
 }
 export const emptyStats = (): PlayerStats => ({
-  raidsWon: 0, pvpWon: 0, bossHits: 0, battles: 0, scouts: 0, expeditions: 0, trades: 0, piratesRepelled: 0, donated: 0, defends: 0,
+  raidsWon: 0, pvpWon: 0, bossHits: 0, battles: 0, scouts: 0, expeditions: 0, trades: 0, piratesRepelled: 0, donated: 0, defends: 0, swarmWins: 0,
 })
 
 export interface QuestContext {
@@ -118,6 +120,12 @@ export const QUESTS: Quest[] = [
   { id: 'f_exp10', chain: 'frei', title: 'Leerenwanderer', desc: 'Schließe 10 Expeditionen ab.', progress: (c) => [Math.min(c.stats.expeditions, 10), 10], reward: { erz: 8000, kristall: 6000, plasma: 3000 } },
   { id: 'f_pir5', chain: 'frei', title: 'Piratenschreck', desc: 'Wehre 5 Piratenüberfälle ab.', progress: (c) => [Math.min(c.stats.piratesRepelled, 5), 5], reward: { erz: 10000, kristall: 8000, plasma: 4000 } },
   { id: 'f_ally1', chain: 'frei', title: 'Schulter an Schulter', desc: 'Schicke Verstärkung zu einem Verbündeten deiner Herde.', hint: 'Verbündeten Koloss auf der Karte antippen → 🛡 Verstärkung', progress: (c) => [Math.min(c.stats.defends ?? 0, 1), 1], reward: { erz: 3000, kristall: 2000, plasma: 1000 } },
+  { id: 'f_wespe10', chain: 'frei', title: 'Wespennest', desc: 'Besitze 10 Plasmawespen (Brutwerft 2).', progress: (c) => [Math.min(c.s.ships.wespe ?? 0, 10), 10], reward: { erz: 4000, kristall: 3000, plasma: 800 } },
+  { id: 'f_rochen5', chain: 'frei', title: 'Bombenhagel', desc: 'Besitze 5 Stachelrochen (Brutwerft 3, Klingenkiefer 2).', progress: (c) => [Math.min(c.s.ships.rochen ?? 0, 5), 5], reward: { erz: 8000, kristall: 5000, plasma: 2000 } },
+  { id: 'f_lev1', chain: 'frei', title: 'Flaggschiff', desc: 'Züchte einen Leviathan-Brecher (Brutwerft 6, Panzerhaut 4).', progress: (c) => [Math.min(c.s.ships.leviathan ?? 0, 1), 1], reward: { erz: 30000, kristall: 20000, plasma: 8000, chronit: 30 } },
+  { id: 'f_sonar1', chain: 'frei', title: 'Lauschposten', desc: 'Errichte ein Sonar (ab Kolossherz 2).', progress: lvl('sonar', 1), reward: { erz: 2500, kristall: 3000, plasma: 800 } },
+  { id: 'f_swarm3', chain: 'frei', title: 'Piratenjäger', desc: 'Besiege insgesamt 3 Wellen des Piraten-Mutterschiffs (montags).', progress: (c) => [Math.min(c.stats.swarmWins ?? 0, 3), 3], reward: { erz: 8000, kristall: 6000, plasma: 3000, chronit: 20 } },
+  { id: 'f_nessel10', chain: 'frei', title: 'Nesselwald', desc: 'Besitze 10 Nesselfelder gegen Jägerschwärme.', progress: (c) => [Math.min(c.s.defense.nessel ?? 0, 10), 10], reward: { erz: 3000, kristall: 2500 } },
   { id: 'f_def20', chain: 'frei', title: 'Stachelpanzer', desc: 'Besitze 20 Stacheltürme.', progress: (c) => [Math.min(c.s.defense.stachel, 20), 20], reward: { erz: 4000, kristall: 2000 } },
 ]
 

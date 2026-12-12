@@ -52,6 +52,24 @@ export interface ChangelogEntry { version: string; date: string; items: string[]
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.13.0', date: '2026-12-12',
+    items: [
+      '🧊 3D-Stadtansicht: dein Koloss als drehbares 3D-Modell mit wachsenden Gebäuden, Hologramm-Baustellen und kreisenden Schiffen (Umschalter 2D/3D)',
+      '⚔ Stärken und Schwächen: leichte Schiffe, schwere Schiffe und Türme – jede Einheit zeigt, wogegen sie stark oder schwach ist',
+      'Neue Schiffe: Plasmawespe, Stachelrochen (Bomber gegen Türme), Tragwal (7.000 Laderaum), Leviathan-Brecher (Flaggschiff)',
+      'Neue Türme: Nesselfeld (gegen Jägerschwärme), Sporenkanone (gegen große Schiffe). Schildmembran stärkt jetzt die Schilde aller Verteidiger',
+      'Neue Gene: Klingenkiefer (Angriff), Schildgewebe (Schilde), Frachtmagen (Laderaum), Baugedächtnis (kürzere Bauzeit). Manche Einheiten brauchen Gene',
+      '⧗ Zweiter Bauplatz für 24 h gegen 30 Chronit: zwei Gebäude gleichzeitig',
+      '☠ Piratenschwarm (montags): Mutterschiff freiwillig angreifen, Welle für Welle stärker, mit Belohnungen bis zum Urkern',
+      '✨ Minispiel „Splitterjagd“ für die Wartezeit: 5 Runden am Tag, Belohnung nach deiner Produktion',
+      '🪐 Planeten antippen: jeder hat eine Besonderheit und stärkt die Produktion, wenn dein Koloss nah vorbeizieht',
+      '📡 Neues Gebäude Sonar: zeigt fremde Flotten in deiner Umgebung',
+      'Flotten auf dem Hinweg abbrechen und umkehren lassen (auch Expeditionen)',
+      'Späherdrohnen sind Einwegsonden und vergehen nach dem Bericht',
+      'Werft getrennt in Schiffe und Verteidigung, mit Kampf-Erklärung',
+    ],
+  },
+  {
     version: '0.11.0', date: '2026-12-12',
     items: [
       'Neue Stadtansicht: Glas-Module auf leuchtenden Plattformen, Herzschlag im Kolossherz, Leuchtadern, Ringplanet, Wabenschild',

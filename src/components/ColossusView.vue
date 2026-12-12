@@ -24,11 +24,11 @@ const picked = { b: null as BuildingKey | null, t: 0 }
 
 // Bauplätze entlang des Rückens (Anteil der Breite) und Leuchtfarbe je Gebäude
 const SLOTS: Record<BuildingKey, number> = {
-  lager: 0.1, erzbohrer: 0.21, kristallsieb: 0.32, genlabor: 0.43, nervenzentrum: 0.545, heilnest: 0.65, plasmazapfer: 0.755, werft: 0.865,
+  lager: 0.09, erzbohrer: 0.185, kristallsieb: 0.28, genlabor: 0.375, nervenzentrum: 0.47, heilnest: 0.565, plasmazapfer: 0.66, werft: 0.755, sonar: 0.85,
 }
 const ACCENT: Record<BuildingKey, string> = {
   erzbohrer: '#ffb36a', kristallsieb: '#7fe3ff', plasmazapfer: '#ff8ae0', lager: '#9fb4ff',
-  nervenzentrum: '#ffd76a', genlabor: '#7dffb0', heilnest: '#8dffcf', werft: '#a6f0ff',
+  nervenzentrum: '#ffd76a', genlabor: '#7dffb0', heilnest: '#8dffcf', werft: '#a6f0ff', sonar: '#ffe39a',
 }
 
 /** Oberkante des Rückens. Kopf rechts, Schwanz links. */
@@ -180,8 +180,20 @@ function drawModule(ctx: CanvasRenderingContext2D, b: BuildingKey, level: number
       }
       break
     }
-    case 'werft': {
-      ctx.fillStyle = holo ? 'rgba(127,227,255,0.1)' : 'rgba(120,220,255,0.08)'
+    case 'sonar': {
+      // Echoorgan mit ausgesandten Schallringen
+      ctx.fillStyle = holo ? 'rgba(127,227,255,0.12)' : glass(ctx, c, -18, 0)
+      ctx.beginPath(); ctx.moveTo(-6, 0); ctx.quadraticCurveTo(-7, -16, 0, -18); ctx.quadraticCurveTo(7, -16, 6, 0); ctx.closePath(); ctx.fill(); ctx.stroke()
+      if (!holo) {
+        for (let i = 0; i < 3; i++) {
+          const k = ((t / 1400 + i / 3) % 1)
+          ctx.strokeStyle = `rgba(255,227,154,${0.6 * (1 - k)})`
+          ctx.beginPath(); ctx.arc(0, -14, 4 + k * 18, -Math.PI * 0.85, -Math.PI * 0.15); ctx.stroke()
+        }
+      }
+      break
+    }
+    case 'werft': {      ctx.fillStyle = holo ? 'rgba(127,227,255,0.1)' : 'rgba(120,220,255,0.08)'
       ctx.beginPath(); ctx.arc(0, 0, 13, Math.PI, 0); ctx.closePath(); ctx.fill(); ctx.stroke()
       ctx.beginPath(); ctx.arc(0, 0, 8.5, Math.PI, 0); ctx.stroke()
       if (!holo && props.live.unitQueue.length) {
@@ -392,11 +404,12 @@ function frame() {
   // Gebäude
   for (const b of Object.keys(SLOTS) as BuildingKey[]) {
     const x = SLOTS[b] * W, base = backY(x, t) + 1
-    const inQueue = s.queue?.building === b
+    const q = s.queue?.building === b ? s.queue : s.queue2?.building === b ? s.queue2 : null
+    const inQueue = !!q
     let progress = 0
-    if (inQueue && s.queue) {
-      const total = buildTime(s.queue.building, s.queue.level, s.buildings.nervenzentrum)
-      progress = Math.max(0.03, Math.min(1, 1 - (s.queue.finishAt - props.now) / total))
+    if (q) {
+      const total = q.startAt ? q.finishAt - q.startAt : buildTime(q.building, q.level, s.buildings.nervenzentrum, s.genes)
+      progress = Math.max(0.03, Math.min(1, 1 - (q.finishAt - props.now) / total))
     }
     drawBuilding(ctx, b, s.buildings[b] ?? 0, x, base, t, inQueue, progress)
   }

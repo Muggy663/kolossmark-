@@ -1,6 +1,8 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, watch } from 'vue'
+import { computed, defineAsyncComponent, nextTick, ref, watch } from 'vue'
 import ColossusView from './ColossusView.vue'
+// 3D-Ansicht wird erst bei Bedarf geladen (eigene Datei, Three.js)
+const Colossus3D = defineAsyncComponent(() => import('./Colossus3D.vue'))
 import { toast } from '../toast'
 import { sfx } from '../sound'
 import { UNITS, UNIT_KEYS, type UnitKey } from '../shared/units'
@@ -21,16 +23,17 @@ import { productionFactors } from '../shared/economy'
 import { productionMult, rangeBonus, stormResist, GENES, GENE_KEYS } from '../shared/genome'
 import GenomeTab from './GenomeTab.vue'
 import QueueActions from './QueueActions.vue'
-import { Shield, CloudFog, Hammer, Dna, Rocket, Navigation, ScrollText, Scale, Users, Pickaxe, Gem, Droplets, Warehouse, Heart, FlaskConical, HeartPulse, Egg } from 'lucide-vue-next'
-import { speedCost, refundShare, isOverloaded, OVERLOAD_DECAY } from '../shared/economy'
+import { Shield, CloudFog, Hammer, Dna, Rocket, Navigation, ScrollText, Scale, Users, Pickaxe, Gem, Droplets, Warehouse, Heart, FlaskConical, HeartPulse, Egg, Radar } from 'lucide-vue-next'
+import { speedCost, refundShare, isOverloaded, OVERLOAD_DECAY, hasSlot2, SLOT2_COST, SLOT2_HOURS } from '../shared/economy'
 import TradeTab from './TradeTab.vue'
 import TipBox from './TipBox.vue'
+import { planetsNear, traitOf } from '../shared/planets'
 import { GOODS, GOOD_KEYS } from '../shared/frontier'
 import { kolossTier, buildingCap, BUILDING_UNLOCK } from '../shared/economy'
 // Hauptgebäude zuerst
-const BUILDING_ORDER = ['nervenzentrum', 'erzbohrer', 'kristallsieb', 'plasmazapfer', 'lager', 'werft', 'genlabor', 'heilnest'] as const
-const B_ICON = { erzbohrer: Pickaxe, kristallsieb: Gem, plasmazapfer: Droplets, lager: Warehouse, nervenzentrum: Heart, genlabor: FlaskConical, heilnest: HeartPulse, werft: Egg } as const
-const B_ACCENT: Record<BuildingKey, string> = { erzbohrer: '#ffb36a', kristallsieb: '#7fe3ff', plasmazapfer: '#ff8ae0', lager: '#9fb4ff', nervenzentrum: '#ffd76a', genlabor: '#7dffb0', heilnest: '#8dffcf', werft: '#a6f0ff' }
+const BUILDING_ORDER = ['nervenzentrum', 'erzbohrer', 'kristallsieb', 'plasmazapfer', 'lager', 'werft', 'genlabor', 'heilnest', 'sonar'] as const
+const B_ICON = { erzbohrer: Pickaxe, kristallsieb: Gem, plasmazapfer: Droplets, lager: Warehouse, nervenzentrum: Heart, genlabor: FlaskConical, heilnest: HeartPulse, werft: Egg, sonar: Radar } as const
+const B_ACCENT: Record<BuildingKey, string> = { erzbohrer: '#ffb36a', kristallsieb: '#7fe3ff', plasmazapfer: '#ff8ae0', lager: '#9fb4ff', nervenzentrum: '#ffd76a', genlabor: '#7dffb0', heilnest: '#8dffcf', werft: '#a6f0ff', sonar: '#ffe39a' }
 
 const props = defineProps<{
   live: PlayerState; now: number; colossus: Colossus; belts: Belt[]
@@ -82,6 +85,25 @@ async function onPick(b: BuildingKey) {
   setTimeout(() => { if (pickedB.value === b) pickedB.value = null }, 1800)
 }
 const herzPct = (l: number) => Math.round((1 - 1 / (1 + l * 0.1)) * 100)
+const slot2On = computed(() => hasSlot2(props.live, props.now))
+/** Bauplatz frei? Mit zweitem Bauplatz zwei verschiedene Gebäude gleichzeitig. */
+const canStart = (b: BuildingKey) => {
+  const s = props.live
+  if (s.queue?.building === b || s.queue2?.building === b) return false
+  return !s.queue || (slot2On.value && !s.queue2)
+}
+const queue2Progress = computed(() => {
+  const q = props.live.queue2
+  if (!q) return 0
+  const total = q.startAt ? q.finishAt - q.startAt : 1
+  return Math.max(0, Math.min(1, 1 - (q.finishAt - props.now) / total))
+})
+async function buySlot() {
+  error.value = ''; busy.value = true
+  try { await api.buyBuildSlot(); toast('⧗ Zweiter Bauplatz', `Für ${SLOT2_HOURS} h kannst du zwei Gebäude gleichzeitig bauen.`, 'success', 3500) }
+  catch (e) { error.value = errMsg(e) } finally { busy.value = false }
+}
+const nearPlanets = computed(() => planetsNear(props.colossus, props.now))
 const fillOf = (k: (typeof RESOURCE_KEYS)[number]) => Math.min(1, props.live.res[k] / Math.max(1, cap.value))
 
 function affordable(b: BuildingKey) {
@@ -92,10 +114,12 @@ function affordable(b: BuildingKey) {
 const queueProgress = computed(() => {
   const q = props.live.queue
   if (!q) return 0
-  const total = buildTime(q.building, q.level, props.live.buildings.nervenzentrum)
+  const total = buildTime(q.building, q.level, props.live.buildings.nervenzentrum, props.live.genes)
   return Math.max(0, Math.min(1, 1 - (q.finishAt - props.now) / total))
 })
-const view = ref<InstanceType<typeof ColossusView> | null>(null)
+const view = ref<{ celebrate: (b: BuildingKey) => void; startBuild: (b: BuildingKey) => void } | null>(null)
+const use3D = ref(localStorage.getItem('km-3d') !== '0' && !!window.WebGLRenderingContext)
+function toggle3D() { use3D.value = !use3D.value; localStorage.setItem('km-3d', use3D.value ? '1' : '0') }
 const launching = ref<{ b: BuildingKey; text: string; id: number } | null>(null)
 
 async function doBuild(b: BuildingKey) {
@@ -156,11 +180,16 @@ watch(() => UNIT_KEYS.map(unitCount), (now, old) => {
       </button>
       <button class="fold" :title="compact ? 'Ansicht ausklappen' : 'Ansicht einklappen'" @click="toggleCompact">{{ compact ? '▴' : '▾' }}</button>
     </div>
-    <ColossusView v-show="!compact" ref="view" :live="live" :hue="colossus.hue" :now="now" :storm="factors.storm" @pick="onPick" />
+    <div v-show="!compact" class="viewwrap">
+      <Colossus3D v-if="use3D" ref="view" :live="live" :hue="colossus.hue" :now="now" :storm="factors.storm" @pick="onPick" @failed="use3D = false" />
+      <ColossusView v-else ref="view" :live="live" :hue="colossus.hue" :now="now" :storm="factors.storm" @pick="onPick" />
+      <button class="dim" :title="use3D ? 'Zur 2D-Ansicht (spart Akku)' : 'Zur 3D-Ansicht'" @click="toggle3D">{{ use3D ? '2D' : '3D' }}</button>
+    </div>
     <p class="sub">
       <template v-if="belt">Im {{ belt.name }}: ×{{ BELT_BONUS }} {{ labels[belt.resource] }}</template>
       <template v-else>Im freien Raum</template>
       <span v-if="resoPct > 0" class="reso"> · Schwarmresonanz +{{ resoPct }} %</span>
+      <span v-for="pl in nearPlanets" :key="pl.id" class="pl"> · 🪐 {{ pl.name }}: {{ traitOf(pl)?.effect.replace(' in der Nähe', '') }}</span>
     </p>
     <p v-if="factors.storm" class="stormwarn">
       ⚡ Im Leerensturm! Erz/Kristall ×{{ factors.erz.toFixed(2) }}, Plasma ×{{ factors.plasma.toFixed(1) }}
@@ -201,6 +230,22 @@ watch(() => UNIT_KEYS.map(unitCount), (now, old) => {
         <div class="pbar"><div class="pfill" :style="{ width: queueProgress * 100 + '%' }" /></div>
         <QueueActions kind="build" :cost="speedCost(live, 'build', now)" :chronit="live.chronit" :refund="refundShare(live, 'build', 0, now)" />
       </div>
+      <div v-if="live.queue2" class="queue q2">
+        <span class="slot">2. Bauplatz</span> 🏗 {{ BUILDINGS[live.queue2.building].name }} → Stufe {{ live.queue2.level }}
+        <strong>{{ fmtDur(live.queue2.finishAt - now) }}</strong>
+        <div class="pbar"><div class="pfill" :style="{ width: queue2Progress * 100 + '%' }" /></div>
+        <QueueActions kind="build2" :cost="speedCost(live, 'build2', now)" :chronit="live.chronit" :refund="refundShare(live, 'build2', 0, now)" />
+      </div>
+      <div v-if="live.queue" class="slot2">
+        <template v-if="slot2On">
+          <span>⧗ Zweiter Bauplatz aktiv · noch {{ fmtDur((live.slot2Until ?? 0) - now) }}</span>
+          <button class="ext" :disabled="busy || live.chronit < SLOT2_COST" @click="buySlot">+24 h ({{ SLOT2_COST }} ⧗)</button>
+        </template>
+        <template v-else>
+          <span>Zwei Gebäude gleichzeitig bauen? Zweiter Bauplatz für {{ SLOT2_HOURS }} h.</span>
+          <button class="ext" :disabled="busy || live.chronit < SLOT2_COST" @click="buySlot">Freischalten ({{ SLOT2_COST }} ⧗)</button>
+        </template>
+      </div>
       <TipBox id="bauzeit" title="Bauzeit verkürzen" open>
         <li><b>Kolossherz ausbauen:</b> jede Stufe verkürzt alle Bauzeiten. Jetzt −{{ herzPct(live.buildings.nervenzentrum) }} %, mit Stufe {{ live.buildings.nervenzentrum + 1 }} −{{ herzPct(live.buildings.nervenzentrum + 1) }} %.</li>
         <li><b>⧗ Chronit:</b> in der Bauleiste auf „Beschleunigen“ tippen – 1 Chronit je 5 Minuten Restzeit. Du hast {{ live.chronit }}. Chronit gibt es für Missionen, Tagesmissionen, die Tagesserie, Piratenabwehr und den Urkoloss.</li>
@@ -208,7 +253,7 @@ watch(() => UNIT_KEYS.map(unitCount), (now, old) => {
         <li><b>Abbrechen</b> gibt die Rohstoffe anteilig zur Restzeit zurück (höchstens 95 %).</li>
       </TipBox>
       <ul class="blist">
-        <li v-for="b in BUILDING_ORDER" :key="b" :data-b="b" :style="{ '--acc': B_ACCENT[b] }" :class="{ launch: launching?.b === b, active: live.queue?.building === b, heart: b === 'nervenzentrum', picked: pickedB === b, empty: !live.buildings[b] }">
+        <li v-for="b in BUILDING_ORDER" :key="b" :data-b="b" :style="{ '--acc': B_ACCENT[b] }" :class="{ launch: launching?.b === b, active: live.queue?.building === b || live.queue2?.building === b, heart: b === 'nervenzentrum', picked: pickedB === b, empty: !live.buildings[b] }">
           <span v-if="launching?.b === b" :key="launching.id" class="float">{{ launching.text }}</span>
           <div class="head">
             <strong class="bname"><span class="bico"><component :is="B_ICON[b]" :size="14" /></span>{{ BUILDINGS[b].name }}</strong>
@@ -227,11 +272,11 @@ watch(() => UNIT_KEYS.map(unitCount), (now, old) => {
                 {{ labels[k] }} {{ fmt(cost(b, live.buildings[b] + 1)[k]) }}
               </span>
             </template>
-            <span class="time">⏱ {{ fmtDur(buildTime(b, live.buildings[b] + 1, live.buildings.nervenzentrum)) }}</span>
+            <span class="time">⏱ {{ fmtDur(buildTime(b, live.buildings[b] + 1, live.buildings.nervenzentrum, live.genes)) }}</span>
           </div>
           <button v-if="lockedBy(b)" disabled>🔒 Benötigt Kolossherz {{ lockedBy(b) }}</button>
           <button v-else-if="live.buildings[b] >= capOf(b)" disabled>🔒 Kolossherz ausbauen (Grenze {{ capOf(b) }})</button>
-          <button v-else :class="{ main: b === 'nervenzentrum' }" :disabled="busy || !!live.queue || !affordable(b)" @click="doBuild(b)">
+          <button v-else :class="{ main: b === 'nervenzentrum' }" :disabled="busy || !canStart(b) || !affordable(b)" @click="doBuild(b)">
             Ausbauen auf {{ live.buildings[b] + 1 }}
           </button>
         </li>
@@ -268,6 +313,7 @@ h2 { margin: 0; color: #ffd76a; letter-spacing: 1px; }
 .blist button.main { border-color: #ffd76a; color: #ffd76a; }
 .sub { margin: 2px 0 10px; opacity: 0.8; }
 .sub .reso { color: #7dffb0; }
+.sub .pl { color: #ffe39a; }
 .res { display: grid; gap: 4px; margin-bottom: 10px; }
 .r { display: grid; grid-template-columns: 70px 1fr auto; gap: 6px; }
 .v { font-weight: 600; text-align: right; }
@@ -327,6 +373,8 @@ h2 { font-size: 17px; }
 :deep(button:disabled) { opacity: 0.4; cursor: default; }
 .err { color: #ff8a8a; }
 /* ───── Look 2030 ───── */
+.viewwrap { position: relative; }
+.dim { position: absolute; top: 8px; right: 8px; z-index: 2; font-size: 11px; font-weight: 700; padding: 3px 9px; border-radius: 9px; background: rgba(8,12,30,0.75); border-color: rgba(170,200,255,0.45); }
 .base { background: linear-gradient(160deg, rgba(20,26,60,0.72), rgba(8,11,28,0.82)); backdrop-filter: blur(18px) saturate(1.5); -webkit-backdrop-filter: blur(18px) saturate(1.5);
   border-radius: 20px; box-shadow: 0 18px 50px rgba(0,0,0,0.45), inset 0 1px 0 rgba(255,255,255,0.06); width: 320px; }
 h2 { font-family: var(--display); font-weight: 700; background: linear-gradient(90deg, #ffe7a0, #ffd76a 40%, #ffb36a); -webkit-background-clip: text; background-clip: text; color: transparent; }
@@ -349,6 +397,11 @@ h2 { font-family: var(--display); font-weight: 700; background: linear-gradient(
 .tabs button.on { border-color: rgba(255,215,106,0.55); }
 .queue { border-radius: 14px; padding: 9px 11px; background: linear-gradient(135deg, rgba(127,227,255,0.14), rgba(169,155,255,0.1)); border: 1px solid rgba(127,227,255,0.45); box-shadow: 0 0 22px rgba(127,227,255,0.12); }
 .queue strong { color: #bdf4ff; font-family: var(--display); }
+.queue.q2 { margin-top: -4px; border-color: rgba(255,155,230,0.45); }
+.queue .slot { font-size: 10px; letter-spacing: 0.5px; text-transform: uppercase; color: #ffb8ee; margin-right: 4px; }
+.slot2 { display: flex; align-items: center; gap: 8px; font-size: 11.5px; color: #bdf4ff; margin: -4px 0 10px; padding: 6px 8px; border-radius: 12px; border: 1px dashed rgba(127,227,255,0.35); }
+.slot2 span { flex: 1; }
+.slot2 .ext { white-space: nowrap; border-radius: 9px; padding: 5px 8px; font-size: 11.5px; color: #bdf4ff; border-color: rgba(127,227,255,0.55); }
 .pfill { background: linear-gradient(90deg, #7fe3ff, #a99bff 60%, #ff9be6); box-shadow: 0 0 10px rgba(127,227,255,0.7); }
 .blist li { border-radius: 14px; padding: 10px 11px 11px 13px; background: linear-gradient(160deg, rgba(28,36,78,0.55), rgba(10,14,34,0.55)); border: 1px solid rgba(150,180,255,0.12);
   transition: border-color .3s cubic-bezier(.2,.8,.3,1), box-shadow .3s, transform .3s cubic-bezier(.2,.8,.3,1); }

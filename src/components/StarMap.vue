@@ -2,8 +2,8 @@
 import { onMounted, onBeforeUnmount, ref, computed, watch } from 'vue'
 import { gameNow } from '../clock'
 import {
-  generateSystem, planetPos, colossusPos, intercept, rng, HOUR, WORLD_SEED,
-  type Colossus, type Vec,
+  generateSystem, planetPos, colossusPos, intercept, rng, dist, HOUR, WORLD_SEED,
+  type Colossus, type Vec, type Planet,
 } from '../shared/world'
 import { fleetPos } from '../shared/missions'
 import { RESONANCE_RANGE } from '../shared/herds'
@@ -11,6 +11,8 @@ import { BOSS_COLOSSUS, BOSS_ID, bossHealth, isBossAlive, type BossState } from 
 import { stormAt, nextStorm, STORM_INNER, STORM_OUTER, STORM_WIDTH } from '../shared/storm'
 import { fmtDur } from '../format'
 import { eventAt, nextEvent } from '../shared/events'
+import { SWARM_COLOSSUS, SWARM_ID } from '../shared/swarm'
+import { PLANET_RANGE, traitOf } from '../shared/planets'
 import { isShielded, isCloaked } from '../shared/protection'
 import { Crosshair, Telescope, CloudLightning } from 'lucide-vue-next'
 import type { Fleet } from '../shared/types'
@@ -28,6 +30,8 @@ const meRef = computed(() => props.players.find((c) => c.id === props.myId) ?? s
 
 const canvas = ref<HTMLCanvasElement | null>(null)
 const selected = ref<Colossus | null>(null)
+const selPlanet = ref<Planet | null>(null)
+const planetNear = computed(() => selPlanet.value ? Math.round(dist(colossusPos(meRef.value, simNow.value), planetPos(selPlanet.value, simNow.value))) : 0)
 const timeScale = ref(1)            // 1 = Echtzeit; höhere Werte sind nur eine Vorschau
 const fleetSpeed = 220               // Einheiten pro Stunde
 // Spielzeit = Serverzeit + optionaler Vorschau-Versatz (nur Anzeige)
@@ -221,10 +225,12 @@ function drawColossus(ctx: CanvasRenderingContext2D, c: Colossus, t: number, w: 
     ctx.textAlign = 'center'
     const tag = c.herdTag ? `[${c.herdTag}] ` : ''
     if (isBoss) { ctx.fillStyle = '#ffb36a'; ctx.font = 'bold 13px system-ui' }
-    const label = c.owner ? `${tag}${c.name} · ${c.owner}` : isBoss ? `🔥 ${c.name}` : c.name
+    const isSwarm = c.id === SWARM_ID
+    if (isSwarm) { ctx.fillStyle = '#ff7ae0'; ctx.font = 'bold 12px Inter, system-ui' }
+    const label = c.owner ? `${tag}${c.name} · ${c.owner}` : isBoss ? `🔥 ${c.name}` : isSwarm ? `☠ ${c.name}` : c.name
     const ly = s.y - L * 1.45 - 6
     // Spieler-Kolosse bekommen eine Glas-Plakette
-    if (c.owner || isBoss) {
+    if (c.owner || isBoss || isSwarm) {
       const col = ctx.fillStyle as string
       const tw = ctx.measureText(label).width + 14
       ctx.fillStyle = 'rgba(8,12,30,0.62)'
@@ -513,8 +519,8 @@ function frame(now: number) {
     const { pos, to } = fleetPos(f, home, simTime)
     const s = toScreen(pos, w, h), e = toScreen(to, w, h)
     const mine = f.owner === props.myId
-    const friendly = mine || f.mission === 'defend'
-    const color = f.mission === 'defend' && f.status !== 'returning' ? '#7dffb0' : mine
+    const friendly = mine || f.mission === 'defend' || !!f.sonar
+    const color = f.sonar ? '#ffe39a' : f.mission === 'defend' && f.status !== 'returning' ? '#7dffb0' : mine
       ? (f.status === 'returning' ? '#7dffb0' : f.mission === 'scout' ? '#7fe3ff' : f.mission === 'expedition' ? '#c9b6ff' : '#ffb36a')
       : f.owner.startsWith('npc:') ? '#ff3ad0' : '#ff4a4a'
     ctx.strokeStyle = color; ctx.globalAlpha = 0.35; ctx.setLineDash([2, 5])
@@ -584,6 +590,17 @@ function onUp(e: PointerEvent) {
       if (d < bestD) { best = c; bestD = d }
     }
     selected.value = best
+    // Kein Koloss getroffen: Planet antippen zeigt seine Besonderheit
+    selPlanet.value = null
+    if (!best) {
+      let bp: Planet | null = null, bd = 34 / cam.zoom
+      for (const pl of sys.planets) {
+        const pp = planetPos(pl, simTime)
+        const d = Math.hypot(pp.x - wp.x, pp.y - wp.y) - pl.size
+        if (d < bd) { bp = pl; bd = d }
+      }
+      selPlanet.value = bp
+    }
   }
   drag = null
 }
@@ -653,6 +670,17 @@ const fmtTime = (t: number) => new Date(t).toLocaleString('de-DE', { weekday: 's
       <Telescope :size="15" /> Vorschau {{ previewMs > 0 ? '+' : '−' }}{{ fmtOffset(Math.abs(previewMs)) }} · nur Anzeige
       <button @click="resetTime">Zurück zu jetzt</button>
     </div>
+    <div v-if="selPlanet && !selected" class="hud panel planet">
+      <button class="close" @click="selPlanet = null">×</button>
+      <h3><span class="pdot" :style="{ background: selPlanet.color }" /> {{ selPlanet.name }}</h3>
+      <template v-if="traitOf(selPlanet)">
+        <p class="ptitle">{{ traitOf(selPlanet)!.title }}</p>
+        <p class="plore">{{ traitOf(selPlanet)!.lore }}</p>
+        <p class="peff">✦ {{ traitOf(selPlanet)!.effect }}</p>
+      </template>
+      <p class="orb">Wirkt, wenn dein Koloss näher als {{ PLANET_RANGE }} Einheiten vorbeizieht. Gerade: {{ planetNear }} Einheiten <b v-if="planetNear <= PLANET_RANGE" class="inr">· in Reichweite!</b></p>
+      <p class="orb">Umlauf {{ Math.round(selPlanet.periodH) }} h · Bahn {{ Math.round(selPlanet.orbitRadius) }}. Tipp: Mit der Vorschau (Fernrohr) siehst du, wann du ihm nahe kommst.</p>
+    </div>
     <div v-if="selected" class="hud panel">
       <button class="close" @click="selected = null">×</button>
       <h3>{{ selected.name }}</h3>
@@ -691,6 +719,11 @@ canvas { width: 100%; height: 100%; display: block; touch-action: none; cursor: 
 .sys { font-size: 11px; color: var(--muted); letter-spacing: 1px; }
 .prev { display: flex; align-items: center; gap: 4px; color: var(--muted); }
 .panel { top: 64px; right: 10px; width: 280px; max-height: calc(100% - 140px); overflow-y: auto; z-index: 3; padding: 12px 14px; }
+.planet .ptitle { color: var(--gold); font-weight: 600; font-family: var(--display); }
+.planet .plore { font-size: 12px; color: #dfe4f7; line-height: 1.45; }
+.planet .peff { color: var(--mint); font-weight: 600; }
+.planet .inr { color: var(--mint); }
+.pdot { display: inline-block; width: 12px; height: 12px; border-radius: 50%; box-shadow: 0 0 10px currentColor; vertical-align: -1px; }
 .panel h3 { margin: 0 0 4px; color: #fff; font-size: 17px; font-family: var(--display); }
 .panel { border-radius: 20px; box-shadow: 0 18px 50px rgba(0,0,0,0.5), inset 0 1px 0 rgba(255,255,255,0.08); }
 .panel :deep(input) { border-radius: 8px !important; }
@@ -708,6 +741,7 @@ canvas { width: 100%; height: 100%; display: block; touch-action: none; cursor: 
 .gps::after { content: ''; position: absolute; inset: -6px; border-radius: 50%; border: 1px solid rgba(140,190,255,0.5); animation: ping 2.4s ease-out infinite; }
 @keyframes ping { from { transform: scale(0.85); opacity: 1; } to { transform: scale(1.35); opacity: 0; } }
 .eventchip { display: inline-flex; gap: 5px; align-items: center; font-size: 12px; color: var(--gold); padding: 4px 9px; border-radius: 20px; border: 1px solid rgba(255,215,106,0.3); white-space: nowrap; }
+@media (max-width: 420px) { .stormchip span { display: none; } .stormchip { padding: 4px 7px; } }
 @media (max-width: 760px) { .eventchip .evname { display: none; } .eventchip:not(.active) .evtime { display: none; } }
 .eventchip.active { color: #1a1204; font-weight: 700; border-color: transparent; background: linear-gradient(100deg, #ffd76a, #ffb36a); box-shadow: 0 0 16px rgba(255,200,90,0.45); }
 .stormchip { display: inline-flex; gap: 5px; align-items: center; font-size: 12px; color: #c9a8ff; padding: 4px 9px; border-radius: 20px; border: 1px solid rgba(180,140,255,0.35); white-space: nowrap; }

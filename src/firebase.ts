@@ -1,3 +1,4 @@
+import type { Fleet } from './shared/types'
 import { ref } from 'vue'
 import { initializeApp } from 'firebase/app'
 import { getAuth, connectAuthEmulator } from 'firebase/auth'
@@ -46,7 +47,7 @@ function fn<Req extends object | void, Res>(name: string) {
       const r = await callable({ ...(data ?? {}), session: SESSION_ID })
       const serverNow = (r.data as { now?: number } | null)?.now
       if (typeof serverNow === 'number') setServerTime(serverNow, t0, Date.now())
-      if (name !== 'adminStatus' && name !== 'adminListChats') afterMutation.forEach((h) => h(r.data))
+      if (name !== 'adminStatus' && name !== 'adminListChats' && name !== 'sonarScan') afterMutation.forEach((h) => h(r.data))
       return r
     } catch (e) {
       if (String((e as Error).message).startsWith('SESSION:')) sessionLost.value = true
@@ -93,6 +94,9 @@ export const api = {
   updateHerd: fn<{ open?: boolean; description?: string }, { ok: true }>('updateHerd'),
   launchFleet: fn<{ target?: string; ships: Record<string, number>; mission?: 'attack' | 'scout' | 'expedition' | 'defend'; hours?: number }, { ok: true; fleetId: string }>('launchFleet'),
   recallFleet: fn<{ fleetId: string }, { ok: true }>('recallFleet'),
+  buyBuildSlot: fn<void, { ok: true }>('buyBuildSlot'),
+  sonarScan: fn<void, { ok: true; range: number; contacts: (Omit<Fleet, 'ships'> & { size: number })[] }>('sonarScan'),
+  claimMinigame: fn<{ score: number }, { ok: true; reward: { res: { erz: number; kristall: number; plasma: number }; chronit: number } }>('claimMinigame'),
   submitFeedback: fn<{ category: string; title: string; text: string; version: string; device: string }, { ok: true; id: string }>('submitFeedback'),
   voteFeedback: fn<{ id: string }, { ok: true; voted: boolean }>('voteFeedback'),
 }

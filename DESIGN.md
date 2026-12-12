@@ -26,6 +26,22 @@ Heilnest (ab Kolossherz 3, repariert 8 % der Schiffsverluste je Stufe, max. 60 %
 ## Neu in v0.11
 Stadtansicht im 2030-Look (antippbar), Basisfenster überarbeitet, Systemereignisse nach Wochentag (src/shared/events.ts).
 
+## Neu in v0.13
+3D-Stadtansicht (Three.js, `Colossus3D.vue`, Fallback 2D), Klassen-System (leicht/schwer/Turm, `vs`-Faktoren in `units.ts`),
+8 Schiffe und 5 Türme, Gene als Voraussetzung, 4 neue Gene, zweiter Bauplatz (Chronit), Piratenschwarm (`swarm.ts`),
+Minispiel Splitterjagd (`minigame.ts`), Planeten-Besonderheiten (`planets.ts`), Sonar (`sonarScan`), Flotten-Abbruch.
+
+## Roadmap (Stand v0.13)
+1. **Kolosse zähmen (Kolonien)** – nächster großer Baustein. Plan: wilder Koloss nach 3 Siegen + „Zähmungskern“ (Urkern + 10 Splitter)
+   übernehmen; `players/{uid}/colonies/{id}` mit eigenem PlayerState; Umschalter im Basisfenster; Anzahl durch Kolossherz-Rang begrenzt.
+2. **Forschungs-Zweitplatz** gegen Chronit (wie Bauplatz) und **Ausrüstung** für Schiffe (Module: Panzerplatten, Triebwerke, Frachtnetze).
+3. **Spielermarkt** an den Stationen (Angebote, Gebühr an Nomaden, nur Rohstoffe und Güter).
+4. **Bosse mit Stufen** – mehrere Urkolosse; Belohnung skaliert mit Herdengröße.
+5. **Weitere Systeme** – Sprungtor, eigenes Seed, langsame Reise ganzer Herden.
+6. Weitere Minispiele (z. B. „Strömungsrennen“, Kristall-Puzzle) und tägliche Bestenliste der Splitterjagd.
+7. Saisons – erst nach Rückmeldung.
+Echtgeld: wenn überhaupt, nur Kosmetik oder Chronit-Pakete in Maßen – keine kaufbare Kampfkraft.
+
 ## Ideen aus der Recherche
 - **Herdenangriff** (vgl. OGame-ACS): Mitglieder hängen ihre Flotten an eine gemeinsame Mission, Ankunft gleichzeitig.
 - ~~**Herdenverteidigung**~~: umgesetzt in v0.12 (Mission defend, Status stationed, Verluste anteilig, für Späher unsichtbar).

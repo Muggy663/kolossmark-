@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import { reactive, ref } from 'vue'
-import { UNITS, SHIP_KEYS, DEFENSE_KEYS, MAX_ORDER, unitTime, type UnitKey, type ShipKey } from '../shared/units'
+import { computed, reactive, ref } from 'vue'
+import { UNITS, SHIP_KEYS, DEFENSE_KEYS, MAX_ORDER, unitTime, CLASS_NAME, type UnitKey, type ShipKey, type UnitClass } from '../shared/units'
 import { RESOURCE_KEYS, WORLD_SPEED, speedCost, refundShare, type PlayerState } from '../shared/economy'
 import QueueActions from './QueueActions.vue'
 import TipBox from './TipBox.vue'
 import { toast } from '../toast'
-import { breedMult } from '../shared/genome'
+import { breedMult, attackMult, hullMult, shieldMult, cargoMult, GENES, type GeneKey } from '../shared/genome'
+import { Rocket, Shield } from 'lucide-vue-next'
 import { api, errMsg } from '../firebase'
 import { RES_LABEL, fmt, fmtDur } from '../format'
 import { totalHint, herdProjects } from '../away'
@@ -43,6 +44,22 @@ function queueEta(i: number) {
   const o = props.live.unitQueue[i]
   return o.startAt + o.count * o.unitMs - props.now
 }
+const view = ref<'ships' | 'def'>('ships')
+const CLASS_LABEL: Record<UnitClass, string> = { leicht: 'Leicht', schwer: 'Schwer', turm: 'Turm' }
+const CLASS_COLOR: Record<UnitClass, string> = { leicht: '#7fe3ff', schwer: '#ffb36a', turm: '#c9b6ff' }
+const atk = computed(() => attackMult(props.live.genes))
+const hull = computed(() => hullMult(props.live.genes))
+const shd = computed(() => shieldMult(props.live.genes))
+const cargo = computed(() => cargoMult(props.live.genes))
+const geneMissing = (k: UnitKey) => { const g = UNITS[k].gene; return !!g && (props.live.genes[g.key as GeneKey] ?? 0) < g.level }
+const available = (k: UnitKey) => props.live.buildings.werft >= UNITS[k].werft && !geneMissing(k)
+function vsText(k: UnitKey) {
+  const v = UNITS[k].vs
+  if (!v) return ''
+  const strong = Object.entries(v).filter(([, f]) => f > 1).map(([c, f]) => `${CLASS_NAME[c as UnitClass]} ×${f}`)
+  const weak = Object.entries(v).filter(([, f]) => f < 1).map(([c, f]) => `${CLASS_NAME[c as UnitClass]} ×${f}`)
+  return [strong.length ? `Stark gegen ${strong.join(', ')}` : '', weak.length ? `schwach gegen ${weak.join(', ')}` : ''].filter(Boolean).join(' · ')
+}
 </script>
 
 <template>
@@ -58,35 +75,51 @@ function queueEta(i: number) {
       </div>
     </div>
 
-    <template v-for="group in [{ t: 'Schiffe', keys: SHIP_KEYS }, { t: 'Türme', keys: DEFENSE_KEYS }]" :key="group.t">
-      <h4>{{ group.t }}</h4>
-      <ul class="ulist">
-        <li v-for="k in group.keys" :key="k" :class="{ locked: live.buildings.werft < UNITS[k].werft }">
-          <div class="head">
-            <strong>{{ UNITS[k].name }}</strong>
-            <span class="own">{{ fmt(owned(k)) }} vorhanden <small v-if="UNITS[k].kind === 'ship'">{{ totalHint(owned(k), k as ShipKey) }}</small></span>
-          </div>
-          <p class="desc">{{ UNITS[k].desc }}</p>
-          <p class="stats">
-            ⚔ {{ UNITS[k].attack }} · ♥ {{ UNITS[k].hull }} · ◈ {{ UNITS[k].shield }}
-            <template v-if="UNITS[k].speed"> · <b class="spd">➤ {{ UNITS[k].speed }} E/h</b> · ▣ {{ UNITS[k].cargo }}</template>
-          </p>
-          <div class="cost">
-            <template v-for="r in RESOURCE_KEYS" :key="r">
-              <span v-if="UNITS[k].cost[r]" :class="r">{{ RES_LABEL[r] }} {{ fmt(UNITS[k].cost[r]) }}</span>
-            </template>
-            <span>⏱ {{ fmtDur(unitTime(k, Math.max(1, live.buildings.werft), WORLD_SPEED) * breedMult(live.genes) * herdBreedMult(herdProjects) * eventBreedMult(now)) }}</span>
-          </div>
-          <p v-if="live.buildings.werft < UNITS[k].werft" class="req">Benötigt Brutwerft Stufe {{ UNITS[k].werft }}</p>
-          <div v-else class="row">
-            <input v-model.number="amount[k]" type="number" min="1" :max="MAX_ORDER" placeholder="1" />
-            <button class="mini" @click="amount[k] = Math.max(1, maxAffordable(k))">max {{ maxAffordable(k) }}</button>
-            <button :disabled="busy || maxAffordable(k) < 1" @click="order(k)">Züchten</button>
-          </div>
-        </li>
-      </ul>
-    </template>
-    <p v-if="error" class="err">{{ error }}</p>
+    <div class="seg">
+      <button :class="{ on: view === 'ships' }" @click="view = 'ships'"><Rocket :size="14" /> Schiffe</button>
+      <button :class="{ on: view === 'def' }" @click="view = 'def'"><Shield :size="14" /> Verteidigung</button>
+    </div>
+    <p class="lead">{{ view === 'ships' ? 'Schiffe fliegen Angriffe, Expeditionen und Verstärkungen und verteidigen daheim mit.' : 'Türme bleiben auf deinem Koloss. 70 % der zerstörten Türme wachsen nach einem Kampf nach.' }}</p>
+    <ul class="ulist">
+      <li v-for="k in (view === 'ships' ? SHIP_KEYS : DEFENSE_KEYS)" :key="k" :class="{ locked: !available(k) }" :style="{ '--acc': CLASS_COLOR[UNITS[k].cls] }">
+        <div class="head">
+          <strong>{{ UNITS[k].name }}</strong>
+          <span class="own">{{ fmt(owned(k)) }} vorhanden <small v-if="UNITS[k].kind === 'ship'">{{ totalHint(owned(k), k as ShipKey) }}</small></span>
+        </div>
+        <div class="chips">
+          <span class="chip cls">{{ CLASS_LABEL[UNITS[k].cls] }}</span>
+          <span class="chip role">{{ UNITS[k].role }}</span>
+        </div>
+        <p class="desc">{{ UNITS[k].desc }}</p>
+        <div class="stats">
+          <span title="Angriff: Schaden pro Schuss und Runde">⚔ {{ fmt(Math.round(UNITS[k].attack * atk)) }}</span>
+          <span title="Hülle: so viel Schaden hält die Einheit aus">♥ {{ fmt(Math.round(UNITS[k].hull * hull)) }}</span>
+          <span title="Schild: fängt jede Runde zuerst Schaden ab und lädt sich wieder auf">◈ {{ fmt(Math.round(UNITS[k].shield * shd)) }}</span>
+          <template v-if="UNITS[k].speed"><span class="spd" title="Tempo in Einheiten pro Stunde">➤ {{ UNITS[k].speed }} E/h</span><span title="Ladekapazität für Beute">▣ {{ fmt(Math.floor(UNITS[k].cargo! * cargo)) }}</span></template>
+        </div>
+        <p v-if="vsText(k)" class="vs">{{ vsText(k) }}</p>
+        <div class="cost">
+          <template v-for="r in RESOURCE_KEYS" :key="r">
+            <span v-if="UNITS[k].cost[r]" :class="r">{{ RES_LABEL[r] }} {{ fmt(UNITS[k].cost[r]) }}</span>
+          </template>
+          <span>⏱ {{ fmtDur(unitTime(k, Math.max(1, live.buildings.werft), WORLD_SPEED) * breedMult(live.genes) * herdBreedMult(herdProjects) * eventBreedMult(now)) }}</span>
+        </div>
+        <p v-if="live.buildings.werft < UNITS[k].werft" class="req">🔒 Benötigt Brutwerft Stufe {{ UNITS[k].werft }}</p>
+        <p v-else-if="geneMissing(k)" class="req">🔒 Benötigt Gen {{ GENES[UNITS[k].gene!.key as GeneKey].name }} Stufe {{ UNITS[k].gene!.level }}</p>
+        <div v-else class="row">
+          <input v-model.number="amount[k]" type="number" min="1" :max="MAX_ORDER" placeholder="1" inputmode="numeric" />
+          <button class="mini" @click="amount[k] = Math.max(1, maxAffordable(k))">max {{ maxAffordable(k) }}</button>
+          <button :disabled="busy || maxAffordable(k) < 1" @click="order(k)">Züchten</button>
+        </div>
+      </li>
+    </ul>
+    <TipBox id="kampf" title="So funktioniert der Kampf">
+      <li>Bis zu <b>4 Runden</b>. Jede Einheit schießt pro Runde einmal auf ein zufälliges Ziel.</li>
+      <li><b>◈ Schild</b> fängt zuerst Schaden ab und lädt sich jede Runde neu auf. Was durchkommt, trifft die <b>♥ Hülle</b>.</li>
+      <li><b>Stärken und Schwächen:</b> Manche Einheiten machen gegen leichte Schiffe, schwere Schiffe oder Türme mehr oder weniger Schaden. Mische deine Flotte!</li>
+      <li>Leichte Schwärme gegen Nesselfelder sind teuer – schicke Stachelrochen gegen Türme und Lanzen gegen schwere Ziele.</li>
+      <li>Gene <b>Klingenkiefer</b>, <b>Schildgewebe</b> und <b>Panzerhaut</b> stärken alle Einheiten. Die Werte oben enthalten deine Gene schon.</li>
+    </TipBox>    <p v-if="error" class="err">{{ error }}</p>
     <TipBox id="zucht" title="Schneller züchten">
       <li><b>Brutwerft ausbauen:</b> jede Stufe beschleunigt die Zucht und schaltet stärkere Einheiten frei.</li>
       <li>Gen <b>Brutinstinkt</b> (Genom): −8 % Zuchtzeit je Stufe.</li>
@@ -128,6 +161,14 @@ h4 { font-family: var(--display); }
 .ulist li.active { border-color: rgba(127,227,255,0.6); }
 .ulist li strong { font-family: var(--display); font-weight: 600; }
 .ulist button { border-radius: 10px; padding: 7px; font-weight: 600; }
-.ulist button:not(:disabled) { background: linear-gradient(100deg, rgba(127,227,255,0.22), rgba(169,155,255,0.22) 55%, rgba(255,155,230,0.2)); border-color: rgba(170,200,255,0.55); }.ulist li { --acc: #7fe3ff; }
+.ulist button:not(:disabled) { background: linear-gradient(100deg, rgba(127,227,255,0.22), rgba(169,155,255,0.22) 55%, rgba(255,155,230,0.2)); border-color: rgba(170,200,255,0.55); }.seg { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; border-radius: 12px; background: rgba(8,12,30,0.6); border: 1px solid var(--line); margin: 4px 0 6px; }
+.seg button { display: inline-flex; justify-content: center; align-items: center; gap: 6px; border-radius: 9px; padding: 7px; background: transparent; border-color: transparent; }
+.seg button.on { background: linear-gradient(100deg, rgba(127,227,255,0.25), rgba(169,155,255,0.25)); border-color: rgba(170,200,255,0.55); color: #fff; }
+.lead { font-size: 11.5px; color: var(--muted); margin: 0 0 6px; }
+.chips { display: flex; flex-wrap: wrap; gap: 4px; margin: 4px 0 2px; }
+.chip { font-size: 10.5px; padding: 1px 7px; border-radius: 10px; border: 1px solid color-mix(in srgb, var(--acc) 45%, transparent); color: var(--acc); }
+.chip.role { color: #dfe4f7; border-color: rgba(170,190,255,0.25); }
+.stats { display: flex; flex-wrap: wrap; gap: 4px 10px; font-variant-numeric: tabular-nums; opacity: 0.9; }
+.vs { margin: 2px 0 4px; font-size: 11.5px; color: #ffe39a; }
 .own { font-variant-numeric: tabular-nums; }
 </style>

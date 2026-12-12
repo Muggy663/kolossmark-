@@ -45,7 +45,8 @@ const levelHint = ['', 'Nur Rohstoffe sichtbar. Die Abwehr siehst du ab 3 Drohne
             {{ r.pirates ? 'Geraubt' : 'Beute' }} {{ fmt(r.loot.erz) }} / {{ fmt(r.loot.kristall) }} / {{ fmt(r.loot.plasma) }}
           </div>
           <div v-if="goodsText(r.goods)" class="goods">{{ goodsText(r.goods) }}</div>
-          <div v-if="r.boss" class="boss">
+          <div v-if="r.boss?.swarm" class="boss">☠ Welle {{ r.boss.wave }} des Mutterschiffs besiegt · +{{ r.boss.chronit }} ⧗ Chronit · die nächste Welle ist stärker</div>
+          <div v-else-if="r.boss" class="boss">
             <template v-if="r.boss.killed">🔥 URKOLOSS ERLEGT! Dein Anteil: {{ ((r.boss.share ?? 0) * 100).toFixed(1) }} %</template>
             <template v-else>🔥 {{ fmt(r.boss.damage) }} Schaden · Urkoloss bei {{ (r.boss.healthAfter * 100).toFixed(1) }} %</template>
           </div>
@@ -65,7 +66,7 @@ const levelHint = ['', 'Nur Rohstoffe sichtbar. Die Abwehr siehst du ab 3 Drohne
             <div v-if="r.intel.genes" class="row">🧬 {{ Object.entries(r.intel.genes).filter(([, l]) => l).map(([k, l]) => `${GENES[k as keyof typeof GENES]?.name ?? k} ${l}`).join(', ') || 'keine Gene' }}</div>
             <div v-if="r.intel.winChance != null" class="chance">Siegchance mit deiner Flotte daheim: <strong>{{ Math.round(r.intel.winChance * 100) }} %</strong></div>
             <div v-if="(r.intel.level ?? 0) < 3" class="hintsm">{{ levelHint[r.intel.level] }}</div>
-            <div class="back">↩ Die Drohnen fliegen zurück und landen wieder in deinem Hangar.</div>
+            <div class="back">✦ Die Drohnen haben ihre Daten gesendet und sind danach vergangen (Einwegsonden).</div>
           </template>
           <div v-else class="lossx">Abgefangen: Das Ziel hat mindestens doppelt so viele Späherdrohnen oder liegt im Tarnnebel. Deine {{ r.scouts }} Drohnen sind verloren. Schicke beim nächsten Mal mehr.</div>
         </template>

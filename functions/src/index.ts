@@ -4,8 +4,9 @@ import {
   type BossState,
 } from '../../src/shared/boss'
 import { herdBreedMult, herdSpeedMult } from '../../src/shared/herds'
-import { eventBreedMult, eventRaidCargoMult, eventSplitterMult } from '../../src/shared/events'
-import { hullMult, fleetSpeedMult, scoutPower, GENE_KEYS, type GeneKey } from '../../src/shared/genome'
+import { eventAt, eventBreedMult, eventRaidCargoMult, eventSplitterMult } from '../../src/shared/events'
+import { SWARM_ID, SWARM_COLOSSUS, SWARM_MAX_WAVES, swarmArmy, swarmReward, swarmWins, type SwarmProgress } from '../../src/shared/swarm'
+import { hullMult, attackMult, shieldMult, cargoMult, fleetSpeedMult, scoutPower, GENE_KEYS, type GeneKey } from '../../src/shared/genome'
 import { onCall, HttpsError } from 'firebase-functions/v2/https'
 import { onSchedule } from 'firebase-functions/v2/scheduler'
 import { setGlobalOptions } from 'firebase-functions/v2'
@@ -13,14 +14,14 @@ import * as logger from 'firebase-functions/logger'
 import { makePlayerColossus, colossusPos, dist, HOUR, WORLD_SEED, type Colossus, type Vec } from '../../src/shared/world'
 import {
   newPlayerState, startBuild, orderUnits, startResearch, BUILDING_KEYS, RESOURCE_KEYS, resolve, isOverloaded,
-  cancelBuild, cancelResearch, cancelUnits, speedUp, speedCost, repairedShips, type SpeedKind,
+  cancelBuild, cancelResearch, cancelUnits, speedUp, speedCost, repairedShips, buySlot2, SLOT2_COST, sonarRange, type SpeedKind,
   type BuildingKey, type PlayerState, type Resources,
 } from '../../src/shared/economy'
 import {
   db, system, worldRef, colossusRef, playerRef, herdRef, requireAuth, stateFields, loadPlayer, checkSession,
   type PlayerDoc,
 } from './common'
-import { bumpDaily } from '../../src/shared/daily'
+import { bumpDaily, dayOf } from '../../src/shared/daily'
 import { isShielded, isCloaked } from '../../src/shared/protection'
 import { sendPushes, type Push } from './push'
 import {
@@ -34,7 +35,7 @@ import {
 import { simulate, plunder, hashSeed, type Army } from '../../src/shared/combat'
 import { DEFEND_HOURS } from '../../src/shared/missions'
 import {
-  planFlight, planReturn, wildDefense, wildResources, PROTECTION_MS,
+  planFlight, planReturn, wildDefense, wildResources, fleetPos, PROTECTION_MS,
 } from '../../src/shared/missions'
 
 setGlobalOptions({ region: 'europe-west3', maxInstances: 10 })
@@ -43,6 +44,7 @@ export * from './herds'
 export * from './community'
 export * from './quests'
 export * from './admin'
+export * from './minigame'
 export * from './trade'
 export * from './protection'
 export { registerPush } from './push'
@@ -60,12 +62,15 @@ interface FleetDoc {
   ownerName: string
   ownerHerd?: string | null
   target: string               // Spieler-UID, Wild-ID oder 'urkoloss'
-  targetKind: 'player' | 'wild' | 'boss' | 'void'
+  targetKind: 'player' | 'wild' | 'boss' | 'void' | 'swarm'
   targetName: string
   ships: Ships
   speed: number
   speedMult?: number           // Gen Sternenstrom beim Start
   hullMult?: number            // Gen Panzerhaut beim Start
+  attackMult?: number          // Gen Klingenkiefer beim Start
+  shieldMult?: number          // Gen Schildgewebe beim Start
+  cargoMult?: number           // Gen Frachtmagen beim Start
   mission?: Mission            // Standard: attack
   hours?: number               // Expeditionsdauer
   from?: Vec                   // Startpunkt (NPC-Flotten ohne Heimatkoloss)
@@ -132,6 +137,7 @@ const UNIT_ERRORS: Record<string, string> = {
   unknown: 'Unbekannte Einheit.',
   count: 'Ungültige Anzahl (1–500).',
   werft: 'Deine Brutwerft ist dafür zu klein.',
+  gene: 'Dafür fehlt noch eine Genstufe (siehe Voraussetzung).',
   resources: 'Nicht genug Rohstoffe.',
   queue: 'Die Zuchtschleife ist voll (max. 5 Aufträge).',
 }
@@ -166,13 +172,26 @@ export const cancelQueue = onCall(async (req) => {
   const uid = requireAuth(req)
   const kind = String(req.data?.kind ?? '')
   const index = Number(req.data?.index ?? 0)
-  if (!['build', 'research', 'units'].includes(kind)) throw new HttpsError('invalid-argument', 'Unbekannter Auftrag.')
+  if (!['build', 'build2', 'research', 'units'].includes(kind)) throw new HttpsError('invalid-argument', 'Unbekannter Auftrag.')
   let written: ReturnType<typeof stateFields> | null = null
   await db.runTransaction(async (tx) => {
     const now = Date.now()
     const { state } = await loadPlayer(tx, uid, now, req)
-    const r = kind === 'build' ? cancelBuild(state, now) : kind === 'research' ? cancelResearch(state, now) : cancelUnits(state, index, now)
+    const r = kind === 'build' || kind === 'build2' ? cancelBuild(state, now, kind === 'build2') : kind === 'research' ? cancelResearch(state, now) : cancelUnits(state, index, now)
     if (r === 'none') throw new HttpsError('failed-precondition', 'Da läuft nichts, was man abbrechen könnte.')
+    tx.update(playerRef(uid), (written = stateFields(r)))
+  })
+  return { ok: true, state: written }
+})
+
+/** Zweiten Bauplatz für 24 h mit Chronit freischalten. */
+export const buyBuildSlot = onCall(async (req) => {
+  const uid = requireAuth(req)
+  let written: ReturnType<typeof stateFields> | null = null
+  await db.runTransaction(async (tx) => {
+    const { state } = await loadPlayer(tx, uid, Date.now(), req)
+    const r = buySlot2(state, Date.now())
+    if (r === 'chronit') throw new HttpsError('failed-precondition', `Dafür brauchst du ${SLOT2_COST} Chronit.`)
     tx.update(playerRef(uid), (written = stateFields(r)))
   })
   return { ok: true, state: written }
@@ -182,7 +201,7 @@ export const cancelQueue = onCall(async (req) => {
 export const speedUpQueue = onCall(async (req) => {
   const uid = requireAuth(req)
   const kind = String(req.data?.kind ?? '') as SpeedKind
-  if (!['build', 'research', 'units'].includes(kind)) throw new HttpsError('invalid-argument', 'Unbekannter Auftrag.')
+  if (!['build', 'build2', 'research', 'units'].includes(kind)) throw new HttpsError('invalid-argument', 'Unbekannter Auftrag.')
   let paid = 0
   let written: ReturnType<typeof stateFields> | null = null
   await db.runTransaction(async (tx) => {
@@ -253,7 +272,10 @@ export const launchFleet = onCall(async (req) => {
     const now = Date.now()
     const isBoss = targetId === BOSS_ID
     const wild = wildById.get(targetId)
-    const isPlayer = mission !== 'expedition' && !wild && !isBoss
+    const isSwarm = targetId === SWARM_ID
+    if (isSwarm && mission !== 'attack') throw new HttpsError('invalid-argument', 'Das Mutterschiff kann man nur angreifen.')
+    if (isSwarm && eventAt(now)?.key !== 'piratenschwarm') throw new HttpsError('failed-precondition', 'Das Mutterschiff ist gerade nicht im System. Es kommt beim nächsten Piratenschwarm (montags).')
+    const isPlayer = mission !== 'expedition' && !wild && !isBoss && !isSwarm
     if (mission === 'defend' && !isPlayer) throw new HttpsError('invalid-argument', 'Verstärkung geht nur an Kolosse deiner Herde.')
     const targetCol = isPlayer ? await tx.get(colossusRef(targetId)) : null
     const bossSnap = isBoss ? await tx.get(bossRef) : null
@@ -270,7 +292,7 @@ export const launchFleet = onCall(async (req) => {
     const sMult = fleetSpeedMult(state.genes, droneOnly) * herdSpeedMult(herd?.projects)
     const base = {
       owner: uid, ownerName: doc.name, ownerHerd: doc.herdId ?? null, ships, speedMult: sMult,
-      hullMult: hullMult(state.genes), launchAt: now, status: 'outbound' as const,
+      hullMult: hullMult(state.genes), attackMult: attackMult(state.genes), shieldMult: shieldMult(state.genes), cargoMult: cargoMult(state.genes), launchAt: now, status: 'outbound' as const,
       returnAt: null, loot: null, reportId: null, mission,
     }
     let fleet: FleetDoc
@@ -291,6 +313,8 @@ export const launchFleet = onCall(async (req) => {
         target = BOSS_COLOSSUS
       } else if (wild) {
         target = wild
+      } else if (isSwarm) {
+        target = SWARM_COLOSSUS
       } else {
         if (!targetCol?.exists) throw new HttpsError('not-found', 'Ziel nicht gefunden.')
         const t = targetCol.data() as Colossus & { protectedUntil?: number; herdId?: string | null }
@@ -308,7 +332,7 @@ export const launchFleet = onCall(async (req) => {
       }
       const plan = planFlight(colossus, target, ships, now, sMult)
       if (!plan) throw new HttpsError('failed-precondition', 'Ziel ist innerhalb von 48 h nicht erreichbar.')
-      fleet = { ...base, target: targetId, targetKind: isBoss ? 'boss' : wild ? 'wild' : 'player', targetName: target.name,
+      fleet = { ...base, target: targetId, targetKind: isBoss ? 'boss' : wild ? 'wild' : isSwarm ? 'swarm' : 'player', targetName: target.name,
         speed: plan.speed, arriveAt: plan.arriveAt, point: plan.point, nextAt: plan.arriveAt, ...(mission === 'defend' ? { hours } : {}) }
     }
 
@@ -421,8 +445,8 @@ async function resolveScout(tx: Transaction, ref: FirebaseFirestore.DocumentRefe
   }
   tx.update(playerRef(f.owner), { daily: bumpDaily(me.doc.daily, now, 'scouts'), 'stats.scouts': FieldValue.increment(1) })
   out.push({ uid: f.owner, title: '🛰 Spionagebericht', body: name, tag: 'report' })
-  // Abgefangene Drohnen gehen verloren
-  sendHome(tx, ref, f, home, level === 0 ? emptyShips() : f.ships, null, null, reportRef.id)
+  // Späherdrohnen sind Einwegsonden: Sie vergehen nach dem Bericht (oder werden abgefangen)
+  sendHome(tx, ref, f, home, emptyShips(), null, null, reportRef.id)
 }
 
 /** Verstärkung kommt beim Verbündeten an und bleibt dort stationiert. */
@@ -448,7 +472,7 @@ async function endGuard(tx: Transaction, ref: FirebaseFirestore.DocumentReferenc
   sendHome(tx, ref, { ...f, point: from, arriveAt: now }, homeSnap.data() as Colossus | undefined, { ...emptyShips(), ...f.ships }, null, null, f.reportId ?? '')
 }
 
-/** Stationierte Verstärkung vorzeitig zurückrufen. */
+/** Flotte zurückrufen: stationierte Verstärkung oder eine Flotte auf dem Hinweg (Angriff, Spionage, Expedition). */
 export const recallFleet = onCall(async (req) => {
   const uid = requireAuth(req)
   const id = String(req.data?.fleetId ?? '')
@@ -458,10 +482,19 @@ export const recallFleet = onCall(async (req) => {
     const s = await tx.get(fleets.doc(id))
     const f = s.data() as FleetDoc | undefined
     if (!f || f.owner !== uid) throw new HttpsError('not-found', 'Flotte nicht gefunden.')
-    if (f.status !== 'stationed') throw new HttpsError('failed-precondition', 'Nur stationierte Verstärkungen lassen sich zurückrufen.')
+    if (f.status === 'returning') throw new HttpsError('failed-precondition', 'Die Flotte ist schon auf dem Heimweg.')
+    if (f.status === 'outbound' && f.arriveAt <= now) throw new HttpsError('failed-precondition', 'Die Flotte ist schon am Ziel.')
     const doc = (await tx.get(playerRef(uid))).data() as PlayerDoc
     checkSession(doc, req)
-    await endGuard(tx, s.ref, f, now)
+    if (f.status === 'stationed') { await endGuard(tx, s.ref, f, now); return }
+    // Unterwegs abbrechen: von der aktuellen Position aus umkehren
+    const home = (await tx.get(colossusRef(uid))).data() as Colossus | undefined
+    if (!home) throw new HttpsError('failed-precondition', 'Kein Heimatkoloss.')
+    const start = colossusPos(home, f.launchAt)
+    const travelEnd = f.mission === 'expedition' ? f.arriveAt - (f.hours ?? 0) * HOUR : f.arriveAt
+    const k = Math.min(1, Math.max(0, (now - f.launchAt) / Math.max(1, travelEnd - f.launchAt)))
+    const pos = { x: start.x + (f.point.x - start.x) * k, y: start.y + (f.point.y - start.y) * k }
+    sendHome(tx, s.ref, { ...f, point: pos, arriveAt: now }, home, { ...emptyShips(), ...f.ships }, null, null, '')
   })
   return { ok: true }
 })
@@ -528,9 +561,13 @@ async function processFleet(fleetId: string) {
     let defenderName = f.targetName
     let applyDefender: (end: Army, rebuilt: Army, loot: Resources, winner: string) => void
     let defenderHull = 1
+    let defenderAttack = 1
+    let defenderShield = 1
     let bossNote: Record<string, unknown> | null = null
     let defenderGoods: Partial<Goods> | null = null
     let repaired: Partial<Ships> = {}
+    let swarmLoot: Resources | null = null
+    let swarmGoods: Partial<Goods> | null = null
     let guards: { ref: FirebaseFirestore.DocumentReference; f: FleetDoc; after: Partial<Ships> }[] = []
 
     if (f.targetKind === 'boss') {
@@ -570,6 +607,20 @@ async function processFleet(fleetId: string) {
         }
         tx.set(bossRef, next)
       }
+    } else if (f.targetKind === 'swarm') {
+      // Piratenschwarm: Welle passend zum eigenen Fortschritt, Belohnung bei Sieg
+      const wave = Math.min(SWARM_MAX_WAVES - 1, swarmWins((attackerDoc as PlayerDoc & { swarm?: SwarmProgress })?.swarm, f.arriveAt))
+      defenderArmy = swarmArmy(wave)
+      defenderRes = { erz: 0, kristall: 0, plasma: 0 }
+      defenderName = `Piraten-Mutterschiff · Welle ${wave + 1}`
+      applyDefender = (_end, _rebuilt, _loot, winner) => {
+        if (winner !== 'attacker') return
+        const rw = swarmReward(wave)
+        swarmLoot = rw.res
+        swarmGoods = { perlen: rw.perlen, ...(rw.urkern ? { urkern: rw.urkern } : {}) }
+        tx.set(playerRef(f.owner), { swarm: { day: dayOf(f.arriveAt), wins: wave + 1 }, chronit: FieldValue.increment(rw.chronit) }, { merge: true })
+        bossNote = { swarm: true, wave: wave + 1, chronit: rw.chronit } as unknown as Record<string, unknown>
+      }
     } else if (f.targetKind === 'wild') {
       const wild = wildById.get(f.target)!
       const wSnap = await tx.get(wildRef(f.target))
@@ -601,6 +652,8 @@ async function processFleet(fleetId: string) {
       for (const g of guards) for (const k of SHIP_KEYS) if (g.f.ships[k]) defenderArmy[k] = (defenderArmy[k] ?? 0) + g.f.ships[k]
       defenderRes = d.state.res
       defenderHull = hullMult(d.state.genes)
+      defenderAttack = attackMult(d.state.genes)
+      defenderShield = shieldMult(d.state.genes)
       applyDefender = (end, rebuilt, loot, winner) => {
         // Heilnest: Reparaturschwärme flicken einen Teil der zerstörten Schiffe
         // Verluste anteilig auf eigene Schiffe und Verstärkungen verteilen
@@ -635,19 +688,21 @@ async function processFleet(fleetId: string) {
 
     const battle = simulate({ ...f.ships }, defenderArmy, hashSeed(fleetId), {
       attackerHull: f.hullMult ?? 1, defenderHull, noRebuild: f.targetKind === 'boss',
+      attackerAttack: f.attackMult ?? 1, attackerShield: f.shieldMult ?? 1, defenderAttack, defenderShield,
     })
     const survivors = { ...emptyShips(), ...battle.attackerEnd } as Ships
-    const cargo = fleetCargo(survivors) * (f.targetKind === 'wild' ? eventRaidCargoMult(f.arriveAt) : 1)
-    const loot = battle.winner === 'attacker' ? plunder(defenderRes, cargo) : { erz: 0, kristall: 0, plasma: 0 }
+    const cargo = fleetCargo(survivors, f.cargoMult ?? 1) * (f.targetKind === 'wild' ? eventRaidCargoMult(f.arriveAt) : 1)
+    let loot = battle.winner === 'attacker' ? plunder(defenderRes, cargo) : { erz: 0, kristall: 0, plasma: 0 }
     applyDefender(battle.defenderEnd, battle.defenderRebuilt, loot, battle.winner)
+    if (swarmLoot) loot = swarmLoot   // Schwarm-Belohnung wird nicht vom Laderaum begrenzt
 
     // Sternensplitter aus besiegten wilden Kolossen
     const won = battle.winner === 'attacker'
-    const goods: Partial<Goods> | null = won && f.targetKind === 'wild' ? { splitter: (1 + (hashSeed(fleetId) % 3)) * eventSplitterMult(f.arriveAt) } : null
+    const goods: Partial<Goods> | null = swarmGoods ?? (won && f.targetKind === 'wild' ? { splitter: (1 + (hashSeed(fleetId) % 3)) * eventSplitterMult(f.arriveAt) } : null)
 
     if (!npc) {
       // Statistik für Missionen
-      const statKey = f.targetKind === 'boss' ? 'bossHits' : won ? (f.targetKind === 'wild' ? 'raidsWon' : 'pvpWon') : null
+      const statKey = f.targetKind === 'boss' ? 'bossHits' : won ? (f.targetKind === 'wild' ? 'raidsWon' : f.targetKind === 'swarm' ? 'swarmWins' : 'pvpWon') : null
       tx.set(playerRef(f.owner), {
         stats: { battles: FieldValue.increment(1), ...(statKey ? { [statKey]: FieldValue.increment(1) } : {}) },
       }, { merge: true })
@@ -764,4 +819,33 @@ export const piratesTick = onSchedule({ schedule: 'every 30 minutes', region: 'e
     try { if (await spawnPirates(d.id)) n++ } catch (e) { logger.error('Piraten', d.id, e) }
   }
   if (n) logger.info(`piratesTick: ${n} Überfälle`)
+})
+
+/** Sonar: fremde Flotten in Reichweite des eigenen Kolosses (ohne Schiffsdetails). */
+export const sonarScan = onCall(async (req) => {
+  const uid = requireAuth(req)
+  const [pSnap, cSnap] = await Promise.all([playerRef(uid).get(), colossusRef(uid).get()])
+  const lv = ((pSnap.data() as PlayerDoc | undefined)?.buildings as Record<string, number> | undefined)?.sonar ?? 0
+  if (!lv || !cSnap.exists) return { ok: true, range: 0, contacts: [] }
+  const now = Date.now()
+  const range = sonarRange(lv)
+  const me = colossusPos(cSnap.data() as Colossus, now)
+  const snap = await fleets.where('status', 'in', ['outbound', 'returning']).limit(400).get()
+  const docs = snap.docs.map((d) => ({ id: d.id, f: d.data() as FleetDoc })).filter(({ f }) => f.owner !== uid && f.target !== uid)
+  const owners = [...new Set(docs.map(({ f }) => f.owner).filter((o) => !isNpc(o)))]
+  const homes = new Map<string, Colossus>()
+  if (owners.length) for (const s of await db.getAll(...owners.map((o) => colossusRef(o)))) if (s.exists) homes.set(s.id, s.data() as Colossus)
+  const contacts = []
+  for (const { id, f } of docs) {
+    const home = homes.get(f.owner) ?? null
+    if (!home && !f.from) continue
+    const { pos } = fleetPos(f, home, now)
+    if (dist(pos, me) > range) continue
+    contacts.push({
+      id, owner: f.owner, ownerName: f.ownerName, target: f.target, targetKind: f.targetKind, targetName: f.targetName,
+      mission: f.mission ?? 'attack', status: f.status, launchAt: f.launchAt, arriveAt: f.arriveAt, returnAt: f.returnAt,
+      point: f.point, from: f.from ?? null, nextAt: f.nextAt, speed: f.speed, size: countUnits(f.ships),
+    })
+  }
+  return { ok: true, range, contacts }
 })

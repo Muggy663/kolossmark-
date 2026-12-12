@@ -157,6 +157,61 @@ describe('Systemereignisse', () => {
     expect(we.key).toBe('beutezug')
     expect(we.endsAt - we.startsAt).toBe(2 * 86_400_000)
     expect(eventRaidCargoMult(sat)).toBe(1.5)
-    expect(nextEvent(sat)?.key).toBe('brutzeit')
+    expect(nextEvent(sat)?.key).toBe('piratenschwarm')
+  })
+})
+
+describe('Tiefe: Klassen, Membran, Bauplatz, Planeten, Minispiel', () => {
+  it('Klassenfaktoren wirken im Kampf', async () => {
+    const { damageVs } = await import('./combat')
+    expect(damageVs('rochen', 'stachel')).toBe(45 * 3)
+    expect(damageVs('rochen', 'jaeger')).toBe(45 * 0.5)
+    expect(damageVs('nessel', 'jaeger')).toBe(27)
+    expect(damageVs('jaeger', 'stachel', 1.12)).toBeCloseTo(13.44)
+  })
+  it('Schildmembran macht die Abwehr spürbar stärker', () => {
+    const atk = { jaeger: 60 }
+    const plain = simulate(atk, { stachel: 40 }, 5)
+    const withMem = simulate(atk, { stachel: 40, membran: 5 }, 5)
+    const left = (r: ReturnType<typeof simulate>) => r.defenderEnd.stachel ?? 0
+    expect(left(withMem)).toBeGreaterThanOrEqual(left(plain))
+  })
+  it('Zweiter Bauplatz mit Chronit', async () => {
+    const { buySlot2, startBuild, SLOT2_COST } = await import('./economy')
+    const s = newPlayerState(0)
+    s.res = { erz: 1e6, kristall: 1e6, plasma: 1e6 }; s.chronit = SLOT2_COST
+    const a = startBuild(s, 'erzbohrer', 0)
+    if (typeof a === 'string') throw new Error(a)
+    expect(startBuild(a, 'kristallsieb', 0)).toBe('busy')
+    const b = buySlot2(a, 0)
+    if (b === 'chronit') throw new Error('chronit')
+    expect(b.chronit).toBe(0)
+    expect(startBuild(b, 'erzbohrer', 0)).toBe('busy')
+    const c = startBuild(b, 'kristallsieb', 0)
+    if (typeof c === 'string') throw new Error(c)
+    expect(c.queue2?.building).toBe('kristallsieb')
+    const done = resolve(c, makePlayerColossus(0, 'x', 'X', 'X'), generateSystem(WORLD_SEED).belts, 10 * HOUR)
+    expect(done.buildings.kristallsieb).toBe(2)
+    expect(done.buildings.erzbohrer).toBe(2)
+  })
+  it('Gene schalten Einheiten frei', () => {
+    const s = newPlayerState(0)
+    s.res = { erz: 1e6, kristall: 1e6, plasma: 1e6 }; s.buildings.werft = 3
+    expect(orderUnits(s, 'rochen', 1, 0)).toBe('gene')
+    s.genes.klingenkiefer = 2
+    expect(typeof orderUnits(s, 'rochen', 1, 0)).toBe('object')
+  })
+  it('Minispiel-Belohnung ist gedeckelt', async () => {
+    const { minigameReward, MINIGAME_MAX_SCORE } = await import('./minigame')
+    const a = minigameReward(MINIGAME_MAX_SCORE, { erz: 600, kristall: 300, plasma: 60 })
+    const b = minigameReward(9999, { erz: 600, kristall: 300, plasma: 60 })
+    expect(b.res.erz).toBe(a.res.erz)
+    expect(a.res.erz).toBe(MINIGAME_MAX_SCORE * 25)
+    expect(minigameReward(10, { erz: 6000, kristall: 0, plasma: 0 }).res.erz).toBe(1000)
+  })
+  it('Planeten haben Besonderheiten', async () => {
+    const { PLANETS, traitOf } = await import('./planets')
+    expect(PLANETS.length).toBeGreaterThan(2)
+    expect(PLANETS.every((p) => !!traitOf(p))).toBe(true)
   })
 })

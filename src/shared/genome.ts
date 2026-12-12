@@ -2,6 +2,7 @@
 import { HOUR } from './world'
 
 export type GeneKey = 'stoffwechsel' | 'brutinstinkt' | 'panzerhaut' | 'sternenstrom' | 'schwarmsinn' | 'sturmhaut' | 'spaehsinn'
+  | 'klingenkiefer' | 'schildgewebe' | 'frachtmagen' | 'baugedaechtnis'
 export type Genes = Record<GeneKey, number>
 
 export interface GeneDef {
@@ -42,12 +43,29 @@ export const GENES: Record<GeneKey, GeneDef> = {
     name: 'Sturmhaut', icon: '⚡', desc: 'Schützt vor den Folgen des Leerensturms.',
     effect: (l) => `−${Math.min(100, l * 15)} % Sturmschaden`, baseCost: { erz: 500, kristall: 500, plasma: 100 }, maxLevel: 7,
   },
+  klingenkiefer: {
+    name: 'Klingenkiefer', icon: '🦷', desc: 'Schärfere Waffen für alle Schiffe und Türme. Ab Stufe 2 können Stachelrochen gezüchtet werden.',
+    effect: (l) => `+${l * 6} % Angriff`, baseCost: { erz: 700, kristall: 400, plasma: 250 }, maxLevel: 15,
+  },
+  schildgewebe: {
+    name: 'Schildgewebe', icon: '🔰', desc: 'Lebende Schildzellen laden sich stärker auf.',
+    effect: (l) => `+${l * 8} % Schilde`, baseCost: { erz: 400, kristall: 700, plasma: 250 }, maxLevel: 15,
+  },
+  frachtmagen: {
+    name: 'Frachtmagen', icon: '🎒', desc: 'Dehnbare Mägen: Schiffe tragen mehr Beute heim.',
+    effect: (l) => `+${l * 10} % Ladekapazität`, baseCost: { erz: 500, kristall: 300, plasma: 100 }, maxLevel: 10,
+  },
+  baugedaechtnis: {
+    name: 'Baugedächtnis', icon: '🏗', desc: 'Der Koloss erinnert sich, wie er gewachsen ist. Alle Gebäude wachsen schneller.',
+    effect: (l) => `−${Math.round((1 - Math.pow(0.95, l)) * 100)} % Bauzeit`, baseCost: { erz: 600, kristall: 600, plasma: 200 }, maxLevel: 10,
+  },
 }
 
 export const GENE_KEYS = Object.keys(GENES) as GeneKey[]
 
 export const emptyGenes = (): Genes => ({
   stoffwechsel: 0, brutinstinkt: 0, panzerhaut: 0, sternenstrom: 0, schwarmsinn: 0, sturmhaut: 0, spaehsinn: 0,
+  klingenkiefer: 0, schildgewebe: 0, frachtmagen: 0, baugedaechtnis: 0,
 })
 
 export interface ResearchQueue { gene: GeneKey; level: number; finishAt: number; startAt?: number }
@@ -77,3 +95,7 @@ export const fleetSpeedMult = (g: Partial<Genes>, droneOnly: boolean) => speedMu
 export const scoutPower = (g: Partial<Genes>) => 1 + (g.spaehsinn ?? 0) * 0.1
 export const rangeBonus = (g: Partial<Genes>) => (g.schwarmsinn ?? 0) * 40
 export const stormResist = (g: Partial<Genes>) => Math.min(1, (g.sturmhaut ?? 0) * 0.15)
+export const attackMult = (g: Partial<Genes>) => 1 + (g.klingenkiefer ?? 0) * 0.06
+export const shieldMult = (g: Partial<Genes>) => 1 + (g.schildgewebe ?? 0) * 0.08
+export const cargoMult = (g: Partial<Genes>) => 1 + (g.frachtmagen ?? 0) * 0.1
+export const buildGeneMult = (g?: Partial<Genes>) => Math.pow(0.95, g?.baugedaechtnis ?? 0)
