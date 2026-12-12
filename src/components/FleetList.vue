@@ -3,7 +3,12 @@ import { computed, reactive, ref } from 'vue'
 import { SHIP_KEYS, UNITS, type Ships } from '../shared/units'
 import type { Fleet } from '../shared/types'
 import type { PlayerState } from '../shared/economy'
-import { EXPEDITION_HOURS, GOODS, GOOD_KEYS } from '../shared/frontier'
+import { EXPEDITION_HOURS, GOODS, GOOD_KEYS, expeditionLegMs } from '../shared/frontier'
+import { SHIP_KEYS as SK, fleetSpeed } from '../shared/units'
+import { fleetSpeedMult } from '../shared/genome'
+import { herdSpeedMult } from '../shared/herds'
+import { herdProjects } from '../away'
+import { fmtClock } from '../format'
 import { api, errMsg } from '../firebase'
 import { sfx } from '../sound'
 import { fmt, fmtDur } from '../format'
@@ -28,7 +33,7 @@ const missionLabel = (f: Fleet) => f.status === 'returning' ? 'Rückflug' : f.st
   : f.mission === 'scout' ? 'Spionage' : f.mission === 'expedition' ? 'Expedition' : f.mission === 'defend' ? 'Verstärkung' : 'Angriff'
 const icon = (f: Fleet) => f.mission === 'scout' ? Radar : f.mission === 'expedition' ? Orbit : f.mission === 'defend' ? ShieldPlus : Swords
 const timeText = (f: Fleet) => f.status === 'returning' ? 'Heimkehr in' : f.status === 'stationed' ? 'Wache endet in'
-  : f.mission === 'expedition' ? 'Erkundet noch' : 'Ankunft in'
+  : f.mission === 'expedition' ? 'Erkundung endet in' : 'Ankunft in'
 /** Fortschritt der aktuellen Etappe (0–1). */
 function progress(f: Fleet) {
   const start = f.status === 'returning' ? f.arriveAt : f.status === 'stationed' ? f.arriveAt : f.launchAt
@@ -49,6 +54,20 @@ const hours = ref(2)
 const busy = ref(false)
 const error = ref('')
 const info = ref('')
+// Zeitplan der Expedition: Hinflug, Erkundung, Rückflug
+const expShips = computed<Ships>(() => {
+  const s: Ships = { jaeger: 0, frachter: 0, lanze: 0, spaeher: 0 }
+  for (const k of SK) s[k] = Math.max(0, Math.min(props.live.ships[k], Math.floor(pick[k] || 0)))
+  return s
+})
+const expPlan = computed(() => {
+  if (!SK.some((k) => expShips.value[k])) return null
+  const droneOnly = SK.every((k) => k === 'spaeher' || !expShips.value[k])
+  const speed = fleetSpeed(expShips.value) * fleetSpeedMult(props.live.genes, droneOnly) * herdSpeedMult(herdProjects.value)
+  const leg = expeditionLegMs(speed)
+  const total = leg * 2 + hours.value * 3_600_000
+  return { speed: Math.round(speed), leg, total, back: props.now + total }
+})
 async function launchExp() {
   busy.value = true; error.value = ''; info.value = ''
   try {
@@ -102,7 +121,12 @@ async function launchExp() {
         <div class="hours">
           <button v-for="h in EXPEDITION_HOURS" :key="h" :class="{ on: hours === h }" @click="hours = h">{{ h }} h</button>
         </div>
-        <button class="go" :disabled="busy" @click="launchExp">Aufbrechen</button>
+        <div v-if="expPlan" class="plan">
+          <span>Hinflug ≈ {{ fmtDur(expPlan.leg) }}</span><span>Erkundung {{ hours }} h</span><span>Rückflug ≈ {{ fmtDur(expPlan.leg) }}</span>
+          <strong>Zurück ca. {{ fmtClock(expPlan.back) }} (≈ {{ fmtDur(expPlan.total) }}) · ➤ {{ expPlan.speed }} E/h</strong>
+        </div>
+        <p v-else class="hint">Wähle Schiffe, dann siehst du hier Flug- und Rückkehrzeit. Die Flotte fliegt so schnell wie ihr langsamstes Schiff.</p>
+        <button class="go" :disabled="busy || !expPlan" @click="launchExp">Aufbrechen</button>
       </div>
       <p v-if="info" class="ok">{{ info }}</p>
     </div>
@@ -123,6 +147,7 @@ async function launchExp() {
         <div v-if="f.mission === 'scout'" class="sc">{{ f.status === 'outbound'
           ? 'Nach der Ankunft erscheint der Bericht unter „Berichte“. Nicht abgefangene Drohnen fliegen zurück.'
           : 'Bericht liegt vor (Tab „Berichte“). Die Drohnen kehren heim.' }}</div>
+        <div v-if="f.mission === 'expedition' && f.status === 'outbound'" class="sc">Danach Rückflug ≈ {{ fmtDur(expeditionLegMs(f.speed)) }}. Der Bericht kommt, sobald die Erkundung endet.</div>
         <div v-if="f.mission === 'defend' && f.status === 'outbound'" class="sc">Bleibt nach der Ankunft {{ f.hours }} h und kämpft bei Angriffen mit.</div>
         <button v-if="f.status === 'stationed'" class="recall" :disabled="recalling === f.id" @click="recall(f)"><Undo2 :size="14" /> Zurückrufen</button>
       </li>
@@ -135,6 +160,12 @@ async function launchExp() {
       <li>Gen <b>Spähersinn</b> macht Späherdrohnen schneller.</li>
       <li>Die Flotte fliegt so schnell wie ihr langsamstes Schiff. Frachter bremsen.</li>
       <li>Die Sternenkarte zeigt mit der Vorschau (Fernrohr), wo sich Kolosse später befinden – so findest du kurze Abfangkurse.</li>
+    </TipBox>
+    <TipBox id="piraten" title="Wann kommen Piraten?">
+      <li>Erst nach der <b>Einweisung</b> (alle 10 Pflichtmissionen) <b>und</b> wenn dein <b>Neulingsschutz</b> vorbei ist (3 Tage, oder früher, wenn du einen Spieler angreifst).</li>
+      <li>Danach höchstens <b>einmal in 20 Stunden</b>, zufällig – bei überladenem Lager doppelt so oft.</li>
+      <li>Du bekommst 1–2 Stunden Vorwarnung. Schildkuppel oder Tarnnebel halten sie fern.</li>
+      <li>Abwehr lohnt sich: Kopfgeld, 🔮 Leerenperlen und 3 Chronit.</li>
     </TipBox>
   </div>
 </template>
@@ -178,6 +209,8 @@ h4.warn { color: #ff7a7a; } h4.mint { color: var(--mint); }
 .avail { opacity: 0.6; }
 .hours { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }
 .hours button.on { border-color: #c9b6ff !important; color: #e0d4ff !important; }
+.plan { display: flex; flex-wrap: wrap; gap: 4px 10px; font-size: 11.5px; color: #d9ceff; background: rgba(201,182,255,0.1); border-radius: 10px; padding: 6px 8px; }
+.plan strong { flex-basis: 100%; color: #fff; font-weight: 600; }
 .go { border-radius: 10px; padding: 7px !important; font-weight: 600; border-color: #c9b6ff !important; }
 .err { color: #ff8a8a; font-size: 12px; } .ok { color: #7dffb0; font-size: 12px; }
 </style>

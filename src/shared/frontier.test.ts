@@ -43,8 +43,11 @@ describe('Expeditionen', () => {
     expect(expeditionOutcome('x1', { jaeger: 20 }, 2)).toEqual(expeditionOutcome('x1', { jaeger: 20 }, 2))
     const kinds = new Set(Array.from({ length: 400 }, (_, i) => expeditionOutcome(`f${i}`, { jaeger: 20, frachter: 4 }, 4).kind))
     for (const k of ['res', 'goods', 'ships', 'nothing', 'pirates', 'delay', 'void']) expect(kinds.has(k as never)).toBe(true)
-    const p = expeditionPoint('abc')
-    expect(Math.hypot(p.x, p.y)).toBeGreaterThan(1100)
+    const from = { x: 600, y: 0 }
+    const p = expeditionPoint('abc', from)
+    const d = Math.hypot(p.x - from.x, p.y - from.y)
+    expect(d).toBeGreaterThan(300); expect(d).toBeLessThan(420)
+    expect(Math.hypot(p.x, p.y)).toBeGreaterThan(600)
     expect(EXPEDITION_HOURS).toContain(2)
   })
 })

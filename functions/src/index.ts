@@ -276,7 +276,7 @@ export const launchFleet = onCall(async (req) => {
     let fleet: FleetDoc
 
     if (mission === 'expedition') {
-      const point = expeditionPoint(fleetRef.id)
+      const point = expeditionPoint(fleetRef.id, colossusPos(colossus, now))
       const speed = fleetSpeed(ships) * sMult
       const arriveAt = now + Math.round((dist(colossusPos(colossus, now), point) / speed) * HOUR + hours * HOUR)
       fleet = { ...base, target: 'leere', targetKind: 'void', targetName: `Expedition in die Leere (${hours} h)`,

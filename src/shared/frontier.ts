@@ -128,11 +128,20 @@ export function expeditionOutcome(seed: string, ships: Partial<Ships>, hours: nu
 }
 
 /** Zielpunkt einer Expedition in der äußeren Leere. */
-export function expeditionPoint(seed: string): Vec {
+/** Wie weit eine Expedition vom Startpunkt aus nach außen fliegt (Karteneinheiten). */
+export const EXPEDITION_DISTANCE = 350
+/**
+ * Zielpunkt einer Expedition: vom Koloss aus radial nach außen in die Leere,
+ * immer etwa gleich weit, damit die Flugzeit vorher abschätzbar ist.
+ */
+export function expeditionPoint(seed: string, from: Vec = { x: 1, y: 0 }): Vec {
   const r = rng(hashSeed(seed + ':p'))
-  const a = r() * Math.PI * 2, d = 1150 + r() * 250
-  return { x: Math.cos(a) * d, y: Math.sin(a) * d }
+  const a = Math.atan2(from.y, from.x) + (r() - 0.5) * 0.6
+  const d = EXPEDITION_DISTANCE * (0.92 + r() * 0.16)
+  return { x: from.x + Math.cos(a) * d, y: from.y + Math.sin(a) * d }
 }
+/** Geschätzte Flugzeit einer Strecke (ms) bei Tempo in Einheiten/Stunde. */
+export const expeditionLegMs = (speed: number) => Math.round((EXPEDITION_DISTANCE / Math.max(1, speed)) * 3_600_000)
 
 // ───────── Piraten ─────────
 export const PIRATE_OWNER = 'npc:piraten'

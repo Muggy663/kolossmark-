@@ -30,7 +30,7 @@ async function run(fn: () => Promise<unknown>, ok: string) {
     <div class="modal">
       <button class="x" @click="emit('close')"><X :size="18" /></button>
       <h2>Schutz deines Kolosses</h2>
-      <p v-if="newbieLeft" class="newbie">🐣 Neulingsschutz noch {{ fmtDur(newbieLeft) }} – andere Spieler können dich nicht angreifen.</p>
+      <p v-if="newbieLeft" class="newbie">🐣 Neulingsschutz noch {{ fmtDur(newbieLeft) }} – andere Spieler und Leerenpiraten greifen dich so lange nicht an. Piraten kommen erst nach Schutz und Einweisung.</p>
 
       <section class="box shield">
         <h3><Shield :size="18" /> Schildkuppel</h3>

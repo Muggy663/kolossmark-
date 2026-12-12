@@ -349,9 +349,11 @@ function frame(now: number) {
     focusMe()
   }
 
-  const dpr = window.devicePixelRatio || 1
+  // Bei krummen Skalierungen (z. B. 125 % unter Windows) nicht in jedem Bild neu anlegen – das ließ die Karte weiß aufblitzen
+  const dpr = Math.min(window.devicePixelRatio || 1, 2)
   const w = el.clientWidth, h = el.clientHeight
-  if (el.width !== w * dpr || el.height !== h * dpr) { el.width = w * dpr; el.height = h * dpr }
+  const pw = Math.round(w * dpr), ph = Math.round(h * dpr)
+  if (el.width !== pw || el.height !== ph) { el.width = pw; el.height = ph }
   const ctx = el.getContext('2d')!
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
 
@@ -673,7 +675,8 @@ const fmtTime = (t: number) => new Date(t).toLocaleString('de-DE', { weekday: 's
 </template>
 
 <style scoped>
-.wrap { position: fixed; inset: 0; }
+.wrap { position: fixed; inset: 0; background: #04050c; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
+.wrap :deep(input), .wrap :deep(textarea) { -webkit-user-select: text; user-select: text; }
 canvas { width: 100%; height: 100%; display: block; touch-action: none; cursor: grab; }
 .hud { position: absolute; color: var(--text); font: 13px var(--font);
   background: linear-gradient(160deg, rgba(20,26,60,0.62), rgba(8,11,28,0.72));
