@@ -32,8 +32,40 @@ const std = (color: number, emissive = 0, ei = 0.6, opts: Partial<THREE.MeshStan
   new THREE.MeshStandardMaterial({ color, emissive, emissiveIntensity: ei, roughness: 0.35, metalness: 0.15, ...opts })
 const glow = (color: number, opacity = 1) => new THREE.MeshBasicMaterial({ color, transparent: opacity < 1, opacity })
 
-function makeBody() {
-  const g = new THREE.SphereGeometry(1, 64, 32)
+/** Prozedurale Hauttextur: Farbverlauf Rücken→Bauch, Schuppenstreifen, Leuchtflecken (Emissive-Map). */
+function skinTexture(hue: number) {
+  const W = 512, H = 256
+  const c = document.createElement('canvas'); c.width = W; c.height = H
+  const g = c.getContext('2d')!
+  const grd = g.createLinearGradient(0, 0, 0, H)
+  grd.addColorStop(0, `hsl(${hue},30%,16%)`); grd.addColorStop(0.45, `hsl(${hue},40%,30%)`); grd.addColorStop(0.55, `hsl(${hue},42%,34%)`); grd.addColorStop(1, `hsl(${(hue + 20) % 360},25%,12%)`)
+  g.fillStyle = grd; g.fillRect(0, 0, W, H)
+  // Schuppenbänder
+  g.globalAlpha = 0.18
+  for (let y = 0; y < H; y += 9) { g.strokeStyle = y % 18 ? '#000' : `hsl(${hue},60%,60%)`; g.beginPath(); for (let x = 0; x <= W; x += 16) g.lineTo(x, y + Math.sin(x / 30 + y) * 3); g.stroke() }
+  g.globalAlpha = 1
+  const e = document.createElement('canvas'); e.width = W; e.height = H
+  const eg = e.getContext('2d')!
+  eg.fillStyle = '#000'; eg.fillRect(0, 0, W, H)
+  // Leuchtflecken entlang zweier Linien und verstreut
+  const col = `hsl(${(hue + 40) % 360},100%,70%)`
+  for (let i = 0; i < 140; i++) {
+    const line = i % 3
+    const x = (i * 37) % W, y = line === 2 ? (i * 53) % H : H * (line ? 0.38 : 0.62) + Math.sin(i) * 6
+    const r = line === 2 ? 1.5 : 2.6
+    const rg = eg.createRadialGradient(x, y, 0, x, y, r * 3)
+    rg.addColorStop(0, col); rg.addColorStop(1, 'transparent'); eg.fillStyle = rg
+    eg.beginPath(); eg.arc(x, y, r * 3, 0, Math.PI * 2); eg.fill()
+  }
+  // Feine Adern
+  eg.strokeStyle = `hsla(${(hue + 40) % 360},100%,65%,0.35)`; eg.lineWidth = 1.2
+  for (let k = 0; k < 3; k++) { eg.beginPath(); for (let x = 0; x <= W; x += 8) eg.lineTo(x, H * (0.3 + k * 0.2) + Math.sin(x / 40 + k) * 8); eg.stroke() }
+  const color = new THREE.CanvasTexture(c); color.colorSpace = THREE.SRGBColorSpace
+  const glow = new THREE.CanvasTexture(e); glow.colorSpace = THREE.SRGBColorSpace
+  return { color, glow }
+}
+
+function makeBody() {  const g = new THREE.SphereGeometry(1, 64, 32)
   const pos = g.attributes.position as THREE.BufferAttribute
   for (let i = 0; i < pos.count; i++) {
     let x = pos.getX(i) * BODY_LEN, y = pos.getY(i) * 0.92, z = pos.getZ(i) * 1.05
@@ -43,8 +75,13 @@ function makeBody() {
     pos.setXYZ(i, x, y, z)
   }
   g.computeVertexNormals()
-  bodyMat = new THREE.MeshStandardMaterial({ color: new THREE.Color().setHSL(props.hue / 360, 0.28, 0.22), roughness: 0.6, metalness: 0.15,
-    emissive: new THREE.Color().setHSL(props.hue / 360, 0.6, 0.06), emissiveIntensity: 0.6 })
+  // Haut: glänzende Lackschicht (Clearcoat) und prozedurale Textur mit Hautmuster und Leuchtflecken
+  const skin = skinTexture(props.hue)
+  bodyMat = new THREE.MeshPhysicalMaterial({
+    color: 0xffffff, map: skin.color, emissiveMap: skin.glow, emissive: 0xffffff, emissiveIntensity: 0.9,
+    roughness: 0.38, metalness: 0.1, clearcoat: 0.9, clearcoatRoughness: 0.25, sheen: 0.6,
+    sheenColor: new THREE.Color().setHSL(((props.hue + 40) % 360) / 360, 0.9, 0.6),
+  }) as unknown as THREE.MeshStandardMaterial
   const body = new THREE.Mesh(g, bodyMat)
   root.add(body)
   // Schwanzflosse
@@ -52,10 +89,12 @@ function makeBody() {
   fin.scale.set(1, 1, 0.18); fin.rotation.z = Math.PI / 2; fin.position.set(-BODY_LEN - 0.35, 0.05, 0)
   root.add(fin)
   const fin2 = fin.clone(); fin2.rotation.x = Math.PI / 2; root.add(fin2)
+  anim.push((t) => { const w = Math.sin(t / 650) * 0.25; fin.rotation.y = w; fin2.rotation.y = w })
   // Seitenflossen
   for (const s of [1, -1]) {
     const f = new THREE.Mesh(new THREE.ConeGeometry(0.35, 1.1, 3), bodyMat)
     f.scale.set(1, 1, 0.2); f.position.set(0.9, -0.45, s * 0.95); f.rotation.set(s * 1.1, 0, -0.6); root.add(f)
+    anim.push((t) => { f.rotation.x = s * (1.1 + Math.sin(t / 700) * 0.25) })
   }
   // Augen
   for (const s of [1, -1]) {

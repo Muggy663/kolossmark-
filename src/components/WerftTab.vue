@@ -12,6 +12,7 @@ import { RES_LABEL, fmt, fmtDur } from '../format'
 import { totalHint, herdProjects } from '../away'
 import { herdBreedMult } from '../shared/herds'
 import { eventBreedMult } from '../shared/events'
+import { relicBreed } from '../shared/relics'
 
 const props = defineProps<{ live: PlayerState; now: number }>()
 
@@ -102,7 +103,7 @@ function vsText(k: UnitKey) {
           <template v-for="r in RESOURCE_KEYS" :key="r">
             <span v-if="UNITS[k].cost[r]" :class="r">{{ RES_LABEL[r] }} {{ fmt(UNITS[k].cost[r]) }}</span>
           </template>
-          <span>⏱ {{ fmtDur(unitTime(k, Math.max(1, live.buildings.werft), WORLD_SPEED) * breedMult(live.genes) * herdBreedMult(herdProjects) * eventBreedMult(now)) }}</span>
+          <span>⏱ {{ fmtDur(unitTime(k, Math.max(1, live.buildings.werft), WORLD_SPEED) * breedMult(live.genes) * herdBreedMult(herdProjects) * eventBreedMult(now) * relicBreed(live.relics)) }}</span>
         </div>
         <p v-if="live.buildings.werft < UNITS[k].werft" class="req">🔒 Benötigt Brutwerft Stufe {{ UNITS[k].werft }}</p>
         <p v-else-if="geneMissing(k)" class="req">🔒 Benötigt Gen {{ GENES[UNITS[k].gene!.key as GeneKey].name }} Stufe {{ UNITS[k].gene!.level }}</p>

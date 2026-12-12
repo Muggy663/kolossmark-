@@ -1,5 +1,10 @@
 <script setup lang="ts">
+import { computed, ref } from 'vue'
 import type { Report } from '../shared/types'
+import { api } from '../firebase'
+import { marketLabel } from '../shared/market'
+import { fragName } from '../shared/relics'
+import { gameNow } from '../clock'
 import { GOODS, GOOD_KEYS } from '../shared/frontier'
 import { UNITS, SHIP_KEYS } from '../shared/units'
 import { BUILDINGS } from '../shared/economy'
@@ -10,6 +15,20 @@ const props = defineProps<{ reports: Report[]; myName: string }>()
 defineEmits<{ open: [r: Report] }>()
 
 const kind = (r: Report) => r.kind ?? 'battle'
+// Löschen (einzeln oder alle); ältere als 48 h ausblenden
+const hidden = ref(new Set<string>())
+const deleting = ref('')
+const confirmAll = ref(false)
+const visible = computed(() => props.reports.filter((r) => !hidden.value.has(r.id) && r.createdAt > gameNow() - 48 * 3_600_000))
+async function del(r: Report) {
+  deleting.value = r.id
+  try { await api.deleteReports({ id: r.id }); hidden.value = new Set([...hidden.value, r.id]) } catch { /* bleibt sichtbar */ } finally { deleting.value = '' }
+}
+async function delAll() {
+  if (!confirmAll.value) { confirmAll.value = true; setTimeout(() => { confirmAll.value = false }, 3000); return }
+  deleting.value = 'all'; confirmAll.value = false
+  try { await api.deleteReports({ all: true }); hidden.value = new Set([...hidden.value, ...props.reports.map((r) => r.id)]) } catch { /* nichts */ } finally { deleting.value = '' }
+}
 function outcome(r: Report) {
   const iAttacked = r.attackerName === props.myName
   if (r.battle.winner === 'draw') return { text: 'Unentschieden', cls: 'draw' }
@@ -24,6 +43,7 @@ const shipsDiff = (r: Report) => {
   if (o?.kind === 'ships') return Object.entries(o.ships).map(([k, n]) => `+${n} ${UNITS[k as keyof typeof UNITS].name}`).join(', ')
   return ''
 }
+const keyName = (k?: string) => k ? marketLabel(k) : ''
 const levelText = ['abgefangen', 'grob', 'gut', 'vollständig']
 const levelHint = ['', 'Nur Rohstoffe sichtbar. Die Abwehr siehst du ab 3 Drohnen mehr, als das Ziel daheim hat.',
   'Rohstoffe und Abwehr sichtbar. Gebäude und Gene siehst du ab doppelt so vielen Drohnen wie das Ziel plus 6.']
@@ -31,9 +51,11 @@ const levelHint = ['', 'Nur Rohstoffe sichtbar. Die Abwehr siehst du ab 3 Drohne
 
 <template>
   <div>
-    <p v-if="!reports.length" class="empty">Noch keine Berichte.</p>
+    <div v-if="visible.length" class="rtools"><span>Berichte werden nach 48 h automatisch gelöscht.</span><button class="delall" :disabled="!!deleting" @click="delAll">{{ confirmAll ? 'Wirklich alle löschen?' : 'Alle löschen' }}</button></div>
+    <p v-if="!visible.length" class="empty">Noch keine Berichte.</p>
     <ul class="rlist">
-      <li v-for="r in reports" :key="r.id" :class="kind(r)" @click="kind(r) === 'battle' && $emit('open', r)">
+      <li v-for="r in visible" :key="r.id" :class="kind(r)" @click="kind(r) === 'battle' && $emit('open', r)">
+        <button class="del" title="Bericht löschen" :disabled="deleting === r.id" @click.stop="del(r)">✕</button>
         <!-- Kampf -->
         <template v-if="kind(r) === 'battle'">
           <div class="head">
@@ -50,6 +72,7 @@ const levelHint = ['', 'Nur Rohstoffe sichtbar. Die Abwehr siehst du ab 3 Drohne
             <template v-if="r.boss.killed">🔥 URKOLOSS ERLEGT! Dein Anteil: {{ ((r.boss.share ?? 0) * 100).toFixed(1) }} %</template>
             <template v-else>🔥 {{ fmt(r.boss.damage) }} Schaden · Urkoloss bei {{ (r.boss.healthAfter * 100).toFixed(1) }} %</template>
           </div>
+          <div v-if="r.fragment" class="frag">🧩 Relikt-Fragment gefunden: {{ fragName(r.fragment) }}</div>
           <div v-if="r.repaired" class="heal">🩹 Heilnest repariert: {{ armyText(r.repaired) }}</div>
           <div class="play">▶ Kampf ansehen</div>
         </template>
@@ -78,6 +101,19 @@ const levelHint = ['', 'Nur Rohstoffe sichtbar. Die Abwehr siehst du ab 3 Drohne
           <div class="hintsm">Eigene Späherdrohnen daheim stören fremde Spionage.</div>
         </template>
 
+        <!-- Marktverkauf -->
+        <template v-else-if="kind(r) === 'market'">
+          <div class="head"><span class="res mkt">⚖ {{ r.text ? 'Spielermarkt' : 'Verkauft auf dem Markt' }}</span><span class="time">{{ fmtClock(r.createdAt) }}</span></div>
+          <div v-if="r.text">{{ r.text }}</div>
+          <template v-else>
+          <div>{{ r.attackerName }} hat dein Angebot angenommen: {{ fmt(r.give?.amount ?? 0) }} {{ keyName(r.give?.key) }} gegen {{ fmt(r.want?.amount ?? 0) }} {{ keyName(r.want?.key) }}.</div>
+          <div class="loot">Gutgeschrieben: {{ fmt(r.got ?? 0) }} {{ keyName(r.want?.key) }} (nach 5 % Gebühr)</div>
+          </template>
+        </template>
+        <template v-else-if="kind(r) === 'blocked'">
+          <div class="head"><span class="res warnx">⛔ Angriff abgebrochen</span><span class="time">{{ fmtClock(r.createdAt) }}</span></div>
+          <div>{{ r.defenderName }}: {{ r.text }}</div>
+        </template>
         <!-- Expedition -->
         <template v-else>
           <div class="head"><span class="res exp">🌌 Expedition ({{ r.hours }} h)</span><span class="time">{{ fmtClock(r.createdAt) }}</span></div>
@@ -85,6 +121,7 @@ const levelHint = ['', 'Nur Rohstoffe sichtbar. Die Abwehr siehst du ab 3 Drohne
           <div v-if="r.outcome?.kind === 'res'" class="loot">+{{ fmt(r.outcome.res.erz) }} Erz · +{{ fmt(r.outcome.res.kristall) }} Kristall · +{{ fmt(r.outcome.res.plasma) }} Plasma</div>
           <div v-if="r.outcome?.kind === 'goods'" class="goods">{{ goodsText(r.outcome.goods) }}</div>
           <div v-if="shipsDiff(r)" class="loot">{{ shipsDiff(r) }}</div>
+          <div v-if="r.fragment" class="frag">🧩 Relikt-Fragment gefunden: {{ fragName(r.fragment) }}</div>
           <div v-if="r.outcome?.kind === 'pirates'" class="lossx">Verluste: {{ Math.round(r.outcome.lostShare * 100) }} % der Flotte</div>
         </template>
       </li>
@@ -95,6 +132,11 @@ const levelHint = ['', 'Nur Rohstoffe sichtbar. Die Abwehr siehst du ab 3 Drohne
 <style scoped>
 .empty { opacity: 0.6; }
 .rlist { list-style: none; padding: 0; margin: 0; display: grid; gap: 6px; }
+.rtools { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 11px; color: var(--muted); margin-bottom: 6px; }
+.delall { border-radius: 9px; padding: 4px 9px; font-size: 11.5px; color: #ffb0b0; border-color: rgba(255,106,106,0.45); }
+.del { position: absolute; top: 6px; right: 6px; padding: 1px 6px !important; font-size: 11px; border-radius: 7px; opacity: 0.55; background: transparent; border-color: rgba(255,255,255,0.15); }
+.del:hover { opacity: 1; color: #ffb0b0; }
+.rlist li { position: relative; padding-right: 28px !important; }
 .rlist li { background: rgba(30,40,80,0.45); border-radius: 8px; padding: 8px; font-size: 12.5px; border-left: 3px solid #3a4a8a; }
 .rlist li.battle { cursor: pointer; border-left-color: #ffb36a; }
 .rlist li.battle:hover { background: rgba(50,65,120,0.6); }
@@ -104,6 +146,8 @@ const levelHint = ['', 'Nur Rohstoffe sichtbar. Die Abwehr siehst du ab 3 Drohne
 .head { display: flex; justify-content: space-between; margin-bottom: 2px; }
 .res { font-weight: 700; }
 .win { color: #7dffb0; } .loss { color: #ff6a6a; } .draw { color: #ffd76a; }
+.mkt { color: #ffe39a; }
+.frag { color: #ffd76a; font-size: 12px; margin-top: 2px; }
 .scout { color: #7fe3ff; } .warnx { color: #ff8a8a; } .exp { color: #c9b6ff; }
 .time { opacity: 0.6; font-size: 11px; }
 .loot { color: #7dffb0; }

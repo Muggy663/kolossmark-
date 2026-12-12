@@ -1,38 +1,49 @@
 <script setup lang="ts">
-// Spielermarkt: Angebote anderer Kommandanten annehmen oder eigene einstellen.
-import { computed, onBeforeUnmount, ref } from 'vue'
+// Spielermarkt: Festpreis und Auktionen mit Sofortkauf – Rohstoffe, Sondergüter und Relikt-Fragmente.
+import { computed, onBeforeUnmount, reactive, ref } from 'vue'
 import { collection, limit, onSnapshot, orderBy, query } from 'firebase/firestore'
 import { api, auth, db, errMsg } from '../firebase'
-import { GOODS, GOOD_KEYS, TRADE_KEYS, type GoodKey, type TradeKey } from '../shared/frontier'
+import { GOOD_KEYS, TRADE_KEYS, type GoodKey } from '../shared/frontier'
 import type { PlayerState, ResourceKey } from '../shared/economy'
-import { MARKET_FEE, MARKET_MAX_OPEN, MARKET_HOURS, offerRatio, offerValid, MARKET_RATIO_MIN, MARKET_RATIO_MAX, type MarketOffer } from '../shared/market'
+import {
+  MARKET_FEE, MARKET_MAX_OPEN, AUCTION_HOURS, offerRatio, offerValid, nextMinBid, marketLabel,
+  MARKET_RATIO_MIN, MARKET_RATIO_MAX, type MarketOffer,
+} from '../shared/market'
+import { RELIC_KEYS, RELIC_PIECES, fragKey, parseFrag } from '../shared/relics'
 import { fmt, fmtDur } from '../format'
 import { toast } from '../toast'
 import { sfx } from '../sound'
-import { Store } from 'lucide-vue-next'
+import { Store, Gavel } from 'lucide-vue-next'
 
 const props = defineProps<{ live: PlayerState; now: number }>()
 const me = computed(() => auth.currentUser?.uid ?? '')
-const LABEL: Record<TradeKey, string> = {
-  erz: '⛏ Erz', kristall: '💎 Kristall', plasma: '🧪 Plasma',
-  splitter: `${GOODS.splitter.icon} ${GOODS.splitter.name}`, perlen: `${GOODS.perlen.icon} ${GOODS.perlen.name}`, urkern: `${GOODS.urkern.icon} ${GOODS.urkern.name}`,
-}
-const have = (k: TradeKey) => GOOD_KEYS.includes(k as GoodKey) ? props.live.goods[k as GoodKey] : props.live.res[k as ResourceKey]
+const have = (k: string) => parseFrag(k) ? props.live.fragments?.[k] ?? 0
+  : GOOD_KEYS.includes(k as GoodKey) ? props.live.goods[k as GoodKey] : props.live.res[k as ResourceKey]
+const ALL_FRAGS = RELIC_KEYS.flatMap((r) => Array.from({ length: RELIC_PIECES }, (_, i) => fragKey(r, i + 1)))
+const ownedFrags = computed(() => ALL_FRAGS.filter((k) => have(k) > 0))
 
 const offers = ref<MarketOffer[]>([])
-const unsub = onSnapshot(query(collection(db, 'market'), orderBy('createdAt', 'desc'), limit(60)),
+const unsub = onSnapshot(query(collection(db, 'market'), orderBy('createdAt', 'desc'), limit(80)),
   (s) => { offers.value = s.docs.map((d) => ({ ...(d.data() as Omit<MarketOffer, 'id'>), id: d.id })) }, () => {})
 onBeforeUnmount(() => unsub())
+const filter = ref<'alle' | 'fragmente' | 'auktionen'>('alle')
 const open = computed(() => offers.value.filter((o) => o.expiresAt > props.now))
 const mine = computed(() => offers.value.filter((o) => o.seller === me.value))
-const others = computed(() => open.value.filter((o) => o.seller !== me.value))
+const others = computed(() => open.value.filter((o) => o.seller !== me.value)
+  .filter((o) => filter.value === 'alle' || (filter.value === 'fragmente' ? !!parseFrag(o.give.key) : !!o.auction)))
 
-const give = ref<TradeKey>('erz')
-const want = ref<TradeKey>('kristall')
+// Neues Angebot
+const give = ref<string>('erz')
+const want = ref<string>('kristall')
 const giveN = ref(5000)
 const wantN = ref(3000)
-const ratio = computed(() => offerRatio({ key: give.value, amount: giveN.value || 0 }, { key: want.value, amount: wantN.value || 0 }))
-const valid = computed(() => giveN.value > 0 && wantN.value > 0 && offerValid({ key: give.value, amount: giveN.value }, { key: want.value, amount: wantN.value }))
+const isAuction = ref(false)
+const minBid = ref(2000)
+const hours = ref(24)
+const ratio = computed(() => offerRatio({ key: give.value as never, amount: giveN.value || 0 }, { key: want.value as never, amount: wantN.value || 0 }))
+const valid = computed(() => giveN.value > 0 && wantN.value > 0 && offerValid({ key: give.value as never, amount: giveN.value }, { key: want.value as never, amount: wantN.value })
+  && (!isAuction.value || (minBid.value >= 1 && minBid.value < wantN.value)))
+const bids = reactive<Record<string, number>>({})
 const busy = ref(false)
 const error = ref('')
 
@@ -40,23 +51,40 @@ async function run(f: () => Promise<unknown>, ok: string) {
   busy.value = true; error.value = ''
   try { await f(); toast('⚖ Spielermarkt', ok, 'success', 3000); sfx('trade') } catch (e) { error.value = errMsg(e) } finally { busy.value = false }
 }
-const create = () => run(() => api.createOffer({ give: { key: give.value, amount: Math.floor(giveN.value) }, want: { key: want.value, amount: Math.floor(wantN.value) } }), 'Angebot eingestellt. Die Ware liegt bis dahin bei den Nomaden.')
-const accept = (o: MarketOffer) => run(() => api.acceptOffer({ id: o.id }), `Gekauft: ${fmt(o.give.amount)} ${LABEL[o.give.key]}`)
+const create = () => run(() => api.createOffer({
+  give: { key: give.value, amount: Math.floor(giveN.value) }, want: { key: want.value, amount: Math.floor(wantN.value) },
+  auction: isAuction.value ? { minBid: Math.floor(minBid.value), hours: hours.value } : null,
+}), isAuction.value ? 'Auktion gestartet!' : 'Angebot eingestellt. Die Ware liegt bis dahin bei den Nomaden.')
+const buy = (o: MarketOffer) => run(() => api.acceptOffer({ id: o.id }), `Gekauft: ${fmt(o.give.amount)} ${marketLabel(o.give.key)}`)
+const bid = (o: MarketOffer) => run(() => api.bidOffer({ id: o.id, amount: Math.floor(bids[o.id] || nextMinBid(o)) }), 'Gebot abgegeben – du bist Höchstbietender.')
 const cancel = (o: MarketOffer) => run(() => api.cancelOffer({ id: o.id }), 'Angebot zurückgezogen, Ware ist wieder bei dir.')
 </script>
 
 <template>
   <div class="market">
     <h4><Store :size="15" /> Spielermarkt</h4>
-    <p class="lead">Handle direkt mit anderen Kommandanten. Deine Ware liegt treuhänderisch bei den Nomaden, bis jemand annimmt
-      (höchstens {{ MARKET_HOURS }} h). Der Verkäufer zahlt {{ MARKET_FEE * 100 }} % Gebühr. Unrealistische Preise lassen die Nomaden nicht zu.</p>
+    <p class="lead">Handle direkt mit anderen Kommandanten – zum Festpreis oder als <b>Auktion mit Sofortkauf</b>. Deine Ware liegt treuhänderisch bei den Nomaden.
+      Der Verkäufer zahlt {{ MARKET_FEE * 100 }} % Gebühr. Am Ende rechnen die Nomaden automatisch ab. Besonders gefragt: 🧩 <b>Relikt-Fragmente</b>.</p>
 
+    <div class="seg">
+      <button :class="{ on: filter === 'alle' }" @click="filter = 'alle'">Alle</button>
+      <button :class="{ on: filter === 'fragmente' }" @click="filter = 'fragmente'">🧩 Fragmente</button>
+      <button :class="{ on: filter === 'auktionen' }" @click="filter = 'auktionen'"><Gavel :size="13" /> Auktionen</button>
+    </div>
     <ul class="olist">
-      <li v-if="!others.length" class="empty">Gerade keine fremden Angebote. Stell doch selbst eins ein!</li>
-      <li v-for="o in others" :key="o.id">
-        <div class="row1"><span class="give">{{ fmt(o.give.amount) }} {{ LABEL[o.give.key] }}</span><span class="arrow">für</span><span class="want">{{ fmt(o.want.amount) }} {{ LABEL[o.want.key] }}</span></div>
-        <div class="row2"><span>von {{ o.sellerName }} · noch {{ fmtDur(o.expiresAt - now) }}</span>
-          <button :disabled="busy || have(o.want.key) < o.want.amount" @click="accept(o)">{{ have(o.want.key) < o.want.amount ? 'Zu wenig' : 'Annehmen' }}</button></div>
+      <li v-if="!others.length" class="empty">Gerade keine passenden Angebote. Stell doch selbst eins ein!</li>
+      <li v-for="o in others" :key="o.id" :class="{ auc: o.auction }">
+        <div class="row1"><span class="give">{{ fmt(o.give.amount) }}× {{ marketLabel(o.give.key) }}</span></div>
+        <div class="row2"><span>von {{ o.sellerName }} · noch {{ fmtDur(o.expiresAt - now) }}</span></div>
+        <div v-if="o.auction" class="bidrow">
+          <span>{{ o.auction.bid ? `Höchstgebot ${fmt(o.auction.bid.amount)} von ${o.auction.bid.uid === me ? 'dir' : o.auction.bid.name}` : `Mindestgebot ${fmt(o.auction.minBid)}` }} {{ marketLabel(o.want.key) }}</span>
+          <input v-model.number="bids[o.id]" type="number" :min="nextMinBid(o)" :placeholder="String(nextMinBid(o))" inputmode="numeric" />
+          <button :disabled="busy || o.auction.bid?.uid === me" @click="bid(o)">Bieten</button>
+        </div>
+        <div class="buyrow">
+          <span>{{ o.auction ? 'Sofortkauf' : 'Preis' }}: <b>{{ fmt(o.want.amount) }} {{ marketLabel(o.want.key) }}</b></span>
+          <button class="buy" :disabled="busy || have(o.want.key) + (o.auction?.bid?.uid === me ? o.auction.bid.amount : 0) < o.want.amount" @click="buy(o)">Sofort kaufen</button>
+        </div>
       </li>
     </ul>
 
@@ -64,18 +92,30 @@ const cancel = (o: MarketOffer) => run(() => api.cancelOffer({ id: o.id }), 'Ang
       <h5>Deine Angebote ({{ mine.length }}/{{ MARKET_MAX_OPEN }})</h5>
       <ul class="olist">
         <li v-for="o in mine" :key="o.id" class="own">
-          <div class="row1"><span class="give">{{ fmt(o.give.amount) }} {{ LABEL[o.give.key] }}</span><span class="arrow">für</span><span class="want">{{ fmt(o.want.amount) }} {{ LABEL[o.want.key] }}</span></div>
-          <div class="row2"><span>{{ o.expiresAt > now ? `läuft noch ${fmtDur(o.expiresAt - now)}` : 'abgelaufen – zurückziehen' }}</span><button :disabled="busy" @click="cancel(o)">Zurückziehen</button></div>
+          <div class="row1"><span class="give">{{ fmt(o.give.amount) }}× {{ marketLabel(o.give.key) }}</span><span class="arrow">für</span><span class="want">{{ fmt(o.want.amount) }} {{ marketLabel(o.want.key) }}</span></div>
+          <div class="row2">
+            <span>{{ o.auction ? (o.auction.bid ? `Gebot ${fmt(o.auction.bid.amount)} von ${o.auction.bid.name}` : 'noch kein Gebot') + ' · ' : '' }}{{ o.expiresAt > now ? `läuft noch ${fmtDur(o.expiresAt - now)}` : 'wird gerade abgerechnet' }}</span>
+            <button v-if="!o.auction?.bid" :disabled="busy" @click="cancel(o)">Zurückziehen</button>
+          </div>
         </li>
       </ul>
     </template>
 
     <h5>Neues Angebot</h5>
     <div class="form">
-      <label>Ich gebe<input v-model.number="giveN" type="number" min="1" inputmode="numeric" /><select v-model="give"><option v-for="k in TRADE_KEYS" :key="k" :value="k">{{ LABEL[k] }}</option></select></label>
-      <label>und will<input v-model.number="wantN" type="number" min="1" inputmode="numeric" /><select v-model="want"><option v-for="k in TRADE_KEYS" :key="k" :value="k">{{ LABEL[k] }}</option></select></label>
+      <label>Ich gebe<input v-model.number="giveN" type="number" min="1" inputmode="numeric" />
+        <select v-model="give">
+          <optgroup label="Rohstoffe & Güter"><option v-for="k in TRADE_KEYS" :key="k" :value="k">{{ marketLabel(k) }}</option></optgroup>
+          <optgroup v-if="ownedFrags.length" label="Deine Fragmente"><option v-for="k in ownedFrags" :key="k" :value="k">{{ marketLabel(k) }} ({{ have(k) }})</option></optgroup>
+        </select></label>
+      <label>{{ isAuction ? 'Sofortkauf' : 'und will' }}<input v-model.number="wantN" type="number" min="1" inputmode="numeric" />
+        <select v-model="want"><option v-for="k in TRADE_KEYS" :key="k" :value="k">{{ marketLabel(k) }}</option></select></label>
+      <label class="chk"><input v-model="isAuction" type="checkbox" /> Als Auktion</label>
+      <template v-if="isAuction">
+        <label>Mindest&shy;gebot<input v-model.number="minBid" type="number" min="1" inputmode="numeric" /><select v-model.number="hours"><option v-for="h in AUCTION_HOURS" :key="h" :value="h">{{ h }} Stunden</option></select></label>
+      </template>
       <p :class="['ratio', { bad: !valid }]">Preis: {{ (ratio * 100).toFixed(0) }} % des üblichen Werts (erlaubt {{ MARKET_RATIO_MIN * 100 }}–{{ MARKET_RATIO_MAX * 100 }} %) · du hast {{ fmt(have(give)) }}</p>
-      <button class="go" :disabled="busy || !valid || have(give) < giveN || mine.length >= MARKET_MAX_OPEN" @click="create">Angebot einstellen</button>
+      <button class="go" :disabled="busy || !valid || have(give) < giveN || mine.length >= MARKET_MAX_OPEN" @click="create">{{ isAuction ? 'Auktion starten' : 'Angebot einstellen' }}</button>
     </div>
     <p v-if="error" class="err">{{ error }}</p>
   </div>
@@ -85,17 +125,28 @@ const cancel = (o: MarketOffer) => run(() => api.cancelOffer({ id: o.id }), 'Ang
 .market { margin-top: 14px; display: grid; gap: 6px; }
 h4 { margin: 0; font-family: var(--display); color: #ffe39a; display: flex; align-items: center; gap: 6px; }
 h5 { margin: 6px 0 0; font-size: 12px; color: #9fb4ff; }
-.lead { margin: 0; font-size: 11.5px; color: var(--muted); }
+.lead { margin: 0; font-size: 11.5px; color: var(--muted); } .lead b { color: #ffe39a; }
+.seg { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; padding: 3px; border-radius: 11px; background: rgba(8,12,30,0.6); border: 1px solid var(--line); }
+.seg button { display: inline-flex; justify-content: center; align-items: center; gap: 4px; border-radius: 8px; padding: 5px; font-size: 11.5px; background: transparent; border-color: transparent; }
+.seg button.on { background: linear-gradient(100deg, rgba(255,215,106,0.25), rgba(255,179,106,0.2)); border-color: rgba(255,215,106,0.5); color: #fff; }
 .olist { list-style: none; padding: 0; margin: 0; display: grid; gap: 6px; }
-.olist li { border-radius: 12px; padding: 8px 10px; background: linear-gradient(160deg, rgba(28,36,78,0.55), rgba(10,14,34,0.55)); border: 1px solid rgba(255,227,154,0.18); }
+.olist li { border-radius: 12px; padding: 8px 10px; background: linear-gradient(160deg, rgba(28,36,78,0.55), rgba(10,14,34,0.55)); border: 1px solid rgba(255,227,154,0.18); display: grid; gap: 4px; }
+.olist li.auc { border-color: rgba(201,182,255,0.4); }
 .olist li.own { border-color: rgba(127,227,255,0.3); }
 .olist .empty { font-size: 12px; color: var(--muted); }
 .row1 { display: flex; flex-wrap: wrap; gap: 6px; align-items: baseline; font-weight: 600; }
 .give { color: #7dffb0; } .want { color: #ffe39a; } .arrow { font-size: 11px; color: var(--muted); font-weight: 400; }
-.row2 { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 11px; color: var(--muted); margin-top: 4px; }
-.row2 button { border-radius: 9px; padding: 4px 10px; font-size: 12px; }
+.row2 { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 11px; color: var(--muted); }
+.row2 button, .bidrow button, .buyrow button { border-radius: 9px; padding: 4px 10px; font-size: 12px; white-space: nowrap; }
+.bidrow { display: grid; grid-template-columns: 1fr 80px auto; gap: 5px; align-items: center; font-size: 11.5px; color: #d9ceff; }
+.bidrow input { min-width: 0; background: #0d1430; color: #fff; border: 1px solid #3a4a8a; border-radius: 8px; padding: 4px; font: inherit; }
+.buyrow { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12px; }
+.buyrow b { color: #ffe39a; }
+.buy { color: #1a1204 !important; border: none !important; background: linear-gradient(100deg, #ffd76a, #ffb36a) !important; font-weight: 700; }
+.buy:disabled { color: var(--text) !important; background: rgba(40,52,110,0.6) !important; }
 .form { display: grid; gap: 5px; }
 .form label { display: grid; grid-template-columns: 70px 1fr 1fr; gap: 5px; align-items: center; font-size: 12px; }
+.form label.chk { display: flex; gap: 6px; }
 .form input, .form select { min-width: 0; background: #0d1430; color: #fff; border: 1px solid #3a4a8a; border-radius: 8px; padding: 5px; font: inherit; }
 .ratio { margin: 0; font-size: 11px; color: #9fe8ff; } .ratio.bad { color: #ff8a8a; }
 .go { border-radius: 10px; padding: 7px; font-weight: 700; color: #1a1204; border: none; background: linear-gradient(100deg, #ffd76a, #ffb36a); }

@@ -130,7 +130,8 @@ export const QUESTS: Quest[] = [
 ]
 
 // Jede Mission bringt zusätzlich Chronit (Zeitwährung zum Beschleunigen)
-const CHRONIT_BY_CHAIN: Record<Quest['chain'], number> = { einweisung: 5, story: 12, frei: 15 }
+// Einweisung: reichlich Chronit, damit man die ersten Ausbauten sofort fertigstellen kann (wer wartet, spart es)
+const CHRONIT_BY_CHAIN: Record<Quest['chain'], number> = { einweisung: 15, story: 12, frei: 15 }
 for (const q of QUESTS) q.reward.chronit ??= CHRONIT_BY_CHAIN[q.chain]
 
 export const QUEST_BY_ID = new Map(QUESTS.map((q) => [q.id, q]))

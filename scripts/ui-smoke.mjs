@@ -60,7 +60,7 @@ async function selectTarget(page) {
 async function desktop() {
   const page = await browser.newPage({ viewport: { width: 1366, height: 800 } })
   // Headless rendert WebGL in Software – 3D nur gezielt prüfen
-  await page.addInitScript(() => { if (!sessionStorage.getItem('km-init')) { localStorage.setItem('km-3d', '0'); sessionStorage.setItem('km-init', '1') } })
+  await page.addInitScript(() => { if (!sessionStorage.getItem('km-init')) { localStorage.setItem('km-3d', '0'); localStorage.setItem('km-3dmap', '0'); sessionStorage.setItem('km-init', '1') } })
   const uid = await joinGame(page, 'desktop')
   await page.waitForTimeout(1000)
   await shot(page, 'desktop-1-game')
@@ -255,13 +255,18 @@ async function desktop() {
   console.log(`[desktop] 3D-Stadtansicht: ${has3d}`)
   await page.waitForTimeout(2500)
   if (has3d) await page.locator('.viewwrap').screenshot({ path: 'test-output/desktop-city3d.png' })
+  await page.click('.mapmode')
+  const map3d = await page.waitForSelector('.map3d canvas', { timeout: 20000 }).then(() => true, () => false)
+  console.log(`[desktop] 3D-Karte: ${map3d}`)
+  await page.waitForTimeout(3000)
+  await shot(page, 'desktop-map3d')
   await ctx2.close()
   await page.close()
 }
 
 async function landscape() {
   const page = await browser.newPage({ viewport: { width: 844, height: 390 }, isMobile: true, hasTouch: true })
-  await page.addInitScript(() => localStorage.setItem('km-3d', '0'))
+  await page.addInitScript(() => { localStorage.setItem('km-3d', '0'); localStorage.setItem('km-3dmap', '0') })
   await joinGame(page, 'quer')
   await page.waitForTimeout(1500)
   await shot(page, 'quer-1-game')
@@ -280,7 +285,7 @@ async function landscape() {
 
 async function mobile() {
   const page = await browser.newPage({ viewport: { width: 390, height: 844 } })
-  await page.addInitScript(() => localStorage.setItem('km-3d', '0'))
+  await page.addInitScript(() => { localStorage.setItem('km-3d', '0'); localStorage.setItem('km-3dmap', '0') })
   await joinGame(page, 'mobile')
   await page.waitForTimeout(1200)
   await shot(page, 'mobile-1-game')

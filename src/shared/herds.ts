@@ -29,6 +29,8 @@ export interface Herd {
   createdAt: number
   bossKills?: number
   treasury?: HerdRes
+  /** Herden-Mutterschiff: produziert in den Herdenschatz und stärkt Angriffe auf den Urkoloss. */
+  mothership?: { level: number; lastCollect: number } | null
   projects?: HerdProjects
   log?: HerdLogEntry[]
 }
@@ -82,4 +84,27 @@ export function resonanceFactor(me: Colossus, allies: Colossus[], t: number, ran
   if (!allies.length) return 1
   const n = Math.min(RESONANCE_MAX_ALLIES, alliesInRange(me, allies, t, range).length)
   return 1 + n * RESONANCE_PER_ALLY
+}
+
+// ───────── Herden-Mutterschiff ─────────
+export const MOTHER_MAX = 10
+/** Kosten für Stufe `lv` (1 = Bau). Wird aus dem Herdenschatz bezahlt. */
+export function motherCost(lv: number): HerdRes {
+  const f = Math.pow(1.8, lv - 1)
+  return { erz: Math.round(20000 * f), kristall: Math.round(15000 * f), plasma: Math.round(8000 * f) }
+}
+/** Produktion pro Stunde in den Herdenschatz. */
+export function motherOutput(lv: number): HerdRes {
+  if (!lv) return { erz: 0, kristall: 0, plasma: 0 }
+  const f = lv * Math.pow(1.12, lv)
+  return { erz: Math.round(450 * f), kristall: Math.round(300 * f), plasma: Math.round(130 * f) }
+}
+/** Angriffsbonus der Herdenmitglieder gegen den Urkoloss. */
+export const motherBossMult = (lv: number) => 1 + 0.08 * (lv || 0)
+/** Bis `now` angefallene Produktion des Mutterschiffs (höchstens 72 h auf einmal). */
+export function motherPending(m: Herd['mothership'], now: number): HerdRes {
+  if (!m?.level) return { erz: 0, kristall: 0, plasma: 0 }
+  const h = Math.min(72, Math.max(0, now - m.lastCollect) / 3_600_000)
+  const o = motherOutput(m.level)
+  return { erz: Math.floor(o.erz * h), kristall: Math.floor(o.kristall * h), plasma: Math.floor(o.plasma * h) }
 }

@@ -9,6 +9,7 @@ import { fleetSpeedMult } from '../shared/genome'
 import { herdSpeedMult } from '../shared/herds'
 import { herdProjects } from '../away'
 import { fmtClock } from '../format'
+import { chronitCost } from '../shared/economy'
 import { api, errMsg } from '../firebase'
 import { sfx } from '../sound'
 import { fmt, fmtDur } from '../format'
@@ -42,6 +43,13 @@ function progress(f: Fleet) {
   return Math.min(1, Math.max(0, (props.now - start) / span))
 }
 
+/** Beschleunigen erlaubt: eigene Flüge außer Angriffe/Spionage gegen Spieler. */
+const canSpeed = (f: Fleet) => f.nextAt - props.now > 1000 && (f.status === 'returning' || (f.status === 'outbound' && (f.targetKind !== 'player' || f.mission === 'defend')))
+async function speed(f: Fleet) {
+  recalling.value = f.id; error.value = ''
+  try { const r = await api.speedUpFleet({ fleetId: f.id }); sfx('done'); info.value = `⚡ ${r.data.paid} Chronit eingesetzt – ${f.status === 'returning' ? 'Flotte ist daheim' : 'Flotte ist angekommen'}.` }
+  catch (e) { error.value = errMsg(e) } finally { recalling.value = '' }
+}
 const recalling = ref('')
 const confirmId = ref('')
 async function recall(f: Fleet) {
@@ -164,6 +172,7 @@ async function launchExp() {
           : 'Bericht liegt vor (Tab „Berichte“). Die Drohnen kehren heim.' }}</div>
         <div v-if="f.mission === 'expedition' && f.status === 'outbound'" class="sc">Danach Rückflug ≈ {{ fmtDur(expeditionLegMs(f.speed)) }}. Der Bericht kommt, sobald die Erkundung endet.</div>
         <div v-if="f.mission === 'defend' && f.status === 'outbound'" class="sc">Bleibt nach der Ankunft {{ f.hours }} h und kämpft bei Angriffen mit.</div>
+        <button v-if="canSpeed(f)" class="fast" :disabled="recalling === f.id || live.chronit < chronitCost(f.nextAt - now)" @click="speed(f)">⚡ Sofort ankommen · {{ chronitCost(f.nextAt - now) }} ⧗</button>
         <button v-if="f.status === 'stationed' || (f.status === 'outbound' && f.arriveAt > now)" :class="['recall', { warnc: confirmId === f.id }]" :disabled="recalling === f.id" @click="recall(f)">
           <Undo2 :size="14" /> {{ f.status === 'stationed' ? 'Zurückrufen' : confirmId === f.id ? (f.mission === 'expedition' ? 'Wirklich abbrechen? Funde gehen verloren' : 'Wirklich umkehren?') : 'Abbrechen & umkehren' }}
         </button>
@@ -217,6 +226,7 @@ h4.sonar { color: #ffe39a; }
 .sc { font-size: 11px; color: #9fe8ff; }
 .spd { color: #9fe8ff; }
 .recall { margin-top: 6px; width: 100%; display: inline-flex; justify-content: center; gap: 6px; align-items: center; border-radius: 10px; padding: 6px !important; color: var(--mint) !important; border-color: rgba(125,255,176,0.45) !important; }
+.fast { margin-top: 6px; width: 100%; border-radius: 10px; padding: 6px !important; font-weight: 600; color: #c8f3ff !important; border-color: rgba(120,220,255,0.6) !important; background: linear-gradient(90deg, rgba(40,120,200,0.4), rgba(80,60,200,0.4)) !important; }
 .recall.warnc { color: #ffd76a !important; border-color: rgba(255,215,106,0.6) !important; }
 .exp { margin: 6px 0; }
 .expbtn { width: 100%; display: flex; align-items: center; gap: 8px; border-radius: 12px; padding: 9px 11px !important; border-color: rgba(201,182,255,0.5) !important; color: #e0d4ff !important;

@@ -8,6 +8,7 @@ import {
 import { inStorm, stormFactors } from './storm'
 import { planetFactors } from './planets'
 import { colonyTotal, type Colony } from './colonies'
+import { relicProd, relicBuild, relicBreed } from './relics'
 import { emptyGoods, type Goods } from './frontier'
 import { CLOAK_PRODUCTION } from './protection'
 import {
@@ -96,6 +97,9 @@ export interface PlayerState {
   lab2Until?: number
   /** Gezähmte Kolosse (liefern Rohstoffe). */
   colonies?: Colony[]
+  /** Vollständige Relikte (dauerhafte Boni) und gesammelte Fragmente. */
+  relics?: string[]
+  fragments?: Record<string, number>
   goods: Goods
   chronit: number
   /** Seit wann der Tarnnebel aktiv ist (Produktion gedrosselt). */
@@ -138,6 +142,8 @@ export function cloneState(s: PlayerState): PlayerState {
     research: s.research ? { gene: s.research.gene, level: s.research.level, finishAt: s.research.finishAt, ...(s.research.startAt ? { startAt: s.research.startAt } : {}) } : null,
     research2: s.research2 ? { gene: s.research2.gene, level: s.research2.level, finishAt: s.research2.finishAt, ...(s.research2.startAt ? { startAt: s.research2.startAt } : {}) } : null,
     lab2Until: s.lab2Until ?? 0,
+    relics: [...(s.relics ?? [])],
+    fragments: { ...(s.fragments ?? {}) },
     colonies: (s.colonies ?? []).map((c) => ({ id: c.id, name: c.name, level: c.level, tier: c.tier, tamedAt: c.tamedAt })),
     goods: { ...fresh.goods, ...(s.goods ?? {}) },
     chronit: s.chronit ?? START_CHRONIT,
@@ -226,7 +232,7 @@ export function produce(
 ): Resources {
   const base = baseProduction(state.buildings)
   const genes = state.genes ?? emptyGenes()
-  const gene = productionMult(genes) * (state.cloakedSince ? CLOAK_PRODUCTION : 1)
+  const gene = productionMult(genes) * relicProd(state.relics) * (state.cloakedSince ? CLOAK_PRODUCTION : 1)
   const range = RESONANCE_RANGE + rangeBonus(genes)
   const resist = stormResist(genes)
   const gained: Resources = { erz: 0, kristall: 0, plasma: 0 }
@@ -376,7 +382,7 @@ export function startBuild(s: PlayerState, b: BuildingKey, now: number): PlayerS
   if (RESOURCE_KEYS.some((k) => s.res[k] < c[k])) return 'resources'
   const n = cloneState(s)
   for (const k of RESOURCE_KEYS) n.res[k] -= c[k]
-  const q = { building: b, level, startAt: now, finishAt: now + buildTime(b, level, s.buildings.nervenzentrum, s.genes) }
+  const q = { building: b, level, startAt: now, finishAt: now + Math.round(buildTime(b, level, s.buildings.nervenzentrum, s.genes) * relicBuild(s.relics)) }
   if (useSlot2) n.queue2 = q; else n.queue = q
   return n
 }
@@ -405,7 +411,7 @@ export function buyLab2(s: PlayerState, now: number): PlayerState | 'chronit' {
 }
 // ───────── Chronit: Beschleunigen, Abbrechen ─────────
 export const CHRONIT_MINUTES = 5
-export const START_CHRONIT = 25
+export const START_CHRONIT = 40
 /** Chronit-Preis, um `ms` Restzeit zu überspringen (1 Chronit je angefangene 5 Minuten). */
 export const chronitCost = (ms: number) => Math.max(1, Math.ceil(ms / (CHRONIT_MINUTES * 60_000)))
 
@@ -541,7 +547,7 @@ export function orderUnits(s: PlayerState, key: UnitKey, count: number, now: num
   for (const k of RESOURCE_KEYS) n.res[k] -= d.cost[k] * count
   const last = n.unitQueue[n.unitQueue.length - 1]
   const startAt = last ? Math.max(now, last.startAt + last.count * last.unitMs) : now
-  n.unitQueue.push({ key, count, unitMs: Math.max(1000, Math.round(unitTime(key, s.buildings.werft, WORLD_SPEED) * breedMult(s.genes) * herdMult)), startAt })
+  n.unitQueue.push({ key, count, unitMs: Math.max(1000, Math.round(unitTime(key, s.buildings.werft, WORLD_SPEED) * breedMult(s.genes) * herdMult * relicBreed(s.relics))), startAt })
   return n
 }
 

@@ -1,99 +1,219 @@
 <script setup lang="ts">
-// Minispiel „Splitterjagd“: 30 Sekunden Sternensplitter antippen, Leerenquallen meiden.
+// 15 Minispiele für die Wartezeit – jeden Tag ein anderes (gleiches Spiel für alle, gemeinsame Bestenliste).
 import { onBeforeUnmount, onMounted, ref } from 'vue'
-import { api, errMsg } from '../firebase'
+import { doc, onSnapshot } from 'firebase/firestore'
+import { api, db, errMsg } from '../firebase'
 import { sfx } from '../sound'
 import { fmt } from '../format'
-import { MINIGAME_SECONDS, MINIGAME_PLAYS } from '../shared/minigame'
-import { X, Sparkles } from 'lucide-vue-next'
-import { doc, onSnapshot } from 'firebase/firestore'
-import { db } from '../firebase'
 import { dayOf } from '../shared/daily'
 import { gameNow } from '../clock'
+import { MINIGAME_SECONDS, MINIGAME_PLAYS, MINIGAMES, gameOfDay, type MinigameDef } from '../shared/minigame'
+import { X, Sparkles } from 'lucide-vue-next'
+import { fragName } from '../shared/relics'
 
 const props = defineProps<{ playsLeft: number }>()
 const emit = defineEmits<{ close: [] }>()
 
+const game = ref<MinigameDef>(gameOfDay(dayOf(gameNow())))
+const tomorrow = gameOfDay(dayOf(gameNow() + 86_400_000))
+const DURATION = game.value.key === 'sturmlauf' ? 20 : MINIGAME_SECONDS
 const canvas = ref<HTMLCanvasElement | null>(null)
 const phase = ref<'intro' | 'play' | 'done'>('intro')
 const score = ref(0)
 const combo = ref(0)
-const left = ref(MINIGAME_SECONDS)
+const left = ref(DURATION)
+const hud = ref('')
 const result = ref<{ res: { erz: number; kristall: number; plasma: number }; chronit: number } | null>(null)
 const error = ref('')
 const busy = ref(false)
-// Tagesbestenliste
+const foundFrag = ref<string | null>(null)
 const top = ref<{ uid: string; name: string; score: number }[]>([])
 const unsubTop = onSnapshot(doc(db, 'minigameTop', dayOf(gameNow())), (s) => { top.value = (s.data()?.list ?? []) as typeof top.value }, () => {})
-onBeforeUnmount(() => unsubTop())
 
-interface Thing { x: number; y: number; z: number; vx: number; vy: number; r: number; kind: 'shard' | 'gold' | 'jelly'; rot: number; born: number }
+type Kind = 'shard' | 'gold' | 'jelly' | 'pink' | 'giant' | 'streak' | 'rock'
+interface Thing { x: number; y: number; z: number; vx: number; vy: number; r: number; kind: Kind; rot: number; born: number; hp: number; dead?: boolean }
 interface Pop { x: number; y: number; t: number; text: string; color: string }
 let things: Thing[] = []
 let pops: Pop[] = []
-let raf = 0, startAt = 0, lastSpawn = 0, W = 300, H = 400
+let raf = 0, startAt = 0, lastSpawn = 0, last = 0, W = 300, H = 400
 const stars = Array.from({ length: 120 }, () => ({ x: Math.random() * 2 - 1, y: Math.random() * 2 - 1, z: Math.random() }))
+const COLORS: Record<string, string> = { shard: '#7fe3ff', gold: '#ffd76a', pink: '#ff8ae0' }
+
+// ── Spielspezifischer Zustand ──
+let target: 'shard' | 'gold' | 'pink' = 'shard', targetAt = 0
+let orbs: { x: number; y: number; n: number }[] = [], nextOrb = 1
+let cards: { x: number; y: number; w: number; h: number; sym: string; open: boolean; done: boolean }[] = [], openIdx: number[] = [], lockUntil = 0
+let rx: { state: 'wait' | 'go' | 'cool'; at: number } = { state: 'wait', at: 0 }
+let shipX = 0.5, invulnUntil = 0
+let rings: { born: number; speed: number; hit?: boolean }[] = [], lastRing = 0
+let seq: number[] = [], showUntil = 0, inputIdx = 0, starPts: { x: number; y: number }[] = [], flashStar = -1, flashAt = 0
+
+function add(n: number, x: number, y: number, color?: string) {
+  score.value = Math.max(0, score.value + n)
+  pops.push({ x, y, t: performance.now(), text: n > 0 ? `+${n}` : `${n}`, color: color ?? (n > 0 ? '#9fe8ff' : '#ff6ad5') })
+  sfx(n > 0 ? 'click' : 'error')
+}
 
 function spawn(t: number) {
-  const k = (t - startAt) / (MINIGAME_SECONDS * 1000)
+  const k = (t - startAt) / (DURATION * 1000)
+  const g = game.value.key
+  const speedMul = g === 'sturmlauf' ? 2.2 : g === 'riesenkristalle' ? 0.5 : 1
+  let kind: Kind = 'shard'
   const roll = Math.random()
-  const kind: Thing['kind'] = roll < 0.18 + k * 0.12 ? 'jelly' : roll > 0.93 ? 'gold' : 'shard'
+  if (g === 'splitterjagd') kind = roll < 0.18 + k * 0.12 ? 'jelly' : roll > 0.93 ? 'gold' : 'shard'
+  else if (g === 'goldrausch') kind = roll < 0.4 ? 'gold' : 'shard'
+  else if (g === 'quallenfang') kind = roll < 0.5 ? 'jelly' : 'shard'
+  else if (g === 'farbwechsel') kind = roll < 0.33 ? 'shard' : roll < 0.66 ? 'gold' : 'pink'
+  else if (g === 'riesenkristalle') kind = 'giant'
+  else if (g === 'sternschnuppen') kind = 'streak'
   const fromLeft = Math.random() < 0.5
-  const speed = (40 + Math.random() * 60) * (1 + k * 1.4)
-  things.push({
-    x: fromLeft ? -30 : W + 30, y: 60 + Math.random() * (H - 140), z: 0.6 + Math.random() * 0.7,
-    vx: (fromLeft ? 1 : -1) * speed, vy: (Math.random() - 0.5) * 40, r: kind === 'jelly' ? 20 : kind === 'gold' ? 15 : 13,
-    kind, rot: Math.random() * 6, born: t,
-  })
+  let x = fromLeft ? -30 : W + 30, y = 60 + Math.random() * (H - 140)
+  let vx = (fromLeft ? 1 : -1) * (40 + Math.random() * 60) * (1 + k * 1.4) * speedMul, vy = (Math.random() - 0.5) * 40
+  if (g === 'sternschnuppen') { x = Math.random() * W; y = -20; vx = (Math.random() - 0.5) * 300; vy = 380 + Math.random() * 200 }
+  if (g === 'schwarmsog') {
+    const a = Math.random() * Math.PI * 2, d = Math.max(W, H) * 0.6
+    x = W / 2 + Math.cos(a) * d; y = H / 2 + Math.sin(a) * d; vx = 0; vy = 0
+  }
+  if (g === 'kettenreaktion') { x = 40 + Math.random() * (W - 80); y = -20; vx = (Math.random() - 0.5) * 30; vy = 40 + Math.random() * 40 }
+  things.push({ x, y, z: 0.6 + Math.random() * 0.7, vx, vy, r: kind === 'giant' ? 30 : kind === 'jelly' ? 20 : kind === 'streak' ? 10 : 13, kind, rot: Math.random() * 6, born: t, hp: kind === 'giant' ? 3 : 1 })
+}
+
+function setupGame() {
+  const g = game.value.key
+  things = []; pops = []; rings = []; openIdx = []; lockUntil = 0
+  if (g === 'zahlenfolge') newOrbs()
+  if (g === 'memory') newCards()
+  if (g === 'reaktion') rx = { state: 'wait', at: performance.now() + 1200 + Math.random() * 1800 }
+  if (g === 'farbwechsel') { target = 'shard'; targetAt = performance.now() }
+  if (g === 'sternbild') { starPts = Array.from({ length: 6 }, (_, i) => ({ x: 0.2 + (i % 3) * 0.3, y: 0.3 + Math.floor(i / 3) * 0.35 })); seq = [rand6()]; playSeq() }
+  shipX = 0.5
+}
+const rand6 = () => Math.floor(Math.random() * 6)
+function playSeq() { inputIdx = 0; showUntil = performance.now() + 600 + seq.length * 650 }
+function newOrbs() {
+  orbs = []; nextOrb = 1
+  for (let n = 1; n <= 8; n++) {
+    let p = { x: 0, y: 0 }, tries = 0
+    do { p = { x: 40 + Math.random() * (W - 80), y: 80 + Math.random() * (H - 140) }; tries++ } while (tries < 40 && orbs.some((o) => Math.hypot(o.x - p.x, o.y - p.y) < 64))
+    orbs.push({ ...p, n })
+  }
+}
+function newCards() {
+  const syms = ['🫀', '🥚', '🛡', '🌠', '📡', '⚡'].flatMap((s) => [s, s]).sort(() => Math.random() - 0.5)
+  const cols = 4, rows = 3, gap = 10, cw = Math.min(90, (W - gap * (cols + 1)) / cols), ch = Math.min(110, (H - 90 - gap * (rows + 1)) / rows)
+  const ox = (W - (cw * cols + gap * (cols - 1))) / 2, oy = 70 + (H - 90 - (ch * rows + gap * (rows - 1))) / 2
+  cards = syms.map((sym, i) => ({ x: ox + (i % cols) * (cw + gap), y: oy + Math.floor(i / cols) * (ch + gap), w: cw, h: ch, sym, open: false, done: false }))
+  openIdx = []
 }
 
 function start() {
   if (props.playsLeft <= 0) return
-  phase.value = 'play'; score.value = 0; combo.value = 0; things = []; pops = []
-  startAt = performance.now(); lastSpawn = 0
+  phase.value = 'play'; score.value = 0; combo.value = 0
+  startAt = performance.now(); lastSpawn = 0; last = startAt
+  setupGame()
   sfx('build')
 }
 
+function pos(e: PointerEvent) { const r = canvas.value!.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top } }
+function move(e: PointerEvent) { if (phase.value === 'play' && game.value.key === 'asteroiden') shipX = Math.min(0.95, Math.max(0.05, pos(e).x / W)) }
+
 function hit(e: PointerEvent) {
   if (phase.value !== 'play' || !canvas.value) return
-  const r = canvas.value.getBoundingClientRect()
-  const x = e.clientX - r.left, y = e.clientY - r.top
-  // Vorderste Objekte zuerst
-  const order = [...things].sort((a, b) => b.z - a.z)
-  const t = order.find((o) => Math.hypot(o.x - x, o.y - y) < o.r * o.z + 14)
-  if (!t) { combo.value = 0; return }
-  things = things.filter((o) => o !== t)
-  if (t.kind === 'jelly') {
-    score.value = Math.max(0, score.value - 3); combo.value = 0
-    pops.push({ x: t.x, y: t.y, t: performance.now(), text: '−3', color: '#ff6ad5' })
-    sfx('error')
-  } else {
-    combo.value++
-    const gain = (t.kind === 'gold' ? 3 : 1) + (combo.value >= 8 ? 1 : 0)
-    score.value += gain
-    pops.push({ x: t.x, y: t.y, t: performance.now(), text: `+${gain}${combo.value >= 8 ? ' Combo' : ''}`, color: t.kind === 'gold' ? '#ffd76a' : '#9fe8ff' })
-    sfx('click')
+  const { x, y } = pos(e)
+  const g = game.value.key, t = performance.now()
+  if (g === 'asteroiden') { move(e); return }
+  if (g === 'zahlenfolge') {
+    const o = orbs.find((q) => Math.hypot(q.x - x, q.y - y) < 26)
+    if (!o) return
+    if (o.n === nextOrb) { add(1, o.x, o.y); nextOrb++; orbs = orbs.filter((q) => q !== o); if (!orbs.length) { add(3, W / 2, H / 2, '#ffd76a'); newOrbs() } }
+    else add(-1, o.x, o.y)
+    return
+  }
+  if (g === 'memory') {
+    if (t < lockUntil) return
+    const i = cards.findIndex((c) => !c.done && !c.open && x >= c.x && x <= c.x + c.w && y >= c.y && y <= c.y + c.h)
+    if (i < 0) return
+    cards[i].open = true; openIdx.push(i); sfx('click')
+    if (openIdx.length === 2) {
+      const [a, b] = openIdx
+      if (cards[a].sym === cards[b].sym) { cards[a].done = cards[b].done = true; add(3, cards[b].x + cards[b].w / 2, cards[b].y, '#7dffb0'); openIdx = []; if (cards.every((c) => c.done)) setTimeout(newCards, 400) }
+      else { lockUntil = t + 650; setTimeout(() => { cards[a].open = false; cards[b].open = false; openIdx = [] }, 650) }
+    }
+    return
+  }
+  if (g === 'reaktion') {
+    if (rx.state === 'go') {
+      const ms = t - rx.at, pts = ms < 300 ? 5 : ms < 450 ? 3 : ms < 700 ? 2 : 1
+      add(pts, W / 2, H / 2 - 60, '#ffd76a'); hud.value = `${Math.round(ms)} ms`
+      rx = { state: 'cool', at: t + 600 }
+    } else if (rx.state === 'wait') { add(-2, W / 2, H / 2 - 60); hud.value = 'zu früh!'; rx = { state: 'wait', at: t + 1200 + Math.random() * 1800 } }
+    return
+  }
+  if (g === 'herzschlag') {
+    const R0 = Math.min(W, H) * 0.12
+    const ring = rings.filter((r) => !r.hit).map((r) => ({ r, rad: ringRadius(r, t) })).sort((a, b) => Math.abs(a.rad - R0) - Math.abs(b.rad - R0))[0]
+    if (!ring) return
+    const d = Math.abs(ring.rad - R0)
+    ring.r.hit = true
+    if (d < 9) add(2, W / 2, H / 2 - R0 - 20, '#ff8ae0'); else if (d < 22) add(1, W / 2, H / 2 - R0 - 20); else { combo.value = 0; pops.push({ x: W / 2, y: H / 2 - R0 - 20, t, text: 'daneben', color: '#9aa6cc' }) }
+    return
+  }
+  if (g === 'sternbild') {
+    if (t < showUntil) return
+    const i = starPts.findIndex((p) => Math.hypot(p.x * W - x, p.y * H - y) < 34)
+    if (i < 0) return
+    flashStar = i; flashAt = t
+    if (i === seq[inputIdx]) {
+      inputIdx++; sfx('click')
+      if (inputIdx === seq.length) { add(seq.length, W / 2, 50, '#ffd76a'); seq.push(rand6()); setTimeout(playSeq, 500); showUntil = t + 100000 }
+    } else { add(-1, x, y); seq = [rand6()]; setTimeout(playSeq, 500); showUntil = t + 100000 }
+    return
+  }
+  // Tipp-Spiele mit fliegenden Objekten
+  const order = [...things].filter((o) => !o.dead).sort((a, b) => b.z - a.z)
+  const o = order.find((q) => Math.hypot(q.x - x, q.y - y) < q.r * q.z + 16)
+  if (!o) { combo.value = 0; return }
+  const kill = () => { o.dead = true }
+  switch (g) {
+    case 'splitterjagd':
+      kill()
+      if (o.kind === 'jelly') { combo.value = 0; add(-3, o.x, o.y) } else { combo.value++; add((o.kind === 'gold' ? 3 : 1) + (combo.value >= 8 ? 1 : 0), o.x, o.y, o.kind === 'gold' ? '#ffd76a' : undefined) }
+      break
+    case 'goldrausch': kill(); if (o.kind === 'gold') add(2, o.x, o.y, '#ffd76a'); else add(-1, o.x, o.y); break
+    case 'quallenfang': kill(); if (o.kind === 'jelly') add(1, o.x, o.y, '#ff8ae0'); else add(-2, o.x, o.y); break
+    case 'farbwechsel': kill(); if (o.kind === target) add(1, o.x, o.y, COLORS[target]); else add(-2, o.x, o.y); break
+    case 'sturmlauf': case 'schwarmsog': kill(); combo.value++; add(1, o.x, o.y); break
+    case 'sternschnuppen': kill(); add(2, o.x, o.y, '#ffe39a'); break
+    case 'riesenkristalle': o.hp--; if (o.hp <= 0) { kill(); add(3, o.x, o.y, '#c9b6ff') } else { sfx('click'); o.r *= 0.85 } break
+    case 'kettenreaktion': {
+      kill(); let n = 1
+      for (const q of things) if (!q.dead && Math.hypot(q.x - o.x, q.y - o.y) < 90) { q.dead = true; n++ }
+      add(n, o.x, o.y, n > 2 ? '#ffd76a' : undefined)
+      break
+    }
   }
 }
 
 async function finish() {
   phase.value = 'done'; busy.value = true; error.value = ''
-  try { result.value = (await api.claimMinigame({ score: score.value })).data.reward; sfx('reward') }
+  try { const r = (await api.claimMinigame({ score: score.value })).data; result.value = r.reward; foundFrag.value = r.fragment ?? null; sfx('reward') }
   catch (e) { error.value = errMsg(e) } finally { busy.value = false }
 }
 
+const ringRadius = (r: { born: number; speed: number }, t: number) => Math.min(W, H) * 0.5 - ((t - r.born) / 1000) * r.speed
+
+// ── Zeichnen ──
 function drawShard(ctx: CanvasRenderingContext2D, o: Thing, t: number) {
   const s = o.r * o.z
+  const col = o.kind === 'gold' ? '#ffd76a' : o.kind === 'pink' ? '#ff8ae0' : o.kind === 'giant' ? '#c9b6ff' : '#7fe3ff'
   ctx.save(); ctx.translate(o.x, o.y); ctx.rotate(o.rot + t / 900)
-  const col = o.kind === 'gold' ? '#ffd76a' : '#7fe3ff'
   ctx.shadowColor = col; ctx.shadowBlur = 16
   const g = ctx.createLinearGradient(-s, -s, s, s)
-  g.addColorStop(0, '#ffffff'); g.addColorStop(0.4, col); g.addColorStop(1, o.kind === 'gold' ? '#b8860b' : '#3a5cff')
+  g.addColorStop(0, '#ffffff'); g.addColorStop(0.4, col); g.addColorStop(1, o.kind === 'gold' ? '#b8860b' : '#3a3cff')
   ctx.fillStyle = g
   ctx.beginPath(); ctx.moveTo(0, -s * 1.3); ctx.lineTo(s * 0.7, 0); ctx.lineTo(0, s * 1.3); ctx.lineTo(-s * 0.7, 0); ctx.closePath(); ctx.fill()
   ctx.shadowBlur = 0
-  ctx.strokeStyle = 'rgba(255,255,255,0.7)'; ctx.lineWidth = 1
-  ctx.beginPath(); ctx.moveTo(0, -s * 1.3); ctx.lineTo(0, s * 1.3); ctx.stroke()
+  if (o.kind === 'giant') for (let i = 0; i < 3 - o.hp; i++) { ctx.strokeStyle = 'rgba(255,255,255,0.8)'; ctx.beginPath(); ctx.moveTo(-s * 0.3 + i * 6, -s * 0.5); ctx.lineTo(s * 0.2 + i * 4, s * 0.4); ctx.stroke() }
   ctx.restore()
 }
 function drawJelly(ctx: CanvasRenderingContext2D, o: Thing, t: number) {
@@ -104,11 +224,27 @@ function drawJelly(ctx: CanvasRenderingContext2D, o: Thing, t: number) {
   ctx.fillStyle = g; ctx.shadowColor = '#ff3ad0'; ctx.shadowBlur = 14
   ctx.beginPath(); ctx.ellipse(0, 0, s * (1 + p), s * (0.75 - p), 0, Math.PI, 0); ctx.closePath(); ctx.fill()
   ctx.shadowBlur = 0; ctx.strokeStyle = 'rgba(255,140,230,0.7)'; ctx.lineWidth = 1.2
-  for (let i = -2; i <= 2; i++) {
-    ctx.beginPath(); ctx.moveTo(i * s * 0.35, 0)
-    ctx.quadraticCurveTo(i * s * 0.35 + Math.sin(t / 160 + i) * 5, s * 0.8, i * s * 0.3, s * 1.4); ctx.stroke()
-  }
+  for (let i = -2; i <= 2; i++) { ctx.beginPath(); ctx.moveTo(i * s * 0.35, 0); ctx.quadraticCurveTo(i * s * 0.35 + Math.sin(t / 160 + i) * 5, s * 0.8, i * s * 0.3, s * 1.4); ctx.stroke() }
   ctx.restore()
+}
+function drawStreak(ctx: CanvasRenderingContext2D, o: Thing) {
+  const len = 40, n = Math.hypot(o.vx, o.vy) || 1
+  const g = ctx.createLinearGradient(o.x, o.y, o.x - (o.vx / n) * len, o.y - (o.vy / n) * len)
+  g.addColorStop(0, '#fff8d0'); g.addColorStop(1, 'transparent')
+  ctx.strokeStyle = g; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(o.x, o.y); ctx.lineTo(o.x - (o.vx / n) * len, o.y - (o.vy / n) * len); ctx.stroke()
+  ctx.fillStyle = '#fff'; ctx.shadowColor = '#ffe39a'; ctx.shadowBlur = 12; ctx.beginPath(); ctx.arc(o.x, o.y, 4, 0, Math.PI * 2); ctx.fill(); ctx.shadowBlur = 0
+}
+function drawRock(ctx: CanvasRenderingContext2D, o: Thing) {
+  ctx.save(); ctx.translate(o.x, o.y); ctx.rotate(o.rot)
+  const g = ctx.createRadialGradient(-o.r * 0.3, -o.r * 0.3, 0, 0, 0, o.r)
+  g.addColorStop(0, '#a08a7a'); g.addColorStop(1, '#3a2c28'); ctx.fillStyle = g
+  ctx.beginPath(); for (let i = 0; i < 9; i++) { const a = (i / 9) * Math.PI * 2, rr = o.r * (0.8 + ((i * 37) % 10) / 40); ctx.lineTo(Math.cos(a) * rr, Math.sin(a) * rr) } ctx.closePath(); ctx.fill()
+  ctx.restore()
+}
+function orbGlow(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, col: string, a = 1) {
+  const g = ctx.createRadialGradient(x, y, 0, x, y, r * 2)
+  g.addColorStop(0, `rgba(255,255,255,${a})`); g.addColorStop(0.3, col); g.addColorStop(1, 'transparent')
+  ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, r * 2, 0, Math.PI * 2); ctx.fill()
 }
 
 function frame() {
@@ -119,28 +255,111 @@ function frame() {
   if (el.width !== Math.round(W * dpr) || el.height !== Math.round(H * dpr)) { el.width = Math.round(W * dpr); el.height = Math.round(H * dpr) }
   const ctx = el.getContext('2d')!
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
-  const t = performance.now()
-  // Tiefenflug durch Sterne (Pseudo-3D)
+  const t = performance.now(), dt = Math.min(0.05, (t - last) / 1000); last = t
+  const g = game.value.key
+  // Tiefenflug durch Sterne
   ctx.fillStyle = '#03040d'; ctx.fillRect(0, 0, W, H)
   const neb = ctx.createRadialGradient(W * 0.5, H * 0.45, 0, W * 0.5, H * 0.45, Math.max(W, H) * 0.7)
-  neb.addColorStop(0, 'rgba(90,60,200,0.25)'); neb.addColorStop(1, 'transparent'); ctx.fillStyle = neb; ctx.fillRect(0, 0, W, H)
+  neb.addColorStop(0, g === 'sturmlauf' ? 'rgba(140,60,255,0.35)' : 'rgba(90,60,200,0.25)'); neb.addColorStop(1, 'transparent'); ctx.fillStyle = neb; ctx.fillRect(0, 0, W, H)
   for (const st of stars) {
-    st.z -= 0.004; if (st.z <= 0.02) { st.z = 1; st.x = Math.random() * 2 - 1; st.y = Math.random() * 2 - 1 }
+    st.z -= g === 'sturmlauf' ? 0.012 : 0.004; if (st.z <= 0.02) { st.z = 1; st.x = Math.random() * 2 - 1; st.y = Math.random() * 2 - 1 }
     const sx = W / 2 + (st.x / st.z) * W * 0.3, sy = H / 2 + (st.y / st.z) * H * 0.3
     if (sx < 0 || sy < 0 || sx > W || sy > H) continue
-    ctx.fillStyle = `rgba(220,232,255,${Math.min(1, 1.2 - st.z)})`
-    ctx.beginPath(); ctx.arc(sx, sy, (1 - st.z) * 2, 0, Math.PI * 2); ctx.fill()
+    ctx.fillStyle = `rgba(220,232,255,${Math.min(1, 1.2 - st.z)})`; ctx.beginPath(); ctx.arc(sx, sy, (1 - st.z) * 2, 0, Math.PI * 2); ctx.fill()
   }
 
   if (phase.value === 'play') {
     const el2 = (t - startAt) / 1000
-    left.value = Math.max(0, Math.ceil(MINIGAME_SECONDS - el2))
-    if (t - lastSpawn > Math.max(260, 650 - el2 * 14)) { spawn(t); lastSpawn = t }
-    const dt = 1 / 60
-    for (const o of things) { o.x += o.vx * dt * o.z; o.y += o.vy * dt; o.rot += 0.01 }
-    things = things.filter((o) => o.x > -60 && o.x < W + 60)
-    for (const o of [...things].sort((a, b) => a.z - b.z)) o.kind === 'jelly' ? drawJelly(ctx, o, t) : drawShard(ctx, o, t)
-    if (el2 >= MINIGAME_SECONDS) void finish()
+    left.value = Math.max(0, Math.ceil(DURATION - el2))
+    const tapGame = ['splitterjagd', 'goldrausch', 'quallenfang', 'farbwechsel', 'sturmlauf', 'kettenreaktion', 'riesenkristalle', 'sternschnuppen', 'schwarmsog'].includes(g)
+    if (tapGame) {
+      const every = g === 'sturmlauf' ? 230 : g === 'kettenreaktion' ? 180 : g === 'riesenkristalle' ? 900 : g === 'sternschnuppen' ? 520 : Math.max(260, 650 - el2 * 14)
+      if (t - lastSpawn > every) { spawn(t); lastSpawn = t }
+      if (g === 'farbwechsel' && t - targetAt > 6000) { target = (['shard', 'gold', 'pink'] as const)[Math.floor(Math.random() * 3)]; targetAt = t; sfx('click') }
+      for (const o of things) {
+        if (g === 'schwarmsog') {
+          const dx = W / 2 - o.x, dy = H / 2 - o.y, d = Math.hypot(dx, dy) || 1, sp = 50 + el2 * 3
+          o.vx = (dx / d) * sp + (-dy / d) * sp * 0.8; o.vy = (dy / d) * sp + (dx / d) * sp * 0.8
+          if (d < 22 && !o.dead) { o.dead = true; combo.value = 0; pops.push({ x: W / 2, y: H / 2 - 30, t, text: 'verschluckt', color: '#9aa6cc' }) }
+        }
+        o.x += o.vx * dt * (g === 'sternschnuppen' ? 1 : o.z); o.y += o.vy * dt; o.rot += 0.01
+      }
+      things = things.filter((o) => !o.dead && o.x > -80 && o.x < W + 80 && o.y < H + 80 && o.y > -120)
+      if (g === 'schwarmsog') {
+        const bh = ctx.createRadialGradient(W / 2, H / 2, 0, W / 2, H / 2, 60)
+        bh.addColorStop(0, '#000'); bh.addColorStop(0.45, '#000'); bh.addColorStop(0.6, 'rgba(255,180,90,0.6)'); bh.addColorStop(1, 'transparent')
+        ctx.fillStyle = bh; ctx.beginPath(); ctx.arc(W / 2, H / 2, 60, 0, Math.PI * 2); ctx.fill()
+      }
+      for (const o of [...things].sort((a, b) => a.z - b.z)) {
+        if (o.kind === 'jelly') drawJelly(ctx, o, t); else if (o.kind === 'streak') drawStreak(ctx, o); else drawShard(ctx, o, t)
+      }
+      if (g === 'farbwechsel') hud.value = `Ziel: ${target === 'shard' ? 'Blau' : target === 'gold' ? 'Gold' : 'Pink'}`
+    } else if (g === 'zahlenfolge') {
+      ctx.font = '700 15px "Space Grotesk", Inter, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'
+      for (const o of orbs) { orbGlow(ctx, o.x, o.y, 16, o.n === nextOrb ? 'rgba(255,215,106,0.8)' : 'rgba(127,227,255,0.6)'); ctx.fillStyle = '#06081a'; ctx.fillText(String(o.n), o.x, o.y + 1) }
+      hud.value = `Nächste: ${nextOrb}`
+    } else if (g === 'memory') {
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle'
+      for (const c of cards) {
+        const gg = ctx.createLinearGradient(c.x, c.y, c.x + c.w, c.y + c.h)
+        gg.addColorStop(0, c.done ? 'rgba(125,255,176,0.35)' : c.open ? 'rgba(127,227,255,0.35)' : 'rgba(60,70,160,0.6)'); gg.addColorStop(1, 'rgba(20,24,60,0.8)')
+        ctx.fillStyle = gg; ctx.strokeStyle = c.done ? '#7dffb0' : c.open ? '#7fe3ff' : 'rgba(170,190,255,0.4)'; ctx.lineWidth = 1.5
+        ctx.beginPath(); ctx.roundRect(c.x, c.y, c.w, c.h, 12); ctx.fill(); ctx.stroke()
+        ctx.font = `${Math.min(c.w, c.h) * 0.45}px system-ui`; ctx.fillStyle = '#fff'
+        ctx.fillText(c.open || c.done ? c.sym : '✦', c.x + c.w / 2, c.y + c.h / 2 + 2)
+      }
+    } else if (g === 'reaktion') {
+      if (rx.state === 'wait' && t >= rx.at) rx = { state: 'go', at: t }
+      if (rx.state === 'cool' && t >= rx.at) rx = { state: 'wait', at: t + 1000 + Math.random() * 2200 }
+      const lit = rx.state === 'go'
+      orbGlow(ctx, W / 2, H / 2, lit ? 46 : 26, lit ? 'rgba(255,215,106,0.9)' : 'rgba(90,100,180,0.5)', lit ? 1 : 0.4)
+      ctx.fillStyle = '#dfe4f7'; ctx.font = '600 14px Inter, sans-serif'; ctx.textAlign = 'center'
+      ctx.fillText(lit ? 'JETZT!' : rx.state === 'wait' ? 'warten …' : '', W / 2, H / 2 + 80)
+    } else if (g === 'asteroiden') {
+      if (t - lastSpawn > Math.max(260, 600 - el2 * 10)) {
+        lastSpawn = t
+        const rock = Math.random() < 0.55
+        things.push({ x: 20 + Math.random() * (W - 40), y: -30, z: 1, vx: (Math.random() - 0.5) * 30, vy: (rock ? 120 : 100) + el2 * 6, r: rock ? 16 + Math.random() * 14 : 11, kind: rock ? 'rock' : 'shard', rot: 0, born: t, hp: 1 })
+      }
+      const sx = shipX * W, sy = H - 50
+      for (const o of things) {
+        o.x += o.vx * dt; o.y += o.vy * dt; o.rot += 0.02
+        if (!o.dead && Math.hypot(o.x - sx, o.y - sy) < o.r + 14) {
+          o.dead = true
+          if (o.kind === 'rock') { if (t > invulnUntil) { add(-3, sx, sy - 30); invulnUntil = t + 1000 } } else add(1, sx, sy - 30)
+        }
+      }
+      things = things.filter((o) => !o.dead && o.y < H + 40)
+      for (const o of things) o.kind === 'rock' ? drawRock(ctx, o) : drawShard(ctx, o, t)
+      // Jäger
+      ctx.save(); ctx.translate(sx, sy); if (t < invulnUntil && Math.floor(t / 100) % 2) ctx.globalAlpha = 0.4
+      ctx.shadowColor = '#7fe3ff'; ctx.shadowBlur = 16; ctx.fillStyle = '#bdf4ff'
+      ctx.beginPath(); ctx.moveTo(0, -18); ctx.lineTo(12, 12); ctx.lineTo(0, 6); ctx.lineTo(-12, 12); ctx.closePath(); ctx.fill()
+      ctx.fillStyle = '#ffb36a'; ctx.beginPath(); ctx.arc(0, 14 + Math.random() * 3, 4, 0, Math.PI * 2); ctx.fill()
+      ctx.restore(); ctx.globalAlpha = 1; ctx.shadowBlur = 0
+    } else if (g === 'herzschlag') {
+      const R0 = Math.min(W, H) * 0.12
+      if (t - lastRing > Math.max(520, 1100 - el2 * 18)) { lastRing = t; rings.push({ born: t, speed: 140 + el2 * 4 }) }
+      const beat = 0.5 + 0.5 * Math.sin(t / 180)
+      orbGlow(ctx, W / 2, H / 2, R0 * (0.85 + beat * 0.1), 'rgba(255,140,200,0.8)')
+      ctx.strokeStyle = 'rgba(255,255,255,0.35)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(W / 2, H / 2, R0, 0, Math.PI * 2); ctx.stroke()
+      rings = rings.filter((r) => { const rad = ringRadius(r, t); if (rad < R0 - 26 && !r.hit) { combo.value = 0; r.hit = true } return rad > 4 })
+      for (const r of rings) {
+        const rad = ringRadius(r, t)
+        ctx.strokeStyle = r.hit ? 'rgba(160,170,220,0.25)' : 'rgba(255,215,106,0.9)'; ctx.lineWidth = r.hit ? 2 : 4
+        ctx.beginPath(); ctx.arc(W / 2, H / 2, Math.max(1, rad), 0, Math.PI * 2); ctx.stroke()
+      }
+    } else if (g === 'sternbild') {
+      const showing = t < showUntil
+      let lit = -1
+      if (showing) { const k = Math.floor((t - (showUntil - seq.length * 650)) / 650); if (k >= 0 && k < seq.length && (t - (showUntil - seq.length * 650)) % 650 < 450) lit = seq[k] }
+      if (t - flashAt < 250) lit = flashStar
+      ctx.strokeStyle = 'rgba(170,190,255,0.15)'; ctx.lineWidth = 1
+      ctx.beginPath(); starPts.forEach((p, i) => i ? ctx.lineTo(p.x * W, p.y * H) : ctx.moveTo(p.x * W, p.y * H)); ctx.stroke()
+      starPts.forEach((p, i) => orbGlow(ctx, p.x * W, p.y * H, i === lit ? 26 : 14, i === lit ? 'rgba(255,215,106,0.95)' : 'rgba(127,227,255,0.45)', i === lit ? 1 : 0.5))
+      hud.value = showing ? 'Merken …' : `Nachtippen ${inputIdx}/${seq.length}`
+    }
+    if (el2 >= DURATION) void finish()
   }
   pops = pops.filter((p) => t - p.t < 700)
   for (const p of pops) {
@@ -152,30 +371,32 @@ function frame() {
   raf = requestAnimationFrame(frame)
 }
 onMounted(() => { raf = requestAnimationFrame(frame) })
-onBeforeUnmount(() => cancelAnimationFrame(raf))
+onBeforeUnmount(() => { cancelAnimationFrame(raf); unsubTop() })
 </script>
 
 <template>
   <div class="mg-back" @click.self="phase !== 'play' && emit('close')">
     <div class="mg">
       <header>
-        <strong><Sparkles :size="16" /> Splitterjagd</strong>
-        <span v-if="phase === 'play'" class="hud">⏱ {{ left }} s · ✴ {{ score }}<template v-if="combo >= 3"> · Combo {{ combo }}</template></span>
+        <strong><Sparkles :size="16" /> {{ game.icon }} {{ game.name }}</strong>
+        <span v-if="phase === 'play'" class="hud">⏱ {{ left }} s · ✦ {{ score }}<template v-if="combo >= 3"> · Combo {{ combo }}</template><template v-if="hud"> · {{ hud }}</template></span>
         <button class="x" :disabled="phase === 'play'" title="Schließen" @click="emit('close')"><X :size="16" /></button>
       </header>
-      <canvas ref="canvas" @pointerdown="hit" />
+      <canvas ref="canvas" @pointerdown="hit" @pointermove="move" />
       <div v-if="phase === 'intro'" class="over">
-        <h3>Sternensplitter fangen</h3>
-        <p>Tippe 30 Sekunden lang auf die leuchtenden <b class="c">Splitter</b> (+1), goldene zählen <b class="g">+3</b>.
-          Meide die <b class="p">Leerenquallen</b> (−3). Ab 8 Treffern in Folge gibt es einen Combo-Bonus.</p>
-        <p class="small">Jeder Punkt bringt etwa eine Minute deiner Produktion, ab 18 Punkten Chronit. Noch {{ playsLeft }} von {{ MINIGAME_PLAYS }} Runden heute.</p>
+        <p class="kicker">Minispiel des Tages · 1 von {{ MINIGAMES.length }}</p>
+        <h3>{{ game.icon }} {{ game.name }}</h3>
+        <p>{{ game.rules }}</p>
+        <p class="small">{{ DURATION }} Sekunden. Jeder Punkt bringt etwa eine Minute deiner Produktion, ab 18 Punkten Chronit.
+          Noch {{ playsLeft }} von {{ MINIGAME_PLAYS }} Runden heute. Morgen: {{ tomorrow.icon }} {{ tomorrow.name }}.</p>
         <ol v-if="top.length" class="top"><li v-for="(e, i) in top.slice(0, 5)" :key="e.uid"><span>{{ i + 1 }}. {{ e.name }}</span><b>{{ e.score }}</b></li></ol>
         <button class="go" :disabled="playsLeft <= 0" @click="start">{{ playsLeft > 0 ? 'Los geht’s' : 'Morgen wieder' }}</button>
       </div>
       <div v-else-if="phase === 'done'" class="over">
-        <h3>✴ {{ score }} Punkte</h3>
+        <h3>✦ {{ score }} Punkte</h3>
         <p v-if="busy">Wird gutgeschrieben …</p>
         <p v-else-if="result">+{{ fmt(result.res.erz) }} Erz · +{{ fmt(result.res.kristall) }} Kristall · +{{ fmt(result.res.plasma) }} Plasma<template v-if="result.chronit"> · +{{ result.chronit }} ⧗</template></p>
+        <p v-if="foundFrag" class="fragf">🧩 Relikt-Fragment: {{ fragName(foundFrag) }}</p>
         <p v-if="error" class="err">{{ error }}</p>
         <ol v-if="top.length" class="top"><li v-for="(e, i) in top.slice(0, 5)" :key="e.uid"><span>{{ i + 1 }}. {{ e.name }}</span><b>{{ e.score }}</b></li></ol>
         <button class="go" @click="emit('close')">Weiter</button>
@@ -189,18 +410,20 @@ onBeforeUnmount(() => cancelAnimationFrame(raf))
 .mg { position: relative; width: min(520px, 100%); height: min(640px, 88vh); border-radius: 22px; overflow: hidden; display: grid; grid-template-rows: auto 1fr;
   background: linear-gradient(160deg, rgba(20,26,60,0.85), rgba(8,11,28,0.92)); border: 1px solid var(--line-strong); box-shadow: 0 30px 80px rgba(0,0,0,0.6), 0 0 60px rgba(120,80,255,0.2); }
 header { display: flex; align-items: center; gap: 10px; padding: 10px 12px; font-family: var(--display); }
-header strong { display: inline-flex; align-items: center; gap: 6px; color: #bdf4ff; }
-.hud { margin-left: auto; font-variant-numeric: tabular-nums; color: #ffe39a; }
+header strong { display: inline-flex; align-items: center; gap: 6px; color: #bdf4ff; white-space: nowrap; }
+.hud { margin-left: auto; font-variant-numeric: tabular-nums; color: #ffe39a; font-size: 13px; text-align: right; }
 .x { margin-left: auto; padding: 4px 6px; border-radius: 8px; }
 .hud + .x { margin-left: 8px; }
 canvas { width: 100%; height: 100%; display: block; touch-action: none; cursor: crosshair; }
-.over { position: absolute; inset: 52px 0 0; display: grid; place-content: center; text-align: center; gap: 10px; padding: 24px; background: radial-gradient(circle at 50% 40%, rgba(10,14,40,0.6), rgba(4,5,14,0.85)); }
+.over { position: absolute; inset: 52px 0 0; display: grid; place-content: center; text-align: center; gap: 10px; padding: 24px; background: radial-gradient(circle at 50% 40%, rgba(10,14,40,0.6), rgba(4,5,14,0.85)); overflow-y: auto; }
 .over h3 { margin: 0; font-size: 24px; background: linear-gradient(90deg, #fff, #9fe8ff, #c9b6ff); -webkit-background-clip: text; background-clip: text; color: transparent; }
 .over p { margin: 0; color: #dfe4f7; line-height: 1.5; }
+.kicker { font-size: 10.5px; letter-spacing: 1.2px; text-transform: uppercase; color: var(--gold) !important; }
 .over .small { font-size: 12px; color: var(--muted); }
-.c { color: #7fe3ff; } .g { color: #ffd76a; } .p { color: #ff6ad5; }
 .go { justify-self: center; padding: 11px 26px; border-radius: 14px; font-weight: 700; color: #06081a; border: none; background: linear-gradient(100deg, #7fe3ff, #a99bff 55%, #ff9be6); box-shadow: 0 10px 30px rgba(140,160,255,0.35); }
 .err { color: #ff8a8a; }
+.fragf { color: #ffd76a !important; font-weight: 700; animation: pop .6s cubic-bezier(.2,.8,.3,1); }
+@keyframes pop { from { transform: scale(0.4) rotateY(180deg); opacity: 0; } }
 .top { list-style: none; margin: 0 auto; padding: 8px 12px; min-width: 220px; display: grid; gap: 3px; border-radius: 12px; background: rgba(8,12,30,0.7); border: 1px solid rgba(255,215,106,0.3); font-size: 13px; text-align: left; }
 .top li { display: flex; justify-content: space-between; gap: 12px; } .top b { color: var(--gold); }
 .top::before { content: 'Bestenliste heute'; font-size: 10px; letter-spacing: 1px; text-transform: uppercase; color: var(--gold); }

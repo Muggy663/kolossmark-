@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { onMounted, onBeforeUnmount, ref, computed, watch } from 'vue'
+import { onMounted, onBeforeUnmount, ref, computed, watch, defineAsyncComponent } from 'vue'
+import type { MapFrame } from './Map3D.vue'
 import { gameNow } from '../clock'
 import {
   generateSystem, planetPos, colossusPos, intercept, rng, dist, HOUR, WORLD_SEED,
@@ -31,6 +32,14 @@ const meRef = computed(() => props.players.find((c) => c.id === props.myId) ?? s
 
 const canvas = ref<HTMLCanvasElement | null>(null)
 const selected = ref<Colossus | null>(null)
+// 3D-Ebene unter der Karte (abschaltbar)
+const Map3D = defineAsyncComponent(() => import('./Map3D.vue'))
+const map3dOn = ref(localStorage.getItem('km-3dmap') !== '0' && !!window.WebGLRenderingContext)
+const map3d = ref<{ render: (f: MapFrame) => void } | null>(null)
+let threeOn = false
+let frameBodies: MapFrame['bodies'] = []
+let framePlanets: MapFrame['planets'] = []
+function toggleMap3d() { map3dOn.value = !map3dOn.value; localStorage.setItem('km-3dmap', map3dOn.value ? '1' : '0') }
 const selPlanet = ref<Planet | null>(null)
 const planetNear = computed(() => selPlanet.value ? Math.round(dist(colossusPos(meRef.value, simNow.value), planetPos(selPlanet.value, simNow.value))) : 0)
 const timeScale = ref(1)            // 1 = Echtzeit; höhere Werte sind nur eine Vorschau
@@ -133,6 +142,10 @@ function drawColossus(ctx: CanvasRenderingContext2D, c: Colossus, t: number, w: 
     }
   }
 
+  const ally = isAlly(c)
+  if (threeOn) {
+    frameBodies.push({ id: c.id, x: p.x, y: p.y, ang, size: (size / cam.zoom) * 1.0, hue: c.hue, kind: isMe ? 'me' : isBoss ? 'boss' : c.id === SWARM_ID ? 'swarm' : wild ? 'wild' : ally ? 'ally' : 'player', sel: isSel })
+  } else {
   // Leuchtende Aura
   const g = ctx.createRadialGradient(0, 0, 0, 0, 0, L * 1.4)
   g.addColorStop(0, `hsla(${c.hue},90%,65%,${wild ? 0.16 : 0.32})`)
@@ -145,7 +158,6 @@ function drawColossus(ctx: CanvasRenderingContext2D, c: Colossus, t: number, w: 
   bodyFill.addColorStop(0, `hsla(${c.hue},${wild ? 25 : 60}%,${wild ? 32 : 46}%,0.95)`)
   bodyFill.addColorStop(0.55, `hsla(${c.hue},${wild ? 20 : 45}%,${wild ? 16 : 22}%,0.95)`)
   bodyFill.addColorStop(1, `hsla(${(c.hue + 30) % 360},40%,8%,0.95)`)
-  const ally = isAlly(c)
   const edge = isMe ? '#ffd76a' : isSel ? '#ffffff' : ally ? '#7dffb0' : `hsla(${c.hue},70%,${wild ? 45 : 62}%,0.9)`
   ctx.fillStyle = bodyFill
   ctx.strokeStyle = edge
@@ -206,6 +218,7 @@ function drawColossus(ctx: CanvasRenderingContext2D, c: Colossus, t: number, w: 
         ctx.fillRect(lx, ly, px, px)
       }
     }
+  }
   }
   ctx.restore()
 
@@ -366,6 +379,10 @@ function frame(now: number) {
   const ctx = el.getContext('2d')!
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
 
+  threeOn = !!(map3dOn.value && map3d.value)
+  frameBodies = []; framePlanets = []
+  if (threeOn) ctx.clearRect(0, 0, w, h)
+  else {
   // Hintergrund: tiefes Blau-Schwarz mit mehrlagigen, sanft wandernden Nebeln
   const bg = ctx.createLinearGradient(0, 0, 0, h)
   bg.addColorStop(0, '#05061a'); bg.addColorStop(1, '#020309')
@@ -399,9 +416,11 @@ function frame(now: number) {
   }
   ctx.globalAlpha = 1
 
+  }
   // Sonne: Kern, Korona, langsam rotierende Strahlen
   const sun = toScreen({ x: 0, y: 0 }, w, h)
   const sr = 40 * cam.zoom
+  if (!threeOn) {
   ctx.globalCompositeOperation = 'lighter'
   const corona = ctx.createRadialGradient(sun.x, sun.y, 0, sun.x, sun.y, sr * 7)
   corona.addColorStop(0, 'rgba(255,240,210,0.95)'); corona.addColorStop(0.12, 'rgba(255,190,90,0.7)')
@@ -419,6 +438,7 @@ function frame(now: number) {
   }
   ctx.restore()
   ctx.globalCompositeOperation = 'source-over'
+  }
 
   // Planetenbahnen (hauchdünn) und Planeten mit Atmosphäre
   ctx.lineWidth = 1
@@ -427,6 +447,8 @@ function frame(now: number) {
     ctx.beginPath(); ctx.arc(sun.x, sun.y, p.orbitRadius * cam.zoom, 0, Math.PI * 2); ctx.stroke()
     const s = toScreen(planetPos(p, simTime), w, h)
     const pr = Math.max(3, p.size * cam.zoom * 1.4)
+    if (threeOn) { const wp = planetPos(p, simTime); framePlanets.push({ id: p.id, x: wp.x, y: wp.y, r: pr / cam.zoom, color: p.color }) }
+    else {
     const atm = ctx.createRadialGradient(s.x, s.y, pr * 0.8, s.x, s.y, pr * 2.2)
     atm.addColorStop(0, p.color + '66'); atm.addColorStop(1, 'transparent')
     ctx.fillStyle = atm
@@ -437,6 +459,7 @@ function frame(now: number) {
     pg.addColorStop(0, '#ffffff'); pg.addColorStop(0.3, p.color); pg.addColorStop(1, '#05060f')
     ctx.fillStyle = pg
     ctx.beginPath(); ctx.arc(s.x, s.y, pr, 0, Math.PI * 2); ctx.fill()
+    }
     if (cam.zoom > 0.35) {
       ctx.fillStyle = 'rgba(200,210,240,0.55)'; ctx.font = '500 10px "Inter", system-ui'; ctx.textAlign = 'center'
       ctx.fillText(p.name.toUpperCase(), s.x, s.y + pr + 13)
@@ -505,6 +528,7 @@ function frame(now: number) {
 
   // Kolosse
   for (const c of allColossi.value) drawColossus(ctx, c, simTime, w, h)
+  if (threeOn) map3d.value!.render({ w, h, camX: cam.x, camY: cam.y, zoom: cam.zoom, planets: framePlanets, bodies: frameBodies })
 
   // Flotten
   for (const f of props.fleets ?? []) {
@@ -643,6 +667,7 @@ const fmtTime = (t: number) => new Date(t).toLocaleString('de-DE', { weekday: 's
 
 <template>
   <div class="wrap">
+    <Map3D v-if="map3dOn" ref="map3d" @failed="map3dOn = false" />
     <canvas
       ref="canvas"
       @pointerdown="onDown" @pointermove="onMove" @pointerup="onUp" @pointercancel="onUp"
@@ -701,6 +726,7 @@ const fmtTime = (t: number) => new Date(t).toLocaleString('de-DE', { weekday: 's
       <p v-else>Das ist dein Sternenkoloss.</p>
     </div>
     <button class="gps" title="Zu meinem Koloss" @click="focusMe"><Crosshair :size="22" /></button>
+    <button class="mapmode" :title="map3dOn ? 'Karte in 2D (spart Akku)' : 'Karte in 3D'" @click="toggleMap3d">{{ map3dOn ? '2D' : '3D' }}</button>
     <div class="hud hint">Ziehen = verschieben · Mausrad/Zwei Finger = zoomen · Klick auf Koloss = Route &amp; Abfangkurs</div>
   </div>
 </template>
@@ -709,6 +735,7 @@ const fmtTime = (t: number) => new Date(t).toLocaleString('de-DE', { weekday: 's
 .wrap { position: fixed; inset: 0; background: #04050c; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
 .wrap :deep(input), .wrap :deep(textarea) { -webkit-user-select: text; user-select: text; }
 canvas { width: 100%; height: 100%; display: block; touch-action: none; cursor: grab; }
+.mapmode { position: absolute; right: 70px; bottom: 18px; z-index: 3; width: 40px; height: 36px; border-radius: 12px; font-weight: 700; font-size: 12px; background: rgba(8,12,30,0.75) !important; border-color: rgba(170,200,255,0.45) !important; }
 .hud { position: absolute; color: var(--text); font: 13px var(--font);
   background: linear-gradient(160deg, rgba(20,26,60,0.62), rgba(8,11,28,0.72));
   border: 1px solid var(--line); border-radius: 16px; padding: 8px 12px; backdrop-filter: blur(18px) saturate(1.5);

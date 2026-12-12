@@ -47,7 +47,7 @@ function fn<Req extends object | void, Res>(name: string) {
       const r = await callable({ ...(data ?? {}), session: SESSION_ID })
       const serverNow = (r.data as { now?: number } | null)?.now
       if (typeof serverNow === 'number') setServerTime(serverNow, t0, Date.now())
-      if (name !== 'adminStatus' && name !== 'adminListChats' && name !== 'sonarScan') afterMutation.forEach((h) => h(r.data))
+      if (name !== 'adminStatus' && name !== 'adminListChats' && name !== 'sonarScan' && name !== 'deleteReports') afterMutation.forEach((h) => h(r.data))
       return r
     } catch (e) {
       if (String((e as Error).message).startsWith('SESSION:')) sessionLost.value = true
@@ -61,6 +61,7 @@ export const api = {
   claimSession: fn<{ device: string }, { ok: true; now: number; bonus: { streak: number; chronit: number; erz: number; herd?: number } | null }>('claimSession'),
   donateToHerd: fn<{ res: Record<string, number> }, { ok: true }>('donateToHerd'),
   buyHerdProject: fn<{ project: string }, { ok: true; level: number }>('buyHerdProject'),
+  buildMothership: fn<void, { ok: true; level: number }>('buildMothership'),
   grantFromHerd: fn<{ to: string; res: Record<string, number> }, { ok: true }>('grantFromHerd'),
   build: fn<{ building: string }, { ok: true }>('build'),
   research: fn<{ gene: string }, { ok: true }>('research'),
@@ -94,15 +95,19 @@ export const api = {
   updateHerd: fn<{ open?: boolean; description?: string }, { ok: true }>('updateHerd'),
   launchFleet: fn<{ target?: string; ships: Record<string, number>; mission?: 'attack' | 'scout' | 'expedition' | 'defend'; hours?: number }, { ok: true; fleetId: string }>('launchFleet'),
   recallFleet: fn<{ fleetId: string }, { ok: true }>('recallFleet'),
+  speedUpFleet: fn<{ fleetId: string }, { ok: true; paid: number }>('speedUpFleet'),
+  deleteReports: fn<{ id?: string; all?: boolean }, { ok: true; removed: number }>('deleteReports'),
   buyBuildSlot: fn<void, { ok: true }>('buyBuildSlot'),
   buyLabSlot: fn<void, { ok: true }>('buyLabSlot'),
   tameColossus: fn<{ wildId: string }, { ok: true }>('tameColossus'),
   upgradeColony: fn<{ id: string }, { ok: true }>('upgradeColony'),
-  createOffer: fn<{ give: { key: string; amount: number }; want: { key: string; amount: number } }, { ok: true; id: string }>('createOffer'),
+  createOffer: fn<{ give: { key: string; amount: number }; want: { key: string; amount: number }; auction?: { minBid: number; hours: number } | null }, { ok: true; id: string }>('createOffer'),
+  bidOffer: fn<{ id: string; amount: number }, { ok: true }>('bidOffer'),
+  completeRelic: fn<{ relic: string }, { ok: true }>('completeRelic'),
   acceptOffer: fn<{ id: string }, { ok: true }>('acceptOffer'),
   cancelOffer: fn<{ id: string }, { ok: true }>('cancelOffer'),
   sonarScan: fn<void, { ok: true; range: number; contacts: (Omit<Fleet, 'ships'> & { size: number })[] }>('sonarScan'),
-  claimMinigame: fn<{ score: number }, { ok: true; reward: { res: { erz: number; kristall: number; plasma: number }; chronit: number } }>('claimMinigame'),
+  claimMinigame: fn<{ score: number }, { ok: true; fragment?: string | null; reward: { res: { erz: number; kristall: number; plasma: number }; chronit: number } }>('claimMinigame'),
   submitFeedback: fn<{ category: string; title: string; text: string; version: string; device: string }, { ok: true; id: string }>('submitFeedback'),
   voteFeedback: fn<{ id: string }, { ok: true; voted: boolean }>('voteFeedback'),
 }

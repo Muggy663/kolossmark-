@@ -1,0 +1,151 @@
+<script setup lang="ts">
+// 3D-Ebene der Sternenkarte (Three.js): Sterne, Nebel, Sonne, Planeten und Kolosse als beleuchtete Körper.
+// Die 2D-Karte liegt transparent darüber (Bahnen, Namen, Flotten). Gesteuert über render() aus StarMap.
+import { onBeforeUnmount, onMounted, ref } from 'vue'
+import * as THREE from 'three'
+
+export interface MapBody { id: string; x: number; y: number; ang: number; size: number; hue: number; kind: 'me' | 'ally' | 'wild' | 'boss' | 'player' | 'swarm'; sel: boolean }
+export interface MapFrame { w: number; h: number; camX: number; camY: number; zoom: number; planets: { id: string; x: number; y: number; r: number; color: string }[]; bodies: MapBody[] }
+
+const emit = defineEmits<{ failed: [] }>()
+const host = ref<HTMLDivElement | null>(null)
+let renderer: THREE.WebGLRenderer | null = null
+let scene: THREE.Scene, camera: THREE.OrthographicCamera, starLayer: THREE.Group, nebLayer: THREE.Group
+const planetMeshes = new Map<string, THREE.Mesh>()
+const bodyMeshes = new Map<string, THREE.Group>()
+let bodyGeo: THREE.BufferGeometry, finGeo: THREE.BufferGeometry, glowTex: THREE.Texture
+
+/** Weicher runder Leuchtfleck als Textur. */
+function makeGlow() {
+  const c = document.createElement('canvas'); c.width = c.height = 128
+  const g = c.getContext('2d')!
+  const r = g.createRadialGradient(64, 64, 0, 64, 64, 64)
+  r.addColorStop(0, 'rgba(255,255,255,1)'); r.addColorStop(0.25, 'rgba(255,255,255,0.45)'); r.addColorStop(1, 'rgba(255,255,255,0)')
+  g.fillStyle = r; g.fillRect(0, 0, 128, 128)
+  return new THREE.CanvasTexture(c)
+}
+const sprite = (color: THREE.ColorRepresentation, size: number, opacity = 1) => {
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color, transparent: true, opacity, depthWrite: false, blending: THREE.AdditiveBlending }))
+  s.scale.set(size, size, 1); return s
+}
+
+function makeBodyGeo() {
+  // Walkörper entlang x, flach in z (Kamera blickt von oben)
+  const g = new THREE.SphereGeometry(1, 32, 16)
+  const pos = g.attributes.position as THREE.BufferAttribute
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i) * 2.4, y = pos.getY(i) * 0.8, z = pos.getZ(i) * 0.6
+    const k = x < 0 ? 1 + (x / 2.4) * 0.6 : 1 - (x / 2.4) ** 4 * 0.2
+    pos.setXYZ(i, x, y * k, z * k)
+  }
+  g.computeVertexNormals()
+  return g
+}
+
+function bodyFor(b: MapBody): THREE.Group {
+  let grp = bodyMeshes.get(b.id)
+  if (grp) return grp
+  grp = new THREE.Group()
+  const base = new THREE.Color().setHSL(b.hue / 360, b.kind === 'wild' ? 0.25 : 0.55, b.kind === 'wild' ? 0.32 : 0.45)
+  const mat = new THREE.MeshStandardMaterial({ color: base, roughness: 0.45, metalness: 0.2, emissive: new THREE.Color().setHSL(b.hue / 360, 0.8, 0.12), emissiveIntensity: 0.8 })
+  const body = new THREE.Mesh(bodyGeo, mat); grp.add(body)
+  const tail = new THREE.Mesh(finGeo, mat); tail.position.x = -2.55; tail.rotation.z = Math.PI / 2; tail.scale.set(1, 1, 0.25); grp.add(tail)
+  for (const s of [1, -1]) { const f = new THREE.Mesh(finGeo, mat); f.scale.set(0.6, 0.7, 0.2); f.position.set(0.3, s * 0.85, 0); f.rotation.z = s * 2.3; grp.add(f) }
+  const glowCol = b.kind === 'me' ? 0xffd76a : b.kind === 'ally' ? 0x7dffb0 : b.kind === 'boss' ? 0xff7a30 : b.kind === 'swarm' ? 0xff3ad0 : new THREE.Color().setHSL(b.hue / 360, 0.9, 0.6).getHex()
+  const halo = sprite(glowCol, 7, b.kind === 'wild' ? 0.25 : 0.55); halo.position.z = -1; grp.add(halo)
+  grp.userData.halo = halo
+  grp.userData.mat = mat
+  scene.add(grp); bodyMeshes.set(b.id, grp)
+  return grp
+}
+
+function planetFor(p: MapFrame['planets'][number]) {
+  let m = planetMeshes.get(p.id)
+  if (m) return m
+  m = new THREE.Mesh(new THREE.SphereGeometry(1, 40, 24), new THREE.MeshStandardMaterial({ color: p.color, roughness: 0.75, metalness: 0.05 }))
+  const atm = sprite(p.color, 3.4, 0.35); atm.position.z = -0.5; m.add(atm)
+  scene.add(m); planetMeshes.set(p.id, m)
+  return m
+}
+
+/** Ein Bild zeichnen. Wird von der 2D-Karte jedes Frame aufgerufen. */
+function render(f: MapFrame) {
+  if (!renderer) return
+  const dpr = Math.min(window.devicePixelRatio || 1, 2)
+  const size = renderer.getSize(new THREE.Vector2())
+  if (size.x !== f.w || size.y !== f.h) { renderer.setPixelRatio(dpr); renderer.setSize(f.w, f.h, false) }
+  // Orthografische Kamera exakt wie die 2D-Karte (y nach unten → in 3D gespiegelt)
+  const hw = f.w / 2 / f.zoom, hh = f.h / 2 / f.zoom
+  camera.left = f.camX - hw; camera.right = f.camX + hw; camera.top = -f.camY + hh; camera.bottom = -f.camY - hh
+  camera.updateProjectionMatrix()
+  const t = performance.now()
+  // Sterne und Nebel mit Parallaxe (wandern langsamer als die Karte)
+  starLayer.position.set(f.camX * 0.7, -f.camY * 0.7, -400); starLayer.scale.setScalar(1 / Math.pow(f.zoom, 0.7))
+  nebLayer.position.set(f.camX * 0.85, -f.camY * 0.85, -300); nebLayer.scale.setScalar(1 / Math.pow(f.zoom, 0.75))
+  nebLayer.rotation.z = t / 400000
+  for (const p of f.planets) {
+    const m = planetFor(p)
+    m.position.set(p.x, -p.y, 0); m.scale.setScalar(p.r); m.rotation.y = t / 6000; m.rotation.x = 0.4
+  }
+  const seen = new Set<string>()
+  for (const b of f.bodies) {
+    seen.add(b.id)
+    const g = bodyFor(b)
+    const s = b.size
+    g.visible = true
+    g.position.set(b.x, -b.y, 2)
+    g.rotation.set(Math.sin(t / 900 + b.size) * 0.25, 0, -b.ang)   // leichtes Rollen beim Schwimmen
+    g.scale.setScalar(s)
+    const halo = g.userData.halo as THREE.Sprite
+    halo.material.opacity = (b.sel ? 0.9 : b.kind === 'wild' ? 0.22 : 0.5) * (0.85 + 0.15 * Math.sin(t / 700 + s))
+  }
+  for (const [id, g] of bodyMeshes) if (!seen.has(id)) g.visible = false
+  renderer.render(scene, camera)
+}
+defineExpose({ render })
+
+onMounted(() => {
+  try { renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false, powerPreference: 'low-power' }) } catch { emit('failed'); return }
+  renderer.outputColorSpace = THREE.SRGBColorSpace
+  renderer.toneMapping = THREE.ACESFilmicToneMapping
+  renderer.domElement.style.width = '100%'; renderer.domElement.style.height = '100%'
+  host.value!.appendChild(renderer.domElement)
+  scene = new THREE.Scene(); scene.background = new THREE.Color(0x03040c)
+  camera = new THREE.OrthographicCamera(-1, 1, 1, -1, -2000, 2000); camera.position.z = 1000
+  glowTex = makeGlow(); bodyGeo = makeBodyGeo(); finGeo = new THREE.ConeGeometry(0.5, 1.1, 3)
+  // Licht: die Sonne in der Mitte beleuchtet alles von innen, dazu etwas Umgebungslicht und Licht von oben
+  scene.add(new THREE.AmbientLight(0x404a80, 0.55))
+  const sunLight = new THREE.PointLight(0xffe0b0, 3.2, 0, 0); sunLight.position.set(0, 0, 60); scene.add(sunLight)
+  const top = new THREE.DirectionalLight(0x9fb4ff, 0.6); top.position.set(0.3, 0.5, 1); scene.add(top)
+  // Sonne mit mehrlagiger Korona
+  const sun = new THREE.Mesh(new THREE.SphereGeometry(34, 48, 32), new THREE.MeshBasicMaterial({ color: 0xfff2d8 }))
+  scene.add(sun)
+  for (const [c, s, o] of [[0xffd08a, 180, 0.9], [0xff9a40, 420, 0.45], [0xff6a30, 900, 0.18]] as const) scene.add(sprite(c, s, o))
+  // Sterne in Tiefe
+  starLayer = new THREE.Group(); scene.add(starLayer)
+  for (const [n, sz, col] of [[1400, 2.2, 0xdfe8ff], [500, 3.4, 0xffe9c4], [300, 4.4, 0xc4fff0]] as const) {
+    const pts = new Float32Array(n * 3)
+    for (let i = 0; i < n; i++) pts.set([(Math.random() - 0.5) * 6000, (Math.random() - 0.5) * 6000, -Math.random() * 300], i * 3)
+    const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(pts, 3))
+    starLayer.add(new THREE.Points(geo, new THREE.PointsMaterial({ color: col, size: sz, sizeAttenuation: false, transparent: true, opacity: 0.85, map: glowTex, depthWrite: false, blending: THREE.AdditiveBlending })))
+  }
+  // Nebelschleier
+  nebLayer = new THREE.Group(); scene.add(nebLayer)
+  for (const [x, y, s, c, o] of [[-900, 500, 2600, 0x5a2aaa, 0.35], [1100, -700, 2400, 0x1a5aaa, 0.3], [300, 1200, 1800, 0xaa2a7a, 0.22], [-1300, -1100, 2000, 0x2a8a9a, 0.2]] as const) {
+    const sp = sprite(c, s, o); sp.position.set(x, y, 0); nebLayer.add(sp)
+  }
+})
+onBeforeUnmount(() => {
+  scene?.traverse((o) => { const m = o as THREE.Mesh; m.geometry?.dispose(); const mat = m.material as THREE.Material | THREE.Material[] | undefined; (Array.isArray(mat) ? mat : mat ? [mat] : []).forEach((x) => x.dispose()) })
+  renderer?.dispose(); renderer?.domElement.remove(); renderer = null
+})
+</script>
+
+<template>
+  <div ref="host" class="map3d" />
+</template>
+
+<style scoped>
+/* Unter allem anderen in der Karte (negativer z-index innerhalb des Karten-Stapels) */
+.map3d { position: absolute; inset: 0; pointer-events: none; z-index: -1; }
+</style>

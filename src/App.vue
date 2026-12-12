@@ -39,7 +39,7 @@ import BasePanel from './components/BasePanel.vue'
 import AttackPanel from './components/AttackPanel.vue'
 import DefendPanel from './components/DefendPanel.vue'
 import MiniGame from './components/MiniGame.vue'
-import { playsLeft, type MinigameState } from './shared/minigame'
+import { playsLeft, gameOfDay, type MinigameState } from './shared/minigame'
 import { dayOf } from './shared/daily'
 import BattleReplay from './components/BattleReplay.vue'
 
@@ -83,6 +83,7 @@ const community = ref(false)
 const ranking = ref(false)
 const moreOpen = ref(false)
 const miniOpen = ref(false)
+const todayGame = computed(() => gameOfDay(dayOf(now.value)))
 const gamesLeft = computed(() => playsLeft((player.value as { minigame?: MinigameState } | null)?.minigame, dayOf(now.value)))
 // Menü schließen, wenn außerhalb getippt wird
 window.addEventListener('pointerdown', (e) => {
@@ -276,6 +277,7 @@ watch(() => reports.value.map((r) => r.id).join(), (ids, old) => {
   for (const r of reports.value.filter((x) => !before.has(x.id)).slice(0, 3)) {
     if (r.kind === 'scout') toast(r.intel?.level ? '🛰 Spionagebericht' : '🛰 Drohnen abgefangen', `${r.defenderName} – siehe Tab „Berichte“`, r.intel?.level ? 'info' : 'warn', 5000)
     else if (r.kind === 'expedition') toast('🌌 Expedition zurückgemeldet', r.text ?? '', 'info', 5000)
+    else if (r.kind === 'market') toast('⚖ Verkauft!', `${r.attackerName} hat dein Marktangebot angenommen.`, 'success', 6000)
     else if (r.kind === 'scouted') toast('👁 Du wurdest ausspioniert', `${r.attackerName} hat Drohnen geschickt.`, 'warn', 5000)
   }
 })
@@ -321,7 +323,7 @@ onBeforeUnmount(() => { stopAuth(); stopListeners(); unsubHerd(); clearInterval(
     ref="mapRef" :panel-open="showBase" @select="onSelect">
     <template #toolbar>
       <button :class="['tb', { on: showBase }]" title="Basis" @click="showBase = !showBase"><Building2 :size="16" /><span class="lbl">Basis</span></button>
-      <button class="tb game" :title="`Splitterjagd – Minispiel für die Wartezeit (noch ${gamesLeft} Runden heute)`" @click="miniOpen = true"><Sparkles :size="16" /><span class="lbl">Splitterjagd</span><span v-if="gamesLeft > 0" class="gbadge">{{ gamesLeft }}</span></button>
+      <button class="tb game" :title="`Minispiel des Tages: ${todayGame.name} (noch ${gamesLeft} Runden heute)`" @click="miniOpen = true"><Sparkles :size="16" /><span class="lbl">{{ todayGame.name }}</span><span v-if="gamesLeft > 0" class="gbadge">{{ gamesLeft }}</span></button>
       <span v-if="nextIncoming" class="alarm" @click="showBase = true"><Siren :size="14" /> {{ fmtDur(nextIncoming.arriveAt - now) }}</span>
       <span v-if="syncError" class="err small">{{ syncError }}</span>
       <span class="grow" />

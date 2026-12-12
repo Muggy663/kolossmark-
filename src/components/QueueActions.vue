@@ -4,7 +4,8 @@ import { api, errMsg } from '../firebase'
 import { toast } from '../toast'
 import { sfx } from '../sound'
 
-const props = defineProps<{ kind: 'build' | 'build2' | 'research' | 'research2' | 'units'; index?: number; cost?: number; chronit: number; speed?: boolean; refund?: number }>()
+// Hinweis: Boolean-Props sind in Vue ohne Vorgabe „false“ – deshalb ausdrücklich true als Standard
+const props = withDefaults(defineProps<{ kind: 'build' | 'build2' | 'research' | 'research2' | 'units'; index?: number; cost?: number; chronit: number; speed?: boolean; refund?: number }>(), { speed: true })
 const busy = ref(false)
 const confirm = ref(false)
 const error = ref('')
@@ -30,7 +31,7 @@ async function cancel() {
 <template>
   <div class="qa">
     <button v-if="props.speed !== false && cost" class="sp" :disabled="busy || chronit < cost" :title="chronit < cost ? `Du hast ${chronit} Chronit` : 'Sofort fertigstellen'" @click="doSpeed">
-      ⧗ Sofort <b>{{ cost }}</b>
+      ⚡ Sofort fertig · <b>{{ cost }} ⧗</b>
     </button>
     <button class="cx" :class="{ sure: confirm }" :disabled="busy" @click="cancel">{{ confirm ? `Abbrechen? +${Math.round((refund ?? 0) * 100)} % zurück` : '✕' }}</button>
     <span v-if="error" class="err">{{ error }}</span>
@@ -39,7 +40,8 @@ async function cancel() {
 
 <style scoped>
 .qa { display: flex; gap: 5px; align-items: center; margin-top: 6px; flex-wrap: wrap; }
-.qa button { padding: 3px 9px; font-size: 12px; border-radius: 7px; }
+.qa button { padding: 5px 10px; font-size: 12px; border-radius: 9px; }
+.sp { flex: 1; font-weight: 600; }
 .sp { border-color: rgba(120, 220, 255, 0.7) !important; color: #c8f3ff !important;
   background: linear-gradient(90deg, rgba(40, 120, 200, 0.45), rgba(80, 60, 200, 0.45)) !important; }
 .sp b { margin-left: 3px; }

@@ -35,6 +35,11 @@ Minispiel Splitterjagd (`minigame.ts`), Planeten-Besonderheiten (`planets.ts`), 
 Kolonien (`colonies.ts`, `tameColossus`, `upgradeColony`; Feld `colonies` im Spielstand, `wildWins`, `world/seraph7/wild/{id}.tamedBy`),
 Spielermarkt (`market.ts`, Sammlung `market`, Treuhand, Preisgrenzen 40–250 % des Grundwerts), zweiter Forschungsplatz, Splitterjagd-Bestenliste (`minigameTop/{tag}`).
 
+## Neu in v0.15
+Map3D (Three.js-Ebene unter der 2D-Karte, orthografisch synchron), Herden-Mutterschiff (`herds.ts` mother*, `buildMothership`),
+Relikte (`relics.ts`, Fragmente `frag:relikt:n`, `completeRelic`), Auktionen (`bidOffer`, `marketSettle` alle 10 min),
+15 Minispiele (`MINIGAMES`, `gameOfDay`), Flug beschleunigen (`speedUpFleet`, nicht gegen Spieler), Berichte löschen (`deleteReports`, `reportsCleanup` 48 h).
+
 ## Roadmap (Stand v0.13)
 1. ~~**Kolosse zähmen (Kolonien)**~~ – Grundversion in v0.14 (Produktion + Ausbau). Offen: eigene Gebäude/Flotten je Kolonie, Kolonie als Startpunkt. Plan: wilder Koloss nach 3 Siegen + „Zähmungskern“ (Urkern + 10 Splitter)
    übernehmen; `players/{uid}/colonies/{id}` mit eigenem PlayerState; Umschalter im Basisfenster; Anzahl durch Kolossherz-Rang begrenzt.

@@ -16,6 +16,7 @@ import { totalHint, herdProjects } from '../away'
 import { SWARM_ID, SWARM_MAX_WAVES, swarmArmy, swarmReward } from '../shared/swarm'
 import { TAME_WINS, TAME_COST, colonySlots } from '../shared/colonies'
 import { herdSpeedMult } from '../shared/herds'
+import { relicSpeed } from '../shared/relics'
 
 const props = defineProps<{
   target: Colossus; home: Colossus; live: PlayerState; now: number
@@ -46,7 +47,7 @@ const sel = computed<Ships>(() => {
   return s
 })
 const total = computed(() => SHIP_KEYS.reduce((s, k) => s + sel.value[k], 0))
-const sMult = computed(() => fleetSpeedMult(props.live.genes, mode.value === 'scout') * herdSpeedMult(herdProjects.value))
+const sMult = computed(() => fleetSpeedMult(props.live.genes, mode.value === 'scout') * herdSpeedMult(herdProjects.value) * relicSpeed(props.live.relics))
 const speed = computed(() => Math.round(fleetSpeed(sel.value) * sMult.value))
 const plan = computed(() => total.value ? planFlight(props.home, props.target, sel.value, props.now, sMult.value) : null)
 

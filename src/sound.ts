@@ -48,7 +48,8 @@ export function sfx(kind: Sfx) {
   try {
     switch (kind) {
       case 'click': tone(880, 0.06, { type: 'triangle', vol: 0.12 }); break
-      case 'build': tone(220, 0.35, { type: 'sawtooth', to: 660, vol: 0.12 }); noise(0.25, 0.08, 0.05, 2500); break
+      // Ausbau: heller, aufsteigender Kristallklang mit sanftem Nachhall (kein Rauschen mehr)
+      case 'build': [392, 587, 784, 1175].forEach((f, i) => tone(f, 0.55 - i * 0.08, { type: 'sine', at: i * 0.06, vol: 0.14 - i * 0.02, attack: 0.02 })); tone(1568, 0.8, { type: 'triangle', at: 0.22, vol: 0.05, attack: 0.05 }); break
       case 'done': [523, 659, 784].forEach((f, i) => tone(f, 0.4, { type: 'triangle', at: i * 0.08, vol: 0.18 })); break
       case 'reward': [523, 659, 784, 1046, 1318].forEach((f, i) => tone(f, 0.6, { type: 'sine', at: i * 0.07, vol: 0.2 })); tone(2093, 0.9, { at: 0.35, vol: 0.06 }); break
       case 'alarm': for (let i = 0; i < 3; i++) tone(440, 0.18, { type: 'square', at: i * 0.28, to: 330, vol: 0.12 }); break

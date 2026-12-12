@@ -6,6 +6,7 @@ import {
   HERD_COST, HERD_MAX_MEMBERS, HERD_NAME_RE, HERD_TAG_RE, HERD_DESC_MAX, roleOf, type Herd,
   HERD_PROJECTS, HERD_PROJECT_KEYS, HERD_PROJECT_MAX, HERD_LOG_MAX, DONATE_MAX, herdProjectCost,
   type HerdProjectKey, type HerdRes, type HerdLogEntry,
+  MOTHER_MAX, motherCost, motherPending,
 } from '../../src/shared/herds'
 import { db, herdRef, playerRef, colossusRef, requireAuth, stateFields, loadPlayer, checkSession, type PlayerDoc } from './common'
 
@@ -270,7 +271,14 @@ function parseRes(raw: unknown): HerdRes {
 function pushLog(h: Herd, text: string, now: number): HerdLogEntry[] {
   return [{ at: now, text }, ...(h.log ?? [])].slice(0, HERD_LOG_MAX)
 }
-const treasuryOf = (h: Herd): HerdRes => ({ erz: 0, kristall: 0, plasma: 0, ...(h.treasury ?? {}) })
+/** Herdenschatz inklusive der seit dem letzten Abholen angefallenen Mutterschiff-Produktion. */
+const treasuryOf = (h: Herd, now = Date.now()): HerdRes => {
+  const tr = { erz: 0, kristall: 0, plasma: 0, ...(h.treasury ?? {}) }
+  const p = motherPending(h.mothership, now)
+  for (const k of RESOURCE_KEYS) tr[k] += p[k]
+  return tr
+}
+const motherAfter = (h: Herd, now: number) => h.mothership ? { ...h.mothership, lastCollect: now } : null
 
 /** Rohstoffe in den Herdenschatz spenden. */
 export const donateToHerd = onCall(async (req) => {
@@ -282,10 +290,10 @@ export const donateToHerd = onCall(async (req) => {
     if (!doc.herdId) throw new HttpsError('failed-precondition', 'Du bist in keiner Herde.')
     const h = await getHerd(tx, doc.herdId)
     if (RESOURCE_KEYS.some((k) => state.res[k] < give[k])) throw new HttpsError('failed-precondition', 'So viel hast du nicht.')
-    const tr = treasuryOf(h)
+    const tr = treasuryOf(h, now)
     for (const k of RESOURCE_KEYS) { state.res[k] -= give[k]; tr[k] += give[k] }
     tx.update(playerRef(uid), { ...stateFields(state), 'stats.donated': FieldValue.increment(give.erz + give.kristall + give.plasma) })
-    tx.update(herdRef(h.id), { treasury: tr, log: pushLog(h, `${doc.name} spendet ${resText(give)}`, now) })
+    tx.update(herdRef(h.id), { treasury: tr, mothership: motherAfter(h, now), log: pushLog(h, `${doc.name} spendet ${resText(give)}`, now) })
   })
   return { ok: true }
 })
@@ -306,12 +314,12 @@ export const buyHerdProject = onCall(async (req) => {
     const lv = h.projects?.[key] ?? 0
     if (lv >= HERD_PROJECT_MAX) throw new HttpsError('failed-precondition', 'Dieses Projekt ist vollendet.')
     const cost = herdProjectCost(key, lv)
-    const tr = treasuryOf(h)
+    const tr = treasuryOf(h, now)
     if (RESOURCE_KEYS.some((k) => tr[k] < cost[k])) throw new HttpsError('failed-precondition', `Im Herdenschatz fehlt etwas. Nötig: ${resText(cost)}.`)
     for (const k of RESOURCE_KEYS) tr[k] -= cost[k]
     level = lv + 1
     tx.update(herdRef(h.id), {
-      treasury: tr, [`projects.${key}`]: level,
+      treasury: tr, mothership: motherAfter(h, now), [`projects.${key}`]: level,
       log: pushLog(h, `${doc.name} vollendet ${HERD_PROJECTS[key].name} Stufe ${level}`, now),
     })
   })
@@ -333,7 +341,7 @@ export const grantFromHerd = onCall(async (req) => {
     if (!h.members.includes(to)) throw new HttpsError('invalid-argument', 'Ungültiges Mitglied.')
     if (to === uid) throw new HttpsError('invalid-argument', 'Der Anführer kann sich nicht selbst auszahlen.')
     const target = await loadPlayer(tx, to, now)
-    const tr = treasuryOf(h)
+    const tr = treasuryOf(h, now)
     if (RESOURCE_KEYS.some((k) => tr[k] < give[k])) throw new HttpsError('failed-precondition', 'So viel liegt nicht im Herdenschatz.')
     // Auszahlungen nur bis zur Lagergrenze des Empfängers (kein Umweg zum Verschieben großer Mengen)
     const cap = capacity(target.state.buildings.lager)
@@ -345,7 +353,33 @@ export const grantFromHerd = onCall(async (req) => {
     const donated = ((target.doc as PlayerDoc & { stats?: { donated?: number } }).stats?.donated ?? 0)
     const total = give.erz + give.kristall + give.plasma
     tx.update(playerRef(to), { ...stateFields(target.state), 'stats.donated': Math.max(0, donated - total) })
-    tx.update(herdRef(h.id), { treasury: tr, log: pushLog(h, `${doc.name} zahlt ${h.memberNames[to] ?? 'einem Mitglied'} ${resText(give)} aus`, now) })
+    tx.update(herdRef(h.id), { treasury: tr, mothership: motherAfter(h, now), log: pushLog(h, `${doc.name} zahlt ${h.memberNames[to] ?? 'einem Mitglied'} ${resText(give)} aus`, now) })
   })
   return { ok: true }
+})
+
+/** Anführer oder Offiziere bauen das Herden-Mutterschiff aus dem Schatz (Bau = Stufe 1). */
+export const buildMothership = onCall(async (req) => {
+  const uid = requireAuth(req)
+  let level = 0
+  await db.runTransaction(async (tx) => {
+    const now = Date.now()
+    const doc = (await tx.get(playerRef(uid))).data() as PlayerDoc | undefined
+    if (!doc?.herdId) throw new HttpsError('failed-precondition', 'Du bist in keiner Herde.')
+    checkSession(doc, req)
+    const h = await getHerd(tx, doc.herdId)
+    if (roleOf(h, uid) === 'member') throw new HttpsError('permission-denied', 'Nur Anführer und Offiziere bauen das Mutterschiff.')
+    const lv = h.mothership?.level ?? 0
+    if (lv >= MOTHER_MAX) throw new HttpsError('failed-precondition', 'Das Mutterschiff ist voll ausgebaut.')
+    const cost = motherCost(lv + 1)
+    const tr = treasuryOf(h, now)
+    if (RESOURCE_KEYS.some((k) => tr[k] < cost[k])) throw new HttpsError('failed-precondition', `Im Herdenschatz fehlt etwas. Nötig: ${resText(cost)}.`)
+    for (const k of RESOURCE_KEYS) tr[k] -= cost[k]
+    level = lv + 1
+    tx.update(herdRef(h.id), {
+      treasury: tr, mothership: { level, lastCollect: now },
+      log: pushLog(h, lv ? `${doc.name} baut das Mutterschiff auf Stufe ${level} aus` : `${doc.name} lässt das Herden-Mutterschiff erwachen!`, now),
+    })
+  })
+  return { ok: true, level }
 })

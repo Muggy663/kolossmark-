@@ -34,7 +34,7 @@ export interface Fleet {
 
 export interface Report {
   id: string
-  kind?: 'battle' | 'scout' | 'scouted' | 'expedition'
+  kind?: 'battle' | 'scout' | 'scouted' | 'expedition' | 'market' | 'blocked'
   participants: string[]
   createdAt: number
   attackerName: string
@@ -48,6 +48,12 @@ export interface Report {
   boss?: { damage: number; healthAfter: number; killed?: boolean; reward?: Resources; share?: number; swarm?: boolean; wave?: number; chronit?: number } | null
   /** Vom Heilnest des Verteidigers reparierte Schiffe. */
   repaired?: Partial<Record<string, number>>
+  /** Marktverkauf */
+  give?: { key: string; amount: number }
+  want?: { key: string; amount: number }
+  got?: number
+  /** Gefundenes Relikt-Fragment */
+  fragment?: string
   /** Verbündete Verstärkungen im Kampf: Schiffe vorher/nachher. */
   allies?: { name: string; before: Partial<Record<string, number>>; after: Partial<Record<string, number>> }[]
   // Spionage

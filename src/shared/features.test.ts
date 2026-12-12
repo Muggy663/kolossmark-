@@ -248,3 +248,43 @@ describe('Kolonien, Markt, Forschungsplatz', () => {
     expect(c.research2?.gene).toBe('panzerhaut')
   })
 })
+
+describe('v0.15: Relikte, Auktionen, Mutterschiff, Minispiele', () => {
+  it('Fragmente: Zufall deterministisch, 6. Teil seltener', async () => {
+    const { rollFragment, parseFrag, hasAllPieces, fragKey } = await import('./relics')
+    expect(rollFragment('abc', 1)).toBe(rollFragment('abc', 1))
+    expect(rollFragment('abc', 0)).toBeNull()
+    let six = 0, n = 0
+    for (let i = 0; i < 2000; i++) { const f = rollFragment('s' + i, 1); if (f) { n++; if (parseFrag(f)!.n === 6) six++ } }
+    expect(six / n).toBeLessThan(0.14)
+    const frags: Record<string, number> = {}
+    for (let i = 1; i <= 6; i++) frags[fragKey('gesang', i)] = 1
+    expect(hasAllPieces(frags, 'gesang')).toBe(true)
+    expect(hasAllPieces(frags, 'urpanzer')).toBe(false)
+  })
+  it('Auktion: Mindestgebot steigt um 5 %', async () => {
+    const { nextMinBid, offerValid, isMarketKey } = await import('./market')
+    expect(nextMinBid({ auction: { minBid: 100, bid: null } })).toBe(100)
+    expect(nextMinBid({ auction: { minBid: 100, bid: { uid: 'x', name: 'X', amount: 200 } } })).toBe(211)
+    expect(isMarketKey('frag:gesang:3')).toBe(true)
+    expect(isMarketKey('frag:quatsch:3')).toBe(false)
+    expect(offerValid({ key: 'frag:gesang:1', amount: 1 }, { key: 'erz', amount: 3000 })).toBe(true)
+  })
+  it('Mutterschiff produziert in den Herdenschatz', async () => {
+    const { motherPending, motherOutput } = await import('./herds')
+    expect(motherPending({ level: 2, lastCollect: 0 }, 3_600_000).erz).toBe(motherOutput(2).erz)
+    expect(motherPending(null, 1e9).erz).toBe(0)
+    expect(motherPending({ level: 1, lastCollect: 0 }, 1e12).erz).toBe(motherOutput(1).erz * 72)
+  })
+  it('Jeden Tag ein anderes Minispiel, alle 15 kommen vor', async () => {
+    const { gameOfDay, MINIGAMES } = await import('./minigame')
+    expect(MINIGAMES.length).toBe(15)
+    const seen = new Set<string>()
+    for (let d = 0; d < 15; d++) {
+      const day = new Date(Date.UTC(2026, 11, 1 + d)).toISOString().slice(0, 10)
+      seen.add(gameOfDay(day).key)
+      if (d) expect(gameOfDay(day).key).not.toBe(gameOfDay(new Date(Date.UTC(2026, 11, d)).toISOString().slice(0, 10)).key)
+    }
+    expect(seen.size).toBe(15)
+  })
+})

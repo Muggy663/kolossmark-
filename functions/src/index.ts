@@ -3,7 +3,8 @@ import {
   BOSS_ID, BOSS_COLOSSUS, BOSS_RESPAWN_MS, effectiveBoss, isBossAlive, armyValue, bossHealth, bossReward,
   type BossState,
 } from '../../src/shared/boss'
-import { herdBreedMult, herdSpeedMult } from '../../src/shared/herds'
+import { herdBreedMult, herdSpeedMult, motherBossMult } from '../../src/shared/herds'
+import { relicSpeed, relicHull, rollFragment } from '../../src/shared/relics'
 import { eventAt, eventBreedMult, eventRaidCargoMult, eventSplitterMult } from '../../src/shared/events'
 import { SWARM_ID, SWARM_COLOSSUS, SWARM_MAX_WAVES, swarmArmy, swarmReward, swarmWins, type SwarmProgress } from '../../src/shared/swarm'
 import { hullMult, attackMult, shieldMult, cargoMult, fleetSpeedMult, scoutPower, GENE_KEYS, type GeneKey } from '../../src/shared/genome'
@@ -14,7 +15,7 @@ import * as logger from 'firebase-functions/logger'
 import { makePlayerColossus, colossusPos, dist, HOUR, WORLD_SEED, type Colossus, type Vec } from '../../src/shared/world'
 import {
   newPlayerState, startBuild, orderUnits, startResearch, BUILDING_KEYS, RESOURCE_KEYS, resolve, isOverloaded,
-  cancelBuild, cancelResearch, cancelUnits, speedUp, speedCost, repairedShips, buySlot2, SLOT2_COST, buyLab2, LAB2_COST, sonarRange, type SpeedKind,
+  cancelBuild, cancelResearch, cancelUnits, speedUp, speedCost, repairedShips, buySlot2, SLOT2_COST, buyLab2, LAB2_COST, sonarRange, chronitCost, type SpeedKind,
   type BuildingKey, type PlayerState, type Resources,
 } from '../../src/shared/economy'
 import {
@@ -47,6 +48,8 @@ export * from './admin'
 export * from './minigame'
 export * from './colonies'
 export * from './market'
+export * from './reports'
+export * from './relics'
 export * from './trade'
 export * from './protection'
 export { registerPush } from './push'
@@ -304,10 +307,10 @@ export const launchFleet = onCall(async (req) => {
       if (ships[k] > state.ships[k]) throw new HttpsError('failed-precondition', `Nicht genug ${UNITS[k].name}.`)
     }
     const droneOnly = SHIP_KEYS.every((k) => k === 'spaeher' || !ships[k])
-    const sMult = fleetSpeedMult(state.genes, droneOnly) * herdSpeedMult(herd?.projects)
+    const sMult = fleetSpeedMult(state.genes, droneOnly) * herdSpeedMult(herd?.projects) * relicSpeed(state.relics)
     const base = {
       owner: uid, ownerName: doc.name, ownerHerd: doc.herdId ?? null, ships, speedMult: sMult,
-      hullMult: hullMult(state.genes), attackMult: attackMult(state.genes), shieldMult: shieldMult(state.genes), cargoMult: cargoMult(state.genes), launchAt: now, status: 'outbound' as const,
+      hullMult: hullMult(state.genes) * relicHull(state.relics), attackMult: attackMult(state.genes), shieldMult: shieldMult(state.genes), cargoMult: cargoMult(state.genes), launchAt: now, status: 'outbound' as const,
       returnAt: null, loot: null, reportId: null, mission,
     }
     let fleet: FleetDoc
@@ -353,6 +356,8 @@ export const launchFleet = onCall(async (req) => {
         speed: plan.speed, arriveAt: plan.arriveAt, point: plan.point, nextAt: plan.arriveAt, ...(mission === 'defend' ? { hours } : {}) }
     }
 
+    // Herden-Mutterschiff stärkt Angriffe auf den Urkoloss
+    if (isBoss && herd?.mothership?.level) fleet.attackMult = (fleet.attackMult ?? 1) * motherBossMult(herd.mothership.level)
     for (const k of SHIP_KEYS) state.ships[k] -= ships[k]
     tx.set(fleetRef, fleet)
     const update: { [k: string]: object | number | null } = stateFields(state)
@@ -516,6 +521,35 @@ export const recallFleet = onCall(async (req) => {
   return { ok: true }
 })
 
+/** Flug mit Chronit beschleunigen (1 Chronit je 5 Minuten Restflug). Angriffe auf Spieler sind ausgenommen. */
+export const speedUpFleet = onCall(async (req) => {
+  const uid = requireAuth(req)
+  const id = String(req.data?.fleetId ?? '')
+  let paid = 0
+  await db.runTransaction(async (tx) => {
+    const now = Date.now()
+    const s = await tx.get(fleets.doc(id))
+    const f = s.data() as FleetDoc | undefined
+    if (!f || f.owner !== uid) throw new HttpsError('not-found', 'Flotte nicht gefunden.')
+    if (f.status === 'stationed') throw new HttpsError('failed-precondition', 'Stationierte Verstärkungen fliegen gerade nicht.')
+    if (f.status === 'outbound' && f.targetKind === 'player' && f.mission !== 'defend') {
+      throw new HttpsError('failed-precondition', 'Angriffe und Spionage gegen Spieler lassen sich nicht beschleunigen – der Verteidiger braucht seine Vorwarnzeit.')
+    }
+    const remaining = f.nextAt - now
+    if (remaining <= 1000) throw new HttpsError('failed-precondition', 'Die Flotte ist gleich da.')
+    const { doc, state } = await loadPlayer(tx, uid, now, req)
+    void doc
+    paid = chronitCost(remaining)
+    if (state.chronit < paid) throw new HttpsError('failed-precondition', `Dafür brauchst du ${paid} Chronit.`)
+    state.chronit -= paid
+    tx.update(playerRef(uid), stateFields(state))
+    if (f.status === 'returning') tx.update(s.ref, { returnAt: now, nextAt: now })
+    else tx.update(s.ref, { arriveAt: now, nextAt: now })
+  })
+  await processFleet(id)
+  return { ok: true, paid }
+})
+
 /** Expedition auswerten. */
 async function resolveExpedition(tx: Transaction, ref: FirebaseFirestore.DocumentReference, fleetId: string, f: FleetDoc, now: number, out: Push[]) {
   const home = (await tx.get(colossusRef(f.owner))).data() as Colossus | undefined
@@ -532,11 +566,14 @@ async function resolveExpedition(tx: Transaction, ref: FirebaseFirestore.Documen
   if (o.kind === 'delay') extraMs = o.extraH * HOUR
   if (o.kind === 'void') ships = emptyShips()
 
+  // Relikt-Fragment aus der Leere (40 %, nicht im Strudel)
+  const expFrag = o.kind !== 'void' ? rollFragment(fleetId, 0.4) : null
+  if (expFrag) tx.set(playerRef(f.owner), { fragments: { [expFrag]: FieldValue.increment(1) } }, { merge: true })
   const reportRef = reports.doc()
   tx.set(reportRef, {
     kind: 'expedition', participants: [f.owner], createdAt: f.arriveAt, attackerName: f.ownerName,
     defenderName: f.targetName, targetKind: 'void', outcome: o, text: OUTCOME_TEXT[o.kind],
-    shipsBefore: f.ships, shipsAfter: ships, hours: f.hours ?? 1,
+    shipsBefore: f.ships, shipsAfter: ships, hours: f.hours ?? 1, ...(expFrag ? { fragment: expFrag } : {}),
   })
   tx.set(playerRef(f.owner), { stats: { expeditions: FieldValue.increment(1) } }, { merge: true })
   tx.update(playerRef(f.owner), { daily: bumpDaily(attackerDoc?.daily, now, 'expeditions') })
@@ -584,6 +621,7 @@ async function processFleet(fleetId: string) {
     let defenderGoods: Partial<Goods> | null = null
     let repaired: Partial<Ships> = {}
     let swarmLoot: Resources | null = null
+    let fragment: string | null = null
     let swarmGoods: Partial<Goods> | null = null
     let guards: { ref: FirebaseFirestore.DocumentReference; f: FleetDoc; after: Partial<Ships> }[] = []
 
@@ -675,7 +713,7 @@ async function processFleet(fleetId: string) {
       defenderArmy = { ...ownArmy }
       for (const g of guards) for (const k of SHIP_KEYS) if (g.f.ships[k]) defenderArmy[k] = (defenderArmy[k] ?? 0) + g.f.ships[k]
       defenderRes = d.state.res
-      defenderHull = hullMult(d.state.genes)
+      defenderHull = hullMult(d.state.genes) * relicHull(d.state.relics)
       defenderAttack = attackMult(d.state.genes)
       defenderShield = shieldMult(d.state.genes)
       applyDefender = (end, rebuilt, loot, winner) => {
@@ -730,7 +768,10 @@ async function processFleet(fleetId: string) {
       tx.set(playerRef(f.owner), {
         stats: { battles: FieldValue.increment(1), ...(statKey ? { [statKey]: FieldValue.increment(1) } : {}) },
       }, { merge: true })
+      // Relikt-Fragment: 35 % bei Siegen über wilde Kolosse, 60 % bei Piratenschwarm-Wellen
+      fragment = won && (f.targetKind === 'wild' || f.targetKind === 'swarm') ? rollFragment(fleetId, f.targetKind === 'swarm' ? 0.6 : 0.35) : null
       if (won && f.targetKind === 'wild') tx.set(playerRef(f.owner), { wildWins: { [f.target]: FieldValue.increment(1) } }, { merge: true })
+      if (fragment) tx.set(playerRef(f.owner), { fragments: { [fragment]: FieldValue.increment(1) } }, { merge: true })
       let daily = bumpDaily(attackerDoc?.daily, now, 'battles')
       if (statKey === 'raidsWon') daily = bumpDaily(daily, now, 'raids')
       if (statKey === 'bossHits') daily = bumpDaily(daily, now, 'boss')
@@ -753,6 +794,7 @@ async function processFleet(fleetId: string) {
       battle,
       loot,
       goods: goods ?? defenderGoods,
+      ...(fragment ? { fragment } : {}),
       boss: bossNote,
       ...(Object.keys(repaired).length ? { repaired } : {}),
       ...(guards.length ? { allies: guards.map((g) => ({ name: g.f.ownerName, before: g.f.ships, after: g.after })) } : {}),

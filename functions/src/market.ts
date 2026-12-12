@@ -1,83 +1,153 @@
-// Spielermarkt: Angebote einstellen, annehmen, zurückziehen. Alles in Transaktionen, Ware liegt treuhänderisch beim Angebot.
+// Spielermarkt: Festpreis, Auktionen mit Sofortkauf, Treuhand und automatische Abrechnung.
 import { onCall, HttpsError } from 'firebase-functions/v2/https'
-import { GOOD_KEYS, type GoodKey, type TradeKey } from '../../src/shared/frontier'
+import { onSchedule } from 'firebase-functions/v2/scheduler'
+import * as logger from 'firebase-functions/logger'
+import { GOOD_KEYS, type GoodKey } from '../../src/shared/frontier'
 import { RESOURCE_KEYS, type ResourceKey, type PlayerState } from '../../src/shared/economy'
+import { parseFrag } from '../../src/shared/relics'
 import {
-  MARKET_FEE, MARKET_HOURS, MARKET_MAX_AMOUNT, MARKET_MAX_OPEN, isTradeKey, offerValid, type MarketOffer,
+  MARKET_FEE, MARKET_HOURS, AUCTION_HOURS, MARKET_MAX_AMOUNT, MARKET_MAX_OPEN, MARKET_RATIO_MAX,
+  isMarketKey, offerValid, offerRatio, nextMinBid, marketLabel, type MarketOffer, type MarketSide,
 } from '../../src/shared/market'
 import { db, playerRef, requireAuth, stateFields, loadPlayer } from './common'
-import { sendPushes } from './push'
+import { sendPushes, type Push } from './push'
 
 const market = db.collection('market')
-const have = (s: PlayerState, k: TradeKey) => GOOD_KEYS.includes(k as GoodKey) ? s.goods[k as GoodKey] : s.res[k as ResourceKey]
-function add(s: PlayerState, k: TradeKey, n: number) {
-  if (GOOD_KEYS.includes(k as GoodKey)) s.goods[k as GoodKey] += n
+const reports = db.collection('reports')
+type Offer = Omit<MarketOffer, 'id'>
+
+function have(s: PlayerState, k: string): number {
+  if (parseFrag(k)) return s.fragments?.[k] ?? 0
+  return GOOD_KEYS.includes(k as GoodKey) ? s.goods[k as GoodKey] : s.res[k as ResourceKey]
+}
+function add(s: PlayerState, k: string, n: number) {
+  if (parseFrag(k)) s.fragments = { ...(s.fragments ?? {}), [k]: Math.max(0, (s.fragments?.[k] ?? 0) + n) }
+  else if (GOOD_KEYS.includes(k as GoodKey)) s.goods[k as GoodKey] += n
   else s.res[k as ResourceKey] += n
   for (const r of RESOURCE_KEYS) s.res[r] = Math.max(0, s.res[r])
 }
-function parseSide(raw: unknown): { key: TradeKey; amount: number } {
+function parseSide(raw: unknown): MarketSide {
   const o = (raw ?? {}) as Record<string, unknown>
   const key = String(o.key ?? '')
   const amount = Number(o.amount)
-  if (!isTradeKey(key)) throw new HttpsError('invalid-argument', 'Unbekannte Ware.')
+  if (!isMarketKey(key)) throw new HttpsError('invalid-argument', 'Unbekannte Ware.')
   if (!Number.isInteger(amount) || amount < 1 || amount > MARKET_MAX_AMOUNT) throw new HttpsError('invalid-argument', 'Ungültige Menge.')
   return { key, amount }
 }
+const sideText = (s: MarketSide) => `${s.amount.toLocaleString('de-DE')} ${marketLabel(s.key)}`
+const openOf = (d: object) => (d as { marketOpen?: number }).marketOpen ?? 0
 
-/** Angebot einstellen: Die angebotene Ware wird sofort abgezogen (Treuhand). */
+/** Angebot einstellen (Festpreis oder Auktion). Die angebotene Ware geht sofort in Treuhand. */
 export const createOffer = onCall(async (req) => {
   const uid = requireAuth(req)
   const give = parseSide(req.data?.give)
   const want = parseSide(req.data?.want)
-  if (!offerValid(give, want)) throw new HttpsError('invalid-argument', 'Das Verhältnis ist unrealistisch. Die Nomaden erlauben höchstens das 2,5-Fache bzw. 40 % des üblichen Werts.')
+  const minBid = req.data?.auction ? Number(req.data.auction.minBid) : 0
+  const hours = req.data?.auction ? Number(req.data.auction.hours ?? 24) : MARKET_HOURS
+  if (!offerValid(give, want)) throw new HttpsError('invalid-argument', 'Der Preis ist unrealistisch. Erlaubt sind 40 % bis 250 % des üblichen Werts.')
+  if (req.data?.auction) {
+    if (!AUCTION_HOURS.includes(hours)) throw new HttpsError('invalid-argument', 'Ungültige Auktionsdauer.')
+    if (!Number.isInteger(minBid) || minBid < 1 || minBid >= want.amount) throw new HttpsError('invalid-argument', 'Das Mindestgebot muss unter dem Sofortkaufpreis liegen.')
+    if (offerRatio(give, { key: want.key, amount: minBid }) > MARKET_RATIO_MAX) throw new HttpsError('invalid-argument', 'Mindestgebot zu hoch.')
+  }
   const ref = market.doc()
   let written: ReturnType<typeof stateFields> | null = null
   await db.runTransaction(async (tx) => {
     const now = Date.now()
     const { doc, state } = await loadPlayer(tx, uid, now, req)
-    const open = (doc as typeof doc & { marketOpen?: number }).marketOpen ?? 0
-    if (open >= MARKET_MAX_OPEN) throw new HttpsError('failed-precondition', `Höchstens ${MARKET_MAX_OPEN} offene Angebote.`)
+    if (openOf(doc) >= MARKET_MAX_OPEN) throw new HttpsError('failed-precondition', `Höchstens ${MARKET_MAX_OPEN} offene Angebote.`)
     if (have(state, give.key) < give.amount) throw new HttpsError('failed-precondition', 'Davon hast du nicht genug.')
     add(state, give.key, -give.amount)
-    const offer: Omit<MarketOffer, 'id'> = { seller: uid, sellerName: doc.name, give, want, createdAt: now, expiresAt: now + MARKET_HOURS * 3_600_000 }
+    const offer: Offer = {
+      seller: uid, sellerName: doc.name, give, want, createdAt: now, expiresAt: now + hours * 3_600_000,
+      auction: req.data?.auction ? { minBid, bid: null } : null,
+    }
     tx.set(ref, offer)
     written = stateFields(state)
-    tx.update(playerRef(uid), { ...written, marketOpen: open + 1 })
+    tx.update(playerRef(uid), { ...written, marketOpen: openOf(doc) + 1 })
   })
   return { ok: true, id: ref.id, state: written }
 })
 
-/** Angebot annehmen: Käufer zahlt den Gegenwert, Verkäufer erhält ihn abzüglich 5 % Nomadengebühr. */
+/** Sofortkauf (auch bei Auktionen). Ein bestehendes Höchstgebot wird zurückerstattet. */
 export const acceptOffer = onCall(async (req) => {
   const uid = requireAuth(req)
   const id = String(req.data?.id ?? '')
   let written: ReturnType<typeof stateFields> | null = null
-  let seller = '', title = ''
+  const pushes: Push[] = []
   await db.runTransaction(async (tx) => {
     const now = Date.now()
     const snap = await tx.get(market.doc(id))
     if (!snap.exists) throw new HttpsError('not-found', 'Das Angebot gibt es nicht mehr.')
-    const o = snap.data() as Omit<MarketOffer, 'id'>
-    if (o.seller === uid) throw new HttpsError('failed-precondition', 'Eigene Angebote kannst du nicht annehmen.')
+    const o = snap.data() as Offer
+    if (o.seller === uid) throw new HttpsError('failed-precondition', 'Eigene Angebote kannst du nicht kaufen.')
     if (o.expiresAt < now) throw new HttpsError('failed-precondition', 'Das Angebot ist abgelaufen.')
     const buyer = await loadPlayer(tx, uid, now, req)
     const sell = await loadPlayer(tx, o.seller, now)
-    if (have(buyer.state, o.want.key) < o.want.amount) throw new HttpsError('failed-precondition', 'Dir fehlt der Gegenwert.')
-    add(buyer.state, o.want.key, -o.want.amount)
+    const prevBid = o.auction?.bid && o.auction.bid.uid !== uid ? o.auction.bid : null
+    const prev = prevBid ? await loadPlayer(tx, prevBid.uid, now) : null
+    // Eigenes Gebot wird angerechnet
+    const own = o.auction?.bid?.uid === uid ? o.auction.bid.amount : 0
+    if (have(buyer.state, o.want.key) + own < o.want.amount) throw new HttpsError('failed-precondition', 'Dir fehlt der Kaufpreis.')
+    add(buyer.state, o.want.key, own - o.want.amount)
     add(buyer.state, o.give.key, o.give.amount)
     add(sell.state, o.want.key, Math.floor(o.want.amount * (1 - MARKET_FEE)))
     written = stateFields(buyer.state)
     tx.update(playerRef(uid), written)
-    const open = (sell.doc as typeof sell.doc & { marketOpen?: number }).marketOpen ?? 1
-    tx.update(playerRef(o.seller), { ...stateFields(sell.state), marketOpen: Math.max(0, open - 1) })
+    tx.update(playerRef(o.seller), { ...stateFields(sell.state), marketOpen: Math.max(0, openOf(sell.doc) - 1) })
+    if (prev && prevBid) {
+      add(prev.state, o.want.key, prevBid.amount)
+      tx.update(playerRef(prevBid.uid), stateFields(prev.state))
+      tx.set(reports.doc(), { kind: 'market', participants: [prevBid.uid], createdAt: now, attackerName: buyer.doc.name, defenderName: o.sellerName, give: o.give, want: o.want, text: `Jemand hat ${sideText(o.give)} sofort gekauft. Dein Gebot von ${prevBid.amount.toLocaleString('de-DE')} ${marketLabel(o.want.key)} kam zurück.` })
+    }
     tx.delete(snap.ref)
-    seller = o.seller; title = `${buyer.doc.name} hat dein Angebot angenommen`
+    tx.set(reports.doc(), { kind: 'market', participants: [o.seller], createdAt: now, attackerName: buyer.doc.name, defenderName: o.sellerName, give: o.give, want: o.want, got: Math.floor(o.want.amount * (1 - MARKET_FEE)) })
+    pushes.push({ uid: o.seller, title: '⚖ Verkauft!', body: `${buyer.doc.name} hat ${sideText(o.give)} gekauft`, tag: 'market' })
   })
-  if (seller) await sendPushes([{ uid: seller, title: '⚖ Handel auf dem Markt', body: title, tag: 'market' }])
+  await sendPushes(pushes)
   return { ok: true, state: written }
 })
 
-/** Eigenes Angebot zurückziehen: Die Ware kommt vollständig zurück. */
+/** Gebot abgeben. Das Gebot geht in Treuhand, das bisherige Höchstgebot wird zurückerstattet. */
+export const bidOffer = onCall(async (req) => {
+  const uid = requireAuth(req)
+  const id = String(req.data?.id ?? '')
+  const amount = Number(req.data?.amount)
+  if (!Number.isInteger(amount) || amount < 1 || amount > MARKET_MAX_AMOUNT) throw new HttpsError('invalid-argument', 'Ungültiges Gebot.')
+  let written: ReturnType<typeof stateFields> | null = null
+  const pushes: Push[] = []
+  await db.runTransaction(async (tx) => {
+    const now = Date.now()
+    const snap = await tx.get(market.doc(id))
+    if (!snap.exists) throw new HttpsError('not-found', 'Die Auktion gibt es nicht mehr.')
+    const o = snap.data() as Offer
+    if (!o.auction) throw new HttpsError('failed-precondition', 'Das ist keine Auktion – hier gilt der Festpreis.')
+    if (o.seller === uid) throw new HttpsError('failed-precondition', 'Auf eigene Auktionen kannst du nicht bieten.')
+    if (o.expiresAt < now) throw new HttpsError('failed-precondition', 'Die Auktion ist vorbei.')
+    if (amount < nextMinBid(o)) throw new HttpsError('failed-precondition', `Das Gebot muss mindestens ${nextMinBid(o).toLocaleString('de-DE')} betragen.`)
+    if (amount >= o.want.amount) throw new HttpsError('failed-precondition', 'So viel? Dann nimm lieber den Sofortkauf.')
+    const bidder = await loadPlayer(tx, uid, now, req)
+    const prevBid = o.auction.bid ?? null
+    const same = prevBid?.uid === uid
+    const prev = prevBid && !same ? await loadPlayer(tx, prevBid.uid, now) : null
+    const need = amount - (same ? prevBid!.amount : 0)
+    if (have(bidder.state, o.want.key) < need) throw new HttpsError('failed-precondition', 'So viel hast du nicht.')
+    add(bidder.state, o.want.key, -need)
+    written = stateFields(bidder.state)
+    tx.update(playerRef(uid), written)
+    if (prev && prevBid) {
+      add(prev.state, o.want.key, prevBid.amount)
+      tx.update(playerRef(prevBid.uid), stateFields(prev.state))
+      tx.set(reports.doc(), { kind: 'market', participants: [prevBid.uid], createdAt: now, attackerName: bidder.doc.name, defenderName: o.sellerName, give: o.give, want: o.want, text: `Du wurdest bei ${sideText(o.give)} überboten. Dein Gebot kam zurück.` })
+      pushes.push({ uid: prevBid.uid, title: '⚖ Überboten!', body: `${bidder.doc.name} bietet mehr für ${sideText(o.give)}`, tag: 'market' })
+    }
+    tx.update(snap.ref, { 'auction.bid': { uid, name: bidder.doc.name, amount } })
+  })
+  await sendPushes(pushes)
+  return { ok: true, state: written }
+})
+
+/** Eigenes Angebot zurückziehen (Auktionen nur ohne Gebot). Die Ware kommt vollständig zurück. */
 export const cancelOffer = onCall(async (req) => {
   const uid = requireAuth(req)
   const id = String(req.data?.id ?? '')
@@ -86,13 +156,51 @@ export const cancelOffer = onCall(async (req) => {
     const now = Date.now()
     const snap = await tx.get(market.doc(id))
     if (!snap.exists) throw new HttpsError('not-found', 'Das Angebot gibt es nicht mehr.')
-    const o = snap.data() as Omit<MarketOffer, 'id'>
+    const o = snap.data() as Offer
     if (o.seller !== uid) throw new HttpsError('permission-denied', 'Nur der Anbieter kann es zurückziehen.')
+    if (o.auction?.bid) throw new HttpsError('failed-precondition', 'Es gibt schon ein Gebot – die Auktion läuft bis zum Ende.')
     const { doc, state } = await loadPlayer(tx, uid, now, req)
     add(state, o.give.key, o.give.amount)
     written = stateFields(state)
-    tx.update(playerRef(uid), { ...written, marketOpen: Math.max(0, ((doc as typeof doc & { marketOpen?: number }).marketOpen ?? 1) - 1) })
+    tx.update(playerRef(uid), { ...written, marketOpen: Math.max(0, openOf(doc) - 1) })
     tx.delete(snap.ref)
   })
   return { ok: true, state: written }
+})
+
+/** Alle 10 Minuten: abgelaufene Angebote abrechnen (Auktion an Höchstbietenden, sonst Ware zurück). */
+export const marketSettle = onSchedule({ schedule: 'every 10 minutes', region: 'europe-west3' }, async () => {
+  const due = await market.where('expiresAt', '<', Date.now()).limit(100).get()
+  let n = 0
+  const pushes: Push[] = []
+  for (const d of due.docs) {
+    try {
+      await db.runTransaction(async (tx) => {
+        const now = Date.now()
+        const snap = await tx.get(d.ref)
+        if (!snap.exists) return
+        const o = snap.data() as Offer
+        const sell = await loadPlayer(tx, o.seller, now)
+        const bid = o.auction?.bid
+        const win = bid ? await loadPlayer(tx, bid.uid, now) : null
+        if (bid && win) {
+          add(win.state, o.give.key, o.give.amount)
+          add(sell.state, o.want.key, Math.floor(bid.amount * (1 - MARKET_FEE)))
+          tx.update(playerRef(bid.uid), stateFields(win.state))
+          tx.set(reports.doc(), { kind: 'market', participants: [bid.uid], createdAt: now, attackerName: bid.name, defenderName: o.sellerName, give: o.give, want: { key: o.want.key, amount: bid.amount }, text: `Auktion gewonnen: ${sideText(o.give)} für ${bid.amount.toLocaleString('de-DE')} ${marketLabel(o.want.key)}.` })
+          tx.set(reports.doc(), { kind: 'market', participants: [o.seller], createdAt: now, attackerName: bid.name, defenderName: o.sellerName, give: o.give, want: { key: o.want.key, amount: bid.amount }, got: Math.floor(bid.amount * (1 - MARKET_FEE)) })
+          pushes.push({ uid: o.seller, title: '⚖ Auktion beendet', body: `${bid.name} ersteigert ${sideText(o.give)}`, tag: 'market' })
+          pushes.push({ uid: bid.uid, title: '⚖ Auktion gewonnen!', body: sideText(o.give), tag: 'market' })
+        } else {
+          add(sell.state, o.give.key, o.give.amount)
+          tx.set(reports.doc(), { kind: 'market', participants: [o.seller], createdAt: now, attackerName: '', defenderName: o.sellerName, give: o.give, want: o.want, text: `Niemand hat ${sideText(o.give)} gekauft. Die Ware ist zurück in deinem Lager.` })
+        }
+        tx.update(playerRef(o.seller), { ...stateFields(sell.state), marketOpen: Math.max(0, openOf(sell.doc) - 1) })
+        tx.delete(snap.ref)
+      })
+      n++
+    } catch (e) { logger.error('Markt-Abrechnung', d.id, e) }
+  }
+  await sendPushes(pushes)
+  if (n) logger.info(`marketSettle: ${n} Angebote abgerechnet`)
 })

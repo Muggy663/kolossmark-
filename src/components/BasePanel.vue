@@ -28,6 +28,7 @@ import { speedCost, refundShare, isOverloaded, OVERLOAD_DECAY, hasSlot2, SLOT2_C
 import TradeTab from './TradeTab.vue'
 import TipBox from './TipBox.vue'
 import { planetsNear, traitOf } from '../shared/planets'
+import { relicBuild, relicProd } from '../shared/relics'
 import { TAME_WINS, COLONY_MAX_LEVEL, colonySlots, colonyOutput, colonyTotal, colonyUpgradeCost } from '../shared/colonies'
 import { GOODS, GOOD_KEYS } from '../shared/frontier'
 import { kolossTier, buildingCap, BUILDING_UNLOCK } from '../shared/economy'
@@ -65,7 +66,7 @@ const range = computed(() => RESONANCE_RANGE + rangeBonus(props.live.genes))
 const factors = computed(() => productionFactors(props.colossus, props.belts, props.now, props.allies, range.value, stormResist(props.live.genes)))
 const prod = computed(() => {
   const p = baseProduction(props.live.buildings)
-  const g = productionMult(props.live.genes)
+  const g = productionMult(props.live.genes) * relicProd(props.live.relics)
   for (const k of RESOURCE_KEYS) p[k] *= factors.value[k] * g
   const col = colonyTotal(props.live.colonies)
   for (const k of RESOURCE_KEYS) p[k] += col[k]
@@ -279,7 +280,7 @@ watch(() => UNIT_KEYS.map(unitCount), (now, old) => {
                 {{ labels[k] }} {{ fmt(cost(b, live.buildings[b] + 1)[k]) }}
               </span>
             </template>
-            <span class="time">⏱ {{ fmtDur(buildTime(b, live.buildings[b] + 1, live.buildings.nervenzentrum, live.genes)) }}</span>
+            <span class="time">⏱ {{ fmtDur(buildTime(b, live.buildings[b] + 1, live.buildings.nervenzentrum, live.genes) * relicBuild(live.relics)) }}</span>
           </div>
           <button v-if="lockedBy(b)" disabled>🔒 Benötigt Kolossherz {{ lockedBy(b) }}</button>
           <button v-else-if="live.buildings[b] >= capOf(b)" disabled>🔒 Kolossherz ausbauen (Grenze {{ capOf(b) }})</button>

@@ -6,6 +6,7 @@ import {
   HERD_COST, HERD_MAX_MEMBERS, RESONANCE_PER_ALLY, RESONANCE_MAX_ALLIES, RESONANCE_RANGE,
   alliesInRange, roleOf, type Herd, type HerdRole,
   HERD_PROJECTS, HERD_PROJECT_KEYS, HERD_PROJECT_MAX, herdProjectCost, type HerdProjectKey,
+  MOTHER_MAX, motherCost, motherOutput, motherBossMult, motherPending,
 } from '../shared/herds'
 import { RESOURCE_KEYS } from '../shared/economy'
 import { fmtClock } from '../format'
@@ -13,6 +14,8 @@ import type { Colossus } from '../shared/world'
 import type { PlayerState } from '../shared/economy'
 import { fmt } from '../format'
 import HerdChat from './HerdChat.vue'
+import { defineAsyncComponent } from 'vue'
+const Mothership3D = defineAsyncComponent(() => import('./Mothership3D.vue'))
 
 const props = defineProps<{
   herd: Herd | null; myId: string; myName: string; live: PlayerState
@@ -103,7 +106,17 @@ const desc = ref('')
 watch(() => props.herd?.description, (d) => { desc.value = d ?? '' }, { immediate: true })
 
 // ── Herdenschatz und Projekte ──
-const treasury = computed(() => ({ erz: 0, kristall: 0, plasma: 0, ...(props.herd?.treasury ?? {}) }))
+const treasury = computed(() => {
+  const tr = { erz: 0, kristall: 0, plasma: 0, ...(props.herd?.treasury ?? {}) }
+  const p = motherPending(props.herd?.mothership, props.now)
+  for (const k of RESOURCE_KEYS) tr[k] += p[k]
+  return tr
+})
+// Herden-Mutterschiff
+const motherLv = computed(() => props.herd?.mothership?.level ?? 0)
+const motherNext = computed(() => motherCost(motherLv.value + 1))
+const motherAffordable = computed(() => RESOURCE_KEYS.every((r) => treasury.value[r] >= motherNext.value[r]))
+const show3d = ref(!!window.WebGLRenderingContext)
 const donate = reactive({ erz: 0, kristall: 0, plasma: 0 })
 const RES_NAME = { erz: 'Erz', kristall: 'Kristall', plasma: 'Plasma' } as const
 const lv = (k: HerdProjectKey) => props.herd?.projects?.[k] ?? 0
@@ -211,6 +224,22 @@ function doGrant() {
         </label>
         <button :disabled="busy || donate.erz + donate.kristall + donate.plasma <= 0">Spenden</button>
       </form>
+
+      <h4>🛸 Herden-Mutterschiff</h4>
+      <div class="mother">
+        <Mothership3D v-if="motherLv && show3d" :level="motherLv" @failed="show3d = false" />
+        <div v-else-if="motherLv" class="m2d"><span>🛸</span></div>
+        <p class="d">{{ motherLv ? `Stufe ${motherLv}/${MOTHER_MAX}` : 'Noch nicht gebaut.' }} Das Mutterschiff produziert Rohstoffe direkt in den Herdenschatz
+          und stärkt jeden Angriff eurer Mitglieder auf den Urkoloss.</p>
+        <div v-if="motherLv" class="peff">+{{ fmt(motherOutput(motherLv).erz) }} Erz · +{{ fmt(motherOutput(motherLv).kristall) }} Kristall · +{{ fmt(motherOutput(motherLv).plasma) }} Plasma pro Stunde · +{{ Math.round((motherBossMult(motherLv) - 1) * 100) }} % Angriff gegen den Urkoloss</div>
+        <template v-if="motherLv < MOTHER_MAX">
+          <div class="pcost">
+            <span v-for="r in RESOURCE_KEYS" :key="r" :class="{ miss: treasury[r] < motherNext[r] }">{{ fmt(motherNext[r]) }} {{ RES_NAME[r] }}</span>
+          </div>
+          <button v-if="canManage" :disabled="busy || !motherAffordable" @click="run(() => api.buildMothership(), motherLv ? 'Mutterschiff ausgebaut!' : 'Das Mutterschiff erwacht!')">{{ motherLv ? `Auf Stufe ${motherLv + 1} ausbauen` : 'Mutterschiff bauen' }}</button>
+          <p v-else class="d">Anführer und Offiziere bauen es aus dem Herdenschatz. Spenden helfen!</p>
+        </template>
+      </div>
 
       <h4>Herdenprojekte</h4>
       <p class="d">Projekte wirken für alle Mitglieder. Anführer und Offiziere bauen sie mit dem Herdenschatz aus.</p>
@@ -324,6 +353,10 @@ h4.inv { color: #9fe8ff; }
 .row2 { display: flex; gap: 6px; } .row2 button { flex: 1; } .row2 .ok { border-color: #7dffb0; color: #7dffb0; }
 .invform { display: flex; gap: 5px; } .invform input { flex: 1; min-width: 0; background: #0d1430; color: #fff; border: 1px solid #3a4a8a; border-radius: 6px; padding: 5px; }
 .ok { color: #7dffb0; margin: 0; }
+.mother { display: grid; gap: 6px; padding: 8px; border-radius: 14px; border: 1px solid rgba(169,155,255,0.35); background: linear-gradient(160deg, rgba(60,40,140,0.35), rgba(10,14,34,0.55)); }
+.mother button { border-radius: 10px; padding: 7px; font-weight: 700; }
+.m2d { height: 90px; display: grid; place-items: center; font-size: 46px; border-radius: 12px; background: radial-gradient(circle, rgba(110,70,220,0.4), transparent 70%); animation: mfloat 3s ease-in-out infinite; }
+@keyframes mfloat { 50% { transform: translateY(-6px); } }
 .treasury { display: flex; flex-wrap: wrap; gap: 10px; font-size: 12px; background: rgba(255,215,106,0.07); border: 1px solid rgba(255,215,106,0.25); border-radius: 10px; padding: 6px 8px; }
 .treasury b { color: var(--gold, #ffd76a); }
 .donate { display: grid; grid-template-columns: repeat(3, 1fr) auto; gap: 5px; align-items: end; }

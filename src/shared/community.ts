@@ -52,6 +52,20 @@ export interface ChangelogEntry { version: string; date: string; items: string[]
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.15.0', date: '2026-12-12',
+    items: [
+      '🧊 Sternenkarte in 3D: Sonne, Planeten und Kolosse als beleuchtete 3D-Körper (Umschalter 2D/3D unten rechts). Dazu eine edlere 3D-Stadt mit glänzender, leuchtender Haut',
+      '🛸 Herden-Mutterschiff: aus dem Herdenschatz bauen, produziert Rohstoffe für die Herde und stärkt Angriffe auf den Urkoloss – mit 3D-Animation',
+      '🧩 Relikt-Puzzles: Fragmente bei Raubzügen, Expeditionen, Piratenschwarm und Minispiel finden, tauschen und zu dauerhaften Boni zusammensetzen',
+      '⚖ Markt wie im Auktionshaus: Auktionen mit Mindestgebot und Sofortkauf, Fragmente handelbar, automatische Abrechnung, Berichte bei Verkauf und Überbieten',
+      '🎮 15 Minispiele – jeden Tag ein anderes, mit gemeinsamer Tagesbestenliste',
+      '⚡ „Sofort fertig“ mit Chronit ist jetzt bei Bau und Forschung sichtbar (war versteckt), Flüge lassen sich ebenfalls beschleunigen',
+      'Einweisung: 15 Chronit je Mission, Start mit 40 Chronit – die ersten Ausbauten gehen sofort',
+      'Berichte einzeln oder alle löschen, nach 48 h verschwinden sie automatisch',
+      'Neuer, heller Ausbau-Klang',
+    ],
+  },
+  {
     version: '0.14.0', date: '2026-12-12',
     items: [
       '🐋 Kolonien: Besiege einen wilden Koloss 3-mal und zähme ihn. Er zieht weiter seine Bahn, liefert rund um die Uhr Rohstoffe und lässt sich bis Stufe 12 ausbauen (Plätze ab Kolossherz 3, 5, 8, 12)',
