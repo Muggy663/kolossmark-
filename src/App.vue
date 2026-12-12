@@ -9,7 +9,7 @@ import { APP_VERSION } from './version'
 import CommunityModal from './components/CommunityModal.vue'
 import ToastHost from './components/ToastHost.vue'
 import { toast } from './toast'
-import { Building2, Siren, MessageSquareHeart, Trophy, Volume2, VolumeX, Music, ShieldCheck, MailCheck, CircleHelp, LogOut, Bell, BellOff } from 'lucide-vue-next'
+import { Building2, Siren, MessageSquareHeart, Trophy, Volume2, VolumeX, Music, ShieldCheck, MailCheck, CircleHelp, LogOut, Bell, BellOff, Menu } from 'lucide-vue-next'
 import { notifyOn, enableNotifications, disableNotifications, registerSW, scheduleUpcoming, localNotify, type Upcoming } from './notify'
 import { BUILDINGS } from './shared/economy'
 import { GENES } from './shared/genome'
@@ -36,6 +36,7 @@ import LoginView from './components/LoginView.vue'
 import JoinView from './components/JoinView.vue'
 import BasePanel from './components/BasePanel.vue'
 import AttackPanel from './components/AttackPanel.vue'
+import DefendPanel from './components/DefendPanel.vue'
 import BattleReplay from './components/BattleReplay.vue'
 
 type PlayerDoc = PlayerState & {
@@ -74,6 +75,11 @@ const syncError = ref('')
 const now = ref(gameNow())
 const community = ref(false)
 const ranking = ref(false)
+const moreOpen = ref(false)
+// Menü schließen, wenn außerhalb getippt wird
+window.addEventListener('pointerdown', (e) => {
+  if (moreOpen.value && !(e.target as HTMLElement).closest('.tbmore, .morebtn')) moreOpen.value = false
+})
 const protOpen = ref(false)
 const adminOpen = ref(false)
 const isAdmin = ref(false)
@@ -209,8 +215,9 @@ function intelFor(id: string) {
 const questCtx = computed<QuestContext | null>(() => live.value
   ? { s: live.value, stats: { ...emptyStats(), ...(player.value?.stats ?? {}) }, inHerd: !!myHerdId.value }
   : null)
+const hostile = (f: Fleet) => f.status === 'outbound' && f.mission !== 'defend' && f.owner !== user.value?.uid
 const nextIncoming = computed(() => incomingFleets.value
-  .filter((f) => f.status === 'outbound').sort((a, b) => a.arriveAt - b.arriveAt)[0] ?? null)
+  .filter(hostile).sort((a, b) => a.arriveAt - b.arriveAt)[0] ?? null)
 
 // ── Benachrichtigungen ──
 void registerSW()
@@ -230,7 +237,7 @@ watch(() => {
   const last = s.unitQueue[s.unitQueue.length - 1]
   if (last) list.push({ at: last.startAt + last.count * last.unitMs, title: '🐣 Zucht abgeschlossen', body: `${last.count}× ${UNITS[last.key].name}`, tag: 'units' })
   for (const f of ownFleets.value) list.push({ at: f.nextAt, title: f.status === 'returning' ? '🛬 Flotte zurück' : '✈ Flotte am Ziel', body: f.targetName, tag: 'fleet-' + f.id })
-  for (const f of incomingFleets.value) if (f.status === 'outbound' && f.owner !== user.value?.uid) list.push({ at: f.arriveAt - 10 * 60_000, title: '⚠ Einschlag in 10 Minuten', body: `${f.ownerName} greift an`, tag: 'attack-' + f.id })
+  for (const f of incomingFleets.value) if (hostile(f)) list.push({ at: f.arriveAt - 10 * 60_000, title: '⚠ Einschlag in 10 Minuten', body: `${f.ownerName} greift an`, tag: 'attack-' + f.id })
   return list
 }, (list) => scheduleUpcoming(list, gameNow()), { deep: true })
 
@@ -246,7 +253,7 @@ watch(() => reports.value.map((r) => r.id).join(), (ids, old) => {
 })
 
 // Neue Angriffe sofort melden
-watch(() => incomingFleets.value.filter((f) => f.status === 'outbound').map((f) => f.id).join(), (ids, old) => {
+watch(() => incomingFleets.value.filter(hostile).map((f) => f.id).join(), (ids, old) => {
   if (old === undefined || !ids) return
   const fresh = ids.split(',').filter((id) => !old.split(',').includes(id))
   for (const id of fresh) {
@@ -289,19 +296,22 @@ onBeforeUnmount(() => { stopAuth(); stopListeners(); unsubHerd(); clearInterval(
       <span v-if="syncError" class="err small">{{ syncError }}</span>
       <span class="grow" />
       <button class="tb community" title="Feedback & Ideen" @click="community = true"><MessageSquareHeart :size="16" /><span class="lbl">Feedback</span></button>
-      <button class="tb" title="Ranglisten" @click="ranking = true"><Trophy :size="16" /></button>
-      <button :class="['tb', { on: notifyOn }]" :title="notifyOn ? 'Benachrichtigungen aus' : 'Benachrichtigungen an'" @click="toggleNotify"><Bell v-if="notifyOn" :size="16" /><BellOff v-else :size="16" /></button>
-      <button class="tb" :title="soundOn ? 'Ton aus' : 'Ton an'" @click="toggleSound"><Volume2 v-if="soundOn" :size="16" /><VolumeX v-else :size="16" /></button>
-      <button v-if="soundOn" :class="['tb', 'hide-s', { amb: ambientOn }]" title="Klangteppich: Gesang der Kolosse" @click="setAmbient(!ambientOn)"><Music :size="16" /></button>
-      <button v-if="isAdmin" class="tb adminbtn" title="Admin" @click="adminOpen = true"><ShieldCheck :size="16" /></button>
-      <button v-else-if="needsVerify" class="tb adminbtn" title="Für Admin-Zugang E-Mail bestätigen" @click="verifyEmail"><MailCheck :size="16" /><span class="lbl">E-Mail bestätigen</span></button>
-      <button class="tb hide-s" title="Einführung" @click="showBase = true; startTutorial()"><CircleHelp :size="16" /></button>
-      <span class="who"><span class="avatar">{{ player.name.slice(0, 1).toUpperCase() }}</span><span class="lbl">{{ player.name }}</span></span>
-      <span class="badge hide-s" title="Alpha-Version" @click="community = true">α {{ APP_VERSION }}</span>
-      <button class="tb" title="Abmelden" @click="signOut(auth)"><LogOut :size="16" /></button>
+      <button :class="['tb', 'morebtn', { on: moreOpen }]" title="Menü" @click="moreOpen = !moreOpen"><Menu :size="17" /></button>
+      <div :class="['tbmore', { open: moreOpen }]" @click="moreOpen = false">
+        <span class="who"><span class="avatar">{{ player.name.slice(0, 1).toUpperCase() }}</span><span class="lbl mshow">{{ player.name }}</span></span>
+        <button class="tb" title="Ranglisten" @click="ranking = true"><Trophy :size="16" /><span class="mlbl">Ranglisten</span></button>
+        <button :class="['tb', { on: notifyOn }]" :title="notifyOn ? 'Benachrichtigungen aus' : 'Benachrichtigungen an'" @click="toggleNotify"><Bell v-if="notifyOn" :size="16" /><BellOff v-else :size="16" /><span class="mlbl">Benachrichtigungen {{ notifyOn ? 'an' : 'aus' }}</span></button>
+        <button class="tb" :title="soundOn ? 'Ton aus' : 'Ton an'" @click="toggleSound"><Volume2 v-if="soundOn" :size="16" /><VolumeX v-else :size="16" /><span class="mlbl">Ton {{ soundOn ? 'an' : 'aus' }}</span></button>
+        <button v-if="soundOn" :class="['tb', { amb: ambientOn }]" title="Klangteppich: Gesang der Kolosse" @click="setAmbient(!ambientOn)"><Music :size="16" /><span class="mlbl">Musik {{ ambientOn ? 'an' : 'aus' }}</span></button>
+        <button v-if="isAdmin" class="tb adminbtn" title="Admin" @click="adminOpen = true"><ShieldCheck :size="16" /><span class="mlbl">Admin</span></button>
+        <button v-else-if="needsVerify" class="tb adminbtn" title="Für Admin-Zugang E-Mail bestätigen" @click="verifyEmail"><MailCheck :size="16" /><span class="lbl mshow">E-Mail bestätigen</span></button>
+        <button class="tb" title="Einführung" @click="showBase = true; startTutorial()"><CircleHelp :size="16" /><span class="mlbl">Einführung &amp; Hilfe</span></button>
+        <span class="badge" title="Alpha-Version" @click="community = true">α {{ APP_VERSION }}</span>
+        <button class="tb" title="Abmelden" @click="signOut(auth)"><LogOut :size="16" /><span class="mlbl">Abmelden</span></button>
+      </div>
     </template>
     <template #target="{ target }">
-      <p v-if="myHerdId && target.herdId === myHerdId" class="ally">🤝 Verbündeter deiner Herde</p>
+      <DefendPanel v-if="myHerdId && target.herdId === myHerdId && live && myColossus" :target="target" :home="myColossus" :live="live" :now="now" @launched="mapRef?.clearSelection()" />
       <AttackPanel v-else-if="live && myColossus" :target="target" :home="myColossus" :live="live" :now="now"
         :boss="boss" :my-herd-id="myHerdId" :my-id="user.uid" :intel="intelFor(target.id)"
         @launched="mapRef?.clearSelection()" />
@@ -349,6 +359,22 @@ onBeforeUnmount(() => { stopAuth(); stopListeners(); unsubHerd(); clearInterval(
 
 <style scoped>
 .grow { flex: 1; }
+.morebtn { display: none !important; }
+.tbmore { display: contents; }
+.mlbl { display: none; }
+@media (max-width: 760px), (max-height: 520px) {
+  .morebtn { display: inline-flex !important; }
+  .tbmore { display: none; position: fixed; top: 54px; right: 6px; z-index: 30; flex-direction: column; align-items: stretch; gap: 4px; min-width: 210px; padding: 8px;
+    background: linear-gradient(160deg, rgba(20,26,60,0.94), rgba(8,11,28,0.96)); border: 1px solid var(--line); border-radius: 16px;
+    backdrop-filter: blur(18px) saturate(1.5); -webkit-backdrop-filter: blur(18px) saturate(1.5); box-shadow: 0 18px 50px rgba(0,0,0,0.55); }
+  .tbmore.open { display: flex; animation: menuIn .22s cubic-bezier(.2,.8,.3,1); }
+  .tbmore .tb { justify-content: flex-start; padding: 9px 11px !important; font-size: 13.5px !important; }
+  .tbmore .mlbl, .tbmore .mshow { display: inline !important; }
+  .tbmore .who { padding: 4px 6px 8px; border-bottom: 1px solid var(--line); margin-bottom: 2px; }
+  .tbmore .badge { align-self: flex-start; margin: 2px 4px; }
+}
+@media (max-height: 520px) { .tbmore { top: 44px; max-height: calc(100vh - 52px); overflow-y: auto; } }
+@keyframes menuIn { from { opacity: 0; transform: translateY(-6px) scale(0.98); } }
 .tb { display: inline-flex; align-items: center; gap: 6px; }
 .tb.on { border-color: rgba(127,227,255,0.8) !important; box-shadow: 0 0 14px rgba(127,227,255,0.35); }
 .who { display: inline-flex; align-items: center; gap: 6px; color: var(--text); font-weight: 600; white-space: nowrap; }

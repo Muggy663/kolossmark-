@@ -537,5 +537,37 @@ await asA()
 // Tagesmissionen neu würfeln (heute schon eingelöst → nicht mehr möglich)
 await rejects(call('rerollDaily'), 'Neu würfeln nach Einlösen gesperrt', 'nicht mehr')
 
+// ───────── Herdenverteidigung: A (Neubund) verstärkt B ─────────
+await adb.doc(`players/${uidA}`).update({ session: null, 'ships.jaeger': 30, 'ships.lanze': 0, 'ships.frachter': 0, lastUpdate: Date.now() })
+await adb.doc(`players/${uidB}`).update({ session: null, 'ships.jaeger': 0, 'ships.lanze': 0, 'ships.frachter': 0, 'defense.stachel': 0, 'defense.plasmawerfer': 0, 'defense.membran': 0, cloakedSince: null, lastUpdate: Date.now() })
+await adb.doc(`world/seraph7/colossi/${uidB}`).update({ shieldUntil: 0, cloakedSince: null, protectedUntil: 0 })
+await asA()
+for (const d of (await adb.collection('fleets').where('owner', '==', uidA).get()).docs) await d.ref.delete()
+await rejects(call('launchFleet', { target: uidB, ships: { jaeger: 5 }, mission: 'defend', hours: 3 }), 'ungültige Wachdauer abgelehnt', 'Dauer')
+const wildId = libWorld.generateSystem(libWorld.WORLD_SEED).colossi[0]?.id
+if (wildId) await rejects(call('launchFleet', { target: wildId, ships: { jaeger: 5 }, mission: 'defend', hours: 2 }), 'Verstärkung zu wildem Koloss abgelehnt', 'Herde')
+const df = await call('launchFleet', { target: uidB, ships: { jaeger: 20 }, mission: 'defend', hours: 8 })
+ok((await adb.doc(`fleets/${df.data.fleetId}`).get()).data().mission === 'defend', 'A schickt 20 Jäger als Verstärkung zu B')
+await adb.doc(`fleets/${df.data.fleetId}`).update({ arriveAt: Date.now() - 1000, nextAt: Date.now() - 1000 })
+await call('sync')
+let dfd = (await adb.doc(`fleets/${df.data.fleetId}`).get()).data()
+ok(dfd.status === 'stationed' && dfd.nextAt > Date.now() + 7 * 3600_000, 'Verstärkung ist beim Verbündeten stationiert')
+ok((await adb.doc(`players/${uidA}`).get()).data().stats.defends >= 1, 'Statistik für Mission „Schulter an Schulter“')
+// Piraten greifen B an: die Verstärkung kämpft mit
+const pir = adb.collection('fleets').doc()
+const colBNow = (await adb.doc(`world/seraph7/colossi/${uidB}`).get()).data()
+await pir.set({ owner: 'npc:test', ownerName: 'Leerenpiraten', target: uidB, targetKind: 'player', targetName: colBNow.name, ships: { jaeger: 4, frachter: 0, lanze: 0, spaeher: 0 },
+  speed: 100, launchAt: Date.now() - 60_000, arriveAt: Date.now() - 1000, point: { x: 0, y: 0 }, from: { x: 0, y: 0 }, status: 'outbound', returnAt: null, loot: null,
+  nextAt: Date.now() - 1000, reportId: null, mission: 'attack' })
+await asB()
+await call('sync')
+const drep = (await adb.collection('reports').where('participants', 'array-contains', uidA).orderBy('createdAt', 'desc').limit(1).get()).docs[0]?.data()
+ok(drep?.kind === 'battle' && drep.allies?.[0]?.before?.jaeger === 20 && drep.battle.winner !== 'attacker', `Verstärkung kämpft mit (nachher ${drep?.allies?.[0]?.after?.jaeger} Jäger)`)
+await asA()
+await call('recallFleet', { fleetId: df.data.fleetId })
+dfd = (await adb.doc(`fleets/${df.data.fleetId}`).get()).data()
+ok(!dfd || dfd.status === 'returning', 'Verstärkung zurückgerufen')
+await rejects(call('recallFleet', { fleetId: df.data.fleetId }), 'zweimal zurückrufen abgelehnt', 'stationiert')
+
 console.log(failed ? `\n${failed} Test(s) fehlgeschlagen` : '\nAlle E2E-Tests bestanden')
 process.exit(failed ? 1 : 0)

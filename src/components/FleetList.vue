@@ -8,10 +8,14 @@ import { api, errMsg } from '../firebase'
 import { sfx } from '../sound'
 import { fmt, fmtDur } from '../format'
 import { totalHint } from '../away'
+import TipBox from './TipBox.vue'
+import { Swords, Radar, Orbit, ShieldPlus, Undo2, Siren } from 'lucide-vue-next'
 
 const props = defineProps<{ fleets: Fleet[]; myId: string; now: number; live: PlayerState }>()
 const own = computed(() => props.fleets.filter((f) => f.owner === props.myId).sort((a, b) => a.nextAt - b.nextAt))
-const incoming = computed(() => props.fleets.filter((f) => f.target === props.myId && f.status === 'outbound' && f.owner !== props.myId))
+const toMe = computed(() => props.fleets.filter((f) => f.target === props.myId && f.owner !== props.myId && f.status !== 'returning'))
+const incoming = computed(() => toMe.value.filter((f) => f.status === 'outbound' && f.mission !== 'defend'))
+const helpers = computed(() => toMe.value.filter((f) => f.mission === 'defend'))
 
 const shipsText = (f: Fleet) => SHIP_KEYS.filter((k) => f.ships[k]).map((k) => `${fmt(f.ships[k])}× ${UNITS[k].name}`).join(', ')
 const lootText = (f: Fleet) => {
@@ -20,7 +24,23 @@ const lootText = (f: Fleet) => {
   for (const g of GOOD_KEYS) if (f.goods?.[g]) parts.push(`${GOODS[g].icon} ${f.goods[g]} ${GOODS[g].name}`)
   return parts.join(' · ')
 }
-const missionLabel = (f: Fleet) => f.status === 'returning' ? 'Rückflug' : f.mission === 'scout' ? 'Spionage' : f.mission === 'expedition' ? 'Expedition' : 'Angriff'
+const missionLabel = (f: Fleet) => f.status === 'returning' ? 'Rückflug' : f.status === 'stationed' ? 'Wache'
+  : f.mission === 'scout' ? 'Spionage' : f.mission === 'expedition' ? 'Expedition' : f.mission === 'defend' ? 'Verstärkung' : 'Angriff'
+const icon = (f: Fleet) => f.mission === 'scout' ? Radar : f.mission === 'expedition' ? Orbit : f.mission === 'defend' ? ShieldPlus : Swords
+const timeText = (f: Fleet) => f.status === 'returning' ? 'Heimkehr in' : f.status === 'stationed' ? 'Wache endet in'
+  : f.mission === 'expedition' ? 'Erkundet noch' : 'Ankunft in'
+/** Fortschritt der aktuellen Etappe (0–1). */
+function progress(f: Fleet) {
+  const start = f.status === 'returning' ? f.arriveAt : f.status === 'stationed' ? f.arriveAt : f.launchAt
+  const span = Math.max(1, f.nextAt - start)
+  return Math.min(1, Math.max(0, (props.now - start) / span))
+}
+
+const recalling = ref('')
+async function recall(f: Fleet) {
+  recalling.value = f.id; error.value = ''
+  try { await api.recallFleet({ fleetId: f.id }); sfx('launch') } catch (e) { error.value = errMsg(e) } finally { recalling.value = '' }
+}
 
 // Expedition
 const showExp = ref(false)
@@ -44,27 +64,39 @@ async function launchExp() {
 </script>
 
 <template>
-  <div>
+  <div class="fleets">
     <template v-if="incoming.length">
-      <h4 class="warn">⚠ Angriffe auf dich</h4>
+      <h4 class="warn"><Siren :size="14" /> Angriffe auf dich</h4>
       <ul class="flist">
-        <li v-for="f in incoming" :key="f.id" :class="['in', { pir: f.owner.startsWith('npc:') }]">
-          <strong>{{ f.owner.startsWith('npc:') ? '☠ ' : '' }}{{ f.ownerName }}</strong> {{ f.mission === 'scout' ? 'späht dich aus' : 'greift an' }}
+        <li v-for="f in incoming" :key="f.id" :class="['card', 'in', { pir: f.owner.startsWith('npc:') }]">
+          <div class="top"><strong>{{ f.owner.startsWith('npc:') ? '☠ ' : '' }}{{ f.ownerName }}</strong><span class="tag">{{ f.mission === 'scout' ? 'Spionage' : 'Angriff' }}</span></div>
           <div class="t">Einschlag in {{ fmtDur(f.arriveAt - now) }}</div>
+          <div class="bar"><i :style="{ width: progress(f) * 100 + '%' }" /></div>
           <div class="s">{{ shipsText(f) }}</div>
-          <div v-if="f.owner.startsWith('npc:')" class="tip">Tipp: Stacheltürme züchten oder Schiffe daheim behalten. Besiegte Piraten bringen Kopfgeld und 🔮 Leerenperlen.</div>
+          <div class="tip">Abwehr: Stacheltürme züchten, Schiffe daheim behalten, Verbündete um 🛡 Verstärkung bitten oder eine Schildkuppel aktivieren.</div>
+        </li>
+      </ul>
+    </template>
+
+    <template v-if="helpers.length">
+      <h4 class="mint"><ShieldPlus :size="14" /> Verstärkung bei dir</h4>
+      <ul class="flist">
+        <li v-for="f in helpers" :key="f.id" class="card help">
+          <div class="top"><strong>{{ f.ownerName }}</strong><span class="tag">{{ f.status === 'stationed' ? 'bewacht dich' : 'im Anflug' }}</span></div>
+          <div class="t">{{ f.status === 'stationed' ? 'Wache endet in' : 'Ankunft in' }} {{ fmtDur(f.nextAt - now) }}</div>
+          <div class="s">{{ shipsText(f) }}</div>
         </li>
       </ul>
     </template>
 
     <div class="exp">
-      <button class="expbtn" @click="showExp = !showExp">🌌 Expedition in die Leere {{ showExp ? '▾' : '▸' }}</button>
+      <button class="expbtn" @click="showExp = !showExp"><Orbit :size="15" /> Expedition in die Leere <span class="chev">{{ showExp ? '▾' : '▸' }}</span></button>
       <div v-if="showExp" class="expform">
         <p class="hint">Schicke Schiffe über die Bahnen hinaus. Mögliche Funde: Rohstoffe, Sternensplitter, Leerenperlen, verwaiste Schiffe –
           aber auch Piraten oder Gravitationsstrudel. Längere Reisen bringen mehr, sind aber riskanter.</p>
         <div v-for="k in SHIP_KEYS" :key="k" class="row">
           <label>{{ UNITS[k].name }} <small style="opacity:.5">➤{{ UNITS[k].speed }}</small></label>
-          <input v-model.number="pick[k]" type="number" min="0" :max="live.ships[k]" />
+          <input v-model.number="pick[k]" type="number" min="0" :max="live.ships[k]" inputmode="numeric" />
           <span class="avail">/ {{ live.ships[k] }} <small>{{ totalHint(live.ships[k], k) }}</small></span>
         </div>
         <div class="hours">
@@ -72,53 +104,80 @@ async function launchExp() {
         </div>
         <button class="go" :disabled="busy" @click="launchExp">Aufbrechen</button>
       </div>
-      <p v-if="error" class="err">{{ error }}</p>
       <p v-if="info" class="ok">{{ info }}</p>
     </div>
 
-    <h4>Eigene Flotten ({{ own.length }}/5)</h4>
-    <p v-if="!own.length" class="empty">Keine Flotte unterwegs. Klicke auf der Karte einen Koloss an, um ihn anzugreifen oder auszuspionieren.</p>
+    <h4>Eigene Flotten <span class="count">{{ own.length }}/5</span></h4>
+    <p v-if="!own.length" class="empty">Keine Flotte unterwegs. Tippe auf der Karte einen Koloss an: fremde angreifen oder ausspionieren, Verbündete verstärken.</p>
     <ul class="flist">
-      <li v-for="f in own" :key="f.id" :class="f.mission ?? 'attack'">
-        <strong>{{ f.status === 'outbound' ? '→' : '←' }} {{ f.targetName }}</strong>
-        <span class="tag">{{ missionLabel(f) }}</span>
-        <div class="t">{{ f.status === 'outbound' ? (f.mission === 'expedition' ? 'Erkundet noch' : 'Ankunft in') : 'Heimkehr in' }} {{ fmtDur(f.nextAt - now) }}</div>
-        <div class="s">{{ shipsText(f) }} · <span class="spd">➤ {{ Math.round(f.speed) }} E/h</span></div>
+      <li v-for="f in own" :key="f.id" :class="['card', f.mission ?? 'attack', f.status]">
+        <div class="top">
+          <span class="ico"><component :is="icon(f)" :size="14" /></span>
+          <strong>{{ f.status === 'returning' ? '←' : '→' }} {{ f.targetName }}</strong>
+          <span class="tag">{{ missionLabel(f) }}</span>
+        </div>
+        <div class="t">{{ timeText(f) }} {{ fmtDur(f.nextAt - now) }}</div>
+        <div class="bar"><i :style="{ width: progress(f) * 100 + '%' }" /></div>
+        <div class="s">{{ shipsText(f) }}<template v-if="f.status !== 'stationed'"> · <span class="spd">➤ {{ Math.round(f.speed) }} E/h</span></template></div>
         <div v-if="lootText(f)" class="l">{{ lootText(f) }}</div>
         <div v-if="f.mission === 'scout'" class="sc">{{ f.status === 'outbound'
           ? 'Nach der Ankunft erscheint der Bericht unter „Berichte“. Nicht abgefangene Drohnen fliegen zurück.'
           : 'Bericht liegt vor (Tab „Berichte“). Die Drohnen kehren heim.' }}</div>
+        <div v-if="f.mission === 'defend' && f.status === 'outbound'" class="sc">Bleibt nach der Ankunft {{ f.hours }} h und kämpft bei Angriffen mit.</div>
+        <button v-if="f.status === 'stationed'" class="recall" :disabled="recalling === f.id" @click="recall(f)"><Undo2 :size="14" /> Zurückrufen</button>
       </li>
     </ul>
+    <p v-if="error" class="err">{{ error }}</p>
+
+    <TipBox id="flotten" title="Schneller fliegen">
+      <li>Gen <b>Sternenstrom</b> (Genom): +8 % Flottentempo je Stufe.</li>
+      <li>Herdenprojekt <b>Leitstrahl</b>: +4 % Tempo je Stufe für alle Mitglieder.</li>
+      <li>Gen <b>Spähersinn</b> macht Späherdrohnen schneller.</li>
+      <li>Die Flotte fliegt so schnell wie ihr langsamstes Schiff. Frachter bremsen.</li>
+      <li>Die Sternenkarte zeigt mit der Vorschau (Fernrohr), wo sich Kolosse später befinden – so findest du kurze Abfangkurse.</li>
+    </TipBox>
   </div>
 </template>
 
 <style scoped>
-h4 { margin: 8px 0 6px; color: #9fb4ff; }
-h4.warn { color: #ff6a6a; }
-.empty { opacity: 0.6; font-size: 12px; }
-.flist { list-style: none; padding: 0; margin: 0; display: grid; gap: 6px; }
-.flist li { background: rgba(30,40,80,0.45); border-radius: 8px; padding: 8px; border-left: 3px solid #ffb36a; }
-.flist li.scout { border-left-color: #7fe3ff; }
-.flist li.expedition { border-left-color: #c9b6ff; }
-.flist li.in { background: rgba(120,20,30,0.45); border: 1px solid rgba(255,90,90,0.5); }
-.flist li.in.pir { background: linear-gradient(135deg, rgba(120,20,90,0.5), rgba(60,10,40,0.5)); border-color: #ff3ad0; }
-.tag { float: right; font-size: 11px; opacity: 0.7; }
-.t { color: #ffd76a; margin-top: 2px; }
-.s, .l, .tip { font-size: 12px; opacity: 0.8; margin-top: 2px; }
+.fleets { display: grid; gap: 4px; }
+h4 { margin: 8px 0 4px; color: #9fb4ff; font-family: var(--display); display: flex; align-items: center; gap: 6px; }
+h4.warn { color: #ff7a7a; } h4.mint { color: var(--mint); }
+.count { margin-left: auto; font-size: 11px; color: var(--muted); font-family: var(--font); }
+.empty { opacity: 0.65; font-size: 12px; margin: 0; }
+.flist { list-style: none; padding: 0; margin: 0; display: grid; gap: 7px; }
+.card { --c: #ffb36a; position: relative; border-radius: 14px; padding: 9px 10px 10px 12px; overflow: hidden;
+  background: linear-gradient(160deg, rgba(28,36,78,0.55), rgba(10,14,34,0.55)); border: 1px solid rgba(150,180,255,0.12); }
+.card::before { content: ''; position: absolute; left: 0; top: 10px; bottom: 10px; width: 3px; border-radius: 0 3px 3px 0; background: var(--c); box-shadow: 0 0 10px var(--c); }
+.card.scout { --c: #7fe3ff; } .card.expedition { --c: #c9b6ff; } .card.defend { --c: #7dffb0; } .card.returning { --c: #7dffb0; }
+.card.in { --c: #ff5a5a; background: linear-gradient(135deg, rgba(120,20,30,0.5), rgba(40,10,20,0.5)); border-color: rgba(255,90,90,0.45); animation: inPulse 1.6s ease-in-out infinite; }
+.card.in.pir { --c: #ff3ad0; border-color: rgba(255,58,208,0.5); }
+.card.help { --c: #7dffb0; border-color: rgba(125,255,176,0.35); }
+@keyframes inPulse { 50% { box-shadow: 0 0 22px rgba(255,80,80,0.3); } }
+.top { display: flex; align-items: center; gap: 6px; }
+.top strong { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ico { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 7px; color: var(--c); background: color-mix(in srgb, var(--c) 14%, transparent); flex: 0 0 auto; }
+.tag { font-size: 10.5px; padding: 1px 7px; border-radius: 10px; color: var(--c); border: 1px solid color-mix(in srgb, var(--c) 40%, transparent); white-space: nowrap; }
+.t { color: #ffe39a; margin-top: 4px; font-size: 12.5px; font-variant-numeric: tabular-nums; }
+.bar { height: 3px; border-radius: 2px; background: rgba(255,255,255,0.08); margin: 5px 0 3px; overflow: hidden; }
+.bar i { display: block; height: 100%; background: var(--c); box-shadow: 0 0 8px var(--c); transition: width 1s linear; }
+.s, .l, .tip, .sc { font-size: 12px; opacity: 0.85; margin-top: 2px; }
 .l { color: #7dffb0; opacity: 1; }
-.tip { color: #ffc4f0; }
-.sc { font-size: 11px; color: #9fe8ff; opacity: 0.85; margin-top: 2px; }
+.tip { color: #ffc4c4; }
+.sc { font-size: 11px; color: #9fe8ff; }
 .spd { color: #9fe8ff; }
-.exp { margin: 8px 0; }
-.expbtn { width: 100%; border-color: #c9b6ff !important; color: #e0d4ff !important; background: linear-gradient(90deg, rgba(80,50,160,0.5), rgba(20,30,70,0.5)) !important; padding: 7px !important; }
-.expform { display: grid; gap: 5px; margin-top: 6px; background: rgba(60,40,120,0.2); border-radius: 8px; padding: 8px; }
+.recall { margin-top: 6px; width: 100%; display: inline-flex; justify-content: center; gap: 6px; align-items: center; border-radius: 10px; padding: 6px !important; color: var(--mint) !important; border-color: rgba(125,255,176,0.45) !important; }
+.exp { margin: 6px 0; }
+.expbtn { width: 100%; display: flex; align-items: center; gap: 8px; border-radius: 12px; padding: 9px 11px !important; border-color: rgba(201,182,255,0.5) !important; color: #e0d4ff !important;
+  background: linear-gradient(100deg, rgba(80,50,160,0.5), rgba(20,30,70,0.5)) !important; }
+.chev { margin-left: auto; }
+.expform { display: grid; gap: 5px; margin-top: 6px; background: rgba(60,40,120,0.2); border: 1px solid rgba(201,182,255,0.2); border-radius: 12px; padding: 9px; }
 .hint { margin: 0; font-size: 11px; opacity: 0.75; }
 .row { display: grid; grid-template-columns: 1fr 64px auto; gap: 6px; align-items: center; font-size: 12px; }
-.row input { background: #0d1430; color: #fff; border: 1px solid #3a4a8a; border-radius: 4px; padding: 3px; width: 100%; box-sizing: border-box; }
+.row input { background: #0d1430; color: #fff; border: 1px solid #3a4a8a; border-radius: 6px; padding: 4px; width: 100%; box-sizing: border-box; }
 .avail { opacity: 0.6; }
 .hours { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }
 .hours button.on { border-color: #c9b6ff !important; color: #e0d4ff !important; }
-.go { border-color: #c9b6ff !important; }
+.go { border-radius: 10px; padding: 7px !important; font-weight: 600; border-color: #c9b6ff !important; }
 .err { color: #ff8a8a; font-size: 12px; } .ok { color: #7dffb0; font-size: 12px; }
 </style>

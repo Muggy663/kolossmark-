@@ -3,6 +3,7 @@ import { reactive, ref } from 'vue'
 import { UNITS, SHIP_KEYS, DEFENSE_KEYS, MAX_ORDER, unitTime, type UnitKey, type ShipKey } from '../shared/units'
 import { RESOURCE_KEYS, WORLD_SPEED, speedCost, refundShare, type PlayerState } from '../shared/economy'
 import QueueActions from './QueueActions.vue'
+import TipBox from './TipBox.vue'
 import { toast } from '../toast'
 import { breedMult } from '../shared/genome'
 import { api, errMsg } from '../firebase'
@@ -86,6 +87,14 @@ function queueEta(i: number) {
       </ul>
     </template>
     <p v-if="error" class="err">{{ error }}</p>
+    <TipBox id="zucht" title="Schneller züchten">
+      <li><b>Brutwerft ausbauen:</b> jede Stufe beschleunigt die Zucht und schaltet stärkere Einheiten frei.</li>
+      <li>Gen <b>Brutinstinkt</b> (Genom): −8 % Zuchtzeit je Stufe.</li>
+      <li>Herdenprojekt <b>Brutverbund</b>: −4 % je Stufe für alle Mitglieder.</li>
+      <li>Ereignis <b>Brutzeit</b> (dienstags): −25 % Zuchtzeit.</li>
+      <li>Mit <b>⧗ Chronit</b> den ersten Auftrag sofort fertigstellen.</li>
+      <li>Bis zu 5 Aufträge reihen sich hintereinander – vor dem Schlafen die Warteschlange füllen.</li>
+    </TipBox>
   </div>
 </template>
 
@@ -109,4 +118,16 @@ h4 { margin: 12px 0 6px; color: #9fb4ff; font-weight: 600; letter-spacing: 1px; 
 .row button { flex: 1; }
 .row .mini { flex: 0 0 auto; font-size: 11px; }
 .err { color: #ff8a8a; }
+/* ───── Look 2030 ───── */
+h4 { font-family: var(--display); }
+.queue { border-radius: 14px; padding: 9px 11px; background: linear-gradient(135deg, rgba(127,227,255,0.14), rgba(169,155,255,0.1)); border: 1px solid rgba(127,227,255,0.45); box-shadow: 0 0 22px rgba(127,227,255,0.12); }
+.ulist { gap: 8px; }
+.ulist li { position: relative; border-radius: 14px; padding: 10px 11px 11px 13px; background: linear-gradient(160deg, rgba(28,36,78,0.55), rgba(10,14,34,0.55)); border: 1px solid rgba(150,180,255,0.12); transition: border-color .3s cubic-bezier(.2,.8,.3,1); }
+.ulist li::before { content: ''; position: absolute; left: 0; top: 12px; bottom: 12px; width: 3px; border-radius: 0 3px 3px 0; background: var(--acc, #7fe3ff); box-shadow: 0 0 10px var(--acc, #7fe3ff); opacity: 0.8; }
+.ulist li:hover { border-color: rgba(170,200,255,0.35); }
+.ulist li.active { border-color: rgba(127,227,255,0.6); }
+.ulist li strong { font-family: var(--display); font-weight: 600; }
+.ulist button { border-radius: 10px; padding: 7px; font-weight: 600; }
+.ulist button:not(:disabled) { background: linear-gradient(100deg, rgba(127,227,255,0.22), rgba(169,155,255,0.22) 55%, rgba(255,155,230,0.2)); border-color: rgba(170,200,255,0.55); }.ulist li { --acc: #7fe3ff; }
+.own { font-variant-numeric: tabular-nums; }
 </style>

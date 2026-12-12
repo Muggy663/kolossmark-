@@ -3,6 +3,7 @@ import { computed, ref } from 'vue'
 import { GENES, GENE_KEYS, geneCost, geneTime, geneCap, type GeneKey } from '../shared/genome'
 import { RESOURCE_KEYS, WORLD_SPEED, speedCost, refundShare, type PlayerState } from '../shared/economy'
 import QueueActions from './QueueActions.vue'
+import TipBox from './TipBox.vue'
 import { api, errMsg } from '../firebase'
 import { RES_LABEL, fmt, fmtDur } from '../format'
 
@@ -71,6 +72,12 @@ const progress = computed(() => {
       </li>
     </ul>
     <p v-if="error" class="err">{{ error }}</p>
+    <TipBox id="genom" title="So funktioniert das Genom">
+      <li>Gene wirken <b>dauerhaft</b> auf deinen ganzen Koloss.</li>
+      <li>Jede <b>Genlabor</b>-Stufe erlaubt 2 weitere Genstufen und forscht schneller.</li>
+      <li>Es läuft immer nur <b>eine</b> Forschung. Lange Forschungen am besten über Nacht starten.</li>
+      <li>Für Einsteiger lohnt sich <b>Stoffwechsel</b> (mehr Produktion), für Kämpfer <b>Panzerhaut</b> und <b>Brutinstinkt</b>.</li>
+    </TipBox>
   </div>
 </template>
 
@@ -97,4 +104,15 @@ const progress = computed(() => {
 .erz { color: #e0a878; } .kristall { color: #7fe3ff; } .plasma { color: #ff8ae0; }
 button { width: 100%; }
 .err { color: #ff8a8a; }
+/* ───── Look 2030 ───── */
+h4 { font-family: var(--display); }
+.queue { border-radius: 14px; padding: 9px 11px; background: linear-gradient(135deg, rgba(127,227,255,0.14), rgba(169,155,255,0.1)); border: 1px solid rgba(127,227,255,0.45); box-shadow: 0 0 22px rgba(127,227,255,0.12); }
+.glist { gap: 8px; }
+.glist li { position: relative; border-radius: 14px; padding: 10px 11px 11px 13px; background: linear-gradient(160deg, rgba(28,36,78,0.55), rgba(10,14,34,0.55)); border: 1px solid rgba(150,180,255,0.12); transition: border-color .3s cubic-bezier(.2,.8,.3,1); }
+.glist li::before { content: ''; position: absolute; left: 0; top: 12px; bottom: 12px; width: 3px; border-radius: 0 3px 3px 0; background: var(--acc, #7fe3ff); box-shadow: 0 0 10px var(--acc, #7fe3ff); opacity: 0.8; }
+.glist li:hover { border-color: rgba(170,200,255,0.35); }
+.glist li.active { border-color: rgba(127,227,255,0.6); }
+.glist li strong { font-family: var(--display); font-weight: 600; }
+.glist button { border-radius: 10px; padding: 7px; font-weight: 600; }
+.glist button:not(:disabled) { background: linear-gradient(100deg, rgba(127,227,255,0.22), rgba(169,155,255,0.22) 55%, rgba(255,155,230,0.2)); border-color: rgba(170,200,255,0.55); }.glist li { --acc: #7dffb0; }
 </style>

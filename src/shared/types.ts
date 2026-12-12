@@ -18,13 +18,14 @@ export interface Fleet {
   arriveAt: number
   point: Vec
   from?: Vec
-  status: 'outbound' | 'returning'
+  /** stationed = Verstärkung wartet beim Verbündeten */
+  status: 'outbound' | 'returning' | 'stationed'
   returnAt: number | null
   loot: Resources | null
   goods?: Partial<Goods> | null
   nextAt: number
   reportId: string | null
-  mission?: 'attack' | 'scout' | 'expedition'
+  mission?: 'attack' | 'scout' | 'expedition' | 'defend'
   hours?: number
 }
 
@@ -44,6 +45,8 @@ export interface Report {
   boss?: { damage: number; healthAfter: number; killed?: boolean; reward?: Resources; share?: number } | null
   /** Vom Heilnest des Verteidigers reparierte Schiffe. */
   repaired?: Partial<Record<string, number>>
+  /** Verbündete Verstärkungen im Kampf: Schiffe vorher/nachher. */
+  allies?: { name: string; before: Partial<Record<string, number>>; after: Partial<Record<string, number>> }[]
   // Spionage
   intel?: ScoutIntel
   scouts?: number

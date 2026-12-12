@@ -8,6 +8,8 @@ import type { Resources } from './economy'
 export const PROTECTION_MS = 3 * 24 * HOUR
 /** Maximale Flugzeit bis zum Ziel. */
 export const MAX_FLIGHT_H = 48
+/** Herdenverteidigung: so lange bleibt eine Verstärkung beim Verbündeten (Stunden). */
+export const DEFEND_HOURS = [2, 8, 24]
 
 /** Verteidigung eines wilden Kolosses. Hängt nur von seiner ID ab. */
 export function wildDefense(c: Colossus): Army {

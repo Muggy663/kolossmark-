@@ -263,6 +263,19 @@ async function mobile() {
   await joinGame(page, 'mobile')
   await page.waitForTimeout(1200)
   await shot(page, 'mobile-1-game')
+  // Obere Leiste darf auf schmalen Handys nicht überlaufen
+  for (const w of [390, 360]) {
+    await page.setViewportSize({ width: w, height: 800 })
+    await page.waitForTimeout(300)
+    const fits = await page.$eval('header.top', (h) => h.scrollWidth <= h.clientWidth + 1 && h.getBoundingClientRect().right <= window.innerWidth)
+    console.log(`[mobile] Leiste passt bei ${w}px: ${fits}`)
+    if (!fits) throw new Error(`Obere Leiste zu breit bei ${w}px`)
+  }
+  await page.click('.morebtn')
+  await page.waitForSelector('.tbmore.open', { timeout: 3000 })
+  await shot(page, 'mobile-1b-menu')
+  await page.mouse.click(30, 400)
+  await page.setViewportSize({ width: 390, height: 844 })
   await page.click('nav.tabs >> text=Werft')
   await page.waitForTimeout(300)
   await shot(page, 'mobile-2-werft')

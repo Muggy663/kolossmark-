@@ -221,7 +221,19 @@ function drawColossus(ctx: CanvasRenderingContext2D, c: Colossus, t: number, w: 
     ctx.textAlign = 'center'
     const tag = c.herdTag ? `[${c.herdTag}] ` : ''
     if (isBoss) { ctx.fillStyle = '#ffb36a'; ctx.font = 'bold 13px system-ui' }
-    ctx.fillText(c.owner ? `${tag}${c.name} · ${c.owner}` : isBoss ? `🔥 ${c.name}` : c.name, s.x, s.y - L * 1.45 - 6)
+    const label = c.owner ? `${tag}${c.name} · ${c.owner}` : isBoss ? `🔥 ${c.name}` : c.name
+    const ly = s.y - L * 1.45 - 6
+    // Spieler-Kolosse bekommen eine Glas-Plakette
+    if (c.owner || isBoss) {
+      const col = ctx.fillStyle as string
+      const tw = ctx.measureText(label).width + 14
+      ctx.fillStyle = 'rgba(8,12,30,0.62)'
+      ctx.beginPath(); ctx.moveTo(s.x - tw / 2 + 8, ly - 12); ctx.arcTo(s.x + tw / 2, ly - 12, s.x + tw / 2, ly + 4, 8); ctx.arcTo(s.x + tw / 2, ly + 4, s.x - tw / 2, ly + 4, 8)
+      ctx.arcTo(s.x - tw / 2, ly + 4, s.x - tw / 2, ly - 12, 8); ctx.arcTo(s.x - tw / 2, ly - 12, s.x + tw / 2, ly - 12, 8); ctx.closePath(); ctx.fill()
+      ctx.strokeStyle = isMe ? 'rgba(255,215,106,0.55)' : ally ? 'rgba(125,255,176,0.5)' : 'rgba(150,180,255,0.3)'; ctx.lineWidth = 1; ctx.stroke()
+      ctx.fillStyle = col
+    }
+    ctx.fillText(label, s.x, ly)
   }
   if (isBoss && props.boss) {
     // Lebensbalken
@@ -487,10 +499,20 @@ function frame(now: number) {
   for (const f of props.fleets ?? []) {
     const home = allColossi.value.find((c) => c.id === f.owner) ?? null
     if (!home && !f.from) continue
+    // Stationierte Verstärkung schwebt neben dem bewachten Koloss
+    const guarded = f.status === 'stationed' ? allColossi.value.find((c) => c.id === f.target) : null
+    if (guarded) {
+      const g = toScreen(colossusPos(guarded, simTime), w, h), a = now / 1400
+      ctx.strokeStyle = 'rgba(125,255,176,0.55)'; ctx.lineWidth = 1.2
+      ctx.beginPath(); ctx.arc(g.x, g.y, 22, a, a + Math.PI * 1.2); ctx.stroke()
+      ctx.fillStyle = '#7dffb0'; ctx.beginPath(); ctx.arc(g.x + Math.cos(a) * 22, g.y + Math.sin(a) * 22, 3, 0, Math.PI * 2); ctx.fill()
+      continue
+    }
     const { pos, to } = fleetPos(f, home, simTime)
     const s = toScreen(pos, w, h), e = toScreen(to, w, h)
     const mine = f.owner === props.myId
-    const color = mine
+    const friendly = mine || f.mission === 'defend'
+    const color = f.mission === 'defend' && f.status !== 'returning' ? '#7dffb0' : mine
       ? (f.status === 'returning' ? '#7dffb0' : f.mission === 'scout' ? '#7fe3ff' : f.mission === 'expedition' ? '#c9b6ff' : '#ffb36a')
       : f.owner.startsWith('npc:') ? '#ff3ad0' : '#ff4a4a'
     ctx.strokeStyle = color; ctx.globalAlpha = 0.35; ctx.setLineDash([2, 5])
@@ -503,7 +525,7 @@ function frame(now: number) {
       ctx.beginPath(); ctx.moveTo(dx + 5, dy); ctx.lineTo(dx - 3, dy - 3); ctx.lineTo(dx - 3, dy + 3); ctx.fill()
     }
     ctx.restore()
-    if (!mine) {
+    if (!friendly) {
       ctx.strokeStyle = '#ff4a4a'
       ctx.beginPath(); ctx.arc(e.x, e.y, 10 + Math.sin(now / 150) * 3, 0, Math.PI * 2); ctx.stroke()
     }
@@ -666,7 +688,10 @@ canvas { width: 100%; height: 100%; display: block; touch-action: none; cursor: 
 .sys { font-size: 11px; color: var(--muted); letter-spacing: 1px; }
 .prev { display: flex; align-items: center; gap: 4px; color: var(--muted); }
 .panel { top: 64px; right: 10px; width: 280px; max-height: calc(100% - 140px); overflow-y: auto; z-index: 3; padding: 12px 14px; }
-.panel h3 { margin: 0 0 4px; color: #fff; font-size: 16px; }
+.panel h3 { margin: 0 0 4px; color: #fff; font-size: 17px; font-family: var(--display); }
+.panel { border-radius: 20px; box-shadow: 0 18px 50px rgba(0,0,0,0.5), inset 0 1px 0 rgba(255,255,255,0.08); }
+.panel :deep(input) { border-radius: 8px !important; }
+.panel :deep(.row) { padding: 2px 0; }
 .panel p { margin: 3px 0; }
 .who { color: var(--muted); font-size: 12px; } .orb { color: var(--muted); font-size: 11px; }
 .close { position: absolute; top: 6px; right: 8px; border: none !important; background: none !important; font-size: 18px; box-shadow: none !important; }

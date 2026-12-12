@@ -8,9 +8,11 @@ export interface PlayerStats {
   scouts: number; expeditions: number; trades: number; piratesRepelled: number
   /** Summe aller Spenden an den Herdenschatz. */
   donated: number
+  /** Verstärkungen zu Verbündeten geschickt. */
+  defends: number
 }
 export const emptyStats = (): PlayerStats => ({
-  raidsWon: 0, pvpWon: 0, bossHits: 0, battles: 0, scouts: 0, expeditions: 0, trades: 0, piratesRepelled: 0, donated: 0,
+  raidsWon: 0, pvpWon: 0, bossHits: 0, battles: 0, scouts: 0, expeditions: 0, trades: 0, piratesRepelled: 0, donated: 0, defends: 0,
 })
 
 export interface QuestContext {
@@ -115,6 +117,7 @@ export const QUESTS: Quest[] = [
   { id: 'f_herz8', chain: 'frei', title: 'Titan', desc: 'Kolossherz Stufe 8 (Rang Titan).', progress: lvl('nervenzentrum', 8), reward: { erz: 40000, kristall: 30000, plasma: 15000, ships: { lanze: 20 } } },
   { id: 'f_exp10', chain: 'frei', title: 'Leerenwanderer', desc: 'Schließe 10 Expeditionen ab.', progress: (c) => [Math.min(c.stats.expeditions, 10), 10], reward: { erz: 8000, kristall: 6000, plasma: 3000 } },
   { id: 'f_pir5', chain: 'frei', title: 'Piratenschreck', desc: 'Wehre 5 Piratenüberfälle ab.', progress: (c) => [Math.min(c.stats.piratesRepelled, 5), 5], reward: { erz: 10000, kristall: 8000, plasma: 4000 } },
+  { id: 'f_ally1', chain: 'frei', title: 'Schulter an Schulter', desc: 'Schicke Verstärkung zu einem Verbündeten deiner Herde.', hint: 'Verbündeten Koloss auf der Karte antippen → 🛡 Verstärkung', progress: (c) => [Math.min(c.stats.defends ?? 0, 1), 1], reward: { erz: 3000, kristall: 2000, plasma: 1000 } },
   { id: 'f_def20', chain: 'frei', title: 'Stachelpanzer', desc: 'Besitze 20 Stacheltürme.', progress: (c) => [Math.min(c.s.defense.stachel, 20), 20], reward: { erz: 4000, kristall: 2000 } },
 ]
 

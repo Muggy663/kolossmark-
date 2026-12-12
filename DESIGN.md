@@ -28,7 +28,7 @@ Stadtansicht im 2030-Look (antippbar), Basisfenster überarbeitet, Systemereigni
 
 ## Ideen aus der Recherche
 - **Herdenangriff** (vgl. OGame-ACS): Mitglieder hängen ihre Flotten an eine gemeinsame Mission, Ankunft gleichzeitig.
-- **Herdenverteidigung**: Flotten parken beim Verbündeten und kämpfen mit.
+- ~~**Herdenverteidigung**~~: umgesetzt in v0.12 (Mission defend, Status stationed, Verluste anteilig, für Späher unsichtbar).
 - **Sonar** (vgl. Sensorphalanx): Gebäude, das Flottenbewegungen in Reichweite sichtbar macht.
 - **Tagesserie** mit fairer Halbierung statt Neustart (umgesetzt).
 

@@ -24,6 +24,7 @@ import QueueActions from './QueueActions.vue'
 import { Shield, CloudFog, Hammer, Dna, Rocket, Navigation, ScrollText, Scale, Users, Pickaxe, Gem, Droplets, Warehouse, Heart, FlaskConical, HeartPulse, Egg } from 'lucide-vue-next'
 import { speedCost, refundShare, isOverloaded, OVERLOAD_DECAY } from '../shared/economy'
 import TradeTab from './TradeTab.vue'
+import TipBox from './TipBox.vue'
 import { GOODS, GOOD_KEYS } from '../shared/frontier'
 import { kolossTier, buildingCap, BUILDING_UNLOCK } from '../shared/economy'
 // Hauptgebäude zuerst
@@ -80,6 +81,7 @@ async function onPick(b: BuildingKey) {
   document.querySelector(`.blist li[data-b="${b}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'center' })
   setTimeout(() => { if (pickedB.value === b) pickedB.value = null }, 1800)
 }
+const herzPct = (l: number) => Math.round((1 - 1 / (1 + l * 0.1)) * 100)
 const fillOf = (k: (typeof RESOURCE_KEYS)[number]) => Math.min(1, props.live.res[k] / Math.max(1, cap.value))
 
 function affordable(b: BuildingKey) {
@@ -199,6 +201,12 @@ watch(() => UNIT_KEYS.map(unitCount), (now, old) => {
         <div class="pbar"><div class="pfill" :style="{ width: queueProgress * 100 + '%' }" /></div>
         <QueueActions kind="build" :cost="speedCost(live, 'build', now)" :chronit="live.chronit" :refund="refundShare(live, 'build', 0, now)" />
       </div>
+      <TipBox id="bauzeit" title="Bauzeit verkürzen" open>
+        <li><b>Kolossherz ausbauen:</b> jede Stufe verkürzt alle Bauzeiten. Jetzt −{{ herzPct(live.buildings.nervenzentrum) }} %, mit Stufe {{ live.buildings.nervenzentrum + 1 }} −{{ herzPct(live.buildings.nervenzentrum + 1) }} %.</li>
+        <li><b>⧗ Chronit:</b> in der Bauleiste auf „Beschleunigen“ tippen – 1 Chronit je 5 Minuten Restzeit. Du hast {{ live.chronit }}. Chronit gibt es für Missionen, Tagesmissionen, die Tagesserie, Piratenabwehr und den Urkoloss.</li>
+        <li><b>Planen:</b> Kurze Ausbauten, solange du spielst – lange über Nacht. Die Zeit läuft auch, wenn du offline bist.</li>
+        <li><b>Abbrechen</b> gibt die Rohstoffe anteilig zur Restzeit zurück (höchstens 95 %).</li>
+      </TipBox>
       <ul class="blist">
         <li v-for="b in BUILDING_ORDER" :key="b" :data-b="b" :style="{ '--acc': B_ACCENT[b] }" :class="{ launch: launching?.b === b, active: live.queue?.building === b, heart: b === 'nervenzentrum', picked: pickedB === b, empty: !live.buildings[b] }">
           <span v-if="launching?.b === b" :key="launching.id" class="float">{{ launching.text }}</span>
