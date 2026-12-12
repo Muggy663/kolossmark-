@@ -14,6 +14,7 @@ import type { Colossus } from '../shared/world'
 import type { PlayerState } from '../shared/economy'
 import { fmt } from '../format'
 import HerdChat from './HerdChat.vue'
+import { webglOk } from '../webgl'
 import { defineAsyncComponent } from 'vue'
 const Mothership3D = defineAsyncComponent(() => import('./Mothership3D.vue'))
 
@@ -116,7 +117,7 @@ const treasury = computed(() => {
 const motherLv = computed(() => props.herd?.mothership?.level ?? 0)
 const motherNext = computed(() => motherCost(motherLv.value + 1))
 const motherAffordable = computed(() => RESOURCE_KEYS.every((r) => treasury.value[r] >= motherNext.value[r]))
-const show3d = ref(!!window.WebGLRenderingContext)
+const show3d = ref(webglOk())
 const donate = reactive({ erz: 0, kristall: 0, plasma: 0 })
 const RES_NAME = { erz: 'Erz', kristall: 'Kristall', plasma: 'Plasma' } as const
 const lv = (k: HerdProjectKey) => props.herd?.projects?.[k] ?? 0

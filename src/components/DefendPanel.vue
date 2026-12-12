@@ -7,6 +7,8 @@ import type { Colossus } from '../shared/world'
 import type { PlayerState } from '../shared/economy'
 import { fleetSpeedMult } from '../shared/genome'
 import { herdSpeedMult } from '../shared/herds'
+import { equipSpeed } from '../shared/equipment'
+import { relicSpeed } from '../shared/relics'
 import { api, errMsg } from '../firebase'
 import { sfx } from '../sound'
 import { toast } from '../toast'
@@ -28,7 +30,7 @@ const sel = computed<Ships>(() => {
   return s
 })
 const total = computed(() => rows.reduce((s, k) => s + sel.value[k], 0))
-const sMult = computed(() => fleetSpeedMult(props.live.genes, false) * herdSpeedMult(herdProjects.value))
+const sMult = computed(() => fleetSpeedMult(props.live.genes, false) * herdSpeedMult(herdProjects.value) * relicSpeed(props.live.relics) * equipSpeed(props.live.equipment))
 const speed = computed(() => Math.round(fleetSpeed(sel.value) * sMult.value))
 const plan = computed(() => total.value ? planFlight(props.home, props.target, sel.value, props.now, sMult.value) : null)
 function all() { for (const k of rows) pick[k] = props.live.ships[k] }

@@ -43,9 +43,9 @@ Relikte (`relics.ts`, Fragmente `frag:relikt:n`, `completeRelic`), Auktionen (`b
 ## Roadmap (Stand v0.13)
 1. ~~**Kolosse zähmen (Kolonien)**~~ – Grundversion in v0.14 (Produktion + Ausbau). Offen: eigene Gebäude/Flotten je Kolonie, Kolonie als Startpunkt. Plan: wilder Koloss nach 3 Siegen + „Zähmungskern“ (Urkern + 10 Splitter)
    übernehmen; `players/{uid}/colonies/{id}` mit eigenem PlayerState; Umschalter im Basisfenster; Anzahl durch Kolossherz-Rang begrenzt.
-2. ~~**Forschungs-Zweitplatz**~~ (v0.14). Offen: **Ausrüstung** für Schiffe (Module: Panzerplatten, Triebwerke, Frachtnetze).
+2. ~~**Forschungs-Zweitplatz**~~ (v0.14), ~~**Ausrüstung**~~ (v0.16, equipment.ts) (Module: Panzerplatten, Triebwerke, Frachtnetze).
 3. ~~**Spielermarkt**~~ (v0.14) an den Stationen (Angebote, Gebühr an Nomaden, nur Rohstoffe und Güter).
-4. **Bosse mit Stufen** – mehrere Urkolosse; Belohnung skaliert mit Herdengröße.
+4. **Bosse mit Stufen** – Stufen + Beute nach Beteiligung umgesetzt (v0.16). Offen: weitere Urkolosse unterschiedlicher Größe.
 5. **Weitere Systeme** – Sprungtor, eigenes Seed, langsame Reise ganzer Herden.
 6. Weitere Minispiele (z. B. „Strömungsrennen“, Kristall-Puzzle) und tägliche Bestenliste der Splitterjagd.
 7. Saisons – erst nach Rückmeldung.

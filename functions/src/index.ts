@@ -5,6 +5,7 @@ import {
 } from '../../src/shared/boss'
 import { herdBreedMult, herdSpeedMult, motherBossMult } from '../../src/shared/herds'
 import { relicSpeed, relicHull, rollFragment } from '../../src/shared/relics'
+import { equipHull, equipAttack, equipSpeed, equipCargo, MODULE_KEYS, MODULE_MAX, MODULES, moduleCost, moduleWerft, type ModuleKey } from '../../src/shared/equipment'
 import { eventAt, eventBreedMult, eventRaidCargoMult, eventSplitterMult } from '../../src/shared/events'
 import { SWARM_ID, SWARM_COLOSSUS, SWARM_MAX_WAVES, swarmArmy, swarmReward, swarmWins, type SwarmProgress } from '../../src/shared/swarm'
 import { hullMult, attackMult, shieldMult, cargoMult, fleetSpeedMult, scoutPower, GENE_KEYS, type GeneKey } from '../../src/shared/genome'
@@ -15,7 +16,7 @@ import * as logger from 'firebase-functions/logger'
 import { makePlayerColossus, colossusPos, dist, HOUR, WORLD_SEED, type Colossus, type Vec } from '../../src/shared/world'
 import {
   newPlayerState, startBuild, orderUnits, startResearch, BUILDING_KEYS, RESOURCE_KEYS, resolve, isOverloaded,
-  cancelBuild, cancelResearch, cancelUnits, speedUp, speedCost, repairedShips, buySlot2, SLOT2_COST, buyLab2, LAB2_COST, sonarRange, chronitCost, type SpeedKind,
+  cancelBuild, cancelResearch, cancelUnits, speedUp, speedCost, repairedShips, buySlot2, SLOT2_COST, buyLab2, LAB2_COST, sonarRange, chronitCost, enqueueBuild, dequeueBuild, type SpeedKind,
   type BuildingKey, type PlayerState, type Resources,
 } from '../../src/shared/economy'
 import {
@@ -170,6 +171,7 @@ const RESEARCH_ERRORS: Record<string, string> = {
   lab: 'Baue zuerst ein Genlabor.',
   max: 'Für diese Stufe muss das Genlabor ausgebaut werden.',
   resources: 'Nicht genug Rohstoffe.',
+  req: 'Erst muss die Voraussetzung im Forschungsbaum erforscht sein.',
 }
 
 /** Bau, Forschung oder Zuchtauftrag abbrechen (Erstattung anteilig nach Restzeit, max. 95 %). */
@@ -184,6 +186,38 @@ export const cancelQueue = onCall(async (req) => {
     const { state } = await loadPlayer(tx, uid, now, req)
     const r = kind === 'build' || kind === 'build2' ? cancelBuild(state, now, kind === 'build2') : kind === 'research' || kind === 'research2' ? cancelResearch(state, now, kind === 'research2') : cancelUnits(state, index, now)
     if (r === 'none') throw new HttpsError('failed-precondition', 'Da läuft nichts, was man abbrechen könnte.')
+    tx.update(playerRef(uid), (written = stateFields(r)))
+  })
+  return { ok: true, state: written }
+})
+
+const QUEUE_ERRORS: Record<string, string> = {
+  busyfree: 'Der Bauplatz ist frei – baue direkt.', full: 'Die Warteschlange ist voll (höchstens 3).',
+  cap: 'Baue zuerst das Kolossherz aus – es begrenzt die Stufe.', locked: 'Dieses Gebäude schaltet erst ein höheres Kolossherz frei.',
+  resources: 'Nicht genug Rohstoffe (inklusive Warteschlangen-Aufschlag).', unknown: 'Unbekanntes Gebäude.',
+}
+/** Bauauftrag in die Warteschlange stellen (Aufschlag je Platz). */
+export const queueBuild = onCall(async (req) => {
+  const uid = requireAuth(req)
+  const b = String(req.data?.building ?? '') as BuildingKey
+  let written: ReturnType<typeof stateFields> | null = null
+  await db.runTransaction(async (tx) => {
+    const { state } = await loadPlayer(tx, uid, Date.now(), req)
+    const r = enqueueBuild(state, b)
+    if (typeof r === 'string') throw new HttpsError('failed-precondition', QUEUE_ERRORS[r])
+    tx.update(playerRef(uid), (written = stateFields(r)))
+  })
+  return { ok: true, state: written }
+})
+/** Wartenden Auftrag streichen (volle Erstattung). */
+export const unqueueBuild = onCall(async (req) => {
+  const uid = requireAuth(req)
+  const i = Number(req.data?.index ?? -1)
+  let written: ReturnType<typeof stateFields> | null = null
+  await db.runTransaction(async (tx) => {
+    const { state } = await loadPlayer(tx, uid, Date.now(), req)
+    const r = dequeueBuild(state, i)
+    if (r === 'none') throw new HttpsError('failed-precondition', 'Diesen Auftrag gibt es nicht mehr.')
     tx.update(playerRef(uid), (written = stateFields(r)))
   })
   return { ok: true, state: written }
@@ -307,10 +341,10 @@ export const launchFleet = onCall(async (req) => {
       if (ships[k] > state.ships[k]) throw new HttpsError('failed-precondition', `Nicht genug ${UNITS[k].name}.`)
     }
     const droneOnly = SHIP_KEYS.every((k) => k === 'spaeher' || !ships[k])
-    const sMult = fleetSpeedMult(state.genes, droneOnly) * herdSpeedMult(herd?.projects) * relicSpeed(state.relics)
+    const sMult = fleetSpeedMult(state.genes, droneOnly) * herdSpeedMult(herd?.projects) * relicSpeed(state.relics) * equipSpeed(state.equipment)
     const base = {
       owner: uid, ownerName: doc.name, ownerHerd: doc.herdId ?? null, ships, speedMult: sMult,
-      hullMult: hullMult(state.genes) * relicHull(state.relics), attackMult: attackMult(state.genes), shieldMult: shieldMult(state.genes), cargoMult: cargoMult(state.genes), launchAt: now, status: 'outbound' as const,
+      hullMult: hullMult(state.genes) * relicHull(state.relics) * equipHull(state.equipment), attackMult: attackMult(state.genes) * equipAttack(state.equipment), shieldMult: shieldMult(state.genes), cargoMult: cargoMult(state.genes) * equipCargo(state.equipment), launchAt: now, status: 'outbound' as const,
       returnAt: null, loot: null, reportId: null, mission,
     }
     let fleet: FleetDoc
@@ -550,6 +584,30 @@ export const speedUpFleet = onCall(async (req) => {
   return { ok: true, paid }
 })
 
+/** Ein Ausrüstungsmodul eine Stufe verbessern. */
+export const upgradeModule = onCall(async (req) => {
+  const uid = requireAuth(req)
+  const key = String(req.data?.module ?? '') as ModuleKey
+  if (!MODULE_KEYS.includes(key)) throw new HttpsError('invalid-argument', 'Unbekanntes Modul.')
+  let written: ReturnType<typeof stateFields> | null = null
+  await db.runTransaction(async (tx) => {
+    const { state } = await loadPlayer(tx, uid, Date.now(), req)
+    const lv = (state.equipment?.[key] ?? 0) + 1
+    if (lv > MODULE_MAX) throw new HttpsError('failed-precondition', `${MODULES[key].name} ist voll ausgebaut.`)
+    if (state.buildings.werft < moduleWerft(lv)) throw new HttpsError('failed-precondition', `Dafür brauchst du Brutwerft Stufe ${moduleWerft(lv)}.`)
+    const c = moduleCost(lv)
+    if (RESOURCE_KEYS.some((k) => state.res[k] < c.res[k]) || state.goods.splitter < c.splitter || state.goods.perlen < c.perlen) {
+      throw new HttpsError('failed-precondition', 'Dafür fehlen Rohstoffe, Sternensplitter oder Leerenperlen.')
+    }
+    for (const k of RESOURCE_KEYS) state.res[k] -= c.res[k]
+    state.goods.splitter -= c.splitter; state.goods.perlen -= c.perlen
+    state.equipment = { ...(state.equipment ?? {}), [key]: lv }
+    written = stateFields(state)
+    tx.update(playerRef(uid), written)
+  })
+  return { ok: true, state: written }
+})
+
 /** Expedition auswerten. */
 async function resolveExpedition(tx: Transaction, ref: FirebaseFirestore.DocumentReference, fleetId: string, f: FleetDoc, now: number, out: Push[]) {
   const home = (await tx.get(colossusRef(f.owner))).data() as Colossus | undefined
@@ -644,7 +702,10 @@ async function processFleet(fleetId: string) {
           next.killedAt = f.arriveAt
           next.respawnAt = now + BOSS_RESPAWN_MS
           next.lastKiller = f.ownerName
-          const pot = bossReward(boss.generation)
+          // Beute wächst mit der Zahl der Beteiligten (+10 % je weiterem Kommandanten, höchstens +100 %)
+          const base = bossReward(boss.generation)
+          const crowd = 1 + Math.min(1, 0.1 * Math.max(0, Object.keys(damage).length - 1))
+          const pot = { erz: Math.round(base.erz * crowd), kristall: Math.round(base.kristall * crowd), plasma: Math.round(base.plasma * crowd) }
           const total = Object.values(damage).reduce((a, b) => a + b, 0) || 1
           for (const [uid, dmg] of Object.entries(damage)) {
             const share = dmg / total
@@ -713,8 +774,8 @@ async function processFleet(fleetId: string) {
       defenderArmy = { ...ownArmy }
       for (const g of guards) for (const k of SHIP_KEYS) if (g.f.ships[k]) defenderArmy[k] = (defenderArmy[k] ?? 0) + g.f.ships[k]
       defenderRes = d.state.res
-      defenderHull = hullMult(d.state.genes) * relicHull(d.state.relics)
-      defenderAttack = attackMult(d.state.genes)
+      defenderHull = hullMult(d.state.genes) * relicHull(d.state.relics) * equipHull(d.state.equipment)
+      defenderAttack = attackMult(d.state.genes) * equipAttack(d.state.equipment)
       defenderShield = shieldMult(d.state.genes)
       applyDefender = (end, rebuilt, loot, winner) => {
         // Heilnest: Reparaturschwärme flicken einen Teil der zerstörten Schiffe

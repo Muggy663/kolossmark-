@@ -2,7 +2,7 @@
 import { colossusPos, HOUR, type Belt, type Colossus } from './world'
 import { alliesInRange, resonanceFactor, RESONANCE_RANGE } from './herds'
 import {
-  emptyGenes, geneCost, geneTime, geneCap, GENES, productionMult, breedMult, rangeBonus, stormResist, buildGeneMult,
+  emptyGenes, geneCost, geneTime, geneCap, GENES, productionMult, breedMult, rangeBonus, stormResist, buildGeneMult, geneUnlocked, resGeneMult,
   type Genes, type GeneKey, type ResearchQueue,
 } from './genome'
 import { inStorm, stormFactors } from './storm'
@@ -86,6 +86,8 @@ export interface PlayerState {
   queue: BuildQueue | null
   /** Zweiter Bauplatz (mit Chronit freigeschaltet bis slot2Until). */
   queue2?: BuildQueue | null
+  /** Wartende Bauaufträge (bereits bezahlt, starten nacheinander auf Bauplatz 1). */
+  buildQueue?: { building: BuildingKey; level: number; surcharge: number }[]
   slot2Until?: number
   ships: Ships
   defense: Defense
@@ -99,6 +101,8 @@ export interface PlayerState {
   colonies?: Colony[]
   /** Vollständige Relikte (dauerhafte Boni) und gesammelte Fragmente. */
   relics?: string[]
+  /** Flotten-Ausrüstung (Modulstufen). */
+  equipment?: Partial<Record<string, number>>
   fragments?: Record<string, number>
   goods: Goods
   chronit: number
@@ -135,6 +139,7 @@ export function cloneState(s: PlayerState): PlayerState {
     queue: s.queue ? { building: s.queue.building, level: s.queue.level, finishAt: s.queue.finishAt, ...(s.queue.startAt ? { startAt: s.queue.startAt } : {}) } : null,
     queue2: s.queue2 ? { building: s.queue2.building, level: s.queue2.level, finishAt: s.queue2.finishAt, ...(s.queue2.startAt ? { startAt: s.queue2.startAt } : {}) } : null,
     slot2Until: s.slot2Until ?? 0,
+    buildQueue: (s.buildQueue ?? []).map((q) => ({ building: q.building, level: q.level, surcharge: q.surcharge })),
     ships: { ...fresh.ships, ...(s.ships ?? {}) },
     defense: { ...fresh.defense, ...(s.defense ?? {}) },
     unitQueue: (s.unitQueue ?? []).map((o) => ({ key: o.key, count: o.count, unitMs: o.unitMs, startAt: o.startAt })),
@@ -143,6 +148,7 @@ export function cloneState(s: PlayerState): PlayerState {
     research2: s.research2 ? { gene: s.research2.gene, level: s.research2.level, finishAt: s.research2.finishAt, ...(s.research2.startAt ? { startAt: s.research2.startAt } : {}) } : null,
     lab2Until: s.lab2Until ?? 0,
     relics: [...(s.relics ?? [])],
+    equipment: { ...(s.equipment ?? {}) },
     fragments: { ...(s.fragments ?? {}) },
     colonies: (s.colonies ?? []).map((c) => ({ id: c.id, name: c.name, level: c.level, tier: c.tier, tamedAt: c.tamedAt })),
     goods: { ...fresh.goods, ...(s.goods ?? {}) },
@@ -239,7 +245,7 @@ export function produce(
   for (let t = from; t < to; t += SAMPLE) {
     const dtH = (Math.min(SAMPLE, to - t)) / HOUR
     const f = productionFactors(c, belts, t, allies, range, resist)
-    for (const k of RESOURCE_KEYS) gained[k] += base[k] * dtH * gene * f[k]
+    for (const k of RESOURCE_KEYS) gained[k] += base[k] * dtH * gene * f[k] * resGeneMult(genes, k)
   }
   // Kolonien liefern unabhängig vom Ort (im Tarnnebel gedrosselt)
   const col = colonyTotal(state.colonies)
@@ -304,26 +310,30 @@ export function resolve(state: PlayerState, c: Colossus, belts: Belt[], now: num
     }
     s.lastUpdate = until
   }
-  // Fertige Bauten und Forschungen in zeitlicher Reihenfolge anwenden
-  const events: { at: number; apply: () => void }[] = []
-  if (s.queue && s.queue.finishAt <= now) {
-    const q = s.queue
-    events.push({ at: q.finishAt, apply: () => { s.buildings[q.building] = q.level; s.queue = null } })
-  }
-  if (s.queue2 && s.queue2.finishAt <= now) {
-    const q = s.queue2
-    events.push({ at: q.finishAt, apply: () => { s.buildings[q.building] = q.level; s.queue2 = null } })
-  }
-  if (s.research && s.research.finishAt <= now) {
-    const r = s.research
-    events.push({ at: r.finishAt, apply: () => { s.genes[r.gene] = r.level; s.research = null } })
-  }
-  if (s.research2 && s.research2.finishAt <= now) {
-    const r = s.research2
-    events.push({ at: r.finishAt, apply: () => { s.genes[r.gene] = r.level; s.research2 = null } })
-  }
-  for (const e of events.sort((a, b) => a.at - b.at)) { step(e.at); e.apply() }
-  step(now)
+  // Fertige Bauten und Forschungen in zeitlicher Reihenfolge anwenden.
+  // Als Schleife, weil ein fertiger Bau den nächsten Auftrag aus der Warteschlange startet.
+  for (let guard = 0; guard < 50; guard++) {
+    const cand: { at: number; apply: () => void }[] = []
+    if (s.queue && s.queue.finishAt <= now) {
+      const q = s.queue
+      cand.push({ at: q.finishAt, apply: () => { s.buildings[q.building] = q.level; s.queue = null; startNextQueued(s, q.finishAt) } })
+    }
+    if (s.queue2 && s.queue2.finishAt <= now) {
+      const q = s.queue2
+      cand.push({ at: q.finishAt, apply: () => { s.buildings[q.building] = q.level; s.queue2 = null } })
+    }
+    if (s.research && s.research.finishAt <= now) {
+      const r = s.research
+      cand.push({ at: r.finishAt, apply: () => { s.genes[r.gene] = r.level; s.research = null } })
+    }
+    if (s.research2 && s.research2.finishAt <= now) {
+      const r = s.research2
+      cand.push({ at: r.finishAt, apply: () => { s.genes[r.gene] = r.level; s.research2 = null } })
+    }
+    if (!cand.length) break
+    const ev = cand.sort((a, b) => a.at - b.at)[0]
+    step(ev.at); ev.apply()
+  }  step(now)
   resolveUnits(s, now)
   return s
 }
@@ -374,7 +384,7 @@ export function startBuild(s: PlayerState, b: BuildingKey, now: number): PlayerS
   // Zweiter Bauplatz: nur wenn freigeschaltet und nicht dasselbe Gebäude
   const useSlot2 = !!s.queue && hasSlot2(s, now)
   if (s.queue && (!useSlot2 || s.queue2)) return 'busy'
-  if (s.queue?.building === b || s.queue2?.building === b) return 'busy'
+  if (s.queue?.building === b || s.queue2?.building === b || (s.buildQueue ?? []).some((q) => q.building === b)) return 'busy'
   const level = s.buildings[b] + 1
   if (s.buildings.nervenzentrum < (BUILDING_UNLOCK[b] ?? 0)) return 'locked'
   if (level > buildingCap(b, s.buildings.nervenzentrum)) return 'cap'
@@ -385,6 +395,62 @@ export function startBuild(s: PlayerState, b: BuildingKey, now: number): PlayerS
   const q = { building: b, level, startAt: now, finishAt: now + Math.round(buildTime(b, level, s.buildings.nervenzentrum, s.genes) * relicBuild(s.relics)) }
   if (useSlot2) n.queue2 = q; else n.queue = q
   return n
+}
+
+// ───────── Bauwarteschlange ─────────
+/** Höchstens so viele wartende Aufträge. */
+export const BUILD_QUEUE_MAX = 3
+/** Aufschlag auf die Baukosten je Platz in der Warteschlange (1. +15 %, 2. +30 %, 3. +50 %). */
+export const QUEUE_SURCHARGE = [0.15, 0.3, 0.5]
+/** Nächste Stufe eines Gebäudes unter Berücksichtigung laufender und wartender Aufträge. */
+export function plannedLevel(s: PlayerState, b: BuildingKey) {
+  let lv = s.buildings[b]
+  if (s.queue?.building === b) lv = Math.max(lv, s.queue.level)
+  if (s.queue2?.building === b) lv = Math.max(lv, s.queue2.level)
+  for (const q of s.buildQueue ?? []) if (q.building === b) lv = Math.max(lv, q.level)
+  return lv + 1
+}
+/** Kosten eines Warteschlangen-Auftrags inklusive Aufschlag. */
+export function queuedCost(s: PlayerState, b: BuildingKey) {
+  const lv = plannedLevel(s, b)
+  const pos = (s.buildQueue ?? []).length
+  const sur = QUEUE_SURCHARGE[Math.min(pos, QUEUE_SURCHARGE.length - 1)]
+  const c = cost(b, lv)
+  return { level: lv, surcharge: sur, cost: { erz: Math.round(c.erz * (1 + sur)), kristall: Math.round(c.kristall * (1 + sur)), plasma: Math.round(c.plasma * (1 + sur)) } }
+}
+export type QueueError = 'busyfree' | 'full' | 'cap' | 'locked' | 'resources' | 'unknown'
+/** Auftrag hinten anhängen (nur wenn der Bauplatz belegt ist). Kosten inkl. Aufschlag werden sofort bezahlt. */
+export function enqueueBuild(s: PlayerState, b: BuildingKey): PlayerState | QueueError {
+  if (!BUILDINGS[b]) return 'unknown'
+  if (!s.queue) return 'busyfree'
+  if ((s.buildQueue ?? []).length >= BUILD_QUEUE_MAX) return 'full'
+  if (s.buildings.nervenzentrum < (BUILDING_UNLOCK[b] ?? 0)) return 'locked'
+  const q = queuedCost(s, b)
+  if (q.level > buildingCap(b, s.buildings.nervenzentrum)) return 'cap'
+  if (RESOURCE_KEYS.some((k) => s.res[k] < q.cost[k])) return 'resources'
+  const n = cloneState(s)
+  for (const k of RESOURCE_KEYS) n.res[k] -= q.cost[k]
+  n.buildQueue = [...(n.buildQueue ?? []), { building: b, level: q.level, surcharge: q.surcharge }]
+  return n
+}
+/** Wartenden Auftrag streichen: volle Erstattung inklusive Aufschlag (er hatte ja noch nicht begonnen). */
+export function dequeueBuild(s: PlayerState, i: number): PlayerState | 'none' {
+  const q = (s.buildQueue ?? [])[i]
+  if (!q) return 'none'
+  const n = cloneState(s)
+  // Spätere Aufträge desselben Gebäudes bauen auf diesem auf – sie fallen mit weg
+  const drop = n.buildQueue!.filter((x, j) => j === i || (j > i && x.building === q.building))
+  for (const d of drop) { const c = cost(d.building, d.level); for (const k of RESOURCE_KEYS) n.res[k] += Math.round(c[k] * (1 + d.surcharge)) }
+  n.buildQueue = n.buildQueue!.filter((x) => !drop.includes(x))
+  return n
+}
+/** Nächsten wartenden Auftrag auf Bauplatz 1 starten (wird beim Fertigwerden aufgerufen). */
+function startNextQueued(s: PlayerState, at: number) {
+  const next = (s.buildQueue ?? [])[0]
+  if (!next) return
+  s.buildQueue = s.buildQueue!.slice(1)
+  const dur = Math.round(buildTime(next.building, next.level, s.buildings.nervenzentrum, s.genes) * relicBuild(s.relics))
+  s.queue = { building: next.building, level: next.level, startAt: at, finishAt: at + dur }
 }
 
 // ───────── Zweiter Bauplatz ─────────
@@ -468,7 +534,7 @@ export function cancelBuild(s: PlayerState, now: number, slot2 = false): PlayerS
   const n = cloneState(s)
   const back = scaled(cost(q.building, q.level), refundShare(s, slot2 ? 'build2' : 'build', 0, now))
   for (const k of RESOURCE_KEYS) n.res[k] += back[k]
-  if (slot2) n.queue2 = null; else n.queue = null
+  if (slot2) n.queue2 = null; else { n.queue = null; startNextQueued(n, now) }
   return n
 }
 
@@ -551,7 +617,7 @@ export function orderUnits(s: PlayerState, key: UnitKey, count: number, now: num
   return n
 }
 
-export type ResearchError = 'unknown' | 'busy' | 'lab' | 'max' | 'resources'
+export type ResearchError = 'unknown' | 'busy' | 'lab' | 'max' | 'resources' | 'req'
 
 /** Startet eine Genforschung. Erwartet einen bereits auf `now` aufgelösten Zustand. */
 export function startResearch(s: PlayerState, g: GeneKey, now: number): PlayerState | ResearchError {
@@ -560,6 +626,7 @@ export function startResearch(s: PlayerState, g: GeneKey, now: number): PlayerSt
   if (s.research && (!useLab2 || s.research2)) return 'busy'
   if (s.research?.gene === g || s.research2?.gene === g) return 'busy'
   if (s.buildings.genlabor < 1) return 'lab'
+  if (!geneUnlocked(g, s.genes)) return 'req'
   const level = (s.genes[g] ?? 0) + 1
   if (level > geneCap(g, s.buildings.genlabor)) return 'max'
   const c = geneCost(g, level)

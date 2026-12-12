@@ -52,6 +52,16 @@ export interface ChangelogEntry { version: string; date: string; items: string[]
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.16.0', date: '2026-12-12',
+    items: [
+      '🌳 Forschungsbäume: Bergbau, Wirtschaft, Kampf und Navigation – mit Voraussetzungen und drei neuen Bergbau-Genen (Tiefbohrung, Kristallsinn, Plasmaader)',
+      '⏳ Bauwarteschlange: bis zu 3 Aufträge hinter dem laufenden Bau, mit Aufschlag (+15 %, +30 %, +50 %). Streichen erstattet alles',
+      '🔧 Ausrüstung (Werft → Ausrüstung): Chitinplatten, Plasmadrüsen, Strömungsflossen und Frachtnetze für die ganze Flotte – bezahlt mit Rohstoffen, Sternensplittern und Leerenperlen',
+      '🔥 Urkoloss mit Stufen: jede Stufe 50 % stärker, die Beute wächst zusätzlich mit jedem weiteren Angreifer (+10 % je Kommandant, bis +100 %)',
+      '🧊 Hinweis, wenn 3D im Browser ausgeschaltet ist – mit Anleitung für Chrome/Edge und iPhone',
+    ],
+  },
+  {
     version: '0.15.0', date: '2026-12-12',
     items: [
       '🧊 Sternenkarte in 3D: Sonne, Planeten und Kolosse als beleuchtete 3D-Körper (Umschalter 2D/3D unten rechts). Dazu eine edlere 3D-Stadt mit glänzender, leuchtender Haut',

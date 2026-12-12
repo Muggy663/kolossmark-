@@ -288,3 +288,40 @@ describe('v0.15: Relikte, Auktionen, Mutterschiff, Minispiele', () => {
     expect(seen.size).toBe(15)
   })
 })
+
+describe('Ausrüstung', () => {
+  it('Module wirken und kosten Güter', async () => {
+    const { equipHull, equipSpeed, moduleCost, moduleWerft } = await import('./equipment')
+    expect(equipHull({ panzer: 4 })).toBeCloseTo(1.2)
+    expect(equipSpeed({})).toBe(1)
+    expect(moduleCost(1).splitter).toBe(1)
+    expect(moduleCost(3).perlen).toBe(1)
+    expect(moduleWerft(1)).toBe(2)
+  })
+})
+
+describe('Forschungsbaum und Bauwarteschlange', () => {
+  it('Gene brauchen ihre Vorstufe', () => {
+    const s = newPlayerState(0)
+    s.res = { erz: 1e6, kristall: 1e6, plasma: 1e6 }; s.buildings.genlabor = 3
+    expect(startResearch(s, 'tiefbohrung', 0)).toBe('req')
+    s.genes.stoffwechsel = 2
+    expect(typeof startResearch(s, 'tiefbohrung', 0)).toBe('object')
+  })
+  it('Warteschlange: Aufschlag steigt, Aufträge starten nacheinander', async () => {
+    const { enqueueBuild, startBuild, queuedCost, cost: costOf } = await import('./economy')
+    const s = newPlayerState(0)
+    s.res = { erz: 1e6, kristall: 1e6, plasma: 1e6 }; s.buildings.nervenzentrum = 3
+    expect(enqueueBuild(s, 'erzbohrer')).toBe('busyfree')
+    const a = startBuild(s, 'erzbohrer', 0); if (typeof a === 'string') throw new Error(a)
+    expect(queuedCost(a, 'erzbohrer').level).toBe(3)
+    expect(queuedCost(a, 'kristallsieb').cost.erz).toBe(Math.round(costOf('kristallsieb', 2).erz * 1.15))
+    const b = enqueueBuild(a, 'erzbohrer'); if (typeof b === 'string') throw new Error(b)
+    const c = enqueueBuild(b, 'kristallsieb'); if (typeof c === 'string') throw new Error(c)
+    expect(c.buildQueue?.map((q) => q.surcharge)).toEqual([0.15, 0.3])
+    const done = resolve(c, makePlayerColossus(0, 'x', 'X', 'X'), generateSystem(WORLD_SEED).belts, 48 * HOUR)
+    expect(done.buildings.erzbohrer).toBe(3)
+    expect(done.buildings.kristallsieb).toBe(2)
+    expect(done.buildQueue?.length).toBe(0)
+  })
+})

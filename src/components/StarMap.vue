@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { onMounted, onBeforeUnmount, ref, computed, watch, defineAsyncComponent } from 'vue'
 import type { MapFrame } from './Map3D.vue'
+import { webglOk, notify3dFailed } from '../webgl'
 import { gameNow } from '../clock'
 import {
   generateSystem, planetPos, colossusPos, intercept, rng, dist, HOUR, WORLD_SEED,
@@ -34,12 +35,15 @@ const canvas = ref<HTMLCanvasElement | null>(null)
 const selected = ref<Colossus | null>(null)
 // 3D-Ebene unter der Karte (abschaltbar)
 const Map3D = defineAsyncComponent(() => import('./Map3D.vue'))
-const map3dOn = ref(localStorage.getItem('km-3dmap') !== '0' && !!window.WebGLRenderingContext)
+const map3dOn = ref(localStorage.getItem('km-3dmap') !== '0' && webglOk())
 const map3d = ref<{ render: (f: MapFrame) => void } | null>(null)
 let threeOn = false
 let frameBodies: MapFrame['bodies'] = []
 let framePlanets: MapFrame['planets'] = []
-function toggleMap3d() { map3dOn.value = !map3dOn.value; localStorage.setItem('km-3dmap', map3dOn.value ? '1' : '0') }
+function toggleMap3d() {
+  if (!map3dOn.value && !webglOk()) { notify3dFailed(); return }
+  map3dOn.value = !map3dOn.value; localStorage.setItem('km-3dmap', map3dOn.value ? '1' : '0')
+}
 const selPlanet = ref<Planet | null>(null)
 const planetNear = computed(() => selPlanet.value ? Math.round(dist(colossusPos(meRef.value, simNow.value), planetPos(selPlanet.value, simNow.value))) : 0)
 const timeScale = ref(1)            // 1 = Echtzeit; höhere Werte sind nur eine Vorschau
@@ -667,7 +671,7 @@ const fmtTime = (t: number) => new Date(t).toLocaleString('de-DE', { weekday: 's
 
 <template>
   <div class="wrap">
-    <Map3D v-if="map3dOn" ref="map3d" @failed="map3dOn = false" />
+    <Map3D v-if="map3dOn" ref="map3d" @failed="map3dOn = false; notify3dFailed()" />
     <canvas
       ref="canvas"
       @pointerdown="onDown" @pointermove="onMove" @pointerup="onUp" @pointercancel="onUp"
@@ -790,6 +794,7 @@ select { background: rgba(22,30,70,0.7); color: var(--text); border: 1px solid r
   .panel { top: 104px; left: 6px; right: 6px; width: auto; max-height: calc(54vh - 110px); }
   .preview { top: 104px; white-space: normal; width: 80%; font-size: 12px; }
   .gps { bottom: auto; top: 56px; right: 8px; width: 40px; height: 40px; }
+  .mapmode { bottom: auto; top: 102px; right: 8px; width: 40px; height: 32px; font-size: 11px; }
 }
 /* ───────── Handy quer: Panels links/rechts statt übereinander ───────── */
 @media (max-height: 520px) {
@@ -798,6 +803,7 @@ select { background: rgba(22,30,70,0.7); color: var(--text); border: 1px solid r
   :deep(.top button) { padding: 4px 7px; font-size: 12px; }
   .panel { top: 46px; right: 6px; left: auto; width: 44vw; max-height: calc(100vh - 54px); }
   .gps { top: auto; bottom: 6px; right: 6px; width: 44px; height: 44px; }
+  .mapmode { top: auto; bottom: 10px; right: 58px; width: 38px; height: 34px; }
   .preview { top: 46px; }
 }
 </style>

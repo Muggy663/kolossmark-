@@ -20,13 +20,14 @@ import ReportList from './ReportList.vue'
 import HerdTab from './HerdTab.vue'
 import { alliesInRange, RESONANCE_RANGE, type Herd } from '../shared/herds'
 import { productionFactors } from '../shared/economy'
-import { productionMult, rangeBonus, stormResist, GENES, GENE_KEYS } from '../shared/genome'
+import { productionMult, rangeBonus, stormResist, resGeneMult, GENES, GENE_KEYS } from '../shared/genome'
 import GenomeTab from './GenomeTab.vue'
 import QueueActions from './QueueActions.vue'
 import { Shield, CloudFog, Hammer, Dna, Rocket, Navigation, ScrollText, Scale, Users, Pickaxe, Gem, Droplets, Warehouse, Heart, FlaskConical, HeartPulse, Egg, Radar } from 'lucide-vue-next'
-import { speedCost, refundShare, isOverloaded, OVERLOAD_DECAY, hasSlot2, SLOT2_COST, SLOT2_HOURS } from '../shared/economy'
+import { speedCost, refundShare, isOverloaded, OVERLOAD_DECAY, hasSlot2, SLOT2_COST, SLOT2_HOURS, BUILD_QUEUE_MAX, plannedLevel, queuedCost } from '../shared/economy'
 import TradeTab from './TradeTab.vue'
 import TipBox from './TipBox.vue'
+import { webglOk, notify3dFailed } from '../webgl'
 import { planetsNear, traitOf } from '../shared/planets'
 import { relicBuild, relicProd } from '../shared/relics'
 import { TAME_WINS, COLONY_MAX_LEVEL, colonySlots, colonyOutput, colonyTotal, colonyUpgradeCost } from '../shared/colonies'
@@ -67,7 +68,7 @@ const factors = computed(() => productionFactors(props.colossus, props.belts, pr
 const prod = computed(() => {
   const p = baseProduction(props.live.buildings)
   const g = productionMult(props.live.genes) * relicProd(props.live.relics)
-  for (const k of RESOURCE_KEYS) p[k] *= factors.value[k] * g
+  for (const k of RESOURCE_KEYS) p[k] *= factors.value[k] * g * resGeneMult(props.live.genes, k)
   const col = colonyTotal(props.live.colonies)
   for (const k of RESOURCE_KEYS) p[k] += col[k]
   return p
@@ -112,6 +113,16 @@ async function upColony(id: string) {
   try { await api.upgradeColony({ id }); sfx('build') } catch (e) { error.value = errMsg(e) } finally { busy.value = false }
 }
 const nearPlanets = computed(() => planetsNear(props.colossus, props.now))
+const qAffordable = (b: BuildingKey) => { const c = queuedCost(props.live, b).cost; return RESOURCE_KEYS.every((k) => props.live.res[k] >= c[k]) }
+async function queueIt(b: BuildingKey) {
+  error.value = ''; busy.value = true
+  try { await api.queueBuild({ building: b }); sfx('click'); toast('⏳ In der Warteschlange', `${BUILDINGS[b].name} startet, sobald der Bauplatz frei ist.`, 'success', 3000) }
+  catch (e) { error.value = errMsg(e) } finally { busy.value = false }
+}
+async function unqueue(i: number) {
+  error.value = ''; busy.value = true
+  try { await api.unqueueBuild({ index: i }) } catch (e) { error.value = errMsg(e) } finally { busy.value = false }
+}
 const fillOf = (k: (typeof RESOURCE_KEYS)[number]) => Math.min(1, props.live.res[k] / Math.max(1, cap.value))
 
 function affordable(b: BuildingKey) {
@@ -126,8 +137,12 @@ const queueProgress = computed(() => {
   return Math.max(0, Math.min(1, 1 - (q.finishAt - props.now) / total))
 })
 const view = ref<{ celebrate: (b: BuildingKey) => void; startBuild: (b: BuildingKey) => void } | null>(null)
-const use3D = ref(localStorage.getItem('km-3d') !== '0' && !!window.WebGLRenderingContext)
-function toggle3D() { use3D.value = !use3D.value; localStorage.setItem('km-3d', use3D.value ? '1' : '0') }
+const use3D = ref(localStorage.getItem('km-3d') !== '0' && webglOk())
+if (localStorage.getItem('km-3d') !== '0' && !use3D.value) notify3dFailed()
+function toggle3D() {
+  if (!use3D.value && !webglOk()) { notify3dFailed(); return }
+  use3D.value = !use3D.value; localStorage.setItem('km-3d', use3D.value ? '1' : '0')
+}
 const launching = ref<{ b: BuildingKey; text: string; id: number } | null>(null)
 
 async function doBuild(b: BuildingKey) {
@@ -189,7 +204,7 @@ watch(() => UNIT_KEYS.map(unitCount), (now, old) => {
       <button class="fold" :title="compact ? 'Ansicht ausklappen' : 'Ansicht einklappen'" @click="toggleCompact">{{ compact ? '▴' : '▾' }}</button>
     </div>
     <div v-show="!compact" class="viewwrap">
-      <Colossus3D v-if="use3D" ref="view" :live="live" :hue="colossus.hue" :now="now" :storm="factors.storm" @pick="onPick" @failed="use3D = false" />
+      <Colossus3D v-if="use3D" ref="view" :live="live" :hue="colossus.hue" :now="now" :storm="factors.storm" @pick="onPick" @failed="use3D = false; notify3dFailed()" />
       <ColossusView v-else ref="view" :live="live" :hue="colossus.hue" :now="now" :storm="factors.storm" @pick="onPick" />
       <button class="dim" :title="use3D ? 'Zur 2D-Ansicht (spart Akku)' : 'Zur 3D-Ansicht'" @click="toggle3D">{{ use3D ? '2D' : '3D' }}</button>
     </div>
@@ -244,6 +259,13 @@ watch(() => UNIT_KEYS.map(unitCount), (now, old) => {
         <div class="pbar"><div class="pfill" :style="{ width: queue2Progress * 100 + '%' }" /></div>
         <QueueActions kind="build2" :cost="speedCost(live, 'build2', now)" :chronit="live.chronit" :refund="refundShare(live, 'build2', 0, now)" />
       </div>
+      <div v-if="live.buildQueue?.length" class="bq">
+        <div class="bqh">⏳ Warteschlange ({{ live.buildQueue.length }}/{{ BUILD_QUEUE_MAX }}) – startet automatisch nacheinander</div>
+        <div v-for="(q, i) in live.buildQueue" :key="i + q.building + q.level" class="bqr">
+          <span>{{ i + 1 }}. {{ BUILDINGS[q.building].name }} → Stufe {{ q.level }} <small>(+{{ Math.round(q.surcharge * 100) }} %)</small></span>
+          <button :disabled="busy" title="Streichen – volle Erstattung" @click="unqueue(i)">✕</button>
+        </div>
+      </div>
       <div v-if="live.queue" class="slot2">
         <template v-if="slot2On">
           <span>⧗ Zweiter Bauplatz aktiv · noch {{ fmtDur((live.slot2Until ?? 0) - now) }}</span>
@@ -284,9 +306,13 @@ watch(() => UNIT_KEYS.map(unitCount), (now, old) => {
           </div>
           <button v-if="lockedBy(b)" disabled>🔒 Benötigt Kolossherz {{ lockedBy(b) }}</button>
           <button v-else-if="live.buildings[b] >= capOf(b)" disabled>🔒 Kolossherz ausbauen (Grenze {{ capOf(b) }})</button>
-          <button v-else :class="{ main: b === 'nervenzentrum' }" :disabled="busy || !canStart(b) || !affordable(b)" @click="doBuild(b)">
+          <button v-else-if="canStart(b) || !live.queue" :class="{ main: b === 'nervenzentrum' }" :disabled="busy || !canStart(b) || !affordable(b)" @click="doBuild(b)">
             Ausbauen auf {{ live.buildings[b] + 1 }}
           </button>
+          <button v-else-if="(live.buildQueue?.length ?? 0) < BUILD_QUEUE_MAX && plannedLevel(live, b) <= capOf(b)" class="qbtn" :disabled="busy || !qAffordable(b)" @click="queueIt(b)">
+            ⏳ In Warteschlange: Stufe {{ plannedLevel(live, b) }} (+{{ Math.round(queuedCost(live, b).surcharge * 100) }} %)
+          </button>
+          <button v-else disabled>{{ (live.buildQueue?.length ?? 0) >= BUILD_QUEUE_MAX ? 'Warteschlange voll' : '🔒 Grenze erreicht' }}</button>
         </li>
       </ul>
       <h4 class="colh">🐋 Kolonien <span>{{ live.colonies?.length ?? 0 }}/{{ colonySlots(live.buildings.nervenzentrum) }}</span></h4>
@@ -399,6 +425,12 @@ h2 { font-size: 17px; }
 :deep(button:disabled) { opacity: 0.4; cursor: default; }
 .err { color: #ff8a8a; }
 /* ───── Look 2030 ───── */
+.bq { margin: -4px 0 10px; padding: 7px 9px; border-radius: 12px; border: 1px solid rgba(255,215,106,0.35); background: rgba(80,60,10,0.18); display: grid; gap: 4px; font-size: 12px; }
+.bqh { color: var(--gold); font-weight: 600; font-size: 11.5px; }
+.bqr { display: flex; justify-content: space-between; align-items: center; gap: 6px; }
+.bqr small { color: var(--muted); }
+.bqr button { padding: 1px 7px; border-radius: 7px; font-size: 11px; color: #ffb0b0; }
+.qbtn { color: #ffe39a !important; border-color: rgba(255,215,106,0.5) !important; background: rgba(80,60,10,0.3) !important; }
 .colh { margin: 14px 0 6px; font-family: var(--display); color: #c9b6ff; display: flex; justify-content: space-between; }
 .colh span { font-size: 11px; color: var(--muted); font-family: var(--font); }
 .colhint { font-size: 12px; color: var(--muted); margin: 0; }

@@ -16,6 +16,7 @@ import { totalHint, herdProjects } from '../away'
 import { SWARM_ID, SWARM_MAX_WAVES, swarmArmy, swarmReward } from '../shared/swarm'
 import { TAME_WINS, TAME_COST, colonySlots } from '../shared/colonies'
 import { herdSpeedMult } from '../shared/herds'
+import { equipSpeed } from '../shared/equipment'
 import { relicSpeed } from '../shared/relics'
 
 const props = defineProps<{
@@ -47,7 +48,7 @@ const sel = computed<Ships>(() => {
   return s
 })
 const total = computed(() => SHIP_KEYS.reduce((s, k) => s + sel.value[k], 0))
-const sMult = computed(() => fleetSpeedMult(props.live.genes, mode.value === 'scout') * herdSpeedMult(herdProjects.value) * relicSpeed(props.live.relics))
+const sMult = computed(() => fleetSpeedMult(props.live.genes, mode.value === 'scout') * herdSpeedMult(herdProjects.value) * relicSpeed(props.live.relics) * equipSpeed(props.live.equipment))
 const speed = computed(() => Math.round(fleetSpeed(sel.value) * sMult.value))
 const plan = computed(() => total.value ? planFlight(props.home, props.target, sel.value, props.now, sMult.value) : null)
 
@@ -124,7 +125,7 @@ async function launch() {
         Wer ihn erlegt, teilt die Beute nach Schadensanteil, und wer mindestens 5 % beiträgt, erhält einen 🔥 Urkern.</p>
       <template v-if="boss && bossAlive">
         <div class="hpbar"><div class="hp" :style="{ width: hp * 100 + '%' }" /><span>{{ (hp * 100).toFixed(1) }} %</span></div>
-        <p class="gen">Generation {{ boss.generation + 1 }} · Beute: {{ fmt(bossReward(boss.generation).erz) }} Erz,
+        <p class="gen"><b>Stufe {{ boss.generation + 1 }}</b> – nach jedem Fall kehrt er 50 % stärker zurück. Mehr Angreifer = mehr Beute (+10 % je Kommandant, bis +100 %). Grundbeute: {{ fmt(bossReward(boss.generation).erz) }} Erz,
           {{ fmt(bossReward(boss.generation).kristall) }} Kristall, {{ fmt(bossReward(boss.generation).plasma) }} Plasma</p>
         <ol v-if="topDamage.length" class="top">
           <li v-for="t in topDamage" :key="t.uid" :class="{ me: t.uid === myId }">{{ t.name }} <span>{{ t.pct.toFixed(1) }} %</span></li>

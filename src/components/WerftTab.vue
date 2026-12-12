@@ -6,13 +6,14 @@ import QueueActions from './QueueActions.vue'
 import TipBox from './TipBox.vue'
 import { toast } from '../toast'
 import { breedMult, attackMult, hullMult, shieldMult, cargoMult, GENES, type GeneKey } from '../shared/genome'
-import { Rocket, Shield } from 'lucide-vue-next'
+import { Rocket, Shield, Wrench } from 'lucide-vue-next'
+import { MODULES, MODULE_KEYS, MODULE_MAX, moduleCost, moduleWerft, equipAttack, equipHull, equipCargo, type ModuleKey } from '../shared/equipment'
 import { api, errMsg } from '../firebase'
 import { RES_LABEL, fmt, fmtDur } from '../format'
 import { totalHint, herdProjects } from '../away'
 import { herdBreedMult } from '../shared/herds'
 import { eventBreedMult } from '../shared/events'
-import { relicBreed } from '../shared/relics'
+import { relicBreed, relicHull } from '../shared/relics'
 
 const props = defineProps<{ live: PlayerState; now: number }>()
 
@@ -45,13 +46,19 @@ function queueEta(i: number) {
   const o = props.live.unitQueue[i]
   return o.startAt + o.count * o.unitMs - props.now
 }
-const view = ref<'ships' | 'def'>('ships')
+const view = ref<'ships' | 'def' | 'equip'>('ships')
+const eq = (k: ModuleKey) => props.live.equipment?.[k] ?? 0
+async function upMod(k: ModuleKey) {
+  busy.value = true; error.value = ''
+  try { await api.upgradeModule({ module: k }); toast(`${MODULES[k].icon} ${MODULES[k].name} Stufe ${eq(k) + 1}`, MODULES[k].effect(eq(k) + 1), 'epic', 3500) }
+  catch (e) { error.value = errMsg(e) } finally { busy.value = false }
+}
 const CLASS_LABEL: Record<UnitClass, string> = { leicht: 'Leicht', schwer: 'Schwer', turm: 'Turm' }
 const CLASS_COLOR: Record<UnitClass, string> = { leicht: '#7fe3ff', schwer: '#ffb36a', turm: '#c9b6ff' }
-const atk = computed(() => attackMult(props.live.genes))
-const hull = computed(() => hullMult(props.live.genes))
+const atk = computed(() => attackMult(props.live.genes) * equipAttack(props.live.equipment))
+const hull = computed(() => hullMult(props.live.genes) * equipHull(props.live.equipment) * relicHull(props.live.relics))
 const shd = computed(() => shieldMult(props.live.genes))
-const cargo = computed(() => cargoMult(props.live.genes))
+const cargo = computed(() => cargoMult(props.live.genes) * equipCargo(props.live.equipment))
 const geneMissing = (k: UnitKey) => { const g = UNITS[k].gene; return !!g && (props.live.genes[g.key as GeneKey] ?? 0) < g.level }
 const available = (k: UnitKey) => props.live.buildings.werft >= UNITS[k].werft && !geneMissing(k)
 function vsText(k: UnitKey) {
@@ -79,7 +86,28 @@ function vsText(k: UnitKey) {
     <div class="seg">
       <button :class="{ on: view === 'ships' }" @click="view = 'ships'"><Rocket :size="14" /> Schiffe</button>
       <button :class="{ on: view === 'def' }" @click="view = 'def'"><Shield :size="14" /> Verteidigung</button>
+      <button :class="{ on: view === 'equip' }" @click="view = 'equip'"><Wrench :size="14" /> Ausrüstung</button>
     </div>
+    <template v-if="view === 'equip'">
+      <p class="lead">Module wirken auf alle Schiffe (Panzer und Waffen auch auf Türme). Bezahlt wird mit Rohstoffen und Sondergütern aus Raubzügen und Expeditionen.</p>
+      <ul class="ulist">
+        <li v-for="k in MODULE_KEYS" :key="k" :style="{ '--acc': '#ffd76a' }">
+          <div class="head"><strong>{{ MODULES[k].icon }} {{ MODULES[k].name }}</strong><span class="own">Stufe {{ eq(k) }}/{{ MODULE_MAX }}</span></div>
+          <p class="desc">{{ MODULES[k].desc }}</p>
+          <p class="vs">Jetzt: {{ eq(k) ? MODULES[k].effect(eq(k)) : 'keine Wirkung' }}<template v-if="eq(k) < MODULE_MAX"> ➜ {{ MODULES[k].effect(eq(k) + 1) }}</template></p>
+          <template v-if="eq(k) < MODULE_MAX">
+            <div class="cost">
+              <span v-for="r in RESOURCE_KEYS" :key="r" :class="r" :style="{ opacity: live.res[r] >= moduleCost(eq(k) + 1).res[r] ? 1 : 0.45 }">{{ RES_LABEL[r] }} {{ fmt(moduleCost(eq(k) + 1).res[r]) }}</span>
+              <span :style="{ opacity: live.goods.splitter >= moduleCost(eq(k) + 1).splitter ? 1 : 0.45 }">✴ {{ moduleCost(eq(k) + 1).splitter }}</span>
+              <span v-if="moduleCost(eq(k) + 1).perlen" :style="{ opacity: live.goods.perlen >= moduleCost(eq(k) + 1).perlen ? 1 : 0.45 }">🔮 {{ moduleCost(eq(k) + 1).perlen }}</span>
+            </div>
+            <p v-if="live.buildings.werft < moduleWerft(eq(k) + 1)" class="req">🔒 Benötigt Brutwerft Stufe {{ moduleWerft(eq(k) + 1) }}</p>
+            <button v-else class="full" :disabled="busy" @click="upMod(k)">Verbessern (sofort)</button>
+          </template>
+        </li>
+      </ul>
+    </template>
+    <template v-else>
     <p class="lead">{{ view === 'ships' ? 'Schiffe fliegen Angriffe, Expeditionen und Verstärkungen und verteidigen daheim mit.' : 'Türme bleiben auf deinem Koloss. 70 % der zerstörten Türme wachsen nach einem Kampf nach.' }}</p>
     <ul class="ulist">
       <li v-for="k in (view === 'ships' ? SHIP_KEYS : DEFENSE_KEYS)" :key="k" :class="{ locked: !available(k) }" :style="{ '--acc': CLASS_COLOR[UNITS[k].cls] }">
@@ -114,6 +142,7 @@ function vsText(k: UnitKey) {
         </div>
       </li>
     </ul>
+    </template>
     <TipBox id="kampf" title="So funktioniert der Kampf">
       <li>Bis zu <b>4 Runden</b>. Jede Einheit schießt pro Runde einmal auf ein zufälliges Ziel.</li>
       <li><b>◈ Schild</b> fängt zuerst Schaden ab und lädt sich jede Runde neu auf. Was durchkommt, trifft die <b>♥ Hülle</b>.</li>
@@ -162,7 +191,7 @@ h4 { font-family: var(--display); }
 .ulist li.active { border-color: rgba(127,227,255,0.6); }
 .ulist li strong { font-family: var(--display); font-weight: 600; }
 .ulist button { border-radius: 10px; padding: 7px; font-weight: 600; }
-.ulist button:not(:disabled) { background: linear-gradient(100deg, rgba(127,227,255,0.22), rgba(169,155,255,0.22) 55%, rgba(255,155,230,0.2)); border-color: rgba(170,200,255,0.55); }.seg { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; border-radius: 12px; background: rgba(8,12,30,0.6); border: 1px solid var(--line); margin: 4px 0 6px; }
+.ulist button:not(:disabled) { background: linear-gradient(100deg, rgba(127,227,255,0.22), rgba(169,155,255,0.22) 55%, rgba(255,155,230,0.2)); border-color: rgba(170,200,255,0.55); }.seg { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 4px; padding: 4px; border-radius: 12px; background: rgba(8,12,30,0.6); border: 1px solid var(--line); margin: 4px 0 6px; }
 .seg button { display: inline-flex; justify-content: center; align-items: center; gap: 6px; border-radius: 9px; padding: 7px; background: transparent; border-color: transparent; }
 .seg button.on { background: linear-gradient(100deg, rgba(127,227,255,0.25), rgba(169,155,255,0.25)); border-color: rgba(170,200,255,0.55); color: #fff; }
 .lead { font-size: 11.5px; color: var(--muted); margin: 0 0 6px; }
@@ -170,6 +199,7 @@ h4 { font-family: var(--display); }
 .chip { font-size: 10.5px; padding: 1px 7px; border-radius: 10px; border: 1px solid color-mix(in srgb, var(--acc) 45%, transparent); color: var(--acc); }
 .chip.role { color: #dfe4f7; border-color: rgba(170,190,255,0.25); }
 .stats { display: flex; flex-wrap: wrap; gap: 4px 10px; font-variant-numeric: tabular-nums; opacity: 0.9; }
+.full { width: 100%; }
 .vs { margin: 2px 0 4px; font-size: 11.5px; color: #ffe39a; }
 .own { font-variant-numeric: tabular-nums; }
 </style>
