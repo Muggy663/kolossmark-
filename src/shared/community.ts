@@ -52,6 +52,13 @@ export interface ChangelogEntry { version: string; date: string; items: string[]
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.23.0', date: '2026-12-15',
+    items: [
+      '✨ 3D-Karte: Das Sprungtor dreht sich mit drei schwebenden Ringen, die Asteroidengürtel funkeln in ihrer Rohstofffarbe und kreisen langsam, die Sonne atmet',
+      '🎨 Obere Leiste: Auf mittelgroßen Bildschirmen passt wieder alles hinein (Sprungtor als Symbol, Name nur als Avatar)',
+    ],
+  },
+  {
     version: '0.22.1', date: '2026-12-15',
     items: [
       '🎓 Mentor-Belohnungen erst ab Kolossherz 5 und 8 des Schützlings (25 und 50 Chronit) – Zweitkonten lohnen sich nicht. Startgeschenk für Schützlinge 5 Chronit',

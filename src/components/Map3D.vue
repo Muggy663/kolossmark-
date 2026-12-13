@@ -3,6 +3,7 @@
 // Die 2D-Karte liegt transparent darüber (Bahnen, Namen, Flotten). Gesteuert über render() aus StarMap.
 import { onBeforeUnmount, onMounted, ref } from 'vue'
 import * as THREE from 'three'
+import { GATE_SERAPH, generateSystem, WORLD_SEED } from '../shared/world'
 
 export interface MapBody { id: string; x: number; y: number; ang: number; size: number; hue: number; kind: 'me' | 'ally' | 'wild' | 'boss' | 'player' | 'swarm'; sel: boolean }
 export interface MapFrame { w: number; h: number; camX: number; camY: number; zoom: number; planets: { id: string; x: number; y: number; r: number; color: string }[]; bodies: MapBody[] }
@@ -14,6 +15,8 @@ let scene: THREE.Scene, camera: THREE.OrthographicCamera, starLayer: THREE.Group
 const planetMeshes = new Map<string, THREE.Mesh>()
 const bodyMeshes = new Map<string, THREE.Group>()
 let bodyGeo: THREE.BufferGeometry, finGeo: THREE.BufferGeometry, glowTex: THREE.Texture
+// Animierte Kulissen: Sprungtor, Asteroidengürtel, pulsierende Sonne
+let gateRings: THREE.Mesh[] = [], gateCore: THREE.Sprite | null = null, beltLayers: THREE.Points[] = [], sunCorona: THREE.Sprite[] = []
 
 /** Weicher runder Leuchtfleck als Textur. */
 function makeGlow() {
@@ -100,6 +103,12 @@ function render(f: MapFrame) {
     halo.material.opacity = (b.sel ? 0.9 : b.kind === 'wild' ? 0.22 : 0.5) * (0.85 + 0.15 * Math.sin(t / 700 + s))
   }
   for (const [id, g] of bodyMeshes) if (!seen.has(id)) g.visible = false
+  // Sprungtor: gegenläufige Ringe, die sich im Raum neigen, dazu ein atmender Kern
+  gateRings.forEach((r, i) => { r.rotation.z = (i % 2 ? -1 : 1) * t / (1800 + i * 500); r.rotation.x = Math.sin(t / 2600 + i) * 0.6; r.rotation.y = Math.cos(t / 3100 + i) * 0.5 })
+  if (gateCore) { const k = 0.8 + 0.2 * Math.sin(t / 500); gateCore.scale.set(70 * k, 70 * k, 1); gateCore.material.opacity = 0.45 + 0.25 * Math.sin(t / 700) }
+  // Gürtel drehen sich langsam mit, die Sonne pulsiert sanft
+  beltLayers.forEach((p, i) => { p.rotation.z = t / (240000 + i * 90000) })
+  sunCorona.forEach((s, i) => { const base = s.userData.base as number; const k = 1 + 0.04 * Math.sin(t / (1400 + i * 600) + i); s.scale.set(base * k, base * k, 1) })
   renderer.render(scene, camera)
 }
 defineExpose({ render })
@@ -120,7 +129,24 @@ onMounted(() => {
   // Sonne mit mehrlagiger Korona
   const sun = new THREE.Mesh(new THREE.SphereGeometry(34, 48, 32), new THREE.MeshBasicMaterial({ color: 0xfff2d8 }))
   scene.add(sun)
-  for (const [c, s, o] of [[0xffd08a, 180, 0.9], [0xff9a40, 420, 0.45], [0xff6a30, 900, 0.18]] as const) scene.add(sprite(c, s, o))
+  for (const [c, s, o] of [[0xffd08a, 180, 0.9], [0xff9a40, 420, 0.45], [0xff6a30, 900, 0.18]] as const) { const sp = sprite(c, s, o); sp.userData.base = s; scene.add(sp); sunCorona.push(sp) }
+  // Asteroidengürtel als funkelnde Punktringe in ihrer Rohstofffarbe
+  for (const b of generateSystem(WORLD_SEED).belts) {
+    const n = 900, pts = new Float32Array(n * 3)
+    for (let i = 0; i < n; i++) { const a = Math.random() * Math.PI * 2, r = b.inner + Math.random() * (b.outer - b.inner); pts.set([Math.cos(a) * r, Math.sin(a) * r, (Math.random() - 0.5) * 8], i * 3) }
+    const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(pts, 3))
+    const col = b.resource === 'erz' ? 0xffb36a : b.resource === 'kristall' ? 0x7fe3ff : 0xff8ae0
+    const p = new THREE.Points(geo, new THREE.PointsMaterial({ color: col, size: 2.4, sizeAttenuation: false, transparent: true, opacity: 0.55, map: glowTex, depthWrite: false, blending: THREE.AdditiveBlending }))
+    scene.add(p); beltLayers.push(p)
+  }
+  // Sprungtor nach Vorrh-12 (y gespiegelt wie die Karte)
+  const gate = new THREE.Group(); gate.position.set(GATE_SERAPH.x, -GATE_SERAPH.y, 4); scene.add(gate)
+  for (let i = 0; i < 3; i++) {
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(26 - i * 6, 1.4 - i * 0.3, 10, 64, Math.PI * 1.6), new THREE.MeshBasicMaterial({ color: i === 1 ? 0xc4f4ff : 0x7fe3ff, transparent: true, opacity: 0.9 - i * 0.2 }))
+    gate.add(ring); gateRings.push(ring)
+  }
+  gateCore = sprite(0x7fe3ff, 70, 0.6); gate.add(gateCore)
+  gate.add(sprite(0x5ab8ff, 160, 0.18))
   // Sterne in Tiefe
   starLayer = new THREE.Group(); scene.add(starLayer)
   for (const [n, sz, col] of [[1400, 2.2, 0xdfe8ff], [500, 3.4, 0xffe9c4], [300, 4.4, 0xc4fff0]] as const) {

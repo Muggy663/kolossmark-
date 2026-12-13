@@ -427,7 +427,10 @@ onBeforeUnmount(() => { stopAuth(); stopListeners(); unsubHerd(); clearInterval(
 
 <style scoped>
 .grow { flex: 1; }
-@media (max-width: 1500px) { .tb.game .lbl, .tb.community .lbl { display: none; } }
+@media (max-width: 1500px) { .tb.game .lbl, .tb.community .lbl, .tb.gate .lbl { display: none; } }
+/* Viele Knöpfe: unter 1450 px nur noch der Avatar statt des Namens */
+@media (min-width: 761px) and (max-width: 1450px) { .who .lbl { display: none; } }
+.tb.gate { color: #9fe8ff; border-color: rgba(127,227,255,0.45); white-space: nowrap; }
 .tb.game { color: #bdf4ff; border-color: rgba(127,227,255,0.5); position: relative; }
 .gbadge { position: absolute; top: -5px; right: -5px; min-width: 15px; height: 15px; border-radius: 8px; font-size: 9.5px; display: grid; place-items: center; color: #06081a; background: linear-gradient(100deg, #7fe3ff, #ff9be6); font-weight: 700; }
 .morebtn { display: none !important; }
