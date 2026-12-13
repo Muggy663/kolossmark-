@@ -3,7 +3,7 @@ import { rng, colossusPos, dist, HOUR, type Colossus, type Vec, type Station } f
 import { hashSeed, winChance, type Army } from './combat'
 import { UNITS, SHIP_KEYS, emptyShips, type Ships } from './units'
 import type { PlayerState, Resources } from './economy'
-import { hullMult, attackMult, shieldMult } from './genome'
+import { towerHullMult, towerAttackMult, hullMult, attackMult, shieldMult } from './genome'
 
 // ───────── Sondergüter ─────────
 export type GoodKey = 'splitter' | 'perlen' | 'urkern'
@@ -87,6 +87,7 @@ export function genesMods(att?: Partial<PlayerState['genes']>, def?: Partial<Pla
     attackerHull: hullMult(att ?? {}), defenderHull: hullMult(def ?? {}),
     attackerAttack: attackMult(att ?? {}), defenderAttack: attackMult(def ?? {}),
     attackerShield: shieldMult(att ?? {}), defenderShield: shieldMult(def ?? {}),
+    defenderTowerHull: towerHullMult(def ?? {}), defenderTowerAttack: towerAttackMult(def ?? {}),
   }
 }
 

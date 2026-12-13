@@ -53,7 +53,8 @@ async function selectTarget(page) {
       await page.mouse.click(box.x + box.width * x, box.y + box.height * y)
       // Sprungtor getroffen: Vorrh-12 wieder schließen und weitersuchen
       if (await page.locator('.vorrh').count()) { await page.click('.vorrh .back'); continue }
-      if (await page.locator('.attack').count()) return true
+      // Nur Ziele, die man auch angreifen kann (Uralte ohne passendes Kolossherz zeigen keine Schiffsauswahl)
+      if (await page.locator('.attack button.mini').count()) return true
     }
   }
   return false

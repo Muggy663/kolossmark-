@@ -5,6 +5,7 @@ export type GeneKey = 'stoffwechsel' | 'brutinstinkt' | 'panzerhaut' | 'sternens
   | 'klingenkiefer' | 'schildgewebe' | 'frachtmagen' | 'baugedaechtnis' | 'tiefbohrung' | 'kristallsinn' | 'plasmaader'
   | 'asteroidenmagen' | 'brutkammern' | 'titanpanzer' | 'sternensegel'
   | 'warpfeld' | 'phaser' | 'schildharmonik' | 'replikatormatrix' | 'traktorfokus' | 'transwarp'
+  | 'bollwerk' | 'stachelgift' | 'wiederaufbau' | 'festung'
 export type Genes = Record<GeneKey, number>
 
 export interface GeneDef {
@@ -19,13 +20,14 @@ export interface GeneDef {
   requires?: { gene: GeneKey; level: number }
 }
 
-export type BranchKey = 'bergbau' | 'wirtschaft' | 'kampf' | 'navigation' | 'technik'
+export type BranchKey = 'bergbau' | 'wirtschaft' | 'kampf' | 'navigation' | 'technik' | 'verteidigung'
 export const BRANCHES: { key: BranchKey; name: string; icon: string; desc: string; genes: GeneKey[] }[] = [
   { key: 'bergbau', name: 'Bergbau', icon: '⛏', desc: 'Mehr Rohstoffe aus jedem Asteroiden.', genes: ['stoffwechsel', 'tiefbohrung', 'kristallsinn', 'plasmaader', 'asteroidenmagen'] },
   { key: 'wirtschaft', name: 'Wirtschaft', icon: '🏗', desc: 'Schneller bauen, züchten und mehr heimbringen.', genes: ['baugedaechtnis', 'brutinstinkt', 'frachtmagen', 'brutkammern'] },
   { key: 'kampf', name: 'Kampf', icon: '⚔', desc: 'Härtere Panzer, schärfere Waffen, stärkere Schilde.', genes: ['panzerhaut', 'klingenkiefer', 'schildgewebe', 'titanpanzer'] },
   { key: 'navigation', name: 'Navigation & Sinne', icon: '🧭', desc: 'Tempo, Spionage, Herdensinn und Sturmschutz.', genes: ['sternenstrom', 'spaehsinn', 'schwarmsinn', 'sturmhaut', 'sternensegel'] },
   { key: 'technik', name: 'Technik', icon: '🖖', desc: 'Sternenfahrer-Technik aus dem Wrack eines verschollenen Forschungsschiffs: Warpfeld, Phaser, Deflektoren, Replikator und Traktorstrahl.', genes: ['warpfeld', 'phaser', 'schildharmonik', 'replikatormatrix', 'traktorfokus', 'transwarp'] },
+  { key: 'verteidigung', name: 'Verteidigung', icon: '🏰', desc: 'Stärkere Türme daheim: dickere Panzer, giftigere Stacheln, schnellerer Wiederaufbau.', genes: ['bollwerk', 'stachelgift', 'wiederaufbau', 'festung'] },
 ]
 export const GENES: Record<GeneKey, GeneDef> = {
   stoffwechsel: {
@@ -96,6 +98,22 @@ export const GENES: Record<GeneKey, GeneDef> = {
     name: 'Titanpanzer', icon: '🪖', desc: 'Metallische Einlagerungen härten jede Schuppe. Meisterstufe des Kampfes.',
     effect: (l) => `+${l * 6} % Hülle`, baseCost: { erz: 3000, kristall: 1500, plasma: 1200 }, maxLevel: 15,
   },
+  bollwerk: {
+    name: 'Bollwerk', icon: '🧱', desc: 'Die Türme auf deinem Rücken wachsen dichter und härter.',
+    effect: (l) => `+${l * 8} % Hülle der Türme`, baseCost: { erz: 700, kristall: 500, plasma: 200 }, maxLevel: 15,
+  },
+  stachelgift: {
+    name: 'Stachelgift', icon: '🦂', desc: 'Türme verschießen Gift statt bloßer Stacheln.',
+    effect: (l) => `+${l * 7} % Angriff der Türme`, baseCost: { erz: 800, kristall: 600, plasma: 300 }, maxLevel: 15,
+  },
+  wiederaufbau: {
+    name: 'Wiederaufbau', icon: '🛠', desc: 'Zerstörte Türme wachsen nach dem Kampf öfter nach.',
+    effect: (l) => `+${Math.min(20, l * 2)} %-Punkte Wiederaufbau (Grund 70 %)`, baseCost: { erz: 600, kristall: 800, plasma: 300 }, maxLevel: 10,
+  },
+  festung: {
+    name: 'Festung', icon: '🏯', desc: 'Dein Koloss wird zur Festung. Meisterstufe der Verteidigung.',
+    effect: (l) => `+${l * 6} % Hülle · +${l * 4} % Angriff der Türme`, baseCost: { erz: 3000, kristall: 2500, plasma: 1200 }, maxLevel: 15,
+  },
   warpfeld: {
     name: 'Warpfeldtheorie', icon: '🌀', desc: 'Ein Subraumfeld krümmt den Raum um deine Flotten. Grundlage aller Sternenfahrer-Technik.',
     effect: (l) => `+${l * 6} % Flottentempo`, baseCost: { erz: 600, kristall: 1000, plasma: 500 }, maxLevel: 15,
@@ -132,6 +150,7 @@ const REQ: Partial<Record<GeneKey, [GeneKey, number]>> = {
   klingenkiefer: ['panzerhaut', 1], schildgewebe: ['panzerhaut', 2],
   spaehsinn: ['sternenstrom', 1], schwarmsinn: ['sternenstrom', 1], sturmhaut: ['schwarmsinn', 2],
   asteroidenmagen: ['tiefbohrung', 3], brutkammern: ['brutinstinkt', 4], titanpanzer: ['panzerhaut', 5], sternensegel: ['sternenstrom', 4],
+  stachelgift: ['bollwerk', 1], wiederaufbau: ['bollwerk', 2], festung: ['bollwerk', 5],
   phaser: ['warpfeld', 2], schildharmonik: ['warpfeld', 2], replikatormatrix: ['warpfeld', 1], traktorfokus: ['replikatormatrix', 2], transwarp: ['warpfeld', 6],
 }
 for (const b of BRANCHES) for (const g of b.genes) {
@@ -148,6 +167,7 @@ export const emptyGenes = (): Genes => ({
   stoffwechsel: 0, brutinstinkt: 0, panzerhaut: 0, sternenstrom: 0, schwarmsinn: 0, sturmhaut: 0, spaehsinn: 0,
   klingenkiefer: 0, schildgewebe: 0, frachtmagen: 0, baugedaechtnis: 0, tiefbohrung: 0, kristallsinn: 0, plasmaader: 0, asteroidenmagen: 0, brutkammern: 0, titanpanzer: 0, sternensegel: 0,
   warpfeld: 0, phaser: 0, schildharmonik: 0, replikatormatrix: 0, traktorfokus: 0, transwarp: 0,
+  bollwerk: 0, stachelgift: 0, wiederaufbau: 0, festung: 0,
 })
 
 export interface ResearchQueue { gene: GeneKey; level: number; finishAt: number; startAt?: number }
@@ -179,6 +199,10 @@ export const rangeBonus = (g: Partial<Genes>) => (g.schwarmsinn ?? 0) * 40
 export const stormResist = (g: Partial<Genes>) => Math.min(1, (g.sturmhaut ?? 0) * 0.15)
 export const attackMult = (g: Partial<Genes>) => 1 + (g.klingenkiefer ?? 0) * 0.06 + (g.phaser ?? 0) * 0.05
 export const shieldMult = (g: Partial<Genes>) => 1 + (g.schildgewebe ?? 0) * 0.08 + (g.schildharmonik ?? 0) * 0.06
+// Verteidigungs-Zweig (nur Türme des Verteidigers)
+export const towerHullMult = (g: Partial<Genes>) => 1 + (g.bollwerk ?? 0) * 0.08 + (g.festung ?? 0) * 0.06
+export const towerAttackMult = (g: Partial<Genes>) => 1 + (g.stachelgift ?? 0) * 0.07 + (g.festung ?? 0) * 0.04
+export const rebuildBonus = (g: Partial<Genes>) => Math.min(0.2, (g.wiederaufbau ?? 0) * 0.02)
 export const cargoMult = (g: Partial<Genes>) => 1 + (g.frachtmagen ?? 0) * 0.1 + (g.traktorfokus ?? 0) * 0.08
 export const buildGeneMult = (g?: Partial<Genes>) => Math.pow(0.95, g?.baugedaechtnis ?? 0) * Math.pow(0.98, g?.transwarp ?? 0)
 /** Zusätzlicher Produktionsfaktor je Rohstoff (Bergbau-Zweig). */

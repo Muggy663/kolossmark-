@@ -21,12 +21,13 @@ export const MAX_ROUNDS = 4
 export const DEFENSE_REBUILD = 0.7
 
 interface Unit { key: UnitKey; hull: number; shield: number }
-function expand(a: Army, hullMult = 1): Unit[] {
+function expand(a: Army, hullMult = 1, towerHull = 1): Unit[] {
   const out: Unit[] = []
   for (const [k, n] of Object.entries(a) as [UnitKey, number][]) {
     const d = UNITS[k]
     if (!d) continue
-    for (let i = 0; i < (n ?? 0); i++) out.push({ key: k, hull: d.hull * hullMult, shield: d.shield })
+    const h = d.hull * hullMult * (d.kind === 'defense' ? towerHull : 1)
+    for (let i = 0; i < (n ?? 0); i++) out.push({ key: k, hull: h, shield: d.shield })
   }
   return out
 }
@@ -40,14 +41,14 @@ export function damageVs(shooter: UnitKey, target: UnitKey, attackMult = 1): num
   const s = UNITS[shooter]
   return s.attack * (s.vs?.[UNITS[target].cls] ?? 1) * attackMult
 }
-function fire(shooters: Unit[], targets: Unit[], r: () => number, attackMult: number): number {
+function fire(shooters: Unit[], targets: Unit[], r: () => number, attackMult: number, towerAttack = 1): number {
   let shots = 0
   if (!targets.length) return 0
   for (const s of shooters) {
     if (UNITS[s.key].attack <= 0) continue
     const t = targets[Math.floor(r() * targets.length)]
     shots++
-    let dmg = damageVs(s.key, t.key, attackMult)
+    let dmg = damageVs(s.key, t.key, attackMult) * (UNITS[s.key].kind === 'defense' ? towerAttack : 1)
     // Schüsse unter 1 % des maximalen Schilds prallen ab
     if (dmg < UNITS[t.key].shield * 0.01) continue
     const absorbed = Math.min(t.shield, dmg)
@@ -61,6 +62,8 @@ function fire(shooters: Unit[], targets: Unit[], r: () => number, attackMult: nu
 export interface BattleMods {
   attackerHull?: number; defenderHull?: number; noRebuild?: boolean
   attackerAttack?: number; defenderAttack?: number; attackerShield?: number; defenderShield?: number
+  /** Verteidigungs-Zweig: nur für Türme des Verteidigers. */
+  defenderTowerHull?: number; defenderTowerAttack?: number; defenderRebuild?: number
 }
 /** Schildbonus der Verteidiger durch lebende Schildmembranen. */
 function membraneBonus(units: Unit[]) {
@@ -70,7 +73,7 @@ function membraneBonus(units: Unit[]) {
 export function simulate(attacker: Army, defender: Army, seed: number, mods: BattleMods = {}): BattleResult {
   const r = rng(seed)
   let att = expand(attacker, mods.attackerHull ?? 1)
-  let def = expand(defender, mods.defenderHull ?? 1)
+  let def = expand(defender, mods.defenderHull ?? 1, mods.defenderTowerHull ?? 1)
   const rounds: RoundSnapshot[] = []
   for (let i = 0; i < MAX_ROUNDS && att.length && def.length; i++) {
     // Schilde laden jede Runde neu (Verteidiger zusätzlich mit Membran-Bonus)
@@ -78,7 +81,7 @@ export function simulate(attacker: Army, defender: Army, seed: number, mods: Bat
     for (const u of att) u.shield = UNITS[u.key].shield * (mods.attackerShield ?? 1)
     for (const u of def) u.shield = UNITS[u.key].shield * (mods.defenderShield ?? 1) * (u.key === 'membran' ? 1 : 1 + mb)
     const as = fire(att, def, r, mods.attackerAttack ?? 1)
-    const ds = fire(def, att, r, mods.defenderAttack ?? 1)
+    const ds = fire(def, att, r, mods.defenderAttack ?? 1, mods.defenderTowerAttack ?? 1)
     att = att.filter((u) => u.hull > 0)
     def = def.filter((u) => u.hull > 0)
     rounds.push({ attacker: count(att), defender: count(def), attackerShots: as, defenderShots: ds })
@@ -88,7 +91,8 @@ export function simulate(attacker: Army, defender: Army, seed: number, mods: Bat
     if (UNITS[k].kind !== 'defense' || mods.noRebuild) continue
     const lost = n - (defenderEnd[k] ?? 0)
     let back = 0
-    for (let i = 0; i < lost; i++) if (r() < DEFENSE_REBUILD) back++
+    const chance = Math.min(0.9, DEFENSE_REBUILD + (mods.defenderRebuild ?? 0))
+    for (let i = 0; i < lost; i++) if (r() < chance) back++
     if (back) rebuilt[k] = back
   }
 

@@ -146,7 +146,7 @@ h4 { font-family: var(--display); }
 .glist li strong { font-family: var(--display); font-weight: 600; }
 .glist button { border-radius: 10px; padding: 7px; font-weight: 600; }
 .glist button:not(:disabled) { background: linear-gradient(100deg, rgba(127,227,255,0.22), rgba(169,155,255,0.22) 55%, rgba(255,155,230,0.2)); border-color: rgba(170,200,255,0.55); }.glist li { --acc: #7dffb0; }
-.branches { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; margin: 6px 0; }
+.branches { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; margin: 6px 0; }
 .branches button { display: grid; justify-items: center; gap: 1px; padding: 6px 2px; border-radius: 11px; font-size: 10.5px; background: rgba(20,26,60,0.5); }
 .branches button.on { border-color: var(--mint); color: #fff; background: linear-gradient(160deg, rgba(125,255,176,0.22), rgba(20,26,60,0.6)); box-shadow: 0 0 14px rgba(125,255,176,0.2); }
 .branches .bi { font-size: 16px; } .branches small { color: var(--mint); font-size: 10px; }

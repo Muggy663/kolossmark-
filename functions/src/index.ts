@@ -8,7 +8,7 @@ import { relicSpeed, relicHull, rollFragment } from '../../src/shared/relics'
 import { equipHull, equipAttack, equipSpeed, equipCargo, MODULE_KEYS, MODULE_MAX, MODULES, moduleCost, moduleWerft, type ModuleKey } from '../../src/shared/equipment'
 import { eventAt, eventBreedMult, eventRaidCargoMult, eventSplitterMult } from '../../src/shared/events'
 import { SWARM_ID, SWARM_COLOSSUS, SWARM_MAX_WAVES, swarmArmy, swarmReward, swarmWins, type SwarmProgress } from '../../src/shared/swarm'
-import { hullMult, attackMult, shieldMult, cargoMult, fleetSpeedMult, scoutPower, GENE_KEYS, type GeneKey } from '../../src/shared/genome'
+import { towerHullMult, towerAttackMult, rebuildBonus, hullMult, attackMult, shieldMult, cargoMult, fleetSpeedMult, scoutPower, GENE_KEYS, type GeneKey } from '../../src/shared/genome'
 import { onCall, HttpsError } from 'firebase-functions/v2/https'
 import { onSchedule } from 'firebase-functions/v2/scheduler'
 import { VORRH_COLOSSI, GATE_WARPKERN, isVorrhId, planGateFlight, planGateReturn } from '../../src/shared/vorrh'
@@ -723,6 +723,7 @@ async function processFleet(fleetId: string) {
     let defenderHull = 1
     let defenderAttack = 1
     let defenderShield = 1
+    let towerMods: { defenderTowerHull?: number; defenderTowerAttack?: number; defenderRebuild?: number } = {}
     let bossNote: Record<string, unknown> | null = null
     let defenderGoods: Partial<Goods> | null = null
     let repaired: Partial<Ships> = {}
@@ -829,6 +830,7 @@ async function processFleet(fleetId: string) {
       defenderHull = hullMult(d.state.genes) * relicHull(d.state.relics) * equipHull(d.state.equipment)
       defenderAttack = attackMult(d.state.genes) * equipAttack(d.state.equipment)
       defenderShield = shieldMult(d.state.genes)
+      towerMods = { defenderTowerHull: towerHullMult(d.state.genes), defenderTowerAttack: towerAttackMult(d.state.genes), defenderRebuild: rebuildBonus(d.state.genes) }
       applyDefender = (end, rebuilt, loot, winner) => {
         // Heilnest: Reparaturschwärme flicken einen Teil der zerstörten Schiffe
         // Verluste anteilig auf eigene Schiffe und Verstärkungen verteilen
@@ -863,7 +865,7 @@ async function processFleet(fleetId: string) {
 
     const battle = simulate({ ...f.ships }, defenderArmy, hashSeed(fleetId), {
       attackerHull: f.hullMult ?? 1, defenderHull, noRebuild: f.targetKind === 'boss',
-      attackerAttack: f.attackMult ?? 1, attackerShield: f.shieldMult ?? 1, defenderAttack, defenderShield,
+      attackerAttack: f.attackMult ?? 1, attackerShield: f.shieldMult ?? 1, defenderAttack, defenderShield, ...towerMods,
     })
     const survivors = { ...emptyShips(), ...battle.attackerEnd } as Ships
     const cargo = fleetCargo(survivors, f.cargoMult ?? 1) * (f.targetKind === 'wild' ? eventRaidCargoMult(f.arriveAt) : 1)
