@@ -52,6 +52,14 @@ export interface ChangelogEntry { version: string; date: string; items: string[]
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.21.0', date: '2026-12-15',
+    items: [
+      '🔥 Torhüter Ul’Vas: der stärkste Uralte wacht in Vorrh-12 (Herden ab Kolossherz 8, Flug durchs Sprungtor). Beute für alle Beteiligten, bis zu 25 Chronit und 3 Urkerne',
+      '🏅 Ehrentitel (Menü ☰): 15 Titel für Taten – Jäger der Leere, Piratenschreck, Torgänger, Sternenfahrer … Einen davon trägst du sichtbar neben deinem Namen auf der Karte. Rein kosmetisch',
+      '🐋 Willkommen zurück: Wer drei Tage oder länger weg war, bekommt beim nächsten Besuch Chronit und Rohstoffe als Starthilfe (bis zu 10 Tage angerechnet)',
+    ],
+  },
+  {
     version: '0.20.0', date: '2026-12-15',
     items: [
       '🌀 Sprungtor nach Vorrh-12: Am Rand von Seraph-7 kreist ein Tor (oben „Vorrh-12“ oder das Tor auf der Karte antippen). Dein Koloss bleibt daheim bei seiner Herde – nur Flotten springen',

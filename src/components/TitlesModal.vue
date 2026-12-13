@@ -1,0 +1,65 @@
+<script setup lang="ts">
+import { ref } from 'vue'
+import { TITLES, titleEarned } from '../shared/titles'
+import type { QuestContext } from '../shared/quests'
+import { api, errMsg } from '../firebase'
+import { toast } from '../toast'
+import { Award, X } from 'lucide-vue-next'
+
+const props = defineProps<{ ctx: QuestContext; current?: string | null }>()
+const emit = defineEmits<{ close: [] }>()
+const busy = ref('')
+const error = ref('')
+const worn = ref<string | null>(props.current ?? null)
+async function wear(id: string, name: string | null) {
+  busy.value = id; error.value = ''
+  try {
+    await api.setTitle({ id })
+    worn.value = name
+    toast('🏅 Ehrentitel', name ? `Du trägst jetzt „${name}“.` : 'Kein Titel mehr sichtbar.', 'success', 3000)
+  } catch (e) { error.value = errMsg(e) } finally { busy.value = '' }
+}
+const pct = (p: [number, number]) => Math.min(100, (p[0] / p[1]) * 100)
+</script>
+
+<template>
+  <div class="overlay" @click.self="emit('close')">
+    <div class="modal">
+      <button class="close" title="Schließen" @click="emit('close')"><X :size="18" /></button>
+      <h2><Award :size="18" /> Ehrentitel</h2>
+      <p class="lead">Rein kosmetisch: Ein verdienter Titel steht für alle sichtbar neben deinem Namen auf der Karte.
+        <template v-if="worn"> Du trägst <b>„{{ worn }}“</b>. <a href="#" @click.prevent="wear('', null)">ablegen</a></template></p>
+      <ul>
+        <li v-for="t in TITLES" :key="t.id" :class="{ earned: titleEarned(t, props.ctx), on: worn === t.name }">
+          <div class="row"><strong>{{ t.name }}</strong><span>{{ t.progress(props.ctx)[0] }} / {{ t.progress(props.ctx)[1] }}</span></div>
+          <small>{{ t.desc }}</small>
+          <div class="bar"><i :style="{ width: pct(t.progress(props.ctx)) + '%' }" /></div>
+          <button v-if="titleEarned(t, props.ctx) && worn !== t.name" :disabled="!!busy" @click="wear(t.id, t.name)">Tragen</button>
+          <span v-else-if="worn === t.name" class="worn">✓ getragen</span>
+        </li>
+      </ul>
+      <p v-if="error" class="err">{{ error }}</p>
+    </div>
+  </div>
+</template>
+
+<style scoped>
+.overlay { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; background: rgba(2,3,10,0.6); backdrop-filter: blur(4px); }
+.modal { position: relative; width: min(560px, calc(100vw - 20px)); max-height: calc(100vh - 40px); overflow-y: auto; padding: 16px 18px; border-radius: 20px;
+  background: linear-gradient(160deg, rgba(20,26,60,0.85), rgba(8,11,28,0.92)); backdrop-filter: blur(18px) saturate(1.5); -webkit-backdrop-filter: blur(18px) saturate(1.5);
+  border: 1px solid var(--line, rgba(150,180,255,0.25)); box-shadow: 0 18px 50px rgba(0,0,0,0.45); }
+h2 { margin: 0 0 4px; display: flex; align-items: center; gap: 8px; font-family: var(--display); color: var(--gold); }
+.lead { margin: 0 0 10px; font-size: 12.5px; color: var(--muted); } .lead a { color: #9fb4ff; }
+.close { position: absolute; top: 10px; right: 10px; border: none !important; background: none !important; box-shadow: none !important; }
+ul { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 8px; }
+li { display: grid; gap: 3px; padding: 9px 10px; border-radius: 14px; border: 1px solid rgba(150,180,255,0.18); background: rgba(20,26,60,0.45); opacity: 0.75; }
+li.earned { opacity: 1; border-color: rgba(255,215,106,0.45); }
+li.on { box-shadow: 0 0 18px rgba(255,215,106,0.3); }
+.row { display: flex; justify-content: space-between; gap: 6px; font-size: 13px; } .row span { color: var(--muted); font-size: 11px; }
+small { color: var(--muted); font-size: 11px; }
+.bar { height: 5px; border-radius: 3px; background: rgba(255,255,255,0.08); overflow: hidden; }
+.bar i { display: block; height: 100%; background: linear-gradient(90deg, var(--gold), #ffb36a); transition: width .3s cubic-bezier(.2,.8,.3,1); }
+li button { padding: 5px !important; font-size: 12px; }
+.worn { color: var(--gold); font-size: 12px; }
+.err { color: #ff8a8a; margin: 8px 0 0; font-size: 12px; }
+</style>

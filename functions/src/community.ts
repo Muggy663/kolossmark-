@@ -3,6 +3,7 @@ import { FieldValue } from 'firebase-admin/firestore'
 import { onCall, HttpsError } from 'firebase-functions/v2/https'
 import { db, playerRef, herdRef, requireAuth, type PlayerDoc } from './common'
 import { herdDailyChronit, type Herd } from '../../src/shared/herds'
+import { welcomeGift, type WelcomeGift } from '../../src/shared/welcome'
 import {
   FEEDBACK_CATEGORIES, FEEDBACK_TITLE_MAX, FEEDBACK_TEXT_MAX, FEEDBACK_PER_DAY,
 } from '../../src/shared/community'
@@ -16,12 +17,22 @@ export const claimSession = onCall(async (req) => {
   const device = String(req.data?.device ?? '').slice(0, 60)
   const ref = playerRef(uid)
   let bonus: { streak: number; chronit: number; erz: number; herd: number } | null = null
+  let welcome: WelcomeGift | null = null
   await db.runTransaction(async (tx) => {
     const snap = await tx.get(ref)
     if (!snap.exists) throw new HttpsError('failed-precondition', 'Kein Spielstand vorhanden.')
     const d = snap.data() as PlayerDoc & { streak?: { day: string; count: number } }
     const herd = d.herdId ? (await tx.get(herdRef(d.herdId))).data() as Herd | undefined : undefined
     const update: { [k: string]: object | number | string } = { session: { id, at: Date.now(), device } }
+    // Willkommen zurück nach längerer Pause (gemessen an der letzten Anmeldung)
+    const gift = welcomeGift(Date.now() - (d.session?.at ?? Date.now()), d.buildings?.nervenzentrum ?? 1)
+    if (gift) {
+      welcome = gift
+      update.chronit = FieldValue.increment(gift.chronit)
+      update['res.erz'] = FieldValue.increment(gift.erz)
+      update['res.kristall'] = FieldValue.increment(gift.kristall)
+      update['res.plasma'] = FieldValue.increment(gift.plasma)
+    }
     // Tagesserie: erster Besuch des Tages bringt einen wachsenden Bonus.
     // Ein verpasster Tag halbiert die Serie nur (kein harter Neustart).
     const today = dayOf(Date.now())
@@ -33,13 +44,13 @@ export const claimSession = onCall(async (req) => {
       const chronit = Math.min(10, 1 + count) + herdChronit
       const erz = Math.min(5000, 300 * count)
       update.streak = { day: today, count }
-      update.chronit = FieldValue.increment(chronit)
-      update['res.erz'] = FieldValue.increment(erz)
+      update.chronit = FieldValue.increment(chronit + (welcome?.chronit ?? 0))
+      update['res.erz'] = FieldValue.increment(erz + (welcome?.erz ?? 0))
       bonus = { streak: count, chronit, erz, herd: herdChronit }
     }
     tx.update(ref, update)
   })
-  return { ok: true, now: Date.now(), bonus }
+  return { ok: true, now: Date.now(), bonus, welcome }
 })
 
 const feedback = db.collection('feedback')

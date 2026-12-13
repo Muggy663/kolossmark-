@@ -4,6 +4,7 @@ import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { colossusPos, planetPos, type Colossus } from '../shared/world'
 import { VORRH, VORRH_NAME, GATE_VORRH, GATE_WARPKERN, vorrhFleetPos } from '../shared/vorrh'
 import { wildTier } from '../shared/colonies'
+import { BOSSES, VORRH_BOSS_IDS, bossHealth, isBossAlive, type BossId, type BossState } from '../shared/boss'
 import type { Fleet } from '../shared/types'
 import { fmtDur } from '../format'
 import { ArrowLeft, Plus, Minus, X } from 'lucide-vue-next'
@@ -11,6 +12,7 @@ import { ArrowLeft, Plus, Minus, X } from 'lucide-vue-next'
 const props = defineProps<{
   now: number; myId: string; fleets: Fleet[]; warpkern: number
   tamed?: Record<string, { tamedBy: string; tamedName: string }>
+  bosses?: Partial<Record<BossId, BossState>>
 }>()
 const emit = defineEmits<{ close: [] }>()
 const canvas = ref<HTMLCanvasElement | null>(null)
@@ -133,6 +135,20 @@ function frame() {
     ctx.beginPath(); ctx.arc(a.x, a.y, 4, 0, Math.PI * 2); ctx.fill(); ctx.shadowBlur = 0
   }
   for (const c of VORRH.colossi) drawWhale(ctx, c, t, selected.value?.id === c.id)
+  // Uralte in Vorrh-12
+  for (const id of VORRH_BOSS_IDS) {
+    const c = BOSSES[id].colossus, st = props.bosses?.[id]
+    const alive = !st || isBossAlive(st)
+    ctx.globalAlpha = alive ? 1 : 0.35
+    drawWhale(ctx, c, t, selected.value?.id === c.id)
+    ctx.globalAlpha = 1
+    const s = toScreen(colossusPos(c, props.now)), L = Math.max(6, Math.min(42, c.size * 2.6 * scale()))
+    const bw = Math.max(50, L * 3), hp = st ? bossHealth(st) : 1
+    ctx.fillStyle = 'rgba(40,5,5,0.85)'; ctx.fillRect(s.x - bw / 2, s.y + L * 0.8 + 6, bw, 5)
+    ctx.fillStyle = alive ? '#ff5a2a' : '#666'; ctx.fillRect(s.x - bw / 2, s.y + L * 0.8 + 6, bw * hp, 5)
+    ctx.fillStyle = '#ffb36a'; ctx.font = 'bold 12px Inter, system-ui'; ctx.textAlign = 'center'
+    ctx.fillText(alive ? `🔥 ${c.name}` : `💤 ${c.name}`, s.x, s.y - L - 20)
+  }
   raf = requestAnimationFrame(frame)
 }
 
@@ -151,7 +167,7 @@ function up(e: PointerEvent) {
   if (!wasClick || !canvas.value) return
   const r = canvas.value.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top
   let best: Colossus | null = null, bd = 34
-  for (const c of VORRH.colossi) {
+  for (const c of [...VORRH.colossi, ...VORRH_BOSS_IDS.map((id) => BOSSES[id].colossus)]) {
     const s = toScreen(colossusPos(c, props.now)), d = Math.hypot(s.x - x, s.y - y)
     if (d < bd) { bd = d; best = c }
   }
@@ -178,7 +194,7 @@ const nextArrival = computed(() => myFleets.value.filter((f) => f.status === 'ou
     <aside v-if="selected" class="vpanel">
       <button class="close" title="Schließen" @click="selected = null"><X :size="16" /></button>
       <h3>{{ selected.name }}</h3>
-      <p class="sub">Wilder Koloss · Klasse {{ wildTier(selected.size) }} · {{ VORRH_NAME }}</p>
+      <p class="sub">{{ selected.id.startsWith('v-wild') ? `Wilder Koloss · Klasse ${wildTier(selected.size)}` : 'Uralter' }} · {{ VORRH_NAME }}</p>
       <slot name="target" :target="selected" />
     </aside>
   </div>

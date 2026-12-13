@@ -253,6 +253,16 @@ async function desktop() {
   await page.click('text=Hier weiterspielen')
   await p2.waitForSelector('text=Auf anderem Gerät aktiv', { timeout: 30000 })
   console.log('[desktop] Zurückholen funktioniert: true')
+  // Ehrentitel
+  await page.click('button.morebtn').catch(() => {})
+  await page.click('button.titlesbtn').catch((e) => errors.push(`[desktop] Ehrentitel-Knopf: ${e.message}`))
+  const tOk = await page.waitForSelector('.modal li', { timeout: 8000 }).then(() => true, () => false)
+  console.log(`[desktop] Ehrentitel: ${tOk}`)
+  if (!tOk) errors.push('[desktop] Ehrentitel öffnen nicht')
+  await shot(page, 'desktop-titles')
+  await page.keyboard.press('Escape').catch(() => {})
+  await page.mouse.click(5, 790)
+  await page.waitForTimeout(300)
   // Vorrh-12 hinter dem Sprungtor
   await page.click('.tb.gate')
   const vOk = await page.waitForSelector('.vorrh canvas', { timeout: 10000 }).then(() => true, () => false)

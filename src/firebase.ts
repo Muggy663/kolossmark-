@@ -58,7 +58,7 @@ function fn<Req extends object | void, Res>(name: string) {
 
 export const api = {
   joinWorld: fn<{ name: string; colossusName: string }, { ok: true }>('joinWorld'),
-  claimSession: fn<{ device: string }, { ok: true; now: number; bonus: { streak: number; chronit: number; erz: number; herd?: number } | null }>('claimSession'),
+  claimSession: fn<{ device: string }, { ok: true; now: number; bonus: { streak: number; chronit: number; erz: number; herd?: number } | null; welcome?: { days: number; chronit: number; erz: number; kristall: number; plasma: number } | null }>('claimSession'),
   donateToHerd: fn<{ res: Record<string, number> }, { ok: true }>('donateToHerd'),
   buyHerdProject: fn<{ project: string }, { ok: true; level: number }>('buyHerdProject'),
   buildMothership: fn<void, { ok: true; level: number }>('buildMothership'),
@@ -102,6 +102,7 @@ export const api = {
   tameColossus: fn<{ wildId: string }, { ok: true }>('tameColossus'),
   upgradeColony: fn<{ id: string }, { ok: true }>('upgradeColony'),
   upgradeColonyModule: fn<{ id: string; module: string }, { ok: true }>('upgradeColonyModule'),
+  setTitle: fn<{ id: string }, { ok: true }>('setTitle'),
   claimRuf: fn<{ week: string }, { ok: true; tiers: string[] }>('claimRuf'),
   replicate: fn<{ from: string; to: string; amount: number }, { ok: true }>('replicate'),
   createOffer: fn<{ give: { key: string; amount: number }; want: { key: string; amount: number }; auction?: { minBid: number; hours: number } | null }, { ok: true; id: string }>('createOffer'),

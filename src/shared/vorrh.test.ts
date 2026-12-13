@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { VORRH_COLOSSI, GATE_SERAPH, GATE_VORRH, JUMP_MS, isVorrhId, planGateFlight, planGateReturn, vorrhFleetPos } from './vorrh'
 import { fleetPos, wildDefense, wildResources, planFlight } from './missions'
-import { armyValue } from './boss'
+import { armyValue, BOSSES, SERAPH_BOSS_COLOSSI } from './boss'
 import { generateSystem, WORLD_SEED, colossusPos, dist, HOUR } from './world'
 
 const sys = generateSystem(WORLD_SEED)
@@ -26,6 +26,13 @@ describe('Vorrh-12', () => {
     expect(dist(p.point, colossusPos(VORRH_COLOSSI[0], p.arriveAt))).toBeLessThan(1)
     // ohne Tor wäre das Ziel in fremden Koordinaten – direkte Planung ergibt etwas anderes
     expect(planFlight(home, VORRH_COLOSSI[0], { jaeger: 10 }, T0)?.arriveAt).not.toBe(p.arriveAt)
+  })
+  it('Torhüter lebt in Vorrh-12 und ist der stärkste Uralte', () => {
+    const h = BOSSES['v-hueter']
+    expect(isVorrhId(h.id)).toBe(true)
+    expect(SERAPH_BOSS_COLOSSI.some((c) => c.id === h.id)).toBe(false)
+    expect(planGateFlight(home, h.colossus, { lanze: 10 }, T0)).not.toBeNull()
+    expect(armyValue(h.army)).toBeGreaterThan(armyValue(BOSSES.sternfresser.army))
   })
   it('Rückflug durchs Tor zum eigenen Koloss', () => {
     const r = planGateReturn(GATE_VORRH, home, 300, T0)

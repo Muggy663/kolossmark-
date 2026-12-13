@@ -9,7 +9,7 @@ import { GATE_SERAPH,
 } from '../shared/world'
 import { fleetPos } from '../shared/missions'
 import { RESONANCE_RANGE } from '../shared/herds'
-import { BOSS_COLOSSI, isBossId, bossHealth, isBossAlive, type BossState, type BossId } from '../shared/boss'
+import { SERAPH_BOSS_COLOSSI, isBossId, bossHealth, isBossAlive, type BossState, type BossId } from '../shared/boss'
 import { stormAt, nextStorm, STORM_INNER, STORM_OUTER, STORM_WIDTH } from '../shared/storm'
 import { fmtDur } from '../format'
 import { eventAt, nextEvent } from '../shared/events'
@@ -28,7 +28,7 @@ const emit = defineEmits<{ select: [c: Colossus | null]; gate: [] }>()
 const isAlly = (c: Colossus) => !!props.myHerdId && c.herdId === props.myHerdId && c.id !== props.myId
 
 const sys = generateSystem(WORLD_SEED)
-const allColossi = computed(() => [...sys.colossi, ...BOSS_COLOSSI, ...props.players])
+const allColossi = computed(() => [...sys.colossi, ...SERAPH_BOSS_COLOSSI, ...props.players])
 const bossOf = (id: string) => props.bosses?.[id as BossId] ?? (id === 'urkoloss' ? props.boss : null) ?? null
 const meRef = computed(() => props.players.find((c) => c.id === props.myId) ?? sys.colossi[0])
 
@@ -249,7 +249,7 @@ function drawColossus(ctx: CanvasRenderingContext2D, c: Colossus, t: number, w: 
     if (isSwarm) { ctx.fillStyle = '#ff7ae0'; ctx.font = 'bold 12px Inter, system-ui' }
     const tm = props.tamed?.[c.id]
     if (tm) { ctx.fillStyle = tm.tamedBy === props.myId ? '#7dffb0' : '#c9b6ff' }
-    const label = c.owner ? `${tag}${c.name} · ${c.owner}` : isBoss ? `🔥 ${c.name}` : isSwarm ? `☠ ${c.name}` : tm ? `🐋 ${c.name} · Kolonie von ${tm.tamedName}` : c.name
+    const label = c.owner ? `${tag}${c.name} · ${c.owner}${c.title ? ` · ${c.title}` : ''}` : isBoss ? `🔥 ${c.name}` : isSwarm ? `☠ ${c.name}` : tm ? `🐋 ${c.name} · Kolonie von ${tm.tamedName}` : c.name
     const ly = s.y - L * 1.45 - 6
     // Spieler-Kolosse bekommen eine Glas-Plakette
     if (c.owner || isBoss || isSwarm || tm) {

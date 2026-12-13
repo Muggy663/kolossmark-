@@ -44,6 +44,8 @@ export interface Colossus {
   protectedUntil?: number
   shieldUntil?: number
   cloakedSince?: number | null
+  /** Getragener Ehrentitel (kosmetisch). */
+  title?: string | null
 }
 
 export const HOUR = 3_600_000

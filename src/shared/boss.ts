@@ -4,7 +4,7 @@ import { HOUR, type Colossus } from './world'
 import { UNITS, type UnitKey } from './units'
 import type { Army } from './combat'
 
-export type BossId = 'urkoloss' | 'brutmutter' | 'sternfresser'
+export type BossId = 'urkoloss' | 'brutmutter' | 'sternfresser' | 'v-hueter'
 export interface BossDef {
   id: BossId
   colossus: Colossus
@@ -42,10 +42,21 @@ export const BOSSES: Record<BossId, BossDef> = {
     army: { stachel: 5200, plasmawerfer: 1800, sporenkanone: 700, membran: 500 },
     reward: { erz: 150000, kristall: 100000, plasma: 50000 }, herdOnly: true, minHerz: 6, respawnMs: 24 * HOUR, color: 0x9a7aff, bonus: { chronit: 20, urkern: 2 },
   },
+  // Vorrh-12 (hinter dem Sprungtor, Koordinaten im Vorrh-System)
+  'v-hueter': {
+    id: 'v-hueter',
+    colossus: { id: 'v-hueter', name: 'Torhüter Ul’Vas', owner: '', baseRadius: 560, wobble: 140, wobblePeriodH: 40, periodH: 420, phase: 2.2, size: 52, hue: 200 },
+    lore: 'Er bewacht das Tor seit Äonen. Sein Panzer ist aus erkalteten Sternen. Nur die stärksten Herden, mit Warpkern und Flaggschiffen, kommen an ihm vorbei.',
+    army: { stachel: 7000, nessel: 1500, plasmawerfer: 2500, sporenkanone: 1200, membran: 800 },
+    reward: { erz: 220000, kristall: 160000, plasma: 80000 }, herdOnly: true, minHerz: 8, respawnMs: 24 * HOUR, color: 0x5ab8ff, bonus: { chronit: 25, urkern: 3 },
+  },
 }
 export const BOSS_IDS = Object.keys(BOSSES) as BossId[]
 export const isBossId = (id: string): id is BossId => (BOSS_IDS as string[]).includes(id)
 export const BOSS_COLOSSI = BOSS_IDS.map((id) => BOSSES[id].colossus)
+/** Uralte je System (Vorrh-IDs beginnen mit „v-“). */
+export const SERAPH_BOSS_COLOSSI = BOSS_COLOSSI.filter((c) => !c.id.startsWith('v-'))
+export const VORRH_BOSS_IDS = BOSS_IDS.filter((id) => id.startsWith('v-'))
 /** Firestore-Dokument je Boss (Vhaal behält sein altes Dokument „state“). */
 export const bossDocId = (id: BossId) => id === 'urkoloss' ? 'state' : id
 

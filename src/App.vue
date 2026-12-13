@@ -9,7 +9,7 @@ import { APP_VERSION } from './version'
 import CommunityModal from './components/CommunityModal.vue'
 import ToastHost from './components/ToastHost.vue'
 import { toast } from './toast'
-import { Orbit, Building2, Siren, MessageSquareHeart, Trophy, Volume2, VolumeX, Music, ShieldCheck, MailCheck, CircleHelp, LogOut, Bell, BellOff, Menu, Sparkles } from 'lucide-vue-next'
+import { Award, Orbit, Building2, Siren, MessageSquareHeart, Trophy, Volume2, VolumeX, Music, ShieldCheck, MailCheck, CircleHelp, LogOut, Bell, BellOff, Menu, Sparkles } from 'lucide-vue-next'
 import { notifyOn, enableNotifications, disableNotifications, registerSW, scheduleUpcoming, localNotify, type Upcoming } from './notify'
 import { BUILDINGS } from './shared/economy'
 import { GENES } from './shared/genome'
@@ -18,6 +18,7 @@ import { soundOn, ambientOn, toggleSound, setAmbient } from './sound'
 import TutorialOverlay from './components/TutorialOverlay.vue'
 import MissionTracker from './components/MissionTracker.vue'
 import RankingModal from './components/RankingModal.vue'
+import TitlesModal from './components/TitlesModal.vue'
 import AdminModal from './components/AdminModal.vue'
 import ProtectionModal from './components/ProtectionModal.vue'
 import type { DailyState } from './shared/daily'
@@ -55,6 +56,7 @@ type PlayerDoc = PlayerState & {
   shieldCooldownUntil?: number
   /** Sternenruf: höchste abgeholte Stufe je Woche. */
   ruf?: Record<string, number>
+  title?: string | null
 }
 
 const { belts } = generateSystem(WORLD_SEED)
@@ -89,6 +91,7 @@ const syncError = ref('')
 const now = ref(gameNow())
 const community = ref(false)
 const ranking = ref(false)
+const titlesOpen = ref(false)
 const moreOpen = ref(false)
 const miniOpen = ref(false)
 const todayGame = computed(() => gameOfDay(dayOf(now.value)))
@@ -125,6 +128,8 @@ async function claim() {
     const r = await api.claimSession({ device: DEVICE })
     claimed.value = true
     const b = r.data.bonus
+    const w = r.data.welcome
+    if (w) toast(`🐋 Willkommen zurück, Kommandant!`, `Du warst ${w.days} Tage weg. Die Herde hat an dich gedacht: +${w.chronit} Chronit · +${w.erz.toLocaleString('de-DE')} Erz · +${w.kristall.toLocaleString('de-DE')} Kristall · +${w.plasma.toLocaleString('de-DE')} Plasma`, 'epic', 9000)
     if (b) toast(`🔥 Tagesserie: ${b.streak} ${b.streak === 1 ? 'Tag' : 'Tage'}`, `Willkommen zurück! +${b.chronit} Chronit${b.herd ? ` (davon ${b.herd} vom Resonanzchor)` : ''} · +${b.erz.toLocaleString('de-DE')} Erz`, 'epic', 6000)
     api.adminStatus().then((r) => { isAdmin.value = r.data.admin; needsVerify.value = !!r.data.needsVerify }).catch(() => {})
     sessionLost.value = false
@@ -346,6 +351,7 @@ onBeforeUnmount(() => { stopAuth(); stopListeners(); unsubHerd(); clearInterval(
         <span class="who"><span class="avatar">{{ player.name.slice(0, 1).toUpperCase() }}</span><span class="lbl mshow">{{ player.name }}</span></span>
         <button class="tb monly" title="Feedback & Ideen" @click="community = true"><MessageSquareHeart :size="16" /><span class="mlbl">Feedback &amp; Ideen</span></button>
         <button class="tb" title="Ranglisten" @click="ranking = true"><Trophy :size="16" /><span class="mlbl">Ranglisten</span></button>
+        <button class="tb titlesbtn" title="Ehrentitel" @click="titlesOpen = true"><Award :size="16" /><span class="mlbl">Ehrentitel</span></button>
         <button :class="['tb', { on: notifyOn }]" :title="notifyOn ? 'Benachrichtigungen aus' : 'Benachrichtigungen an'" @click="toggleNotify"><Bell v-if="notifyOn" :size="16" /><BellOff v-else :size="16" /><span class="mlbl">Benachrichtigungen {{ notifyOn ? 'an' : 'aus' }}</span></button>
         <button class="tb" :title="soundOn ? 'Ton aus' : 'Ton an'" @click="toggleSound"><Volume2 v-if="soundOn" :size="16" /><VolumeX v-else :size="16" /><span class="mlbl">Ton {{ soundOn ? 'an' : 'aus' }}</span></button>
         <button v-if="soundOn" :class="['tb', { amb: ambientOn }]" title="Klangteppich: Gesang der Kolosse" @click="setAmbient(!ambientOn)"><Music :size="16" /><span class="mlbl">Musik {{ ambientOn ? 'an' : 'aus' }}</span></button>
@@ -367,16 +373,17 @@ onBeforeUnmount(() => { stopAuth(); stopListeners(); unsubHerd(); clearInterval(
       :herd="herd" :allies="allies" :all-colossi="colossi" @replay="replay = $event" @protection="protOpen = true" />
     <MissionTracker v-if="questCtx && !hasTarget" :ctx="questCtx" :claimed="player.quests ?? []" :uid="user.uid" :daily="player.daily" :now="now" :ruf="player.ruf" />
   </StarMap>
-  <VorrhMap v-if="vorrhOpen && player && user" ref="vorrhRef" :now="now" :my-id="user.uid" :fleets="fleets" :warpkern="live?.buildings.warpkern ?? 0" :tamed="tamed" @close="vorrhOpen = false">
+  <VorrhMap v-if="vorrhOpen && player && user" ref="vorrhRef" :now="now" :my-id="user.uid" :fleets="fleets" :warpkern="live?.buildings.warpkern ?? 0" :tamed="tamed" :bosses="bosses" @close="vorrhOpen = false">
     <template #target="{ target }">
       <AttackPanel v-if="live && myColossus" :target="target" :home="myColossus" :live="live" :now="now"
-        :boss="null" :my-herd-id="myHerdId" :my-id="user.uid" :intel="intelFor(target.id)" :wild-wins="player.wildWins?.[target.id] ?? 0" :tamed="tamed[target.id] ?? null"
+        :boss="bosses[target.id as BossId] ?? null" :my-herd-id="myHerdId" :my-id="user.uid" :intel="intelFor(target.id)" :wild-wins="player.wildWins?.[target.id] ?? 0" :tamed="tamed[target.id] ?? null"
         @launched="vorrhRef?.clearSelection()" />
     </template>
   </VorrhMap>
   <MiniGame v-if="miniOpen && player" :plays-left="gamesLeft" @close="miniOpen = false" />
   <BattleReplay v-if="replay" :key="replay.id" :report="replay" @close="replay = null" />
   <CommunityModal v-if="community && user" :my-id="user.uid" @close="community = false" />
+  <TitlesModal v-if="titlesOpen && questCtx" :ctx="questCtx" :current="player?.title" @close="titlesOpen = false" />
   <RankingModal v-if="ranking && user" :my-id="user.uid" :my-herd-id="myHerdId" @close="ranking = false" />
   <AdminModal v-if="adminOpen && isAdmin" @close="adminOpen = false" />
   <ProtectionModal v-if="protOpen && live && myColossus" :live="live" :colossus="myColossus" :now="now"

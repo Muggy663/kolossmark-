@@ -5,7 +5,8 @@ import { RESOURCE_KEYS } from '../../src/shared/economy'
 import { SHIP_KEYS } from '../../src/shared/units'
 import { QUEST_BY_ID, canClaim, currentTutorial, emptyStats, type PlayerStats } from '../../src/shared/quests'
 import { DAILY_BONUS, canClaimDaily, canReroll, dailyReward, dailyChronit, dailyState } from '../../src/shared/daily'
-import { db, playerRef, requireAuth, stateFields, loadPlayer } from './common'
+import { db, playerRef, colossusRef, requireAuth, stateFields, loadPlayer } from './common'
+import { TITLE_BY_ID, titleEarned } from '../../src/shared/titles'
 
 const ERR: Record<string, string> = {
   unknown: 'Unbekannte Mission.',
@@ -62,6 +63,23 @@ export const claimDaily = onCall(async (req) => {
     state.chronit += dailyChronit(id === DAILY_BONUS)
     daily.claimed.push(id)
     tx.update(playerRef(uid), { ...stateFields(state), daily })
+  })
+  return { ok: true }
+})
+/** Ehrentitel tragen (rein kosmetisch, sichtbar auf der Karte). Leerer Titel = keiner. */
+export const setTitle = onCall(async (req) => {
+  const uid = requireAuth(req)
+  const id = String(req.data?.id ?? '')
+  const def = id ? TITLE_BY_ID.get(id) : null
+  if (id && !def) throw new HttpsError('invalid-argument', 'Unbekannter Titel.')
+  await db.runTransaction(async (tx) => {
+    const { doc, state } = await loadPlayer(tx, uid, Date.now(), req)
+    const d = doc as typeof doc & { stats?: PlayerStats }
+    if (def && !titleEarned(def, { s: state, stats: { ...emptyStats(), ...(d.stats ?? {}) }, inHerd: !!doc.herdId })) {
+      throw new HttpsError('failed-precondition', `Den Titel „${def.name}“ hast du noch nicht verdient (${def.desc}).`)
+    }
+    tx.update(playerRef(uid), { title: def ? def.name : null })
+    tx.update(colossusRef(uid), { title: def ? def.name : null })
   })
   return { ok: true }
 })
