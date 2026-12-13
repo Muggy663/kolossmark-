@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ShipPercent from './ShipPercent.vue'
 import { computed, reactive, ref } from 'vue'
 import { emptyShips, SHIP_KEYS, UNITS, type Ships } from '../shared/units'
 import type { Fleet } from '../shared/types'
@@ -146,6 +147,7 @@ async function launchExp() {
           <input v-model.number="pick[k]" type="number" min="0" :max="live.ships[k]" inputmode="numeric" />
           <span class="avail">/ {{ live.ships[k] }} <small>{{ totalHint(live.ships[k], k) }}</small></span>
         </div>
+        <ShipPercent all-label="Alle Schiffe" @pick="(p) => { for (const k of SHIP_KEYS) pick[k] = Math.floor(live.ships[k] * p) }" />
         <div class="hours">
           <button v-for="h in EXPEDITION_HOURS" :key="h" :class="{ on: hours === h }" @click="hours = h">{{ h }} h</button>
         </div>

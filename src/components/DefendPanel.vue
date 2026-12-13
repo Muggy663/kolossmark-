@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ShipPercent from './ShipPercent.vue'
 // Herdenverteidigung: Schiffe zu einem Verbündeten schicken, die dort eine Zeit lang mitkämpfen.
 import { computed, reactive, ref } from 'vue'
 import { emptyShips, SHIP_KEYS, UNITS, fleetSpeed, type Ships } from '../shared/units'
@@ -33,7 +34,7 @@ const total = computed(() => rows.reduce((s, k) => s + sel.value[k], 0))
 const sMult = computed(() => fleetSpeedMult(props.live.genes, false) * herdSpeedMult(herdProjects.value) * relicSpeed(props.live.relics) * equipSpeed(props.live.equipment) * warpSpeed(props.live.buildings.warpkern))
 const speed = computed(() => Math.round(fleetSpeed(sel.value) * sMult.value))
 const plan = computed(() => total.value ? planFlight(props.home, props.target, sel.value, props.now, sMult.value) : null)
-function all() { for (const k of rows) pick[k] = props.live.ships[k] }
+function share(p: number) { for (const k of rows) pick[k] = Math.floor(props.live.ships[k] * p) }
 
 async function send() {
   error.value = ''; busy.value = true
@@ -58,7 +59,7 @@ async function send() {
       <input v-model.number="pick[k]" type="number" min="0" :max="live.ships[k]" inputmode="numeric" />
       <span class="avail">/ {{ live.ships[k] }} <small>{{ totalHint(live.ships[k], k) }}</small></span>
     </div>
-    <button class="mini" @click="all">Alle Schiffe</button>
+    <ShipPercent all-label="Alle Schiffe" @pick="share" />
     <div class="hours">
       <span>Wachdauer</span>
       <button v-for="h in DEFEND_HOURS" :key="h" :class="{ on: hours === h }" @click="hours = h">{{ h }} h</button>

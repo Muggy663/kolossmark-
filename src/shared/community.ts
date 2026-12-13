@@ -52,6 +52,12 @@ export interface ChangelogEntry { version: string; date: string; items: string[]
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.24.1', date: '2026-12-15',
+    items: [
+      '🚀 Schnellauswahl beim Schiffe-Auswählen: 20 %, 40 %, 60 %, 80 % oder alle Schiffe mit einem Tipp – bei Angriff, Spionage, Verstärkung und Expedition. „0“ leert die Auswahl',
+    ],
+  },
+  {
     version: '0.24.0', date: '2026-12-15',
     items: [
       '🏰 Sechster Forschungszweig „Verteidigung“: Bollwerk (+8 % Hülle der Türme je Stufe), Stachelgift (+7 % Angriff der Türme), Wiederaufbau (zerstörte Türme wachsen öfter nach, bis 90 %) und das Meistergen Festung',

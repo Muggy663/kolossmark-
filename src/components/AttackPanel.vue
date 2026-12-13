@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ShipPercent from './ShipPercent.vue'
 import { computed, reactive, ref, watch } from 'vue'
 import { emptyShips, SHIP_KEYS, UNITS, fleetCargo, fleetSpeed, type Ships, type ShipKey } from '../shared/units'
 import { planFlight, wildDefense } from '../shared/missions'
@@ -110,7 +111,8 @@ async function tame() {
   } catch (e) { error.value = errMsg(e) } finally { taming.value = false }
 }
 
-function all() { for (const k of rows.value) pick[k] = props.live.ships[k] }
+/** Anteil der verfügbaren Schiffe übernehmen (0 … 1). */
+function share(p: number) { for (const k of rows.value) pick[k] = Math.floor(props.live.ships[k] * p) }
 
 // Eigener Neulingsschutz endet nur bei Angriffen auf echte Spieler
 const myProtected = computed(() => (props.home.protectedUntil ?? 0) > props.now)
@@ -184,7 +186,7 @@ async function launch() {
         <input v-model.number="pick[k]" type="number" min="0" :max="live.ships[k]" />
         <span class="avail">/ {{ live.ships[k] }} <small>{{ totalHint(live.ships[k], k) }}</small></span>
       </div>
-      <button class="mini" @click="all">{{ mode === 'scout' ? 'Alle Drohnen' : 'Alle Schiffe' }}</button>
+      <ShipPercent :all-label="mode === 'scout' ? 'Alle Drohnen' : 'Alle Schiffe'" @pick="share" />
       <label v-if="origins.length" class="origin">Start von
         <select v-model="fromId">
           <option value="">Eigener Koloss</option>

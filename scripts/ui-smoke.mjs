@@ -54,7 +54,7 @@ async function selectTarget(page) {
       // Sprungtor getroffen: Vorrh-12 wieder schließen und weitersuchen
       if (await page.locator('.vorrh').count()) { await page.click('.vorrh .back'); continue }
       // Nur Ziele, die man auch angreifen kann (Uralte ohne passendes Kolossherz zeigen keine Schiffsauswahl)
-      if (await page.locator('.attack button.mini').count()) return true
+      if (await page.locator('.attack .pct').count()) return true
     }
   }
   return false
@@ -75,8 +75,8 @@ async function desktop() {
   await page.waitForTimeout(400)
   await shot(page, 'desktop-m1-mission')
   // Ausbau mit Animation (erfüllt zugleich die Tutorial-Aufgabe)
-  await page.click('aside.base li:nth-child(2) button')
-  await page.waitForSelector('.blist li.launch', { timeout: 20000 })
+  await page.click('aside.base .blist li:nth-child(2) button')
+  await page.waitForSelector('.blist li.launch', { timeout: 20000 }).catch(async (e) => { console.log('[desktop] Baufehler:', await page.locator('aside.base .err').allTextContents()); await shot(page, 'desktop-buildfail'); throw e })
   // Die Bauleiste muss sofort mit der Antwort erscheinen (ohne Neuladen)
   const barNow = await page.waitForSelector('aside.base .queue', { timeout: 1500 }).then(() => true, () => false)
   console.log(`[desktop] Bauleiste sofort sichtbar: ${barNow}`)
