@@ -19,6 +19,7 @@ export const claimSession = onCall(async (req) => {
   let bonus: { streak: number; chronit: number; erz: number; herd: number } | null = null
   let welcome: WelcomeGift | null = null
   await db.runTransaction(async (tx) => {
+    welcome = null; bonus = null   // bei Wiederholung der Transaktion neu bestimmen
     const snap = await tx.get(ref)
     if (!snap.exists) throw new HttpsError('failed-precondition', 'Kein Spielstand vorhanden.')
     const d = snap.data() as PlayerDoc & { streak?: { day: string; count: number } }

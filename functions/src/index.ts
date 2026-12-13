@@ -613,6 +613,7 @@ export const speedUpFleet = onCall(async (req) => {
     const f = s.data() as FleetDoc | undefined
     if (!f || f.owner !== uid) throw new HttpsError('not-found', 'Flotte nicht gefunden.')
     if (f.status === 'stationed') throw new HttpsError('failed-precondition', 'Stationierte Verstärkungen fliegen gerade nicht.')
+    if (f.system === 'vorrh') throw new HttpsError('failed-precondition', 'Den Sprung durchs Tor kann man nicht beschleunigen.')
     if (f.status === 'outbound' && f.targetKind === 'player' && f.mission !== 'defend') {
       throw new HttpsError('failed-precondition', 'Angriffe und Spionage gegen Spieler lassen sich nicht beschleunigen – der Verteidiger braucht seine Vorwarnzeit.')
     }
@@ -1041,12 +1042,13 @@ export const sonarScan = onCall(async (req) => {
   for (const { id, f } of docs) {
     const home = homes.get(f.owner) ?? null
     if (!home && !f.from) continue
-    const { pos } = fleetPos(f, home, now)
-    if (dist(pos, me) > range) continue
+    const { pos, hidden } = fleetPos(f, home, now)
+    if (hidden || dist(pos, me) > range) continue   // hinter dem Sprungtor unsichtbar
     contacts.push({
       id, owner: f.owner, ownerName: f.ownerName, target: f.target, targetKind: f.targetKind, targetName: f.targetName,
       mission: f.mission ?? 'attack', status: f.status, launchAt: f.launchAt, arriveAt: f.arriveAt, returnAt: f.returnAt,
       point: f.point, from: f.from ?? null, nextAt: f.nextAt, speed: f.speed, size: countUnits(f.ships),
+      ...(f.system ? { system: f.system, gateAt: f.gateAt ?? null, exitAt: f.exitAt ?? null, returnGateAt: f.returnGateAt ?? null } : {}),
     })
   }
   return { ok: true, range, contacts }

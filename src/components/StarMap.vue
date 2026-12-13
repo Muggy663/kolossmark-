@@ -21,6 +21,8 @@ import type { Fleet } from '../shared/types'
 
 const props = defineProps<{
   players: Colossus[]; myId: string; fleets?: Fleet[]; myHerdId?: string | null; boss?: BossState | null; panelOpen?: boolean
+  /** Karte verdeckt (z. B. Vorrh-12 offen): nicht zeichnen, spart Akku. */
+  paused?: boolean
   tamed?: Record<string, { tamedBy: string; tamedName: string }>
   bosses?: Partial<Record<BossId, BossState>>
 }>()
@@ -249,7 +251,7 @@ function drawColossus(ctx: CanvasRenderingContext2D, c: Colossus, t: number, w: 
     if (isSwarm) { ctx.fillStyle = '#ff7ae0'; ctx.font = 'bold 12px Inter, system-ui' }
     const tm = props.tamed?.[c.id]
     if (tm) { ctx.fillStyle = tm.tamedBy === props.myId ? '#7dffb0' : '#c9b6ff' }
-    const label = c.owner ? `${tag}${c.name} · ${c.owner}${c.title ? ` · ${c.title}` : ''}` : isBoss ? `🔥 ${c.name}` : isSwarm ? `☠ ${c.name}` : tm ? `🐋 ${c.name} · Kolonie von ${tm.tamedName}` : c.name
+    const label = c.owner ? `${tag}${c.name} · ${c.owner}${c.title ? ` · ${c.title.slice(0, 22)}` : ''}` : isBoss ? `🔥 ${c.name}` : isSwarm ? `☠ ${c.name}` : tm ? `🐋 ${c.name} · Kolonie von ${tm.tamedName}` : c.name
     const ly = s.y - L * 1.45 - 6
     // Spieler-Kolosse bekommen eine Glas-Plakette
     if (c.owner || isBoss || isSwarm || tm) {
@@ -381,6 +383,7 @@ let lastIntercept = 0
 function frame(now: number) {
   const el = canvas.value
   if (!el) return
+  if (props.paused) { lastFrame = now; raf = requestAnimationFrame(frame); return }
   const dt = now - lastFrame
   lastFrame = now
   previewOffset += dt * (timeScale.value - 1)

@@ -12,7 +12,7 @@ type MentorDoc = PlayerDoc & { joinedAt?: number; mentor?: string | null; mentee
 export const setMentor = onCall(async (req) => {
   const uid = requireAuth(req)
   const name = String(req.data?.name ?? '').trim().toLowerCase()
-  if (name.length < 3 || name.length > 20) throw new HttpsError('invalid-argument', 'Bitte den Namen deines Mentors eingeben.')
+  if (!/^[a-z0-9äöüß _-]{3,20}$/.test(name)) throw new HttpsError('invalid-argument', 'Bitte den Spielernamen deines Mentors eingeben.')
   await db.runTransaction(async (tx) => {
     const nameSnap = await tx.get(db.doc(`names/${name}`))
     const mentorUid = nameSnap.data()?.uid as string | undefined

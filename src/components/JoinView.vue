@@ -3,6 +3,7 @@ import HeroBackdrop from './HeroBackdrop.vue'
 import { ref } from 'vue'
 import { signOut } from 'firebase/auth'
 import { api, auth, errMsg } from '../firebase'
+import { toast } from '../toast'
 
 const name = ref('')
 const colossusName = ref('')
@@ -16,7 +17,7 @@ async function join() {
   try {
     await api.joinWorld({ name: name.value.trim(), colossusName: colossusName.value.trim() })
     // Mentor ist freiwillig – ein Fehler hier soll den Start nicht verhindern
-    if (mentor.value.trim()) await api.setMentor({ name: mentor.value.trim() }).catch(() => {})
+    if (mentor.value.trim()) await api.setMentor({ name: mentor.value.trim() }).catch((e) => toast('🎓 Mentor nicht eingetragen', `${errMsg(e)} Du kannst ihn später im Menü unter „Mentoren“ wählen.`, 'info', 7000))
   }
   catch (e) { error.value = errMsg(e) }
   finally { busy.value = false }

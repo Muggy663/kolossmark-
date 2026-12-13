@@ -52,6 +52,15 @@ export interface ChangelogEntry { version: string; date: string; items: string[]
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.22.1', date: '2026-12-15',
+    items: [
+      '🎓 Mentor-Belohnungen erst ab Kolossherz 5 und 8 des Schützlings (25 und 50 Chronit) – Zweitkonten lohnen sich nicht. Startgeschenk für Schützlinge 5 Chronit',
+      '📡 Sonar zeigt keine Flotten mehr, die gerade hinter dem Sprungtor sind; der Sprung lässt sich nicht mit Chronit überspringen',
+      '🔋 Die Sternenkarte pausiert, solange Vorrh-12 offen ist (spart Akku)',
+      '🔗 Ungültiger Mentor im Einladungslink wird jetzt gemeldet statt still ignoriert',
+    ],
+  },
+  {
     version: '0.22.0', date: '2026-12-15',
     items: [
       '🎓 Mentoren (Menü ☰): Neue Spieler wählen in den ersten 7 Tagen einen erfahrenen Kommandanten (ab Kolossherz 5) und bekommen ein Startgeschenk. Erreicht der Schützling Kolossherz 3, 5 und 8, erhält der Mentor Chronit und Rohstoffe',

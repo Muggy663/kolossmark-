@@ -184,7 +184,7 @@ const nextArrival = computed(() => myFleets.value.filter((f) => f.status === 'ou
 
 <template>
   <div class="vorrh">
-    <canvas ref="canvas" @pointerdown="down" @pointermove="move" @pointerup="up" @wheel="wheel" />
+    <canvas ref="canvas" @pointerdown="down" @pointermove="move" @pointerup="up" @pointercancel="drag = null" @wheel="wheel" />
     <header class="vbar">
       <button class="back" @click="emit('close')"><ArrowLeft :size="16" /> Seraph-7</button>
       <div class="title"><strong>🌀 {{ VORRH_NAME }}</strong><small>Hinter dem Sprungtor · nur Flotten reisen hierher</small></div>
