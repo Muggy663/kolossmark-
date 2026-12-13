@@ -80,6 +80,17 @@ async function desktop() {
   // Die Bauleiste muss sofort mit der Antwort erscheinen (ohne Neuladen)
   const barNow = await page.waitForSelector('aside.base .queue', { timeout: 1500 }).then(() => true, () => false)
   console.log(`[desktop] Bauleiste sofort sichtbar: ${barNow}`)
+  // Ruhiger Start: Neulinge sehen zuerst nur wenige Bereiche
+  const startTabs = await page.locator('nav.tabs button').count()
+  console.log(`[desktop] Einsteiger-Tabs: ${startTabs}`)
+  if (startTabs > 2) errors.push(`[desktop] Einsteigeransicht zeigt ${startTabs} Tabs`)
+  await shot(page, 'desktop-1e-einsteiger')
+  await page.click('button.morebtn').catch(() => {})
+  await page.click('button[title="Alles anzeigen"]')
+  await page.waitForTimeout(400)
+  const allTabs = await page.locator('nav.tabs button').count()
+  console.log(`[desktop] Volle Ansicht: ${allTabs} Tabs`)
+  if (allTabs !== 7) errors.push('[desktop] Volle Ansicht zeigt nicht alle Tabs')
   if (!barNow) throw new Error('Bauleiste erscheint nicht direkt nach dem Bauen')
   await page.waitForTimeout(500)
   await shot(page, 'desktop-1b-build-anim')
@@ -311,7 +322,7 @@ async function desktop() {
 
 async function landscape() {
   const page = await browser.newPage({ viewport: { width: 844, height: 390 }, isMobile: true, hasTouch: true })
-  await page.addInitScript(() => { localStorage.setItem('km-3d', '0'); localStorage.setItem('km-3dmap', '0') })
+  await page.addInitScript(() => { localStorage.setItem('km-3d', '0'); localStorage.setItem('km-3dmap', '0'); localStorage.setItem('km-expert', '1') })
   await joinGame(page, 'quer')
   await page.waitForTimeout(1500)
   await shot(page, 'quer-1-game')
@@ -330,7 +341,7 @@ async function landscape() {
 
 async function mobile() {
   const page = await browser.newPage({ viewport: { width: 390, height: 844 } })
-  await page.addInitScript(() => { localStorage.setItem('km-3d', '0'); localStorage.setItem('km-3dmap', '0') })
+  await page.addInitScript(() => { localStorage.setItem('km-3d', '0'); localStorage.setItem('km-3dmap', '0'); localStorage.setItem('km-expert', '1') })
   await joinGame(page, 'mobile')
   await page.waitForTimeout(1200)
   await shot(page, 'mobile-1-game')

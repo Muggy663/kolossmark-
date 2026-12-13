@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import {
   newPlayerState, resolve, startBuild, cost, buildTime, capacity, baseProduction, produce, beltAt,
-  BELT_BONUS, BUILDING_KEYS,
+  BELT_BONUS, BUILDING_KEYS, NEWBIE_BOOST,
 } from './economy'
 import { generateSystem, makePlayerColossus, colossusPos, intercept, dist, HOUR, WORLD_SEED } from './world'
 
@@ -53,7 +53,7 @@ describe('Wirtschaft', () => {
   })
 
   it('Produktion ohne Gürtel entspricht Grundproduktion', () => {
-    const s = newPlayerState(T0)
+    const s = { ...newPlayerState(T0), boostUntil: 0 }
     const base = baseProduction(s.buildings)
     // Zeitpunkt suchen, an dem der Koloss eine Stunde lang außerhalb jedes Gürtels ist
     let t = T0
@@ -67,7 +67,7 @@ describe('Wirtschaft', () => {
   })
 
   it('Gürtelbonus wirkt', () => {
-    const s = newPlayerState(T0)
+    const s = { ...newPlayerState(T0), boostUntil: 0 }
     const base = baseProduction(s.buildings)
     let t = T0
     while (!beltAt(col, belts, t) && t < T0 + 500 * HOUR) t += 5 * 60_000
@@ -114,5 +114,15 @@ describe('Wirtschaft', () => {
     const copy = structuredClone(s)
     resolve(s, col, belts, T0 + 5 * HOUR)
     expect(s).toEqual(copy)
+  })
+})
+
+describe('Aufholhilfe', () => {
+  it('neue Kolosse produzieren in der ersten Woche mehr', () => {
+    const s = newPlayerState(T0)
+    const c = makePlayerColossus(0, 'x', 'X', 'X')
+    const withBoost = produce(s, c, belts, T0, T0 + HOUR)
+    const without = produce({ ...s, boostUntil: 0 }, c, belts, T0, T0 + HOUR)
+    expect(withBoost.erz / without.erz).toBeCloseTo(NEWBIE_BOOST, 2)
   })
 })

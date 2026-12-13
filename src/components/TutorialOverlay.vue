@@ -26,17 +26,8 @@ const steps: Step[] = [
   },
   { title: 'Asteroidengürtel', target: '.sub', text: 'Zieht dein Koloss durch einen Gürtel (braun = Erz, blau = Kristall, pink = Plasma), förderst du dort den dreifachen Ertrag. Die Bahn bestimmt deine Wirtschaft!' },
   { title: '❤ Das Kolossherz', target: '.blist li.heart', text: 'Das Kolossherz ist dein Hauptgebäude. Es bestimmt den Rang deines Kolosses (vom Jungtier bis zum Sternengott), wie hoch andere Gebäude wachsen dürfen und schaltet neue Gebäude frei.' },
-  { title: '🧬 Genom', target: '[data-tab=genom]', text: 'Mit einem Genlabor veränderst du deinen Koloss selbst: mehr Produktion, schnellere Zucht, härtere Panzer, schnellere Flotten.' },
-  { title: '🚀 Brutwerft', target: '[data-tab=werft]', text: 'In der Brutwerft züchtest du Schiffe für Angriffe und Türme, die deinen Rücken verteidigen.' },
   { title: 'Ziele finden', target: '.wrap > canvas', text: 'Graue Kolosse sind wild und herrenlos – ideale erste Beute. Klicke einen an: Deine Flotte fliegt einen Abfangkurs zum vorausberechneten Treffpunkt.' },
-  { title: '🛰 Spionage & 🌌 Expeditionen', target: '[data-tab=flotten]', text: 'Späherdrohnen verraten dir Abwehr, Lager und die Siegchance eines Angriffs. Expeditionen führen in die Leere jenseits der Bahnen – mit Schätzen, aber auch Gefahren.' },
-  { title: '⚖ Nomadenhandel', target: '[data-tab=handel]', text: 'An drei Stationen tauschen Nomaden Rohstoffe und Sondergüter wie ✴ Sternensplitter und 🔮 Leerenperlen zu wechselnden Tageskursen. Am Basar selbst entfällt die Gebühr.' },
-  { title: '☠ Leerenpiraten', target: '.wrap > canvas', text: 'Nach der Einweisung tauchen Piraten auf und greifen deinen Koloss an – höchstens einmal pro Tag und mit Vorwarnung. Abgewehrte Piraten bringen Kopfgeld und Leerenperlen.' },
-  { title: '🐋 Herden', target: '[data-tab=herde]', text: 'Schließe dich einer Herde an! Schwimmen Verbündete in deiner Nähe, steigt deine Produktion (Schwarmresonanz). Herdenmitglieder können sich nicht angreifen.' },
-  { title: '⚡ Leerensturm', target: '.stormchip', text: 'Regelmäßig fegt ein Sturmkeil durch das System. Wer drin ist, verliert Erz- und Kristallproduktion, erntet aber das Zweieinhalbfache an Plasma. Verbündete in der Nähe schirmen ab.' },
-  { title: '🔥 Der Urkoloss', target: '.wrap > canvas', text: 'Irgendwo zieht Urkoloss Vhaal seine Bahn – ein Gigant, den nur Herden gemeinsam erlegen. Seine Panzer wachsen nicht nach, und die Beute wird nach Schadensanteil verteilt.' },
-  { title: '💬 Mach mit!', target: '.community', text: 'Kolossmark ist ein Community-Projekt. Teile Ideen, melde Fehler und stimme ab – was die Community will, wird gebaut.' },
-  { title: '📋 Deine Einweisung', target: '.mt', text: 'Hier stehen deine Missionen. Erfülle die Einweisung Schritt für Schritt – jede Mission bringt eine Belohnung. Danach warten freie Missionen auf dich. Über ❓ kannst du diese Einführung wiederholen.' },
+  { title: '📋 Deine Einweisung', target: '.mt', text: 'Hier stehen deine Missionen. Folge ihnen Schritt für Schritt – jede bringt eine Belohnung. Werft, Flotten, Genom, Herde und Handel schalten sich nach und nach frei und werden dann kurz erklärt. Über ❓ kannst du diese Einführung wiederholen.' },
 ]
 
 const step = computed(() => steps[Math.min(tutorial.step, steps.length - 1)])

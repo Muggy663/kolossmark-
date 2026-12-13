@@ -139,6 +139,8 @@ export interface PlayerState {
   chronit: number
   /** Seit wann der Tarnnebel aktiv ist (Produktion gedrosselt). */
   cloakedSince?: number | null
+  /** Aufholhilfe für Neulinge: erhöhte Produktion bis zu diesem Zeitpunkt. */
+  boostUntil?: number
   lastUpdate: number
 }
 
@@ -154,9 +156,13 @@ export function newPlayerState(now: number): PlayerState {
     research: null,
     goods: emptyGoods(),
     chronit: START_CHRONIT,
+    boostUntil: now + NEWBIE_BOOST_MS,
     lastUpdate: now,
   }
 }
+/** Aufholhilfe: Neue Kolosse produzieren in der ersten Woche 50 % mehr. */
+export const NEWBIE_BOOST_MS = 7 * 24 * HOUR
+export const NEWBIE_BOOST = 1.5
 
 /**
  * Kopiert nur die Spielfelder. Funktioniert auch mit Vue-Proxies (structuredClone nicht)
@@ -186,6 +192,7 @@ export function cloneState(s: PlayerState): PlayerState {
     goods: { ...fresh.goods, ...(s.goods ?? {}) },
     chronit: s.chronit ?? START_CHRONIT,
     cloakedSince: s.cloakedSince ?? null,
+    boostUntil: s.boostUntil ?? 0,
     lastUpdate: s.lastUpdate,
   }
 }
@@ -283,7 +290,8 @@ export function produce(
   for (let t = from; t < to; t += SAMPLE) {
     const dtH = (Math.min(SAMPLE, to - t)) / HOUR
     const f = productionFactors(c, belts, t, allies, range, resist)
-    for (const k of RESOURCE_KEYS) gained[k] += base[k] * dtH * gene * f[k] * resGeneMult(genes, k)
+    const boost = t < (state.boostUntil ?? 0) ? NEWBIE_BOOST : 1
+    for (const k of RESOURCE_KEYS) gained[k] += base[k] * dtH * gene * f[k] * resGeneMult(genes, k) * boost
   }
   // Kolonien liefern unabhängig vom Ort (im Tarnnebel gedrosselt)
   const col = colonyTotal(state.colonies)

@@ -52,6 +52,15 @@ export interface ChangelogEntry { version: string; date: string; items: string[]
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.27.0', date: '2026-12-16',
+    items: [
+      '🌱 Ruhiger Start für neue Kommandanten: Zuerst gibt es nur „Bauen“. Werft, Flotten, Berichte, Genom, Herde und Handel erscheinen nach und nach mit der Einweisung – jeweils mit kurzer Erklärung',
+      '🏗 Die Bauliste zeigt nur Gebäude, die bald erreichbar sind; die Warteschlange mit Aufpreis kommt erst nach den ersten Schritten. Die Einführung ist kürzer (9 statt 17 Schritte)',
+      '🧭 Wer alles sehen will: Menü ☰ → „Alles anzeigen“ (ab Kolossherz 5 automatisch)',
+      '🐣 Jungtier-Schub: Neue Kolosse produzieren in ihrer ersten Woche 50 % mehr, damit Neulinge aufholen können',
+    ],
+  },
+  {
     version: '0.26.0', date: '2026-12-16',
     items: [
       '🤝 Ruf bei den Fraktionen (Tab Handel): Nomaden, Leerenpiraten und Sternenfahrer merken sich, was du tust. Fünf Stufen von „Fremd“ bis „Legende“',

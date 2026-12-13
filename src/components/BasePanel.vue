@@ -27,13 +27,14 @@ import QueueActions from './QueueActions.vue'
 import { Shield, CloudFog, Hammer, Dna, Rocket, Navigation, ScrollText, Scale, Users, Pickaxe, Gem, Droplets, Warehouse, Heart, FlaskConical, HeartPulse, Egg, Radar, Boxes, Magnet, Atom, RadioTower, ShieldHalf, Grid3x3 } from 'lucide-vue-next'
 import { speedCost, refundShare, isOverloaded, OVERLOAD_DECAY, hasSlot2, SLOT2_COST, SLOT2_HOURS, BUILD_QUEUE_MAX, plannedLevel, queuedCost, buildingRequirements, missingRequirement } from '../shared/economy'
 import TradeTab from './TradeTab.vue'
+import { tabVisible, buildingVisible, newlyVisible, isExpert, TAB_INFO } from '../onboarding'
 import TipBox from './TipBox.vue'
 import { webglOk, notify3dFailed } from '../webgl'
 import { planetsNear, traitOf } from '../shared/planets'
 import { relicBuild, relicProd } from '../shared/relics'
 import { TAME_WINS, COLONY_MAX_LEVEL, colonySlots, colonyOutput, colonyTotal, colonyUpgradeCost, COLONY_MODULES, COLONY_MODULE_KEYS, COLONY_MODULE_MAX, colonyModuleCost, colonyModuleBlock, colonyModuleSum, COLONY_LAUNCH_LEVEL, type ColonyModuleKey } from '../shared/colonies'
 import { GOODS, GOOD_KEYS } from '../shared/frontier'
-import { kolossTier, buildingCap, BUILDING_UNLOCK } from '../shared/economy'
+import { kolossTier, buildingCap, BUILDING_UNLOCK, NEWBIE_BOOST } from '../shared/economy'
 // Hauptgebäude zuerst
 const BUILDING_ORDER = ['nervenzentrum', 'erzbohrer', 'kristallsieb', 'plasmazapfer', 'lager', 'werft', 'genlabor', 'heilnest', 'sonar', 'replikator', 'traktor', 'warpkern', 'subraum', 'deflektor', 'holokammer'] as const
 const B_ICON = { erzbohrer: Pickaxe, kristallsieb: Gem, plasmazapfer: Droplets, lager: Warehouse, nervenzentrum: Heart, genlabor: FlaskConical, heilnest: HeartPulse, werft: Egg, sonar: Radar, replikator: Boxes, traktor: Magnet, warpkern: Atom, subraum: RadioTower, deflektor: ShieldHalf, holokammer: Grid3x3 } as const
@@ -44,6 +45,7 @@ const props = defineProps<{
   fleets: Fleet[]; reports: Report[]; myId: string; myName: string
   herd: Herd | null; allies: Colossus[]; allColossi: Colossus[]
   raids?: HerdRaid[]
+  quests?: string[]; inHerd?: boolean
 }>()
 defineEmits<{ replay: [r: Report]; protection: [] }>()
 const shieldOn = computed(() => (props.colossus.shieldUntil ?? 0) > props.now)
@@ -60,6 +62,21 @@ const tierProgress = computed(() => {
 const capOf = (b: BuildingKey) => buildingCap(b, props.live.buildings.nervenzentrum)
 const lockedBy = (b: BuildingKey) => BUILDING_UNLOCK[b] && props.live.buildings.nervenzentrum < BUILDING_UNLOCK[b]! ? BUILDING_UNLOCK[b] : 0
 const tab = ref<Tab>('bau')
+// Ruhiger Start: Tabs und Gebäude erscheinen nach und nach
+const ALL_TABS: Tab[] = ['bau', 'genom', 'werft', 'flotten', 'berichte', 'handel', 'herde']
+const shownTabs = computed(() => ALL_TABS.filter((t) => tabVisible(t, props.quests ?? [], props.live, !!props.inHerd)))
+const tv = (t: Tab) => shownTabs.value.includes(t)
+/** Warteschlange (mit Aufpreis) erst nach den ersten Schritten zeigen – sonst verwirrt sie Neulinge. */
+const queueUi = computed(() => isExpert(props.live) || (props.quests ?? []).includes('e4'))
+const shownBuildings = computed(() => BUILDING_ORDER.filter((b) => buildingVisible(b, props.live)))
+const hiddenBuildings = computed(() => BUILDING_ORDER.length - shownBuildings.value.length)
+watch(shownTabs, (now) => {
+  for (const t of newlyVisible(now)) {
+    toast(TAB_INFO[t].title, TAB_INFO[t].text, 'info', 7000)
+    nextTick(() => { const el = document.querySelector(`[data-tab=${t}]`); el?.classList.add('km-highlight'); setTimeout(() => el?.classList.remove('km-highlight'), 4000) })
+  }
+  if (!now.includes(tab.value)) tab.value = 'bau'
+}, { immediate: true })
 const rootEl = ref<HTMLElement | null>(null)
 const tabsEl = ref<HTMLElement | null>(null)
 /** Tableiste klebt oben (dann deckt sie den Rand darüber ab). */
@@ -83,9 +100,11 @@ const belt = computed(() => beltAt(props.colossus, props.belts, props.now))
 const range = computed(() => RESONANCE_RANGE + rangeBonus(props.live.genes))
 // Alle ortsabhängigen Faktoren gemeinsam mit der Server-Formel berechnen
 const factors = computed(() => productionFactors(props.colossus, props.belts, props.now, props.allies, range.value, stormResist(props.live.genes)))
+/** Aufholhilfe der ersten Woche. */
+const boosted = computed(() => (props.live.boostUntil ?? 0) > props.now)
 const prod = computed(() => {
   const p = baseProduction(props.live.buildings)
-  const g = productionMult(props.live.genes) * relicProd(props.live.relics)
+  const g = productionMult(props.live.genes) * relicProd(props.live.relics) * (boosted.value ? NEWBIE_BOOST : 1)
   for (const k of RESOURCE_KEYS) p[k] *= factors.value[k] * g * resGeneMult(props.live.genes, k)
   const col = colonyTotal(props.live.colonies)
   for (const k of RESOURCE_KEYS) p[k] += col[k]
@@ -235,6 +254,7 @@ watch(() => UNIT_KEYS.map(unitCount), (now, old) => {
       <template v-if="belt">Im {{ belt.name }}: ×{{ BELT_BONUS }} {{ labels[belt.resource] }}</template>
       <template v-else>Im freien Raum</template>
       <span v-if="resoPct > 0" class="reso"> · Schwarmresonanz +{{ resoPct }} %</span>
+      <span v-if="boosted" class="reso" :title="'Junge Kolosse wachsen schneller, damit Neulinge aufholen können.'"> · 🐣 Jungtier-Schub +{{ Math.round((NEWBIE_BOOST - 1) * 100) }} % noch {{ fmtDur((live.boostUntil ?? 0) - now) }}</span>
       <span v-for="pl in nearPlanets" :key="pl.id" class="pl"> · 🪐 {{ pl.name }}: {{ traitOf(pl)?.effect.replace(' in der Nähe', '') }}</span>
     </p>
     <p v-if="factors.storm" class="stormwarn">
@@ -257,16 +277,16 @@ watch(() => UNIT_KEYS.map(unitCount), (now, old) => {
       </div>
     </div>
 
-    <nav ref="tabsEl" :class="['tabs', { stuck }]">
-      <button data-tab="bau" :class="{ on: tab === 'bau' }" @click="pickTab('bau')"><i><Hammer :size="16" /></i>Bauen</button>
-      <button data-tab="genom" :class="{ on: tab === 'genom', glow: !!live.research }" @click="pickTab('genom')"><i><Dna :size="16" /></i>Genom</button>
-      <button data-tab="werft" :class="{ on: tab === 'werft' }" @click="pickTab('werft')"><i><Rocket :size="16" /></i>Werft</button>
-      <button data-tab="flotten" :class="{ on: tab === 'flotten', alarm: incomingCount }" @click="pickTab('flotten')">
+    <nav v-show="shownTabs.length > 1" ref="tabsEl" :class="['tabs', { stuck }]" :style="{ gridTemplateColumns: `repeat(${shownTabs.length}, 1fr)` }">
+      <button v-if="tv('bau')" data-tab="bau" :class="{ on: tab === 'bau' }" @click="pickTab('bau')"><i><Hammer :size="16" /></i>Bauen</button>
+      <button v-if="tv('genom')" data-tab="genom" :class="{ on: tab === 'genom', glow: !!live.research }" @click="pickTab('genom')"><i><Dna :size="16" /></i>Genom</button>
+      <button v-if="tv('werft')" data-tab="werft" :class="{ on: tab === 'werft' }" @click="pickTab('werft')"><i><Rocket :size="16" /></i>Werft</button>
+      <button v-if="tv('flotten')" data-tab="flotten" :class="{ on: tab === 'flotten', alarm: incomingCount }" @click="pickTab('flotten')">
         <i><Navigation :size="16" /></i>Flotten<span v-if="ownCount || incomingCount" class="badge">{{ incomingCount ? '⚠' + incomingCount : ownCount }}</span>
       </button>
-      <button data-tab="berichte" :class="{ on: tab === 'berichte' }" @click="pickTab('berichte')"><i><ScrollText :size="16" /></i>Berichte</button>
-      <button data-tab="handel" :class="{ on: tab === 'handel' }" @click="pickTab('handel')"><i><Scale :size="16" /></i>Handel</button>
-      <button data-tab="herde" :class="{ on: tab === 'herde' }" @click="pickTab('herde')"><i><Users :size="16" /></i>Herde</button>
+      <button v-if="tv('berichte')" data-tab="berichte" :class="{ on: tab === 'berichte' }" @click="pickTab('berichte')"><i><ScrollText :size="16" /></i>Berichte</button>
+      <button v-if="tv('handel')" data-tab="handel" :class="{ on: tab === 'handel' }" @click="pickTab('handel')"><i><Scale :size="16" /></i>Handel</button>
+      <button v-if="tv('herde')" data-tab="herde" :class="{ on: tab === 'herde' }" @click="pickTab('herde')"><i><Users :size="16" /></i>Herde</button>
     </nav>
 
     <template v-if="tab === 'bau'">
@@ -306,7 +326,7 @@ watch(() => UNIT_KEYS.map(unitCount), (now, old) => {
         <li><b>Abbrechen</b> gibt die Rohstoffe anteilig zur Restzeit zurück (höchstens 95 %).</li>
       </TipBox>
       <ul class="blist">
-        <li v-for="b in BUILDING_ORDER" :key="b" :data-b="b" :style="{ '--acc': B_ACCENT[b] }" :class="{ launch: launching?.b === b, active: live.queue?.building === b || live.queue2?.building === b, heart: b === 'nervenzentrum', picked: pickedB === b, empty: !live.buildings[b] }">
+        <li v-for="b in shownBuildings" :key="b" :data-b="b" :style="{ '--acc': B_ACCENT[b] }" :class="{ launch: launching?.b === b, active: live.queue?.building === b || live.queue2?.building === b, heart: b === 'nervenzentrum', picked: pickedB === b, empty: !live.buildings[b] }">
           <span v-if="launching?.b === b" :key="launching.id" class="float">{{ launching.text }}</span>
           <div class="head">
             <strong class="bname"><span class="bico"><component :is="B_ICON[b]" :size="14" /></span>{{ BUILDINGS[b].name }}</strong>
@@ -336,12 +356,15 @@ watch(() => UNIT_KEYS.map(unitCount), (now, old) => {
           <button v-else-if="canStart(b) || !live.queue" :class="{ main: b === 'nervenzentrum' }" :disabled="busy || !canStart(b) || !affordable(b)" @click="doBuild(b)">
             Ausbauen auf {{ live.buildings[b] + 1 }}
           </button>
+          <button v-else-if="!queueUi" disabled>⏳ Bauplatz belegt</button>
           <button v-else-if="(live.buildQueue?.length ?? 0) < BUILD_QUEUE_MAX && plannedLevel(live, b) <= capOf(b)" class="qbtn" :disabled="busy || !qAffordable(b)" @click="queueIt(b)">
             ⏳ In Warteschlange: Stufe {{ plannedLevel(live, b) }} (+{{ Math.round(queuedCost(live, b).surcharge * 100) }} %)
           </button>
           <button v-else disabled>{{ (live.buildQueue?.length ?? 0) >= BUILD_QUEUE_MAX ? 'Warteschlange voll' : '🔒 Grenze erreicht' }}</button>
         </li>
       </ul>
+      <p v-if="hiddenBuildings" class="colhint more">✨ {{ hiddenBuildings }} weitere Gebäude schalten sich mit höherem Kolossherz frei.</p>
+      <template v-if="isExpert(live) || live.buildings.nervenzentrum >= 2 || live.colonies?.length">
       <h4 class="colh">🐋 Kolonien <span>{{ live.colonies?.length ?? 0 }}/{{ colonySlots(live.buildings.nervenzentrum) }}</span></h4>
       <p v-if="!live.colonies?.length" class="colhint">
         Besiege einen wilden Koloss {{ TAME_WINS }}-mal, dann kannst du ihn im Zielfenster zähmen. Kolonien ziehen ihre eigene Bahn
@@ -372,6 +395,7 @@ watch(() => UNIT_KEYS.map(unitCount), (now, old) => {
           </div>
         </li>
       </ul>
+      </template>
       <p v-if="error" class="err">{{ error }}</p>
     </template>
     <GenomeTab v-else-if="tab === 'genom'" :live="live" :now="now" />
@@ -475,6 +499,7 @@ h2 { font-size: 17px; }
 .colh { margin: 14px 0 6px; font-family: var(--display); color: #c9b6ff; display: flex; justify-content: space-between; }
 .colh span { font-size: 11px; color: var(--muted); font-family: var(--font); }
 .colhint { font-size: 12px; color: var(--muted); margin: 0; }
+.colhint.more { margin: 8px 0 4px; text-align: center; color: #c9b6ff; }
 .clist { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; }
 .clist li { --acc: #c9b6ff; position: relative; border-radius: 14px; padding: 10px 11px; background: linear-gradient(160deg, rgba(60,40,120,0.4), rgba(10,14,34,0.55)); border: 1px solid rgba(201,182,255,0.3); }
 .clist button { width: 100%; border-radius: 10px; padding: 7px; font-weight: 600; }
