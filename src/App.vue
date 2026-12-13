@@ -36,6 +36,7 @@ import { setAwayFrom, herdProjects } from './away'
 import { swarmWins, type SwarmProgress } from './shared/swarm'
 import StarMap from './components/StarMap.vue'
 import VorrhMap from './components/VorrhMap.vue'
+import type { HerdRaid } from './shared/raids'
 import LoginView from './components/LoginView.vue'
 import JoinView from './components/JoinView.vue'
 import BasePanel from './components/BasePanel.vue'
@@ -75,6 +76,9 @@ const reports = ref<Report[]>([])
 const replay = ref<Report | null>(null)
 const herd = ref<Herd | null>(null)
 let unsubHerd: Unsubscribe = () => {}
+let unsubRaids: Unsubscribe = () => {}
+/** Offene Herdenangriffe der eigenen Herde. */
+const herdRaids = ref<HerdRaid[]>([])
 const showBase = ref(true)
 const mapRef = ref<InstanceType<typeof StarMap> | null>(null)
 // Auf kleinen Bildschirmen ist immer nur ein großes Fenster offen
@@ -248,8 +252,9 @@ const allies = computed(() => myHerdId.value
   : [])
 
 watch(myHerdId, (id) => {
-  unsubHerd(); herd.value = null; herdProjects.value = {}
+  unsubHerd(); unsubRaids(); herd.value = null; herdProjects.value = {}; herdRaids.value = []
   if (!id) return
+  unsubRaids = onSnapshot(collection(db, 'herds', id, 'raids'), (s) => { herdRaids.value = s.docs.map((d) => d.data() as HerdRaid) }, () => { herdRaids.value = [] })
   unsubHerd = onSnapshot(doc(db, 'herds', id), (s) => {
     herd.value = s.exists() ? { ...(s.data() as Omit<Herd, 'id'>), id: s.id } : null
       herdProjects.value = herd.value?.projects ?? {}
@@ -332,7 +337,7 @@ const timer = window.setInterval(async () => {
   try { await api.sync(); syncError.value = '' } catch (e) { syncError.value = errMsg(e) } finally { syncing = false }
 }, 1000)
 
-onBeforeUnmount(() => { stopAuth(); stopListeners(); unsubHerd(); clearInterval(timer); document.removeEventListener('visibilitychange', onVisibility) })
+onBeforeUnmount(() => { stopAuth(); stopListeners(); unsubHerd(); unsubRaids(); clearInterval(timer); document.removeEventListener('visibilitychange', onVisibility) })
 </script>
 
 <template>
@@ -371,18 +376,18 @@ onBeforeUnmount(() => { stopAuth(); stopListeners(); unsubHerd(); clearInterval(
     <template #target="{ target }">
       <DefendPanel v-if="myHerdId && target.herdId === myHerdId && live && myColossus" :target="target" :home="myColossus" :live="live" :now="now" @launched="mapRef?.clearSelection()" />
       <AttackPanel v-else-if="live && myColossus" :target="target" :home="myColossus" :live="live" :now="now"
-        :boss="bosses[target.id as BossId] ?? null" :my-herd-id="myHerdId" :my-id="user.uid" :intel="intelFor(target.id)" :swarm-wins="swarmWins(player.swarm, now)" :wild-wins="player.wildWins?.[target.id] ?? 0" :tamed="tamed[target.id] ?? null"
+        :boss="bosses[target.id as BossId] ?? null" :my-herd-id="myHerdId" :my-id="user.uid" :intel="intelFor(target.id)" :swarm-wins="swarmWins(player.swarm, now)" :wild-wins="player.wildWins?.[target.id] ?? 0" :tamed="tamed[target.id] ?? null" :raids="herdRaids"
         @launched="mapRef?.clearSelection()" />
     </template>
     <BasePanel v-if="showBase && myColossus && live" :live="live" :now="now" :colossus="myColossus" :belts="belts"
       :fleets="fleets" :reports="reports" :my-id="user.uid" :my-name="player.name"
-      :herd="herd" :allies="allies" :all-colossi="colossi" @replay="replay = $event" @protection="protOpen = true" />
+      :herd="herd" :allies="allies" :all-colossi="colossi" :raids="herdRaids" @replay="replay = $event" @protection="protOpen = true" />
     <MissionTracker v-if="questCtx && !hasTarget" :ctx="questCtx" :claimed="player.quests ?? []" :uid="user.uid" :daily="player.daily" :now="now" :ruf="player.ruf" />
   </StarMap>
   <VorrhMap v-if="vorrhOpen && player && user" ref="vorrhRef" :now="now" :my-id="user.uid" :fleets="fleets" :warpkern="live?.buildings.warpkern ?? 0" :tamed="tamed" :bosses="bosses" @close="vorrhOpen = false">
     <template #target="{ target }">
       <AttackPanel v-if="live && myColossus" :target="target" :home="myColossus" :live="live" :now="now"
-        :boss="bosses[target.id as BossId] ?? null" :my-herd-id="myHerdId" :my-id="user.uid" :intel="intelFor(target.id)" :wild-wins="player.wildWins?.[target.id] ?? 0" :tamed="tamed[target.id] ?? null"
+        :boss="bosses[target.id as BossId] ?? null" :my-herd-id="myHerdId" :my-id="user.uid" :intel="intelFor(target.id)" :wild-wins="player.wildWins?.[target.id] ?? 0" :tamed="tamed[target.id] ?? null" :raids="herdRaids"
         @launched="vorrhRef?.clearSelection()" />
     </template>
   </VorrhMap>

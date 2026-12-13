@@ -93,7 +93,7 @@ export const api = {
   kickHerdMember: fn<{ uid: string }, { ok: true }>('kickHerdMember'),
   setHerdRole: fn<{ uid: string; role: string }, { ok: true }>('setHerdRole'),
   updateHerd: fn<{ open?: boolean; description?: string }, { ok: true }>('updateHerd'),
-  launchFleet: fn<{ target?: string; ships: Record<string, number>; mission?: 'attack' | 'scout' | 'expedition' | 'defend'; hours?: number; from?: string }, { ok: true; fleetId: string }>('launchFleet'),
+  launchFleet: fn<{ target?: string; ships: Record<string, number>; mission?: 'attack' | 'scout' | 'expedition' | 'defend'; hours?: number; from?: string; joinFleet?: string }, { ok: true; fleetId: string }>('launchFleet'),
   recallFleet: fn<{ fleetId: string }, { ok: true }>('recallFleet'),
   speedUpFleet: fn<{ fleetId: string }, { ok: true; paid: number }>('speedUpFleet'),
   deleteReports: fn<{ id?: string; all?: boolean }, { ok: true; removed: number }>('deleteReports'),

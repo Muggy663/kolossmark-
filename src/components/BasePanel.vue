@@ -15,6 +15,7 @@ import type { Fleet, Report } from '../shared/types'
 import { api, errMsg } from '../firebase'
 import { RES_LABEL as labels, fmt, fmtDur } from '../format'
 import WerftTab from './WerftTab.vue'
+import type { HerdRaid } from '../shared/raids'
 import FleetList from './FleetList.vue'
 import ReportList from './ReportList.vue'
 import HerdTab from './HerdTab.vue'
@@ -42,6 +43,7 @@ const props = defineProps<{
   live: PlayerState; now: number; colossus: Colossus; belts: Belt[]
   fleets: Fleet[]; reports: Report[]; myId: string; myName: string
   herd: Herd | null; allies: Colossus[]; allColossi: Colossus[]
+  raids?: HerdRaid[]
 }>()
 defineEmits<{ replay: [r: Report]; protection: [] }>()
 const shieldOn = computed(() => (props.colossus.shieldUntil ?? 0) > props.now)
@@ -377,7 +379,7 @@ watch(() => UNIT_KEYS.map(unitCount), (now, old) => {
     <FleetList v-else-if="tab === 'flotten'" :fleets="fleets" :my-id="myId" :now="now" :live="live" />
     <TradeTab v-else-if="tab === 'handel'" :live="live" :colossus="colossus" :now="now" />
     <HerdTab v-else-if="tab === 'herde'" :herd="herd" :my-id="myId" :my-name="myName" :live="live"
-      :colossus="colossus" :allies="allies" :now="now" :all-colossi="allColossi" />
+      :colossus="colossus" :allies="allies" :now="now" :all-colossi="allColossi" :raids="raids" />
     <ReportList v-else :reports="reports" :my-name="myName" @open="$emit('replay', $event)" />
   </aside>
 </template>

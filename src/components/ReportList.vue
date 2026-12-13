@@ -12,6 +12,8 @@ import { GENES } from '../shared/genome'
 import { fmt, fmtClock, stardate } from '../format'
 
 const props = defineProps<{ reports: Report[]; myName: string }>()
+/** Bei Herdenangriffen zählt der eigene Anteil an der Beute. */
+const myLoot = (r: Report) => r.joint?.find((j) => j.name === props.myName)?.loot ?? r.loot
 defineEmits<{ open: [r: Report] }>()
 
 const kind = (r: Report) => r.kind ?? 'battle'
@@ -63,13 +65,14 @@ const levelHint = ['', 'Nur Rohstoffe sichtbar. Die Abwehr siehst du ab 3 Drohne
             <span class="time" :title="`Sternzeit ${stardate(r.createdAt)}`">{{ fmtClock(r.createdAt) }}</span>
           </div>
           <div>{{ r.attackerName }} → {{ r.defenderName }}</div>
-          <div v-if="r.loot.erz + r.loot.kristall + r.loot.plasma > 0" class="loot">
-            {{ r.pirates ? 'Geraubt' : 'Beute' }} {{ fmt(r.loot.erz) }} / {{ fmt(r.loot.kristall) }} / {{ fmt(r.loot.plasma) }}
+          <div v-if="r.joint" class="joint">⚔ Herdenangriff mit {{ r.joint.map((j) => j.name).join(', ') }}</div>
+          <div v-if="myLoot(r).erz + myLoot(r).kristall + myLoot(r).plasma > 0" class="loot">
+            {{ r.pirates ? 'Geraubt' : r.joint ? 'Dein Beuteanteil' : 'Beute' }} {{ fmt(myLoot(r).erz) }} / {{ fmt(myLoot(r).kristall) }} / {{ fmt(myLoot(r).plasma) }}
           </div>
           <div v-if="goodsText(r.goods)" class="goods">{{ goodsText(r.goods) }}</div>
           <div v-if="r.boss?.swarm" class="boss">☠ Welle {{ r.boss.wave }} des Mutterschiffs besiegt · +{{ r.boss.chronit }} ⧗ Chronit · die nächste Welle ist stärker</div>
           <div v-else-if="r.boss" class="boss">
-            <template v-if="r.boss.killed">🔥 URKOLOSS ERLEGT! Dein Anteil: {{ ((r.boss.share ?? 0) * 100).toFixed(1) }} %</template>
+            <template v-if="r.boss.killed">🔥 URALTER ERLEGT! Dein Anteil: {{ ((r.boss.share ?? 0) * 100).toFixed(1) }} %</template>
             <template v-else>🔥 {{ fmt(r.boss.damage) }} Schaden · Urkoloss bei {{ (r.boss.healthAfter * 100).toFixed(1) }} %</template>
           </div>
           <div v-if="r.fragment" class="frag">🧩 Relikt-Fragment gefunden: {{ fragName(r.fragment) }}</div>

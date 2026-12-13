@@ -19,6 +19,7 @@ import { TAME_WINS, TAME_COST, colonySlots, launchColonies, COLONY_LAUNCH_LEVEL 
 import { herdSpeedMult } from '../shared/herds'
 import { equipSpeed } from '../shared/equipment'
 import { relicSpeed } from '../shared/relics'
+import type { HerdRaid } from '../shared/raids'
 import { VORRH_COLOSSI, GATE_WARPKERN, isVorrhId, planGateFlight } from '../shared/vorrh'
 
 const props = defineProps<{
@@ -28,6 +29,7 @@ const props = defineProps<{
   swarmWins?: number
   wildWins?: number
   tamed?: { tamedBy: string; tamedName: string } | null
+  raids?: HerdRaid[]
 }>()
 const emit = defineEmits<{ launched: [] }>()
 
@@ -69,6 +71,12 @@ const origin = computed(() => (fromId.value && wildCols.get(fromId.value)) || pr
 /** Flugplan: nach Vorrh-12 durchs Sprungtor, außer der Start liegt schon dort. */
 const planFrom = (o: Colossus) => toVorrh.value && !isVorrhId(o.id) ? planGateFlight(o, props.target, sel.value, props.now, sMult.value) : planFlight(o, props.target, sel.value, props.now, sMult.value)
 const plan = computed(() => total.value ? planFrom(origin.value) : null)
+// Herdenangriff: offener Angriff eines Verbündeten auf dasselbe Ziel
+const openRaid = computed(() => mode.value === 'attack' ? props.raids?.find((r) => r.target === props.target.id && r.owner !== props.myId && r.arriveAt - props.now > 60_000) ?? null : null)
+const joinRaid = ref(true)
+const joining = computed(() => !!openRaid.value && joinRaid.value)
+/** Minuten, die die eigene Flotte zu spät käme (≤ 0 = pünktlich). */
+const lateMin = computed(() => joining.value && plan.value ? Math.ceil((plan.value.arriveAt - openRaid.value!.arriveAt) / 60_000) : 0)
 /** Flugzeit vom eigenen Koloss zum Vergleich. */
 const homePlan = computed(() => total.value && fromId.value ? planFrom(props.home) : null)
 
@@ -125,7 +133,7 @@ async function launch() {
   error.value = ''; info.value = ''; busy.value = true
   try {
     sfx('launch')
-    await api.launchFleet({ target: props.target.id, ships: { ...sel.value }, mission: mode.value, ...(fromId.value && origin.value !== props.home ? { from: fromId.value } : {}) })
+    await api.launchFleet({ target: props.target.id, ships: { ...sel.value }, mission: mode.value, ...(fromId.value && origin.value !== props.home ? { from: fromId.value } : {}), ...(joining.value ? { joinFleet: openRaid.value!.leaderId } : {}) })
     toast(mode.value === 'scout' ? '🛰 Drohnen unterwegs' : isBoss.value ? `🔥 Auf zu ${props.target.name}!` : '⚔ Flotte gestartet', `Ziel: ${props.target.name} · Ankunft ${plan.value ? fmtClock(plan.value.arriveAt) : ''}`, 'success', 3500)
     for (const k of SHIP_KEYS) pick[k] = 0
     emit('launched')
@@ -198,6 +206,12 @@ async function launch() {
         Siegchance ≈ <strong>{{ Math.round(chance * 100) }} %</strong>
         <div class="cbar"><div :style="{ width: chance * 100 + '%', background: chanceColor }" /></div>
       </div>
+      <div v-if="openRaid" :class="['raid', { on: joining, late: joining && lateMin > 0 }]">
+        <label><input v-model="joinRaid" type="checkbox" /> ⚔ Dem Herdenangriff von <b>{{ openRaid.ownerName }}</b> anschließen</label>
+        <small>Gemeinsamer Einschlag um {{ fmtClock(openRaid.arriveAt) }}<template v-if="openRaid.members.length"> · schon dabei: {{ openRaid.members.join(', ') }}</template>. Alle Schiffe kämpfen zusammen, Beute nach Laderaum, Bossschaden nach Flottenwert.</small>
+        <small v-if="joining && plan && lateMin > 0" class="warn">Zu langsam: deine Flotte käme {{ lateMin }} min zu spät. Schnellere Schiffe wählen.</small>
+        <small v-else-if="joining && plan" class="okay">✓ Pünktlich – deine Flotte wartet am Ziel.</small>
+      </div>
       <p v-if="plan" class="eta">
         <span class="spd">➤ {{ speed }} E/h<template v-if="sMult > 1.001"> (+{{ Math.round((sMult - 1) * 100) }} % Gene)</template></span><br />
         Flugzeit {{ fmtDur(plan.arriveAt - now) }} · Ankunft {{ fmtClock(plan.arriveAt) }}<br />
@@ -209,7 +223,7 @@ async function launch() {
         🛡 Achtung: Mit einem Angriff auf einen Spieler endet dein Neulingsschutz sofort.
         <template v-if="confirmLoss"> Klicke erneut, um trotzdem anzugreifen.</template>
       </p>
-      <button class="go" :disabled="busy || !plan || gateLocked" @click="launch">
+      <button class="go" :disabled="busy || !plan || gateLocked || (joining && lateMin > 0)" @click="launch">
         {{ mode === 'scout' ? '🛰 Drohnen losschicken' : isBoss ? '🔥 Uralten angreifen' : '⚔ Angriff starten' }}
       </button>
     </template>
@@ -223,6 +237,12 @@ async function launch() {
 .intel { margin: 0; font-size: 12px; color: #ffb38a; }
 .unknown { margin: 0; font-size: 12px; color: #9fb4ff; }
 .prot { margin: 0; color: #7dffb0; font-size: 12px; }
+.raid { display: grid; gap: 3px; padding: 7px 9px; border-radius: 10px; border: 1px solid rgba(125,255,176,0.3); background: rgba(20,60,40,0.25); font-size: 12px; }
+.raid label { display: flex; gap: 6px; align-items: center; }
+.raid small { color: var(--muted); font-size: 11px; }
+.raid.on { border-color: rgba(125,255,176,0.6); }
+.raid.late { border-color: rgba(255,106,106,0.6); }
+.raid .warn { color: #ffb0b0; } .raid .okay { color: var(--mint); }
 .gatelock { margin: 0; font-size: 12px; color: #ffb0b0; padding: 6px 8px; border-radius: 10px; border: 1px solid rgba(255,106,106,0.4); background: rgba(80,10,20,0.3); }
 .origin { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
 .origin select { flex: 1; min-width: 0; background: #0d1430; color: #fff; border: 1px solid #3a4a8a; border-radius: 6px; padding: 4px; font-size: 12px; }

@@ -60,6 +60,10 @@ export * from './trade'
 export * from './protection'
 export { registerPush } from './push'
 
+/** Herdenangriff: höchstens so viele Flotten, angeschlossene warten so lange auf die Anführer-Flotte. */
+const JOINT_MAX = 5
+const JOINT_FALLBACK_MS = 10 * 60_000
+const raidRef = (herdId: string, id: string) => herdRef(herdId).collection('raids').doc(id)
 const wildById = new Map([...system.colossi, ...VORRH_COLOSSI].map((c) => [c.id, c]))
 const wildRef = (id: string) => worldRef.collection('wild').doc(id)
 const bossRefOf = (id: BossId) => worldRef.collection('boss').doc(bossDocId(id))
@@ -90,6 +94,7 @@ interface FleetDoc {
   gateAt?: number              // Ankunft am Tor in Seraph-7 (Hinflug)
   exitAt?: number              // Austritt in Vorrh-12 (Hinflug)
   returnGateAt?: number        // Austritt in Seraph-7 (Rückflug)
+  jointId?: string             // Herdenangriff: ID der Anführer-Flotte, der sich diese Flotte angeschlossen hat
   originName?: string
   goods?: Partial<Goods> | null
   launchAt: number
@@ -326,6 +331,12 @@ export const launchFleet = onCall(async (req) => {
   const ships = parseShips(req.data?.ships)
   const hours = Number(req.data?.hours ?? 0)
   const fromId = req.data?.from ? String(req.data.from) : ''
+  const joinId = req.data?.joinFleet ? String(req.data.joinFleet) : ''
+  if (joinId && mission !== 'attack') throw new HttpsError('invalid-argument', 'Einem Herdenangriff schließt man sich nur mit einem Angriff an.')
+  if (joinId) {
+    const n = await fleets.where('jointId', '==', joinId).count().get()
+    if (n.data().count >= JOINT_MAX - 1) throw new HttpsError('failed-precondition', `Ein Herdenangriff hat höchstens ${JOINT_MAX} Flotten.`)
+  }
   if (fromId && mission === 'expedition') throw new HttpsError('invalid-argument', 'Expeditionen starten immer am eigenen Koloss.')
   if (mission === 'scout' && SHIP_KEYS.some((k) => k !== 'spaeher' && ships[k] > 0)) {
     throw new HttpsError('invalid-argument', 'Spionageflüge bestehen nur aus Späherdrohnen.')
@@ -353,7 +364,18 @@ export const launchFleet = onCall(async (req) => {
     if (mission === 'defend' && !isPlayer) throw new HttpsError('invalid-argument', 'Verstärkung geht nur an Kolosse deiner Herde.')
     const targetCol = isPlayer ? await tx.get(colossusRef(targetId)) : null
     const bossSnap = isBoss ? await tx.get(bossRefOf(targetId as BossId)) : null
+    const leaderSnap = joinId ? await tx.get(fleets.doc(joinId)) : null
     const { doc, colossus, state, herd } = await loadPlayer(tx, uid, now, req)
+    // Herdenangriff: Anführer-Flotte prüfen
+    const leader = leaderSnap?.data() as FleetDoc | undefined
+    if (joinId) {
+      if (!leader || leader.status !== 'outbound' || (leader.mission ?? 'attack') !== 'attack' || leader.jointId) throw new HttpsError('failed-precondition', 'Dieser Herdenangriff ist nicht mehr offen.')
+      if (leader.owner === uid) throw new HttpsError('invalid-argument', 'Das ist dein eigener Angriff.')
+      if (!doc.herdId || leader.ownerHerd !== doc.herdId) throw new HttpsError('failed-precondition', 'Nur Mitglieder derselben Herde können sich anschließen.')
+      if (leader.target !== targetId) throw new HttpsError('invalid-argument', 'Der Herdenangriff hat ein anderes Ziel.')
+      if (leader.arriveAt - now < 60_000) throw new HttpsError('failed-precondition', 'Der Herdenangriff schlägt gleich ein – zu spät zum Anschließen.')
+      if (isSwarm) throw new HttpsError('failed-precondition', 'Das Mutterschiff bekämpft jeder allein.')
+    }
 
     if (state.cloakedSince) throw new HttpsError('failed-precondition', 'Im Tarnnebel kannst du keine Flotten starten.')
     if (bossDef && mission === 'attack' && bossDef.herdOnly && !doc.herdId) {
@@ -427,16 +449,29 @@ export const launchFleet = onCall(async (req) => {
       const gate = toVorrh && !fromVorrh ? planGateFlight(origin, target, ships, now, sMult) : null
       const plan = toVorrh && !fromVorrh ? gate : planFlight(origin, target, ships, now, sMult)
       if (!plan) throw new HttpsError('failed-precondition', 'Ziel ist innerhalb von 48 h nicht erreichbar.')
+      if (leader && plan.arriveAt > leader.arriveAt) {
+        throw new HttpsError('failed-precondition', `Zu langsam: Deine Flotte käme ${Math.ceil((plan.arriveAt - leader.arriveAt) / 60_000)} min nach dem Einschlag an. Nimm schnellere Schiffe oder starte von näher dran.`)
+      }
       fleet = { ...base, target: targetId, targetKind: isBoss ? 'boss' : wild ? 'wild' : isSwarm ? 'swarm' : 'player', targetName: target.name,
         speed: plan.speed, arriveAt: plan.arriveAt, point: plan.point, nextAt: plan.arriveAt, ...(mission === 'defend' ? { hours } : {}),
         ...(fromId ? { from: colossusPos(origin, now), originId: fromId, originName: origin.name } : {}),
         ...(toVorrh ? { system: 'vorrh' as const, ...(gate ? { gateAt: gate.gateAt, exitAt: gate.exitAt } : {}) } : {}) }
+      // Angeschlossen: gemeinsamer Einschlag mit der Anführer-Flotte (sie löst den Kampf aus; nextAt ist nur die Rückfallebene)
+      if (leader) Object.assign(fleet, { arriveAt: leader.arriveAt, point: leader.point, nextAt: leader.arriveAt + JOINT_FALLBACK_MS, jointId: joinId })
     }
 
     // Herden-Mutterschiff stärkt Angriffe auf den Urkoloss
     if (isBoss && herd?.mothership?.level) fleet.attackMult = (fleet.attackMult ?? 1) * motherBossMult(herd.mothership.level)
     for (const k of SHIP_KEYS) state.ships[k] -= ships[k]
     tx.set(fleetRef, fleet)
+    // Herdenangriff ankündigen bzw. Beitritt eintragen (für die Herde sichtbar)
+    if (doc.herdId && mission === 'attack' && !isSwarm) {
+      if (leader) tx.set(raidRef(doc.herdId, joinId), { members: FieldValue.arrayUnion(doc.name), ships: FieldValue.increment(countUnits(ships)) }, { merge: true })
+      else tx.set(raidRef(doc.herdId, fleetRef.id), {
+        leaderId: fleetRef.id, owner: uid, ownerName: doc.name, target: targetId, targetName: fleet.targetName, targetKind: fleet.targetKind,
+        arriveAt: fleet.arriveAt, system: fleet.system ?? null, members: [], ships: countUnits(ships), createdAt: now,
+      })
+    }
     const update: { [k: string]: object | number | null } = stateFields(state)
     // Wer andere Spieler angreift, verliert seinen Neulingsschutz
     // Wer einen Spieler angreift, verliert seine Schildkuppel
@@ -593,6 +628,8 @@ export const recallFleet = onCall(async (req) => {
     // Unterwegs abbrechen: von der aktuellen Position aus umkehren
     const home = (await tx.get(colossusRef(uid))).data() as Colossus | undefined
     if (!home) throw new HttpsError('failed-precondition', 'Kein Heimatkoloss.')
+    // Herdenangriff abgesagt: Ankündigung entfernen (angeschlossene Flotten kämpfen dann allein)
+    if (f.ownerHerd && !f.jointId) tx.delete(raidRef(f.ownerHerd, id))
     const start = f.from ?? colossusPos(home, f.launchAt)
     const travelEnd = f.mission === 'expedition' ? f.arriveAt - (f.hours ?? 0) * HOUR : f.arriveAt
     const k = Math.min(1, Math.max(0, (now - f.launchAt) / Math.max(1, travelEnd - f.launchAt)))
@@ -607,6 +644,8 @@ export const speedUpFleet = onCall(async (req) => {
   const uid = requireAuth(req)
   const id = String(req.data?.fleetId ?? '')
   let paid = 0
+  // Herdenangriff: Anführer mit angeschlossenen Flotten darf den gemeinsamen Einschlag nicht verschieben
+  const joined = id ? (await fleets.where('jointId', '==', id).count().get()).data().count : 0
   await db.runTransaction(async (tx) => {
     const now = Date.now()
     const s = await tx.get(fleets.doc(id))
@@ -614,6 +653,7 @@ export const speedUpFleet = onCall(async (req) => {
     if (!f || f.owner !== uid) throw new HttpsError('not-found', 'Flotte nicht gefunden.')
     if (f.status === 'stationed') throw new HttpsError('failed-precondition', 'Stationierte Verstärkungen fliegen gerade nicht.')
     if (f.system === 'vorrh') throw new HttpsError('failed-precondition', 'Den Sprung durchs Tor kann man nicht beschleunigen.')
+    if (f.status === 'outbound' && (f.jointId || joined)) throw new HttpsError('failed-precondition', 'Ein Herdenangriff schlägt gemeinsam ein – er lässt sich nicht beschleunigen.')
     if (f.status === 'outbound' && f.targetKind === 'player' && f.mission !== 'defend') {
       throw new HttpsError('failed-precondition', 'Angriffe und Spionage gegen Spieler lassen sich nicht beschleunigen – der Verteidiger braucht seine Vorwarnzeit.')
     }
@@ -716,6 +756,23 @@ async function processFleet(fleetId: string) {
     const npc = isNpc(f.owner)
     const attackerCol = npc ? undefined : (await tx.get(colossusRef(f.owner))).data() as Colossus | undefined
     const attackerDoc = npc ? undefined : (await tx.get(playerRef(f.owner))).data() as PlayerDoc | undefined
+    // Herdenangriff: angeschlossene Flotten kämpfen gemeinsam mit dieser Anführer-Flotte
+    const members: { ref: FirebaseFirestore.DocumentReference; f: FleetDoc; home?: Colossus }[] = []
+    if (!npc && !f.jointId) {
+      const mSnap = await tx.get(fleets.where('jointId', '==', fleetId).where('status', '==', 'outbound'))
+      for (const d of mSnap.docs) members.push({ ref: d.ref, f: d.data() as FleetDoc })
+      for (const m of members) m.home = (await tx.get(colossusRef(m.f.owner))).data() as Colossus | undefined
+    }
+    const group = [{ ref: fSnap.ref, f, home: attackerCol }, ...members]
+    const fv = (x: FleetDoc) => armyValue(x.ships as Army) || 1
+    const groupValue = group.reduce((a, x) => a + fv(x.f), 0)
+    /** Anteil jedes Kommandanten am Angriff (nach Wert der Flotte) – für Bossschaden. */
+    const attackShares: Record<string, number> = {}
+    const attackNames: Record<string, string> = {}
+    for (const x of group) { attackShares[x.f.owner] = (attackShares[x.f.owner] ?? 0) + fv(x.f) / groupValue; attackNames[x.f.owner] = x.f.ownerName }
+    const closeRaid = () => { if (f.ownerHerd && !f.jointId) tx.delete(raidRef(f.ownerHerd, fleetId)) }
+    /** Kampf fällt aus: alle angeschlossenen Flotten kehren unversehrt heim. */
+    const releaseMembers = (reportId: string) => { for (const m of members) sendHome(tx, m.ref, m.f, m.home, { ...emptyShips(), ...m.f.ships }, null, null, reportId) }
     let defenderArmy: Army
     let defenderRes: Resources
     let defenderName = f.targetName
@@ -744,8 +801,9 @@ async function processFleet(fleetId: string) {
       applyDefender = (end) => {
         if (!alive) return
         const dealt = Math.max(0, armyValue(boss.defense) - armyValue(end))
-        const damage = { ...boss.damage, [f.owner]: (boss.damage[f.owner] ?? 0) + dealt }
-        const names = { ...boss.names, [f.owner]: f.ownerName }
+        const damage = { ...boss.damage }
+        const names = { ...boss.names }
+        for (const [uid, sh] of Object.entries(attackShares)) { damage[uid] = (damage[uid] ?? 0) + dealt * sh; names[uid] = attackNames[uid] }
         const next: BossState = { ...boss, defense: end, damage, names }
         bossNote = { damage: dealt, healthAfter: bossHealth(next) }
         if (armyValue(end) <= 0) {
@@ -795,8 +853,9 @@ async function processFleet(fleetId: string) {
       if (wSnap.data()?.tamedBy) {
         // Inzwischen gezähmt: kein Kampf, Flotte kehrt um
         const rr = reports.doc()
-        tx.set(rr, { kind: 'blocked', participants: [f.owner], createdAt: f.arriveAt, attackerName: f.ownerName, defenderName: f.targetName, targetKind: 'wild', text: 'Dieser Koloss wurde inzwischen gezähmt.' })
+        tx.set(rr, { kind: 'blocked', participants: [...new Set(group.map((x) => x.f.owner))], createdAt: f.arriveAt, attackerName: f.ownerName, defenderName: f.targetName, targetKind: 'wild', text: 'Dieser Koloss wurde inzwischen gezähmt.' })
         sendHome(tx, fSnap.ref, f, attackerCol, { ...emptyShips(), ...f.ships }, null, null, rr.id)
+        releaseMembers(rr.id); closeRaid()
         return
       }
       defenderArmy = wildDefense(wild)
@@ -815,9 +874,10 @@ async function processFleet(fleetId: string) {
       if (isCloaked(d.colossus) || isShielded(d.colossus, now)) {
         const why = isCloaked(d.colossus) ? 'Das Ziel ist im Tarnnebel verschwunden.' : 'Die Flotte prallte an einer Schildkuppel ab.'
         const rr = reports.doc()
-        tx.set(rr, { kind: 'blocked', participants: [f.owner], createdAt: f.arriveAt, attackerName: f.ownerName, defenderName: f.targetName, targetKind: 'player', text: why })
+        tx.set(rr, { kind: 'blocked', participants: [...new Set(group.map((x) => x.f.owner))], createdAt: f.arriveAt, attackerName: f.ownerName, defenderName: f.targetName, targetKind: 'player', text: why })
         if (npc) tx.delete(fSnap.ref)
         else sendHome(tx, fSnap.ref, f, attackerCol, { ...emptyShips(), ...f.ships }, null, null, rr.id)
+        releaseMembers(rr.id); closeRaid()
         return
       }
       defenderName = `${d.colossus.name} (${d.doc.name})`
@@ -863,14 +923,31 @@ async function processFleet(fleetId: string) {
       }
     }
 
-    const battle = simulate({ ...f.ships }, defenderArmy, hashSeed(fleetId), {
-      attackerHull: f.hullMult ?? 1, defenderHull, noRebuild: f.targetKind === 'boss',
-      attackerAttack: f.attackMult ?? 1, attackerShield: f.shieldMult ?? 1, defenderAttack, defenderShield, ...towerMods,
+    // Vereinte Flotte: Schiffe zusammenlegen, Boni nach Flottenwert gewichten
+    const atkShips = emptyShips()
+    for (const x of group) for (const k of SHIP_KEYS) atkShips[k] += x.f.ships[k] ?? 0
+    const wavg = (get: (x: FleetDoc) => number | undefined) => group.reduce((a, x) => a + (get(x.f) ?? 1) * fv(x.f), 0) / groupValue
+    const battle = simulate({ ...atkShips }, defenderArmy, hashSeed(fleetId), {
+      attackerHull: wavg((x) => x.hullMult), defenderHull, noRebuild: f.targetKind === 'boss',
+      attackerAttack: wavg((x) => x.attackMult), attackerShield: wavg((x) => x.shieldMult), defenderAttack, defenderShield, ...towerMods,
     })
-    const survivors = { ...emptyShips(), ...battle.attackerEnd } as Ships
-    const cargo = fleetCargo(survivors, f.cargoMult ?? 1) * (f.targetKind === 'wild' ? eventRaidCargoMult(f.arriveAt) : 1)
-    let loot = battle.winner === 'attacker' ? plunder(defenderRes, cargo) : { erz: 0, kristall: 0, plasma: 0 }
+    // Überlebende anteilig auf die Flotten verteilen (Rest an die Anführer-Flotte)
+    const groupSurv: Ships[] = group.map(() => emptyShips())
+    for (const k of SHIP_KEYS) {
+      const total = atkShips[k], left = battle.attackerEnd[k] ?? 0
+      let used = 0
+      group.forEach((x, i) => { if (i === 0) return; const n = total ? Math.floor((x.f.ships[k] ?? 0) * left / total) : 0; groupSurv[i][k] = n; used += n })
+      groupSurv[0][k] = Math.max(0, left - used)
+    }
+    const survivors = groupSurv[0]
+    const raidMult = f.targetKind === 'wild' ? eventRaidCargoMult(f.arriveAt) : 1
+    const cargos = group.map((x, i) => fleetCargo(groupSurv[i], x.f.cargoMult ?? 1) * raidMult)
+    const cargoAll = cargos.reduce((a, b) => a + b, 0)
+    let loot = battle.winner === 'attacker' ? plunder(defenderRes, cargoAll) : { erz: 0, kristall: 0, plasma: 0 }
+    const lootTotal = { ...loot }
+    const lootShare = (i: number): Resources => { const s = cargoAll ? cargos[i] / cargoAll : i === 0 ? 1 : 0; return { erz: Math.floor(lootTotal.erz * s), kristall: Math.floor(lootTotal.kristall * s), plasma: Math.floor(lootTotal.plasma * s) } }
     applyDefender(battle.defenderEnd, battle.defenderRebuilt, loot, battle.winner)
+    if (members.length) loot = lootShare(0)
     if (swarmLoot) loot = swarmLoot   // Schwarm-Belohnung wird nicht vom Laderaum begrenzt
 
     // Sternensplitter aus besiegten wilden Kolossen
@@ -896,6 +973,16 @@ async function processFleet(fleetId: string) {
       if (statKey === 'raidsWon') rufBump(tx, f.owner, f.ownerName, 'raids', 1, now)
       if (won && f.targetKind !== 'boss') rufBump(tx, f.owner, f.ownerName, 'loot', Math.round((loot.erz + loot.kristall + loot.plasma) / 100) / 10, now)
       if (f.targetKind === 'boss' && bossDealt > 0) rufBump(tx, f.owner, f.ownerName, 'boss', Math.round(bossDealt / 100) / 10, now)
+      // Angeschlossene Kommandanten: Statistik, Zähmungsfortschritt, Sternenruf
+      for (const m of members) {
+        const o = m.f.owner
+        tx.set(playerRef(o), {
+          stats: { battles: FieldValue.increment(1), ...(statKey ? { [statKey]: FieldValue.increment(1) } : {}), ...(won && f.targetKind === 'wild' && isVorrhId(f.target) ? { vorrhRaids: FieldValue.increment(1) } : {}) },
+          ...(won && f.targetKind === 'wild' ? { wildWins: { [f.target]: FieldValue.increment(1) } } : {}),
+        }, { merge: true })
+        if (statKey === 'raidsWon') rufBump(tx, o, m.f.ownerName, 'raids', 1, now)
+        if (f.targetKind === 'boss' && bossDealt > 0) rufBump(tx, o, m.f.ownerName, 'boss', Math.round((bossDealt * (attackShares[o] ?? 0)) / 100) / 10, now)
+      }
     } else if (!won) {
       tx.set(playerRef(f.target), { stats: { piratesRepelled: FieldValue.increment(1) } }, { merge: true })
     }
@@ -904,8 +991,8 @@ async function processFleet(fleetId: string) {
     tx.set(reportRef, {
       kind: 'battle',
       participants: f.targetKind === 'player'
-        ? [...new Set([...(npc ? [] : [f.owner]), f.target, ...guards.map((g) => g.f.owner)])]
-        : [f.owner],
+        ? [...new Set([...(npc ? [] : [f.owner]), f.target, ...guards.map((g) => g.f.owner), ...members.map((m) => m.f.owner)])]
+        : [...new Set([f.owner, ...members.map((m) => m.f.owner)])],
       createdAt: f.arriveAt,
       attackerName: f.ownerName,
       defenderName,
@@ -918,12 +1005,19 @@ async function processFleet(fleetId: string) {
       boss: bossNote,
       ...(Object.keys(repaired).length ? { repaired } : {}),
       ...(guards.length ? { allies: guards.map((g) => ({ name: g.f.ownerName, before: g.f.ships, after: g.after })) } : {}),
+      ...(members.length ? { joint: group.map((x, i) => ({ name: x.f.ownerName, before: x.f.ships, after: groupSurv[i], loot: lootShare(i) })), lootTotal } : {}),
     })
 
     if (npc) tx.delete(fSnap.ref)   // Piraten verschwinden nach dem Angriff mit ihrer Beute
     else sendHome(tx, fSnap.ref, f, attackerCol, survivors, loot, goods, reportRef.id)
+    members.forEach((m, i) => {
+      const g2: Partial<Goods> | null = won && f.targetKind === 'wild' ? { splitter: (1 + (hashSeed(m.ref.id) % 3)) * eventSplitterMult(f.arriveAt) } : null
+      sendHome(tx, m.ref, m.f, m.home, groupSurv[i + 1], lootShare(i + 1), g2, reportRef.id)
+    })
+    closeRaid()
     const verdict = won ? 'Sieg' : battle.winner === 'draw' ? 'Unentschieden' : 'Niederlage'
     if (!npc) mine.push({ uid: f.owner, title: `⚔ Kampfbericht: ${verdict}`, body: `Gegen ${defenderName}`, tag: 'report' })
+    for (const m of members) mine.push({ uid: m.f.owner, title: `⚔ Herdenangriff: ${verdict}`, body: `Mit ${f.ownerName} gegen ${defenderName}`, tag: 'report' })
     for (const g of guards) mine.push({ uid: g.f.owner, title: '🛡 Deine Verstärkung hat gekämpft', body: `Bei ${defenderName} gegen ${f.ownerName}`, tag: 'report' })
     if (f.targetKind === 'player') mine.push({ uid: f.target, title: won ? '💥 Dein Koloss wurde angegriffen' : '🛡 Angriff abgewehrt!', body: `Angreifer: ${f.ownerName}`, tag: 'report' })
   })

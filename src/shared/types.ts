@@ -54,6 +54,8 @@ export interface Report {
   goods?: Partial<Goods> | null
   pirates?: boolean
   boss?: { damage: number; healthAfter: number; killed?: boolean; reward?: Resources; share?: number; swarm?: boolean; wave?: number; chronit?: number } | null
+  /** Herdenangriff: alle beteiligten Flotten mit Beuteanteil. */
+  joint?: { name: string; before: Partial<Ships>; after: Partial<Ships>; loot: Resources }[]
   /** Vom Heilnest des Verteidigers reparierte Schiffe. */
   repaired?: Partial<Record<string, number>>
   /** Marktverkauf */

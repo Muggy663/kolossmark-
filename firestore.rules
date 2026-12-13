@@ -35,6 +35,11 @@ service cloud.firestore {
         allow write: if false;
       }
 
+      // Herdenangriffe: angekündigte gemeinsame Angriffe, nur für Mitglieder sichtbar
+      match /raids/{raidId} {
+        allow read: if inHerd(herdId);
+        allow write: if false;
+      }
       // Herdenchat: nur Mitglieder lesen und schreiben; Nachrichten sind unveränderlich
       match /messages/{msgId} {
         allow read: if inHerd(herdId);

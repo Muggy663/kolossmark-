@@ -9,11 +9,12 @@ import {
   MOTHER_MAX, motherCost, motherOutput, motherBossMult, motherPending,
 } from '../shared/herds'
 import { RESOURCE_KEYS } from '../shared/economy'
-import { fmtClock } from '../format'
+import { fmtClock, fmtDur } from '../format'
 import type { Colossus } from '../shared/world'
 import type { PlayerState } from '../shared/economy'
 import { fmt } from '../format'
 import HerdChat from './HerdChat.vue'
+import type { HerdRaid } from '../shared/raids'
 import { webglOk } from '../webgl'
 import { defineAsyncComponent } from 'vue'
 const Mothership3D = defineAsyncComponent(() => import('./Mothership3D.vue'))
@@ -21,7 +22,9 @@ const Mothership3D = defineAsyncComponent(() => import('./Mothership3D.vue'))
 const props = defineProps<{
   herd: Herd | null; myId: string; myName: string; live: PlayerState
   colossus: Colossus; allies: Colossus[]; now: number; allColossi: Colossus[]
+  raids?: HerdRaid[]
 }>()
+const openRaids = computed(() => (props.raids ?? []).filter((r) => r.arriveAt > props.now).sort((a, b) => a.arriveAt - b.arriveAt))
 
 // ── Empfehlungen: Stärke, aktive Mitglieder, Nähe der Bahnen ──
 type HerdStats = { score?: number; active?: number; topHerz?: number }
@@ -296,6 +299,17 @@ function doGrant() {
         <button :disabled="busy || inviteName.length < 3">✉ Einladen</button>
       </form>
 
+      <h4>⚔ Herdenangriffe <small>{{ openRaids.length }}</small></h4>
+      <p v-if="!openRaids.length" class="hint">Wer aus der Herde angreift, kündigt das hier automatisch an. Andere tippen dasselbe Ziel an und schließen sich mit einem Haken an – alle Flotten schlagen gemeinsam ein.</p>
+      <ul v-else class="raids">
+        <li v-for="r in openRaids" :key="r.leaderId" :class="{ mine: r.owner === myId }">
+          <b>{{ r.ownerName }}</b> → {{ r.targetName }}<template v-if="r.system === 'vorrh'"> (Vorrh-12)</template>
+          <span>Einschlag {{ fmtClock(r.arriveAt) }} · noch {{ fmtDur(r.arriveAt - now) }}</span>
+          <small v-if="r.members.length">dabei: {{ r.members.join(', ') }}</small>
+          <small v-else-if="r.owner !== myId">Ziel {{ r.system === 'vorrh' ? 'in Vorrh-12' : 'auf der Karte' }} antippen → „anschließen“</small>
+        </li>
+      </ul>
+
       <h4>Herdenchat</h4>
       <HerdChat :herd-id="herd.id" :my-id="myId" :my-name="myName" />
 
@@ -373,4 +387,8 @@ h4.inv { color: #9fe8ff; }
 .hlog { list-style: none; padding: 0; margin: 0; display: grid; gap: 2px; font-size: 11.5px; opacity: 0.85; max-height: 160px; overflow-y: auto; }
 .hlog .time { opacity: 0.55; margin-right: 4px; }
 @media (max-width: 420px) { .donate { grid-template-columns: repeat(3, 1fr); } .donate button { grid-column: 1 / -1; } }
+.raids { list-style: none; margin: 0 0 8px; padding: 0; display: grid; gap: 6px; }
+.raids li { display: grid; gap: 2px; padding: 7px 9px; border-radius: 10px; font-size: 12px; border: 1px solid rgba(255,179,106,0.35); background: rgba(80,40,10,0.2); }
+.raids li.mine { border-color: rgba(255,215,106,0.55); }
+.raids span, .raids small { color: var(--muted); font-size: 11px; }
 </style>

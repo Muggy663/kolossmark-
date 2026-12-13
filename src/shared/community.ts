@@ -52,6 +52,14 @@ export interface ChangelogEntry { version: string; date: string; items: string[]
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.25.0', date: '2026-12-16',
+    items: [
+      '⚔ Herdenangriff: Jeder Angriff eines Herdenmitglieds wird im Tab Herde angekündigt. Wer dasselbe Ziel antippt, kann sich mit einem Haken anschließen – bis zu 5 Flotten schlagen gleichzeitig ein und kämpfen als eine Flotte',
+      '🏆 Beute nach Laderaum, Schaden an Uralten nach Flottenwert, Zähmungsfortschritt und Statistik für alle Beteiligten. Wer zu langsam wäre, sieht das vor dem Start',
+      '📜 Kampfberichte zeigen die Mitkämpfer und deinen eigenen Beuteanteil',
+    ],
+  },
+  {
     version: '0.24.1', date: '2026-12-15',
     items: [
       '🚀 Schnellauswahl beim Schiffe-Auswählen: 20 %, 40 %, 60 %, 80 % oder alle Schiffe mit einem Tipp – bei Angriff, Spionage, Verstärkung und Expedition. „0“ leert die Auswahl',

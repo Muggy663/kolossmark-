@@ -616,6 +616,35 @@ dfd = (await adb.doc(`fleets/${df.data.fleetId}`).get()).data()
 ok(!dfd || dfd.status === 'returning', 'Verstärkung zurückgerufen')
 await rejects(call('recallFleet', { fleetId: df.data.fleetId }), 'zweimal zurückrufen abgelehnt', 'Heimweg')
 
+// ───────── Herdenangriff: B schließt sich dem Angriff von A an ─────────
+const jHerd = (await adb.doc(`players/${uidA}`).get()).data().herdId
+const jWild = libWorld.generateSystem(libWorld.WORLD_SEED).colossi[3]
+await adb.doc(`world/seraph7/wild/${jWild.id}`).set({ tamedBy: null }, { merge: true })
+await adb.doc(`players/${uidA}`).update({ 'ships.lanze': 60, lastUpdate: Date.now() })
+await adb.doc(`players/${uidB}`).update({ 'ships.lanze': 60, lastUpdate: Date.now() })
+const jl = await call('launchFleet', { target: jWild.id, ships: { lanze: 60 } })
+const raidDoc = await adb.doc(`herds/${jHerd}/raids/${jl.data.fleetId}`).get()
+ok(raidDoc.exists && raidDoc.data().ownerName === `Nova${rnd}`, 'Herdenangriff für die Herde angekündigt')
+await asB()
+await rejects(call('launchFleet', { target: 'brutmutter', ships: { lanze: 5 }, joinFleet: jl.data.fleetId }), 'anderes Ziel abgelehnt', 'anderes Ziel')
+// Anführer-Flotte etwas später einschlagen lassen, damit B pünktlich sein kann
+const jlDoc = (await adb.doc(`fleets/${jl.data.fleetId}`).get()).data()
+await adb.doc(`fleets/${jl.data.fleetId}`).update({ arriveAt: jlDoc.arriveAt + 6 * 3600_000, nextAt: jlDoc.arriveAt + 6 * 3600_000 })
+const jm = await call('launchFleet', { target: jWild.id, ships: { lanze: 60 }, joinFleet: jl.data.fleetId })
+const jmDoc = (await adb.doc(`fleets/${jm.data.fleetId}`).get()).data()
+ok(jmDoc.jointId === jl.data.fleetId && jmDoc.arriveAt === jlDoc.arriveAt + 6 * 3600_000 && jmDoc.nextAt > jmDoc.arriveAt, 'B schließt sich an: gleicher Einschlag')
+await rejects(call('speedUpFleet', { fleetId: jm.data.fleetId }), 'Herdenangriff nicht beschleunigbar', 'gemeinsam')
+await asA()
+await adb.doc(`fleets/${jl.data.fleetId}`).update({ arriveAt: Date.now() - 1000, nextAt: Date.now() - 1000 })
+await adb.doc(`fleets/${jm.data.fleetId}`).update({ arriveAt: Date.now() - 1000 })
+await call('sync')
+const jRep = (await adb.collection('reports').where('participants', 'array-contains', uidB).orderBy('createdAt', 'desc').limit(1).get()).docs[0]?.data()
+ok(jRep?.joint?.length === 2 && jRep.battle.attackerStart.lanze === 120, `Gemeinsamer Kampf mit 120 Lanzen (${jRep?.battle?.winner})`)
+const jmAfter = (await adb.doc(`fleets/${jm.data.fleetId}`).get()).data()
+ok(!jmAfter || jmAfter.status === 'returning', 'Angeschlossene Flotte kehrt mit ihrem Anteil heim')
+ok(!(await adb.doc(`herds/${jHerd}/raids/${jl.data.fleetId}`).get()).exists, 'Ankündigung nach dem Kampf entfernt')
+for (const d of (await adb.collection('fleets').where('owner', 'in', [uidA, uidB]).get()).docs) await d.ref.delete()
+
 // Angriff unterwegs abbrechen
 const af = await call('launchFleet', { target: libWorld.generateSystem(libWorld.WORLD_SEED).colossi[0].id, ships: { jaeger: 3 } })
 await call('recallFleet', { fleetId: af.data.fleetId })

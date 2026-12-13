@@ -53,7 +53,7 @@ Relikte (`relics.ts`, Fragmente `frag:relikt:n`, `completeRelic`), Auktionen (`b
 Echtgeld: wenn überhaupt, nur Kosmetik oder Chronit-Pakete in Maßen – keine kaufbare Kampfkraft.
 
 ## Ideen aus der Recherche
-- **Herdenangriff** (vgl. OGame-ACS): Mitglieder hängen ihre Flotten an eine gemeinsame Mission, Ankunft gleichzeitig.
+- ~~**Herdenangriff**~~ (v0.25): Anführer-Flotte + bis zu 4 angeschlossene, gemeinsamer Einschlag, ein Kampf. Ankündigung in herds/{id}/raids.
 - ~~**Herdenverteidigung**~~: umgesetzt in v0.12 (Mission defend, Status stationed, Verluste anteilig, für Späher unsichtbar).
 - **Sonar** (vgl. Sensorphalanx): Gebäude, das Flottenbewegungen in Reichweite sichtbar macht.
 - **Tagesserie** mit fairer Halbierung statt Neustart (umgesetzt).
