@@ -658,6 +658,18 @@ const w0p = libWorld.colossusPos(wild0, cfd.launchAt)
 ok(cfd.originId === wild0.id && Math.hypot(cfd.from.x - w0p.x, cfd.from.y - w0p.y) < 1, 'Flotte startet an der Kolonie')
 await adb.doc(`fleets/${cf.data.fleetId}`).delete()
 await adb.doc(`players/${uidA}`).update({ ships: shipsBeforeCol, colonies: colsNow, lastUpdate: Date.now() })
+// Sternenruf: gemeinsames Wochenziel
+const libRuf = requireFn('./lib/src/shared/sternenruf.js')
+const wk = libRuf.weekId(Date.now())
+await adb.doc(`world/seraph7/ruf/${wk}`).set({ kind: libRuf.weekTheme(Date.now()).kind, target: 100, total: 70, contrib: { [uidB]: 1 }, names: {} })
+await rejects(call('claimRuf', { week: wk }), 'Sternenruf ohne Beitrag nichts abzuholen', 'keine Stufe')
+await adb.doc(`world/seraph7/ruf/${wk}`).update({ [`contrib.${uidA}`]: 20 })
+const chrBefore = (await adb.doc(`players/${uidA}`).get()).data().chronit
+const rc = await call('claimRuf', { week: wk })
+const chrAfter = (await adb.doc(`players/${uidA}`).get()).data().chronit
+ok(rc.data.tiers.join() === 'Bronze,Silber' && chrAfter - chrBefore === 30, `Sternenruf: ${rc.data.tiers.join(' + ')} abgeholt (+${chrAfter - chrBefore} Chronit)`)
+await rejects(call('claimRuf', { week: wk }), 'Sternenruf nicht doppelt', 'keine Stufe')
+await rejects(call('claimRuf', { week: 'w1' }), 'alte Woche abgelehnt', 'vorbei')
 // Spielermarkt: A bietet Erz gegen Kristall, B nimmt an
 pa = (await adb.doc(`players/${uidA}`).get()).data()
 await rejects(call('createOffer', { give: { key: 'kristall', amount: 50000 }, want: { key: 'erz', amount: 1 } }), 'Verschenken abgelehnt', 'unrealistisch')

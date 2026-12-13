@@ -9,8 +9,9 @@ import {
 import { api, errMsg } from '../firebase'
 import { toast } from '../toast'
 import { fmtDur } from '../format'
+import SternenrufCard from './SternenrufCard.vue'
 
-const props = defineProps<{ ctx: QuestContext; claimed: string[]; uid: string; daily: DailyState | null | undefined; now: number }>()
+const props = defineProps<{ ctx: QuestContext; claimed: string[]; uid: string; daily: DailyState | null | undefined; now: number; ruf?: Record<string, number> }>()
 
 const open = ref(false)
 // Auf dem Handy startet der Tracker als schmale Leiste
@@ -151,6 +152,7 @@ watch(() => tut.value && isDone(tut.value, props.ctx), (d, old) => {
       </div>
 
       <template v-if="open">
+        <SternenrufCard :uid="uid" :now="now" :claimed="ruf" />
         <div class="daily">
           <div class="dh">☀️ Tagesmissionen <span>neu in {{ fmtDur(nextReset(now) - now) }}</span></div>
           <div v-for="d in dailies" :key="d.id" :class="['dq', { done: dDone(d), got: dClaimed(d.id) }]">

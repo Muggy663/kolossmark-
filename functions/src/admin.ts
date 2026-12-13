@@ -7,6 +7,7 @@ import { FEEDBACK_STATUS } from '../../src/shared/community'
 import type { Colossus } from '../../src/shared/world'
 import type { Herd } from '../../src/shared/herds'
 import { db, belts, worldRef, herdRef, requireAuth, type PlayerDoc } from './common'
+import { ensureRufTarget } from './sternenruf'
 
 /** Admins (Google-Konto des Betreibers). E-Mail muss verifiziert sein; im Emulator genügt die Adresse. */
 const ADMIN_EMAILS = ['rwkleiterksve@gmail.com', 'marcel.buenger@gmx.de', 'admin@kolossmark.test']
@@ -58,6 +59,8 @@ export async function computeRankings(): Promise<Rankings> {
     herds: herdList.slice(0, 50),
   }
   await rankingsRef.set(r)
+  // Sternenruf: Wochenziel nach Zahl aktiver Spieler festlegen
+  await ensureRufTarget(list.filter((p) => p.active).length, now).catch(() => {})
   return r
 }
 

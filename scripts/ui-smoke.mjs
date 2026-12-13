@@ -220,6 +220,10 @@ async function desktop() {
   await page.waitForSelector('.mt .daily .dq', { timeout: 5000 })
   await shot(page, 'desktop-13-daily')
   console.log(`[desktop] Tagesmissionen: ${await page.locator('.mt .dq').count()}`)
+  const rufOk = await page.locator('.mt .ruf').count()
+  console.log(`[desktop] Sternenruf sichtbar: ${rufOk > 0}`)
+  if (!rufOk) errors.push('[desktop] Sternenruf fehlt')
+  else await page.locator('.mt .ruf').screenshot({ path: 'test-output/desktop-ruf.png' }).catch(() => {})
   await page.click('.mt .head')
 
   // Schutz

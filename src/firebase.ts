@@ -102,6 +102,7 @@ export const api = {
   tameColossus: fn<{ wildId: string }, { ok: true }>('tameColossus'),
   upgradeColony: fn<{ id: string }, { ok: true }>('upgradeColony'),
   upgradeColonyModule: fn<{ id: string; module: string }, { ok: true }>('upgradeColonyModule'),
+  claimRuf: fn<{ week: string }, { ok: true; tiers: string[] }>('claimRuf'),
   replicate: fn<{ from: string; to: string; amount: number }, { ok: true }>('replicate'),
   createOffer: fn<{ give: { key: string; amount: number }; want: { key: string; amount: number }; auction?: { minBid: number; hours: number } | null }, { ok: true; id: string }>('createOffer'),
   bidOffer: fn<{ id: string; amount: number }, { ok: true }>('bidOffer'),

@@ -1,0 +1,53 @@
+// Sternenruf: gemeinsames Wochenziel aller Kommandanten.
+import { FieldValue, type Transaction } from 'firebase-admin/firestore'
+import { onCall, HttpsError } from 'firebase-functions/v2/https'
+import { RESOURCE_KEYS } from '../../src/shared/economy'
+import { dailyReward } from '../../src/shared/daily'
+import {
+  weekId, weekIndex, weekTheme, rufTarget, rufClaimable, RUF_CHRONIT, RUF_TIER_NAMES, type RufKind, type RufDoc,
+} from '../../src/shared/sternenruf'
+import { db, worldRef, playerRef, requireAuth, stateFields, loadPlayer } from './common'
+
+export const rufRef = (id: string) => worldRef.collection('ruf').doc(id)
+
+/** Beitrag zum Wochenziel verbuchen (nur Schreibzugriff, darf nach allen Lesezugriffen der Transaktion stehen). */
+export function rufBump(tx: Transaction, uid: string, name: string, kind: RufKind, n: number, now: number) {
+  if (!(n > 0) || weekTheme(now).kind !== kind) return
+  tx.set(rufRef(weekId(now)), {
+    kind, total: FieldValue.increment(n), contrib: { [uid]: FieldValue.increment(n) }, names: { [uid]: name },
+  }, { merge: true })
+}
+
+/** Ziel der laufenden Woche festlegen (einmal, nach Zahl der aktiven Spieler). */
+export async function ensureRufTarget(activePlayers: number, now = Date.now()) {
+  const ref = rufRef(weekId(now))
+  const snap = await ref.get()
+  if (snap.exists && snap.data()?.target) return
+  const kind = weekTheme(now).kind
+  await ref.set({ kind, target: rufTarget(kind, activePlayers), ...(snap.exists ? {} : { total: 0 }) }, { merge: true })
+}
+
+/** Belohnungen der erreichten Stufen abholen (laufende oder letzte Woche). */
+export const claimRuf = onCall(async (req) => {
+  const uid = requireAuth(req)
+  const week = String(req.data?.week ?? '')
+  const now = Date.now()
+  const idx = Number(week.slice(1))
+  if (!/^w\d+$/.test(week) || idx > weekIndex(now) || idx < weekIndex(now) - 1) throw new HttpsError('invalid-argument', 'Diese Woche ist vorbei.')
+  let got: number[] = []
+  let written: ReturnType<typeof stateFields> | null = null
+  await db.runTransaction(async (tx) => {
+    const rSnap = await tx.get(rufRef(week))
+    const { doc, state } = await loadPlayer(tx, uid, now, req)
+    const claimed = ((doc as typeof doc & { ruf?: Record<string, number> }).ruf ?? {})[week] ?? -1
+    got = rufClaimable(rSnap.data() as RufDoc | undefined, uid, claimed)
+    if (!got.length) throw new HttpsError('failed-precondition', 'Gerade gibt es keine Stufe abzuholen. Trage etwas bei oder warte, bis die nächste Stufe erreicht ist.')
+    for (const t of got) {
+      const r = dailyReward(state, true)
+      for (const k of RESOURCE_KEYS) state.res[k] += r[k] * (t + 1)
+      state.chronit += RUF_CHRONIT[t]
+    }
+    tx.update(playerRef(uid), { ...(written = stateFields(state)), [`ruf.${week}`]: got[got.length - 1] })
+  })
+  return { ok: true, tiers: got.map((t) => RUF_TIER_NAMES[t]), state: written }
+})

@@ -48,6 +48,8 @@ export * from './quests'
 export * from './admin'
 export * from './minigame'
 export * from './colonies'
+export * from './sternenruf'
+import { rufBump } from './sternenruf'
 export * from './market'
 export * from './reports'
 export * from './relics'
@@ -139,6 +141,7 @@ export const build = onCall(async (req) => {
     if (r === 'locked') throw new HttpsError('failed-precondition', 'Dieses Gebäude schaltet erst ein höheres Kolossherz frei.')
     if (r === 'req') { const m = missingRequirement(state, b, state.buildings[b] + 1)!; throw new HttpsError('failed-precondition', `Zuerst muss ${BUILDINGS[m.building].name} Stufe ${m.level} stehen.`) }
     tx.update(playerRef(uid), { ...(written = stateFields(r)), daily: bumpDaily(doc.daily, now, 'builds') })
+    rufBump(tx, uid, doc.name, 'builds', 1, now)
   })
   return { ok: true, state: written }
 })
@@ -165,6 +168,7 @@ export const buildUnits = onCall(async (req) => {
     const r = orderUnits(state, key, count, now, herdBreedMult(herd?.projects) * eventBreedMult(now))
     if (typeof r === 'string') throw new HttpsError('failed-precondition', UNIT_ERRORS[r])
     tx.update(playerRef(uid), { ...(written = stateFields(r)), daily: bumpDaily(doc.daily, now, 'units', count) })
+    rufBump(tx, uid, doc.name, 'units', count, now)
   })
   return { ok: true, state: written }
 })
@@ -861,6 +865,11 @@ async function processFleet(fleetId: string) {
       if (statKey === 'raidsWon') daily = bumpDaily(daily, now, 'raids')
       if (statKey === 'bossHits') daily = bumpDaily(daily, now, 'boss')
       tx.update(playerRef(f.owner), { daily })
+      // Sternenruf: gemeinsames Wochenziel
+      if (statKey === 'raidsWon') rufBump(tx, f.owner, f.ownerName, 'raids', 1, now)
+      if (won && f.targetKind !== 'boss') rufBump(tx, f.owner, f.ownerName, 'loot', Math.round((loot.erz + loot.kristall + loot.plasma) / 100) / 10, now)
+      const dealt = (bossNote as { damage?: number } | null)?.damage ?? 0
+      if (f.targetKind === 'boss' && dealt > 0) rufBump(tx, f.owner, f.ownerName, 'boss', Math.round(dealt / 100) / 10, now)
     } else if (!won) {
       tx.set(playerRef(f.target), { stats: { piratesRepelled: FieldValue.increment(1) } }, { merge: true })
     }

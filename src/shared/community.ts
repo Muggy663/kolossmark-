@@ -52,6 +52,14 @@ export interface ChangelogEntry { version: string; date: string; items: string[]
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.19.0', date: '2026-12-14',
+    items: [
+      '✨ Sternenruf: ein Wochenziel für alle Kommandanten zusammen – mit oder ohne Herde. Jede Woche ein anderes Thema (Jagdwoche, Brutwelle, Beuteflut, Baufieber, Uraltenhatz)',
+      '🥉🥈🥇 Drei Stufen mit Chronit und Rohstoffen für alle, die mitgeholfen haben. Das Ziel wächst mit der Zahl aktiver Spieler',
+      'Zu finden unter 📋 Missionen, ganz oben',
+    ],
+  },
+  {
     version: '0.18.1', date: '2026-12-14',
     items: [
       '🚀 Kolonien als Startpunkt: Ab Kolonie-Stufe 3 öffnet sich eine Brutbucht. Angriffe und Spionageflüge können dort starten (Zielfenster → „Start von“) – kürzere Wege zu fernen Zielen. Der Rückflug geht immer zum eigenen Koloss',
