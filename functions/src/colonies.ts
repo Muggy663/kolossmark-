@@ -5,9 +5,10 @@ import {
   TAME_WINS, TAME_COST, COLONY_MAX_LEVEL, colonySlots, colonyUpgradeCost, wildTier, type Colony,
   COLONY_MODULES, colonyModuleBlock, colonyModuleCost, type ColonyModuleKey,
 } from '../../src/shared/colonies'
+import { VORRH_COLOSSI } from '../../src/shared/vorrh'
 import { db, system, worldRef, playerRef, requireAuth, stateFields, loadPlayer } from './common'
 
-const wildById = new Map(system.colossi.map((c) => [c.id, c]))
+const wildById = new Map([...system.colossi, ...VORRH_COLOSSI].map((c) => [c.id, c]))
 const wildRef = (id: string) => worldRef.collection('wild').doc(id)
 
 /** Wilden Koloss zähmen: nach mehreren Siegen und gegen Rohstoffe und Güter. */

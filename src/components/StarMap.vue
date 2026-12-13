@@ -3,7 +3,7 @@ import { onMounted, onBeforeUnmount, ref, computed, watch, defineAsyncComponent 
 import type { MapFrame } from './Map3D.vue'
 import { webglOk, notify3dFailed } from '../webgl'
 import { gameNow } from '../clock'
-import {
+import { GATE_SERAPH,
   generateSystem, planetPos, colossusPos, intercept, rng, dist, HOUR, WORLD_SEED,
   type Colossus, type Vec, type Planet,
 } from '../shared/world'
@@ -24,7 +24,7 @@ const props = defineProps<{
   tamed?: Record<string, { tamedBy: string; tamedName: string }>
   bosses?: Partial<Record<BossId, BossState>>
 }>()
-const emit = defineEmits<{ select: [c: Colossus | null] }>()
+const emit = defineEmits<{ select: [c: Colossus | null]; gate: [] }>()
 const isAlly = (c: Colossus) => !!props.myHerdId && c.herdId === props.myHerdId && c.id !== props.myId
 
 const sys = generateSystem(WORLD_SEED)
@@ -285,6 +285,23 @@ function drawFog(ctx: CanvasRenderingContext2D, p: Vec, w: number, h: number, si
   }
 }
 
+/** Sprungtor nach Vorrh-12: drei gegenläufige Lichtringe am Rand des Systems. */
+function drawGate(ctx: CanvasRenderingContext2D, t: number, w: number, h: number) {
+  const s = toScreen(GATE_SERAPH, w, h)
+  const r = Math.max(10, 22 * Math.pow(cam.zoom, 0.7))
+  ctx.save(); ctx.translate(s.x, s.y)
+  const core = ctx.createRadialGradient(0, 0, 0, 0, 0, r * 1.4)
+  core.addColorStop(0, 'rgba(190,245,255,0.55)'); core.addColorStop(0.5, 'rgba(90,184,255,0.18)'); core.addColorStop(1, 'transparent')
+  ctx.fillStyle = core; ctx.beginPath(); ctx.arc(0, 0, r * 1.4, 0, Math.PI * 2); ctx.fill()
+  for (let i = 0; i < 3; i++) {
+    ctx.save(); ctx.rotate((i % 2 ? -1 : 1) * t / (2200 + i * 600))
+    ctx.strokeStyle = `rgba(127,227,255,${0.8 - i * 0.2})`; ctx.lineWidth = 2 - i * 0.4; ctx.shadowColor = '#7fe3ff'; ctx.shadowBlur = 10
+    ctx.beginPath(); ctx.arc(0, 0, r * (1 - i * 0.24), 0, Math.PI * 1.5); ctx.stroke(); ctx.restore()
+  }
+  ctx.restore()
+  ctx.fillStyle = '#9fe8ff'; ctx.font = '600 11px Inter, system-ui'; ctx.textAlign = 'center'
+  ctx.fillText('🌀 Sprungtor · Vorrh-12', s.x, s.y + r + 14)
+}
 function drawSleepingBoss(ctx: CanvasRenderingContext2D, c: Colossus, t: number, w: number, h: number) {
   const s = toScreen(colossusPos(c, t), w, h)
   const r = Math.max(10, 26 * Math.pow(cam.zoom, 0.6))
@@ -533,6 +550,7 @@ function frame(now: number) {
   }
 
   // Kolosse
+  drawGate(ctx, now, w, h)
   for (const c of allColossi.value) drawColossus(ctx, c, simTime, w, h)
   if (threeOn) map3d.value!.render({ w, h, camX: cam.x, camY: cam.y, zoom: cam.zoom, planets: framePlanets, bodies: frameBodies })
 
@@ -549,7 +567,8 @@ function frame(now: number) {
       ctx.fillStyle = '#7dffb0'; ctx.beginPath(); ctx.arc(g.x + Math.cos(a) * 22, g.y + Math.sin(a) * 22, 3, 0, Math.PI * 2); ctx.fill()
       continue
     }
-    const { pos, to } = fleetPos(f, home, simTime)
+    const { pos, to, hidden } = fleetPos(f, home, simTime)
+    if (hidden) continue   // gerade hinter dem Sprungtor
     const s = toScreen(pos, w, h), e = toScreen(to, w, h)
     const mine = f.owner === props.myId
     const friendly = mine || f.mission === 'defend' || !!f.sonar
@@ -615,6 +634,8 @@ function onUp(e: PointerEvent) {
   if (drag && !drag.moved && canvas.value) {
     const r = canvas.value.getBoundingClientRect()
     const wp = toWorld(e.clientX - r.left, e.clientY - r.top, r.width, r.height)
+    // Sprungtor antippen öffnet Vorrh-12
+    if (Math.hypot(GATE_SERAPH.x - wp.x, GATE_SERAPH.y - wp.y) < 36 / cam.zoom) { drag = null; emit('gate'); return }
     let best: Colossus | null = null, bestD = 40 / cam.zoom
     for (const c of allColossi.value) {
       if (isCloaked(c) && c.id !== props.myId) continue

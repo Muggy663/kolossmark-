@@ -18,6 +18,7 @@ import { TAME_WINS, TAME_COST, colonySlots, launchColonies, COLONY_LAUNCH_LEVEL 
 import { herdSpeedMult } from '../shared/herds'
 import { equipSpeed } from '../shared/equipment'
 import { relicSpeed } from '../shared/relics'
+import { VORRH_COLOSSI, GATE_WARPKERN, isVorrhId, planGateFlight } from '../shared/vorrh'
 
 const props = defineProps<{
   target: Colossus; home: Colossus; live: PlayerState; now: number
@@ -55,15 +56,20 @@ const total = computed(() => SHIP_KEYS.reduce((s, k) => s + sel.value[k], 0))
 const sMult = computed(() => fleetSpeedMult(props.live.genes, mode.value === 'scout') * herdSpeedMult(herdProjects.value) * relicSpeed(props.live.relics) * equipSpeed(props.live.equipment) * warpSpeed(props.live.buildings.warpkern))
 const speed = computed(() => Math.round(fleetSpeed(sel.value) * sMult.value))
 // Startpunkt: eigener Koloss oder eine Kolonie ab COLONY_LAUNCH_LEVEL
-const wildCols = new Map(generateSystem(WORLD_SEED).colossi.map((c) => [c.id, c]))
-const origins = computed(() => launchColonies(props.live.colonies).filter((c) => c.id !== props.target.id && wildCols.has(c.id)))
+const wildCols = new Map([...generateSystem(WORLD_SEED).colossi, ...VORRH_COLOSSI].map((c) => [c.id, c]))
+const toVorrh = computed(() => isVorrhId(props.target.id))
+// Kolonien in Vorrh-12 erreichen nur Ziele in Vorrh-12
+const origins = computed(() => launchColonies(props.live.colonies).filter((c) => c.id !== props.target.id && wildCols.has(c.id) && (toVorrh.value || !isVorrhId(c.id))))
+const gateLocked = computed(() => toVorrh.value && (props.live.buildings.warpkern ?? 0) < GATE_WARPKERN)
 const fromId = ref('')
 // Gewählte Kolonie fällt weg (z. B. neues Ziel ist genau diese Kolonie) → zurück zum eigenen Koloss
 watch(origins, (o) => { if (fromId.value && !o.some((c) => c.id === fromId.value)) fromId.value = '' })
 const origin = computed(() => (fromId.value && wildCols.get(fromId.value)) || props.home)
-const plan = computed(() => total.value ? planFlight(origin.value, props.target, sel.value, props.now, sMult.value) : null)
+/** Flugplan: nach Vorrh-12 durchs Sprungtor, außer der Start liegt schon dort. */
+const planFrom = (o: Colossus) => toVorrh.value && !isVorrhId(o.id) ? planGateFlight(o, props.target, sel.value, props.now, sMult.value) : planFlight(o, props.target, sel.value, props.now, sMult.value)
+const plan = computed(() => total.value ? planFrom(origin.value) : null)
 /** Flugzeit vom eigenen Koloss zum Vergleich. */
-const homePlan = computed(() => total.value && fromId.value ? planFlight(props.home, props.target, sel.value, props.now, sMult.value) : null)
+const homePlan = computed(() => total.value && fromId.value ? planFrom(props.home) : null)
 
 /** Bekannte Abwehr: wild/Urkoloss offen, Spieler nur per Spionagebericht. */
 const known = computed<{ army: Army; source: string; genes?: PlayerState['genes'] } | null>(() => {
@@ -170,6 +176,7 @@ async function launch() {
       <button :class="{ on: mode === 'scout' }" @click="mode = 'scout'">🛰 Spionieren</button>
     </div>
 
+    <p v-if="toVorrh" :class="gateLocked ? 'need' : 'gen'">🌀 Ziel in Vorrh-12: Der Flug führt durchs Sprungtor (15 min Sprung) – kein Rückruf möglich.<template v-if="gateLocked"> Dafür brauchst du einen Warpkern der Stufe {{ GATE_WARPKERN }} (du: {{ live.buildings.warpkern ?? 0 }}).</template></p>
     <p v-if="isProtected && mode === 'attack'" class="prot">🛡 Neulingsschutz bis {{ fmtClock(target.protectedUntil!) }} – Spionage ist erlaubt.</p>
     <template v-else-if="canAttack || mode === 'scout'">
       <div v-for="k in rows" :key="k" class="row">
@@ -200,7 +207,7 @@ async function launch() {
         🛡 Achtung: Mit einem Angriff auf einen Spieler endet dein Neulingsschutz sofort.
         <template v-if="confirmLoss"> Klicke erneut, um trotzdem anzugreifen.</template>
       </p>
-      <button class="go" :disabled="busy || !plan" @click="launch">
+      <button class="go" :disabled="busy || !plan || gateLocked" @click="launch">
         {{ mode === 'scout' ? '🛰 Drohnen losschicken' : isBoss ? '🔥 Uralten angreifen' : '⚔ Angriff starten' }}
       </button>
     </template>

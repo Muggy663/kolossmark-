@@ -11,6 +11,7 @@ import { SWARM_ID, SWARM_COLOSSUS, SWARM_MAX_WAVES, swarmArmy, swarmReward, swar
 import { hullMult, attackMult, shieldMult, cargoMult, fleetSpeedMult, scoutPower, GENE_KEYS, type GeneKey } from '../../src/shared/genome'
 import { onCall, HttpsError } from 'firebase-functions/v2/https'
 import { onSchedule } from 'firebase-functions/v2/scheduler'
+import { VORRH_COLOSSI, GATE_WARPKERN, isVorrhId, planGateFlight, planGateReturn } from '../../src/shared/vorrh'
 import { setGlobalOptions } from 'firebase-functions/v2'
 import * as logger from 'firebase-functions/logger'
 import { makePlayerColossus, colossusPos, dist, HOUR, WORLD_SEED, type Colossus, type Vec } from '../../src/shared/world'
@@ -58,7 +59,7 @@ export * from './trade'
 export * from './protection'
 export { registerPush } from './push'
 
-const wildById = new Map(system.colossi.map((c) => [c.id, c]))
+const wildById = new Map([...system.colossi, ...VORRH_COLOSSI].map((c) => [c.id, c]))
 const wildRef = (id: string) => worldRef.collection('wild').doc(id)
 const bossRefOf = (id: BossId) => worldRef.collection('boss').doc(bossDocId(id))
 const fleets = db.collection('fleets')
@@ -84,6 +85,10 @@ interface FleetDoc {
   hours?: number               // Expeditionsdauer
   from?: Vec                   // Startpunkt (NPC-Flotten oder Start an einer Kolonie)
   originId?: string            // Kolonie, von der die Flotte startete
+  system?: 'vorrh'             // Ziel liegt hinter dem Sprungtor (point in Vorrh-Koordinaten)
+  gateAt?: number              // Ankunft am Tor in Seraph-7 (Hinflug)
+  exitAt?: number              // Austritt in Vorrh-12 (Hinflug)
+  returnGateAt?: number        // Austritt in Seraph-7 (Rückflug)
   originName?: string
   goods?: Partial<Goods> | null
   launchAt: number
@@ -412,11 +417,19 @@ export const launchFleet = onCall(async (req) => {
         if (fromId === targetId) throw new HttpsError('invalid-argument', 'Start und Ziel sind derselbe Koloss.')
         origin = wc
       }
-      const plan = planFlight(origin, target, ships, now, sMult)
+      // Vorrh-12 liegt hinter dem Sprungtor
+      const toVorrh = isVorrhId(targetId)
+      const fromVorrh = !!fromId && isVorrhId(fromId)
+      if (toVorrh && mission !== 'attack' && mission !== 'scout') throw new HttpsError('invalid-argument', 'Nach Vorrh-12 gehen nur Angriffe und Spionageflüge.')
+      if (toVorrh && (state.buildings.warpkern ?? 0) < GATE_WARPKERN) throw new HttpsError('failed-precondition', `Für den Sprung nach Vorrh-12 brauchst du einen Warpkern der Stufe ${GATE_WARPKERN}.`)
+      if (fromVorrh && !toVorrh) throw new HttpsError('failed-precondition', 'Von einer Kolonie in Vorrh-12 aus erreichst du nur Ziele in Vorrh-12.')
+      const gate = toVorrh && !fromVorrh ? planGateFlight(origin, target, ships, now, sMult) : null
+      const plan = toVorrh && !fromVorrh ? gate : planFlight(origin, target, ships, now, sMult)
       if (!plan) throw new HttpsError('failed-precondition', 'Ziel ist innerhalb von 48 h nicht erreichbar.')
       fleet = { ...base, target: targetId, targetKind: isBoss ? 'boss' : wild ? 'wild' : isSwarm ? 'swarm' : 'player', targetName: target.name,
         speed: plan.speed, arriveAt: plan.arriveAt, point: plan.point, nextAt: plan.arriveAt, ...(mission === 'defend' ? { hours } : {}),
-        ...(fromId ? { from: colossusPos(origin, now), originId: fromId, originName: origin.name } : {}) }
+        ...(fromId ? { from: colossusPos(origin, now), originId: fromId, originName: origin.name } : {}),
+        ...(toVorrh ? { system: 'vorrh' as const, ...(gate ? { gateAt: gate.gateAt, exitAt: gate.exitAt } : {}) } : {}) }
     }
 
     // Herden-Mutterschiff stärkt Angriffe auf den Urkoloss
@@ -474,8 +487,11 @@ const boostWild = (r: Resources, t: number): Resources => {
 function sendHome(tx: Transaction, ref: FirebaseFirestore.DocumentReference, f: FleetDoc, home: Colossus | undefined,
   survivors: Ships, loot: Resources | null, goods: Partial<Goods> | null, reportId: string, extraMs = 0) {
   if (countUnits(survivors) > 0 && home) {
-    const returnAt = planReturn(f.point, home, fleetSpeed(survivors) * (f.speedMult ?? 1), f.arriveAt) + extraMs
-    tx.update(ref, { status: 'returning', ships: survivors, loot, goods, returnAt, nextAt: returnAt, reportId })
+    const speed = fleetSpeed(survivors) * (f.speedMult ?? 1)
+    // Aus Vorrh-12 geht es zurück durchs Sprungtor
+    const gate = f.system === 'vorrh' ? planGateReturn(f.point, home, speed, f.arriveAt) : null
+    const returnAt = (gate ? gate.returnAt : planReturn(f.point, home, speed, f.arriveAt)) + extraMs
+    tx.update(ref, { status: 'returning', ships: survivors, loot, goods, returnAt, nextAt: returnAt, reportId, ...(gate ? { returnGateAt: gate.returnGateAt + extraMs } : {}) })
   } else {
     tx.delete(ref)
   }
@@ -572,6 +588,7 @@ export const recallFleet = onCall(async (req) => {
     const doc = (await tx.get(playerRef(uid))).data() as PlayerDoc
     checkSession(doc, req)
     if (f.status === 'stationed') { await endGuard(tx, s.ref, f, now); return }
+    if (f.system === 'vorrh') throw new HttpsError('failed-precondition', 'Flotten auf dem Weg durchs Sprungtor lassen sich nicht zurückrufen.')
     // Unterwegs abbrechen: von der aktuellen Position aus umkehren
     const home = (await tx.get(colossusRef(uid))).data() as Colossus | undefined
     if (!home) throw new HttpsError('failed-precondition', 'Kein Heimatkoloss.')
@@ -865,7 +882,7 @@ async function processFleet(fleetId: string) {
       }, { merge: true })
       // Relikt-Fragment: 35 % bei Siegen über wilde Kolosse, 60 % bei Piratenschwarm-Wellen
       fragment = won && (f.targetKind === 'wild' || f.targetKind === 'swarm') ? rollFragment(fleetId, f.targetKind === 'swarm' ? 0.6 : 0.35) : null
-      if (won && f.targetKind === 'wild') tx.set(playerRef(f.owner), { wildWins: { [f.target]: FieldValue.increment(1) } }, { merge: true })
+      if (won && f.targetKind === 'wild') tx.set(playerRef(f.owner), { wildWins: { [f.target]: FieldValue.increment(1) }, ...(isVorrhId(f.target) ? { stats: { vorrhRaids: FieldValue.increment(1) } } : {}) }, { merge: true })
       if (fragment) tx.set(playerRef(f.owner), { fragments: { [fragment]: FieldValue.increment(1) } }, { merge: true })
       let daily = bumpDaily(attackerDoc?.daily, now, 'battles')
       if (statKey === 'raidsWon') daily = bumpDaily(daily, now, 'raids')

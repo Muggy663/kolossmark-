@@ -1,0 +1,211 @@
+<script setup lang="ts">
+// Vorrh-12: das System hinter dem Sprungtor. Eigene, schlanke Karte (nur Flotten reisen hierher).
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { colossusPos, planetPos, type Colossus } from '../shared/world'
+import { VORRH, VORRH_NAME, GATE_VORRH, GATE_WARPKERN, vorrhFleetPos } from '../shared/vorrh'
+import { wildTier } from '../shared/colonies'
+import type { Fleet } from '../shared/types'
+import { fmtDur } from '../format'
+import { ArrowLeft, Plus, Minus, X } from 'lucide-vue-next'
+
+const props = defineProps<{
+  now: number; myId: string; fleets: Fleet[]; warpkern: number
+  tamed?: Record<string, { tamedBy: string; tamedName: string }>
+}>()
+const emit = defineEmits<{ close: [] }>()
+const canvas = ref<HTMLCanvasElement | null>(null)
+const selected = ref<Colossus | null>(null)
+defineExpose({ clearSelection: () => { selected.value = null } })
+
+const cam = { x: 0, y: 0, zoom: 1 }
+let W = 0, H = 0, dpr = 1, raf = 0
+const stars = Array.from({ length: 220 }, () => ({ x: Math.random() * 2 - 1, y: Math.random() * 2 - 1, s: Math.random() * 1.3 + 0.2, p: Math.random() * 6 }))
+const scale = () => (Math.min(W, H) / 2300) * cam.zoom
+const toScreen = (p: { x: number; y: number }) => ({ x: W / 2 + (p.x - cam.x) * scale(), y: H / 2 + (p.y - cam.y) * scale() })
+const myFleets = computed(() => props.fleets.filter((f) => (f as Fleet & { system?: string }).system === 'vorrh' && f.owner === props.myId))
+
+function resize() {
+  const el = canvas.value
+  if (!el) return
+  dpr = Math.min(2, window.devicePixelRatio || 1)
+  W = el.clientWidth; H = el.clientHeight
+  el.width = Math.round(W * dpr); el.height = Math.round(H * dpr)
+}
+
+function drawWhale(ctx: CanvasRenderingContext2D, c: Colossus, t: number, sel: boolean) {
+  const p = colossusPos(c, props.now), ahead = colossusPos(c, props.now + 1_800_000)
+  const s = toScreen(p), ang = Math.atan2(ahead.y - p.y, ahead.x - p.x)
+  // Größe folgt dem Maßstab, damit die Kolosse auf dem Handy nicht das ganze System verdecken
+  const L = Math.max(6, Math.min(42, c.size * 2.6 * scale()))
+  const tm = props.tamed?.[c.id]
+  const col = tm ? (tm.tamedBy === props.myId ? '#ffd76a' : '#7dffb0') : `hsl(${c.hue},85%,62%)`
+  ctx.save(); ctx.translate(s.x, s.y); ctx.rotate(ang)
+  ctx.shadowColor = col; ctx.shadowBlur = sel ? 26 : 14
+  const g = ctx.createLinearGradient(-L, 0, L, 0)
+  g.addColorStop(0, `hsla(${c.hue},60%,25%,0.9)`); g.addColorStop(1, `hsla(${c.hue},80%,45%,0.95)`)
+  ctx.fillStyle = g; ctx.strokeStyle = col; ctx.lineWidth = sel ? 2 : 1.2
+  ctx.beginPath(); ctx.ellipse(0, 0, L, L * 0.38, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke()
+  // Schwanzflosse schlägt
+  const w = Math.sin(t / 500 + c.phase) * L * 0.18
+  ctx.beginPath(); ctx.moveTo(-L * 0.9, 0); ctx.lineTo(-L * 1.45, -L * 0.42 + w); ctx.lineTo(-L * 1.25, w * 0.3); ctx.lineTo(-L * 1.45, L * 0.42 + w); ctx.closePath(); ctx.fill(); ctx.stroke()
+  ctx.shadowBlur = 0
+  // Leuchtpunkte
+  ctx.fillStyle = 'rgba(220,255,250,0.8)'
+  for (let i = 0; i < 6; i++) { ctx.beginPath(); ctx.arc(-L * 0.6 + i * L * 0.25, -L * 0.08, 1.1, 0, Math.PI * 2); ctx.fill() }
+  ctx.restore()
+  ctx.font = '600 11px Inter, system-ui, sans-serif'; ctx.textAlign = 'center'
+  ctx.fillStyle = tm ? col : 'rgba(220,235,255,0.75)'
+  const wide = scale() > 0.25
+  ctx.font = `600 ${wide ? 11 : 9.5}px Inter, system-ui, sans-serif`
+  ctx.fillText(tm ? `🐋 ${c.name}${wide ? ` · Kolonie von ${tm.tamedName}` : ''}` : wide ? `${c.name} · Klasse ${wildTier(c.size)}` : c.name, s.x, s.y - L - 6)
+}
+
+function frame() {
+  const el = canvas.value
+  if (!el) return
+  const ctx = el.getContext('2d')!
+  const t = performance.now()
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
+  // Hintergrund: tiefes Türkis-Violett
+  const bg = ctx.createRadialGradient(W * 0.5, H * 0.5, 0, W * 0.5, H * 0.5, Math.max(W, H) * 0.8)
+  bg.addColorStop(0, '#0b1a2a'); bg.addColorStop(0.6, '#070a1c'); bg.addColorStop(1, '#03040b')
+  ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H)
+  for (const st of stars) {
+    ctx.globalAlpha = 0.35 + 0.35 * Math.sin(t / 900 + st.p)
+    ctx.fillStyle = '#cfe9ff'; ctx.beginPath(); ctx.arc(W / 2 + st.x * W * 0.6, H / 2 + st.y * H * 0.6, st.s, 0, Math.PI * 2); ctx.fill()
+  }
+  ctx.globalAlpha = 1
+  // Nebel
+  ctx.globalCompositeOperation = 'screen'
+  for (const [nx, ny, nr, nc] of [[-500, -300, 700, 'rgba(60,200,190,0.10)'], [600, 400, 800, 'rgba(160,90,255,0.10)']] as const) {
+    const s = toScreen({ x: nx, y: ny }), r = nr * scale()
+    const ng = ctx.createRadialGradient(s.x, s.y, 0, s.x, s.y, r); ng.addColorStop(0, nc); ng.addColorStop(1, 'transparent')
+    ctx.fillStyle = ng; ctx.fillRect(s.x - r, s.y - r, r * 2, r * 2)
+  }
+  ctx.globalCompositeOperation = 'source-over'
+  // Doppelsonne: blauweißer Zwerg
+  const sun = toScreen({ x: 0, y: 0 }), sr = Math.max(14, 46 * scale())
+  const sg = ctx.createRadialGradient(sun.x, sun.y, 0, sun.x, sun.y, sr * 4)
+  sg.addColorStop(0, '#ffffff'); sg.addColorStop(0.15, '#bdf4ff'); sg.addColorStop(0.4, 'rgba(90,184,255,0.35)'); sg.addColorStop(1, 'transparent')
+  ctx.fillStyle = sg; ctx.beginPath(); ctx.arc(sun.x, sun.y, sr * 4, 0, Math.PI * 2); ctx.fill()
+  // Gürtel
+  for (const [bi, b] of VORRH.belts.entries()) {
+    const tint = b.resource === 'plasma' ? '255,138,224' : '127,227,255'
+    ctx.strokeStyle = `rgba(${tint},0.06)`
+    ctx.lineWidth = Math.max(2, (b.outer - b.inner) * scale())
+    ctx.beginPath(); ctx.arc(sun.x, sun.y, ((b.inner + b.outer) / 2) * scale(), 0, Math.PI * 2); ctx.stroke()
+    // Brocken im Gürtel, die langsam kreisen
+    for (let i = 0; i < 140; i++) {
+      const a = (i * 2.39996) + t / (90000 + bi * 40000), rr = b.inner + ((i * 37) % 100) / 100 * (b.outer - b.inner)
+      const p = toScreen({ x: Math.cos(a) * rr, y: Math.sin(a) * rr })
+      ctx.fillStyle = `rgba(${tint},${0.25 + ((i * 13) % 10) / 20})`
+      ctx.fillRect(p.x, p.y, 1.4, 1.4)
+    }
+  }
+  // Planeten
+  for (const pl of VORRH.planets) {
+    ctx.strokeStyle = 'rgba(150,180,255,0.08)'; ctx.lineWidth = 1
+    ctx.beginPath(); ctx.arc(sun.x, sun.y, pl.orbitRadius * scale(), 0, Math.PI * 2); ctx.stroke()
+    const ps = toScreen(planetPos(pl, props.now)), r = Math.max(4, pl.size * scale() * 2.2)
+    const pg = ctx.createRadialGradient(ps.x - r * 0.3, ps.y - r * 0.3, 0, ps.x, ps.y, r)
+    pg.addColorStop(0, '#fff'); pg.addColorStop(0.3, pl.color); pg.addColorStop(1, 'rgba(0,0,0,0.8)')
+    ctx.fillStyle = pg; ctx.beginPath(); ctx.arc(ps.x, ps.y, r, 0, Math.PI * 2); ctx.fill()
+    ctx.fillStyle = 'rgba(200,220,255,0.6)'; ctx.font = '600 10px Inter, system-ui'; ctx.textAlign = 'center'; ctx.fillText(pl.name.toUpperCase(), ps.x, ps.y + r + 12)
+  }
+  // Sprungtor (Austritt)
+  const gs = toScreen(GATE_VORRH), gr = Math.max(12, 26 * scale() * 2)
+  ctx.save(); ctx.translate(gs.x, gs.y)
+  for (let i = 0; i < 3; i++) {
+    ctx.rotate(t / (2400 + i * 700))
+    ctx.strokeStyle = `rgba(120,230,255,${0.7 - i * 0.18})`; ctx.lineWidth = 2 - i * 0.4; ctx.shadowColor = '#7fe3ff'; ctx.shadowBlur = 12
+    ctx.beginPath(); ctx.arc(0, 0, gr * (1 - i * 0.22), 0, Math.PI * 1.6); ctx.stroke()
+  }
+  ctx.shadowBlur = 0; ctx.restore()
+  ctx.fillStyle = '#9fe8ff'; ctx.font = '600 11px Inter, system-ui'; ctx.textAlign = 'center'; ctx.fillText('Sprungtor → Seraph-7', gs.x, gs.y + gr + 14)
+  // Eigene Flotten
+  for (const f of myFleets.value) {
+    const fp = vorrhFleetPos(f as Parameters<typeof vorrhFleetPos>[0], props.now)
+    if (!fp) continue
+    const a = toScreen(fp.pos), b = toScreen(fp.to)
+    ctx.setLineDash([4, 5]); ctx.strokeStyle = f.status === 'returning' ? 'rgba(125,255,176,0.6)' : 'rgba(255,179,106,0.7)'; ctx.lineWidth = 1.2
+    ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke(); ctx.setLineDash([])
+    ctx.fillStyle = f.status === 'returning' ? '#7dffb0' : '#ffb36a'; ctx.shadowColor = ctx.fillStyle; ctx.shadowBlur = 10
+    ctx.beginPath(); ctx.arc(a.x, a.y, 4, 0, Math.PI * 2); ctx.fill(); ctx.shadowBlur = 0
+  }
+  for (const c of VORRH.colossi) drawWhale(ctx, c, t, selected.value?.id === c.id)
+  raf = requestAnimationFrame(frame)
+}
+
+// Bedienung: ziehen, Mausrad/Knöpfe zum Zoomen, antippen zum Auswählen
+let drag: { x: number; y: number; moved: number } | null = null
+function down(e: PointerEvent) { drag = { x: e.clientX, y: e.clientY, moved: 0 }; (e.target as HTMLElement).setPointerCapture?.(e.pointerId) }
+function move(e: PointerEvent) {
+  if (!drag) return
+  const dx = e.clientX - drag.x, dy = e.clientY - drag.y
+  drag.moved += Math.abs(dx) + Math.abs(dy); drag.x = e.clientX; drag.y = e.clientY
+  cam.x -= dx / scale(); cam.y -= dy / scale()
+}
+function up(e: PointerEvent) {
+  const wasClick = drag && drag.moved < 8
+  drag = null
+  if (!wasClick || !canvas.value) return
+  const r = canvas.value.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top
+  let best: Colossus | null = null, bd = 34
+  for (const c of VORRH.colossi) {
+    const s = toScreen(colossusPos(c, props.now)), d = Math.hypot(s.x - x, s.y - y)
+    if (d < bd) { bd = d; best = c }
+  }
+  selected.value = best
+}
+function wheel(e: WheelEvent) { e.preventDefault(); zoomBy(e.deltaY < 0 ? 1.15 : 1 / 1.15) }
+function zoomBy(f: number) { cam.zoom = Math.min(5, Math.max(0.6, cam.zoom * f)) }
+
+onMounted(() => { resize(); window.addEventListener('resize', resize); raf = requestAnimationFrame(frame) })
+onBeforeUnmount(() => { cancelAnimationFrame(raf); window.removeEventListener('resize', resize) })
+const nextArrival = computed(() => myFleets.value.filter((f) => f.status === 'outbound').sort((a, b) => a.arriveAt - b.arriveAt)[0] ?? null)
+</script>
+
+<template>
+  <div class="vorrh">
+    <canvas ref="canvas" @pointerdown="down" @pointermove="move" @pointerup="up" @wheel="wheel" />
+    <header class="vbar">
+      <button class="back" @click="emit('close')"><ArrowLeft :size="16" /> Seraph-7</button>
+      <div class="title"><strong>🌀 {{ VORRH_NAME }}</strong><small>Hinter dem Sprungtor · nur Flotten reisen hierher</small></div>
+    </header>
+    <p v-if="warpkern < GATE_WARPKERN" class="lock">Für den Sprung brauchst du einen Warpkern der Stufe {{ GATE_WARPKERN }} (du: {{ warpkern }}). Spähen und Planen geht schon.</p>
+    <p v-else-if="nextArrival" class="info">Deine Flotte erreicht {{ nextArrival.targetName }} in {{ fmtDur(nextArrival.arriveAt - now) }}</p>
+    <div class="zoom"><button title="Näher" @click="zoomBy(1.3)"><Plus :size="16" /></button><button title="Weiter weg" @click="zoomBy(1 / 1.3)"><Minus :size="16" /></button></div>
+    <aside v-if="selected" class="vpanel">
+      <button class="close" title="Schließen" @click="selected = null"><X :size="16" /></button>
+      <h3>{{ selected.name }}</h3>
+      <p class="sub">Wilder Koloss · Klasse {{ wildTier(selected.size) }} · {{ VORRH_NAME }}</p>
+      <slot name="target" :target="selected" />
+    </aside>
+  </div>
+</template>
+
+<style scoped>
+.vorrh { position: fixed; inset: 0; z-index: 40; background: #03040b; }
+canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: grab; }
+.vbar { position: absolute; top: 10px; left: 10px; right: 10px; display: flex; align-items: center; gap: 10px; padding: 8px 12px; border-radius: 16px;
+  background: linear-gradient(160deg, rgba(20,40,60,0.7), rgba(8,11,28,0.8)); backdrop-filter: blur(18px) saturate(1.5); -webkit-backdrop-filter: blur(18px) saturate(1.5);
+  border: 1px solid rgba(127,227,255,0.3); box-shadow: 0 18px 50px rgba(0,0,0,0.45); }
+.back { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; flex-shrink: 0; }
+.title { display: grid; } .title strong { font-family: var(--display); font-size: 15px; color: #bdf4ff; } .title small { color: var(--muted); font-size: 11px; }
+.lock, .info { position: absolute; top: 70px; left: 50%; transform: translateX(-50%); margin: 0; padding: 6px 12px; border-radius: 12px; font-size: 12px; max-width: calc(100% - 24px); text-align: center;
+  background: rgba(8,12,30,0.85); border: 1px solid rgba(255,138,138,0.45); color: #ffc2c2; }
+.info { border-color: rgba(255,179,106,0.45); color: #ffd7a8; }
+.zoom { position: absolute; right: 14px; bottom: 18px; display: grid; gap: 6px; }
+.zoom button { width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; padding: 0 !important; }
+.vpanel { position: absolute; top: 72px; right: 12px; width: 330px; max-height: calc(100% - 90px); overflow-y: auto; padding: 12px 14px; border-radius: 18px;
+  background: linear-gradient(160deg, rgba(20,26,60,0.72), rgba(8,11,28,0.85)); backdrop-filter: blur(18px) saturate(1.5); -webkit-backdrop-filter: blur(18px) saturate(1.5);
+  border: 1px solid rgba(127,227,255,0.3); box-shadow: 0 18px 50px rgba(0,0,0,0.45); }
+.vpanel h3 { margin: 0; font-family: var(--display); } .sub { margin: 2px 0 0; color: var(--muted); font-size: 12px; }
+.close { position: absolute; top: 8px; right: 8px; border: none !important; background: none !important; box-shadow: none !important; padding: 4px !important; }
+@media (max-width: 760px) {
+  .vpanel { top: auto; bottom: 6px; left: 6px; right: 6px; width: auto; max-height: 52vh; }
+  .zoom { bottom: auto; top: 76px; }
+  .lock, .info { top: auto; bottom: 10px; }
+}
+@media (max-height: 520px) { .vpanel { top: 64px; bottom: 6px; max-height: none; width: 46vw; } }
+</style>

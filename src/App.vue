@@ -9,7 +9,7 @@ import { APP_VERSION } from './version'
 import CommunityModal from './components/CommunityModal.vue'
 import ToastHost from './components/ToastHost.vue'
 import { toast } from './toast'
-import { Building2, Siren, MessageSquareHeart, Trophy, Volume2, VolumeX, Music, ShieldCheck, MailCheck, CircleHelp, LogOut, Bell, BellOff, Menu, Sparkles } from 'lucide-vue-next'
+import { Orbit, Building2, Siren, MessageSquareHeart, Trophy, Volume2, VolumeX, Music, ShieldCheck, MailCheck, CircleHelp, LogOut, Bell, BellOff, Menu, Sparkles } from 'lucide-vue-next'
 import { notifyOn, enableNotifications, disableNotifications, registerSW, scheduleUpcoming, localNotify, type Upcoming } from './notify'
 import { BUILDINGS } from './shared/economy'
 import { GENES } from './shared/genome'
@@ -33,6 +33,7 @@ import { gameNow } from './clock'
 import { setAwayFrom, herdProjects } from './away'
 import { swarmWins, type SwarmProgress } from './shared/swarm'
 import StarMap from './components/StarMap.vue'
+import VorrhMap from './components/VorrhMap.vue'
 import LoginView from './components/LoginView.vue'
 import JoinView from './components/JoinView.vue'
 import BasePanel from './components/BasePanel.vue'
@@ -73,6 +74,8 @@ const mapRef = ref<InstanceType<typeof StarMap> | null>(null)
 // Auf kleinen Bildschirmen ist immer nur ein großes Fenster offen
 const isSmall = () => window.innerWidth <= 760 || window.innerHeight <= 520
 let baseBeforeSelect: boolean | null = null
+const vorrhOpen = ref(false)
+const vorrhRef = ref<{ clearSelection: () => void } | null>(null)
 /** Zielfenster offen: Missionsleiste ausblenden, damit sie nicht unter dem Fenster hervorschaut. */
 const hasTarget = ref(false)
 function onSelect(c: Colossus | null) {
@@ -329,10 +332,11 @@ onBeforeUnmount(() => { stopAuth(); stopListeners(); unsubHerd(); clearInterval(
   <div v-else-if="!playerLoaded" class="screen"><p class="loading">Lade Spielstand …</p></div>
   <JoinView v-else-if="!player" />
   <StarMap v-else :players="colossi" :my-id="user.uid" :fleets="fleets" :my-herd-id="myHerdId" :boss="boss" :bosses="bosses" :tamed="tamed"
-    ref="mapRef" :panel-open="showBase" @select="onSelect">
+    ref="mapRef" :panel-open="showBase" @select="onSelect" @gate="vorrhOpen = true">
     <template #toolbar>
       <button :class="['tb', { on: showBase }]" title="Basis" @click="showBase = !showBase"><Building2 :size="16" /><span class="lbl">Basis</span></button>
       <button class="tb game" :title="`Minispiel des Tages: ${todayGame.name} (noch ${gamesLeft} Runden heute)`" @click="miniOpen = true"><Sparkles :size="16" /><span class="lbl">{{ todayGame.name }}</span><span v-if="gamesLeft > 0" class="gbadge">{{ gamesLeft }}</span></button>
+      <button class="tb gate" title="Sprungtor nach Vorrh-12" @click="vorrhOpen = true"><Orbit :size="16" /><span class="lbl">Vorrh-12</span></button>
       <span v-if="nextIncoming" class="alarm" @click="showBase = true"><Siren :size="14" /> {{ fmtDur(nextIncoming.arriveAt - now) }}</span>
       <span v-if="syncError" class="err small">{{ syncError }}</span>
       <span class="grow" />
@@ -363,6 +367,13 @@ onBeforeUnmount(() => { stopAuth(); stopListeners(); unsubHerd(); clearInterval(
       :herd="herd" :allies="allies" :all-colossi="colossi" @replay="replay = $event" @protection="protOpen = true" />
     <MissionTracker v-if="questCtx && !hasTarget" :ctx="questCtx" :claimed="player.quests ?? []" :uid="user.uid" :daily="player.daily" :now="now" :ruf="player.ruf" />
   </StarMap>
+  <VorrhMap v-if="vorrhOpen && player && user" ref="vorrhRef" :now="now" :my-id="user.uid" :fleets="fleets" :warpkern="live?.buildings.warpkern ?? 0" :tamed="tamed" @close="vorrhOpen = false">
+    <template #target="{ target }">
+      <AttackPanel v-if="live && myColossus" :target="target" :home="myColossus" :live="live" :now="now"
+        :boss="null" :my-herd-id="myHerdId" :my-id="user.uid" :intel="intelFor(target.id)" :wild-wins="player.wildWins?.[target.id] ?? 0" :tamed="tamed[target.id] ?? null"
+        @launched="vorrhRef?.clearSelection()" />
+    </template>
+  </VorrhMap>
   <MiniGame v-if="miniOpen && player" :plays-left="gamesLeft" @close="miniOpen = false" />
   <BattleReplay v-if="replay" :key="replay.id" :report="replay" @close="replay = null" />
   <CommunityModal v-if="community && user" :my-id="user.uid" @close="community = false" />

@@ -670,6 +670,26 @@ const chrAfter = (await adb.doc(`players/${uidA}`).get()).data().chronit
 ok(rc.data.tiers.join() === 'Bronze,Silber' && chrAfter - chrBefore === 30, `Sternenruf: ${rc.data.tiers.join(' + ')} abgeholt (+${chrAfter - chrBefore} Chronit)`)
 await rejects(call('claimRuf', { week: wk }), 'Sternenruf nicht doppelt', 'keine Stufe')
 await rejects(call('claimRuf', { week: 'w1' }), 'alte Woche abgelehnt', 'vorbei')
+// Sprungtor nach Vorrh-12
+const libVorrh = requireFn('./lib/src/shared/vorrh.js')
+const vw = libVorrh.VORRH_COLOSSI[0]
+const shipsBeforeV = (await adb.doc(`players/${uidA}`).get()).data().ships
+await adb.doc(`players/${uidA}`).update({ 'buildings.warpkern': 0, 'ships.lanze': 300, lastUpdate: Date.now() })
+await rejects(call('launchFleet', { target: vw.id, ships: { lanze: 300 } }), 'Vorrh-12 braucht Warpkern 3', 'Warpkern')
+await adb.doc(`players/${uidA}`).update({ 'buildings.warpkern': 3 })
+await rejects(call('launchFleet', { target: vw.id, ships: { lanze: 10 }, mission: 'defend', hours: 2 }), 'keine Verstärkung nach Vorrh-12', 'Verstärkung')
+const vf = await call('launchFleet', { target: vw.id, ships: { lanze: 300 } })
+const vfd = (await adb.doc(`fleets/${vf.data.fleetId}`).get()).data()
+ok(vfd.system === 'vorrh' && vfd.gateAt > vfd.launchAt && vfd.exitAt - vfd.gateAt === libVorrh.JUMP_MS && vfd.arriveAt > vfd.exitAt, 'Flug nach Vorrh-12 führt durchs Sprungtor')
+await rejects(call('recallFleet', { fleetId: vf.data.fleetId }), 'kein Rückruf hinter dem Tor', 'Sprungtor')
+await adb.doc(`fleets/${vf.data.fleetId}`).update({ arriveAt: Date.now() - 1000, nextAt: Date.now() - 1000 })
+await call('sync')
+const vfr = (await adb.doc(`fleets/${vf.data.fleetId}`).get()).data()
+const vRep = (await getDocs(query(collection(db, 'reports'), where('participants', 'array-contains', uidA)))).docs.map((d) => d.data()).filter((r) => r.target === vw.id || r.defenderName === vw.name)
+ok(!!vRep.length, `Kampf in Vorrh-12 ausgewertet (${vRep[0]?.battle?.winner ?? '?'})`)
+ok(!vfr || (vfr.status === 'returning' && vfr.returnGateAt > Date.now() - 5000 && vfr.returnAt > vfr.returnGateAt), 'Rückflug durchs Sprungtor geplant')
+if (vfr) await adb.doc(`fleets/${vf.data.fleetId}`).delete()
+await adb.doc(`players/${uidA}`).update({ ships: shipsBeforeV, 'buildings.warpkern': 0, lastUpdate: Date.now() })
 // Spielermarkt: A bietet Erz gegen Kristall, B nimmt an
 pa = (await adb.doc(`players/${uidA}`).get()).data()
 await rejects(call('createOffer', { give: { key: 'kristall', amount: 50000 }, want: { key: 'erz', amount: 1 } }), 'Verschenken abgelehnt', 'unrealistisch')

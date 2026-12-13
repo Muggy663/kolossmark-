@@ -1,5 +1,5 @@
 // Flottenmissionen: wilde Kolosse, Flugzeiten, Neulingsschutz.
-import { colossusPos, intercept, rng, HOUR, type Colossus, type Vec } from './world'
+import { colossusPos, intercept, rng, HOUR, GATE_SERAPH, type Colossus, type Vec } from './world'
 import { hashSeed, type Army } from './combat'
 import { fleetSpeed, type Ships } from './units'
 import type { Resources } from './economy'
@@ -14,19 +14,22 @@ export const DEFEND_HOURS = [2, 8, 24]
 /** Verteidigung eines wilden Kolosses. Hängt nur von seiner ID ab. */
 export function wildDefense(c: Colossus): Army {
   const r = rng(hashSeed(c.id))
-  const tier = Math.floor((c.size - 10) / 2.5)          // 0..3, größere Kolosse sind stärker
+  const tier = Math.floor((c.size - 10) / 2.5)          // 0..3 (Vorrh-12: bis 7), größere Kolosse sind stärker
+  const v = c.id.startsWith('v-') ? 2 : 1
   return {
-    stachel: 4 + Math.floor(r() * 6) + tier * 8,
-    ...(tier >= 2 ? { membran: tier - 1 } : {}),
-    ...(tier >= 3 ? { plasmawerfer: 2 + Math.floor(r() * 3) } : {}),
+    stachel: (4 + Math.floor(r() * 6) + tier * 8) * v,
+    ...(tier >= 2 ? { membran: (tier - 1) * v } : {}),
+    ...(tier >= 3 ? { plasmawerfer: (2 + Math.floor(r() * 3)) * v } : {}),
+    ...(v > 1 ? { nessel: tier * 4, sporenkanone: Math.max(0, tier - 4) } : {}),
   }
 }
 
 /** Rohstoffe, die ein wilder Koloss seit dem letzten Raub angesammelt hat. */
 export function wildResources(c: Colossus, lastRaidAt: number, now: number): Resources {
   const tier = Math.max(0, Math.floor((c.size - 10) / 2.5))
-  const max = 3000 + tier * 4000
-  const perH = 600 + tier * 500
+  const v = c.id.startsWith('v-') ? 2.5 : 1
+  const max = (3000 + tier * 4000) * v
+  const perH = (600 + tier * 500) * v
   const amount = Math.min(max, ((now - lastRaidAt) / HOUR) * perH)
   return { erz: amount, kristall: amount * 0.6, plasma: amount * 0.25 }
 }
@@ -43,9 +46,21 @@ export function planFlight(from: Colossus, target: Colossus, ships: Partial<Ship
 
 /** Position einer Flotte zur Zeit t (Hinflug und Rückflug geradlinig). */
 export function fleetPos(
-  f: { launchAt: number; arriveAt: number; returnAt: number | null; point: Vec; status: string; from?: Vec },
+  f: { launchAt: number; arriveAt: number; returnAt: number | null; point: Vec; status: string; from?: Vec | null; system?: string; gateAt?: number; returnGateAt?: number },
   home: Colossus | null, t: number,
-): { pos: Vec; from: Vec; to: Vec } {
+): { pos: Vec; from: Vec; to: Vec; hidden?: boolean } {
+  if (f.system === 'vorrh' && home) {
+    const lerp2 = (a: Vec, b: Vec, k: number) => ({ x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k })
+    if (f.status === 'outbound' && f.gateAt && t < f.gateAt) {
+      const from = f.from ?? colossusPos(home, f.launchAt)
+      return { pos: lerp2(from, GATE_SERAPH, Math.max(0, (t - f.launchAt) / Math.max(1, f.gateAt - f.launchAt))), from, to: GATE_SERAPH }
+    }
+    if (f.status === 'returning' && f.returnGateAt && f.returnAt && t >= f.returnGateAt) {
+      const to = colossusPos(home, f.returnAt)
+      return { pos: lerp2(GATE_SERAPH, to, Math.min(1, (t - f.returnGateAt) / Math.max(1, f.returnAt - f.returnGateAt))), from: GATE_SERAPH, to }
+    }
+    return { pos: GATE_SERAPH, from: GATE_SERAPH, to: GATE_SERAPH, hidden: true }
+  }
   if (!home) {
     const from = f.from ?? { x: 0, y: 0 }
     const k = Math.min(1, Math.max(0, (t - f.launchAt) / (f.arriveAt - f.launchAt)))

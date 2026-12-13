@@ -12,6 +12,8 @@ export interface PlayerStats {
   defends: number
   /** Besiegte Wellen des Piraten-Mutterschiffs. */
   swarmWins: number
+  /** Siege über wilde Kolosse in Vorrh-12. */
+  vorrhRaids?: number
 }
 export const emptyStats = (): PlayerStats => ({
   raidsWon: 0, pvpWon: 0, bossHits: 0, battles: 0, scouts: 0, expeditions: 0, trades: 0, piratesRepelled: 0, donated: 0, defends: 0, swarmWins: 0,
@@ -128,6 +130,20 @@ export const QUESTS: Quest[] = [
     lore: 'Die letzte Datei im Logbuch: eine Übung, die man nicht gewinnen kann. Nicht um zu siegen, sondern um zu lernen, wie man verliert. Deine Brut trainiert dort, bevor sie schlüpft.',
     hint: 'Tab 🏗 Bauen → Holokammer (Brutwerft 4, Subraum-Relais 2)', target: '[data-tab=bau]',
     progress: lvl('holokammer', 1), reward: { erz: 15000, kristall: 12000, plasma: 8000, chronit: 30 } },
+
+  // ── Kapitel 5: Jenseits des Tores (optional, der Reihe nach) ──
+  { id: 's19', chain: 'story', chapter: 'Kapitel 5 · Jenseits des Tores', title: 'Das Tor erwacht', desc: 'Baue den Warpkern auf Stufe 3 aus.',
+    lore: 'Am Rand von Seraph-7 kreisen drei Lichtringe ins Nichts – ein Sprungtor. Das Logbuch des Wracks nennt das Ziel: Vorrh-12. Nur ein starker Warpkern hält den Sprung aus.',
+    hint: 'Tab 🏗 Bauen → Warpkern', target: '[data-tab=bau]',
+    progress: lvl('warpkern', 3), reward: { erz: 15000, kristall: 12000, plasma: 12000, chronit: 20 } },
+  { id: 's20', chain: 'story', chapter: 'Kapitel 5 · Jenseits des Tores', title: 'Erster Sprung', desc: 'Besiege einen wilden Koloss in Vorrh-12.',
+    lore: 'Hinter dem Tor ziehen Kolosse, größer als alles in Seraph-7. Ihre Panzer sind dick, ihre Bäuche voll. Dein Koloss bleibt daheim bei seiner Herde – deine Schwärme fliegen.',
+    hint: 'Oben „Vorrh-12“ öffnen → Koloss antippen → Angriff', target: '.tb.gate',
+    progress: (c) => [Math.min(c.stats.vorrhRaids ?? 0, 1), 1], reward: { erz: 20000, kristall: 15000, plasma: 10000 } },
+  { id: 's21', chain: 'story', chapter: 'Kapitel 5 · Jenseits des Tores', title: 'Außenposten', desc: 'Zähme einen Koloss in Vorrh-12 (dann starten Flotten auch von dort).',
+    lore: 'Ein Koloss auf deiner Seite des Tores ist gut. Einer auf der anderen Seite ist besser.',
+    hint: 'Vorrh-Koloss 3× besiegen → im Zielfenster zähmen',
+    progress: (c) => [(c.s.colonies ?? []).some((x) => x.id.startsWith('v-')) ? 1 : 0, 1], reward: { erz: 30000, kristall: 25000, plasma: 15000, chronit: 40 } },
   // ── Freie Missionen (beliebige Reihenfolge, nach der Einweisung) ──
   { id: 'f_erz5', chain: 'frei', title: 'Tiefbohrung', desc: 'Erzbohrer Stufe 5.', progress: lvl('erzbohrer', 5), reward: { erz: 3000, kristall: 1000 } },
   { id: 'f_kri5', chain: 'frei', title: 'Kristallwald', desc: 'Kristallsieb Stufe 5.', progress: lvl('kristallsieb', 5), reward: { erz: 2000, kristall: 2500 } },
@@ -153,6 +169,7 @@ export const QUESTS: Quest[] = [
   { id: 'f_warp5', chain: 'frei', title: 'Warp 5', desc: 'Warpkern Stufe 5.', progress: lvl('warpkern', 5), reward: { erz: 20000, kristall: 15000, plasma: 15000 } },
   { id: 'f_defl3', chain: 'frei', title: 'Schilde hoch', desc: 'Deflektorgitter Stufe 3 (schützt 15 % deiner Vorräte).', progress: lvl('deflektor', 3), reward: { erz: 15000, kristall: 12000, plasma: 6000 } },
   { id: 'f_tech10', chain: 'frei', title: 'Ingenieur', desc: 'Erforsche insgesamt 10 Stufen Sternenfahrer-Technik.', progress: (c) => [Math.min(['warpfeld', 'phaser', 'schildharmonik', 'replikatormatrix', 'traktorfokus', 'transwarp'].reduce((a, k) => a + ((c.s.genes as Record<string, number>)[k] ?? 0), 0), 10), 10], reward: { erz: 20000, kristall: 20000, plasma: 10000, chronit: 20 } },
+  { id: 'f_vorrh10', chain: 'frei', title: 'Torwächter', desc: 'Besiege 10 wilde Kolosse in Vorrh-12.', progress: (c) => [Math.min(c.stats.vorrhRaids ?? 0, 10), 10], reward: { erz: 40000, kristall: 30000, plasma: 20000, chronit: 30 } },
   { id: 'f_sonar1', chain: 'frei', title: 'Lauschposten', desc: 'Errichte ein Sonar (ab Kolossherz 2).', progress: lvl('sonar', 1), reward: { erz: 2500, kristall: 3000, plasma: 800 } },
   { id: 'f_swarm3', chain: 'frei', title: 'Piratenjäger', desc: 'Besiege insgesamt 3 Wellen des Piraten-Mutterschiffs (montags).', progress: (c) => [Math.min(c.stats.swarmWins ?? 0, 3), 3], reward: { erz: 8000, kristall: 6000, plasma: 3000, chronit: 20 } },
   { id: 'f_nessel10', chain: 'frei', title: 'Nesselwald', desc: 'Besitze 10 Nesselfelder gegen Jägerschwärme.', progress: (c) => [Math.min(c.s.defense.nessel ?? 0, 10), 10], reward: { erz: 3000, kristall: 2500 } },

@@ -147,6 +147,11 @@ export function generateSystem(seed: number) {
 export type GameSystem = ReturnType<typeof generateSystem>
 
 export const WORLD_ID = 'seraph7'
+// ── Sprungtor nach Vorrh-12 (feste Punkte; Details in vorrh.ts) ──
+export const GATE_SERAPH: Vec = { x: 960, y: -260 }
+export const GATE_VORRH: Vec = { x: -880, y: 300 }
+/** Dauer des Sprungs durch das Tor. */
+export const JUMP_MS = 15 * 60_000
 export const WORLD_SEED = 1337
 
 /** Erzeugt die Bahn eines neuen Spieler-Kolosses. Index = laufende Nummer der Anmeldung. */

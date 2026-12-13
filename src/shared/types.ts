@@ -21,6 +21,11 @@ export interface Fleet {
   /** Start an einer eigenen Kolonie. */
   originId?: string
   originName?: string
+  /** Ziel hinter dem Sprungtor (Vorrh-12). */
+  system?: 'vorrh'
+  gateAt?: number
+  exitAt?: number
+  returnGateAt?: number
   /** stationed = Verstärkung wartet beim Verbündeten */
   status: 'outbound' | 'returning' | 'stationed'
   returnAt: number | null

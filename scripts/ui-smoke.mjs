@@ -253,6 +253,15 @@ async function desktop() {
   await page.click('text=Hier weiterspielen')
   await p2.waitForSelector('text=Auf anderem Gerät aktiv', { timeout: 30000 })
   console.log('[desktop] Zurückholen funktioniert: true')
+  // Vorrh-12 hinter dem Sprungtor
+  await page.click('.tb.gate')
+  const vOk = await page.waitForSelector('.vorrh canvas', { timeout: 10000 }).then(() => true, () => false)
+  console.log(`[desktop] Vorrh-12 geöffnet: ${vOk}`)
+  if (!vOk) errors.push('[desktop] Vorrh-12 öffnet nicht')
+  await page.waitForTimeout(1200)
+  await shot(page, 'desktop-vorrh')
+  await page.click('.vorrh .back').catch(() => {})
+  await page.waitForTimeout(400)
   // Sternenfahrer-Technik: hintere Reihe in der Stadtansicht und Replikator im Handel
   await adb.doc(`players/${uid}`).update({ 'buildings.replikator': 3, 'buildings.warpkern': 2, 'buildings.traktor': 1, 'buildings.subraum': 1, 'buildings.deflektor': 2, 'buildings.holokammer': 1, lastUpdate: Date.now() })
   await page.waitForTimeout(1500)
@@ -324,6 +333,11 @@ async function mobile() {
   const wVisible = !!wbox && wbox.y < 844 && wbox.y > 0
   console.log(`[mobile] Werft-Inhalt sichtbar: ${wVisible}`)
   if (!wVisible) errors.push('[mobile] Werft-Inhalt nach Tab-Wechsel nicht sichtbar')
+  await page.click('.tb.gate').catch((e) => errors.push(`[mobile] Sprungtor-Knopf: ${e.message}`))
+  await page.waitForSelector('.vorrh canvas', { timeout: 10000 }).catch(() => errors.push('[mobile] Vorrh-12 öffnet nicht'))
+  await page.waitForTimeout(800)
+  await shot(page, 'mobile-vorrh')
+  await page.click('.vorrh .back').catch(() => {})
   await page.close()
 }
 

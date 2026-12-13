@@ -52,6 +52,15 @@ export interface ChangelogEntry { version: string; date: string; items: string[]
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.20.0', date: '2026-12-15',
+    items: [
+      '🌀 Sprungtor nach Vorrh-12: Am Rand von Seraph-7 kreist ein Tor (oben „Vorrh-12“ oder das Tor auf der Karte antippen). Dein Koloss bleibt daheim bei seiner Herde – nur Flotten springen',
+      '🐋 In Vorrh-12 ziehen größere wilde Kolosse (Klasse 4–7): doppelte Abwehr, 2,5-fache Beute. Man kann sie auch zähmen – eine Kolonie dort wird zum Außenposten für Flüge innerhalb von Vorrh-12',
+      '⚙ Für den Sprung brauchst du einen Warpkern der Stufe 3. Der Sprung dauert 15 Minuten, Flotten hinter dem Tor lassen sich nicht zurückrufen',
+      '📖 Kapitel 5 „Jenseits des Tores“ und die freie Mission „Torwächter“',
+    ],
+  },
+  {
     version: '0.19.1', date: '2026-12-14',
     items: [
       '📱 Handy: Beim Antippen eines Tabs (Werft, Genom …) springt das Fenster direkt zum Inhalt, statt ihn unter der Stadtansicht zu verstecken',

@@ -46,7 +46,7 @@ Relikte (`relics.ts`, Fragmente `frag:relikt:n`, `completeRelic`), Auktionen (`b
 2. ~~**Forschungs-Zweitplatz**~~ (v0.14), ~~**Ausrüstung**~~ (v0.16, equipment.ts) (Module: Panzerplatten, Triebwerke, Frachtnetze).
 3. ~~**Spielermarkt**~~ (v0.14) an den Stationen (Angebote, Gebühr an Nomaden, nur Rohstoffe und Güter).
 4. ~~**Bosse mit Stufen**~~ – Stufen + Beute nach Beteiligung (v0.16), drei Urkolosse: Brutmutter (solo), Vhaal, Sternfresser (v0.17).
-5. **Weitere Systeme** – Sprungtor, eigenes Seed, langsame Reise ganzer Herden.
+5. ~~**Weitere Systeme**~~ (v0.20): Sprungtor nach Vorrh-12. Kolosse bleiben in Seraph-7 (Herden bleiben zusammen), nur Flotten springen; Vorrh-Kolonien als Außenposten. Offen: eigener Uralter in Vorrh-12.
 5b. ~~**Sternenfahrer-Technik**~~ (v0.18): sechs Technik-Gebäude (Replikator, Traktorstrahl, Warpkern, Subraum-Relais, Deflektorgitter, Holokammer), Forschungszweig Technik, Kapitel 4. Kosten neu austariert (Kristall/Erz).
 6. Weitere Minispiele (z. B. „Strömungsrennen“, Kristall-Puzzle) und tägliche Bestenliste der Splitterjagd.
 7. Saisons – erst nach Rückmeldung.
