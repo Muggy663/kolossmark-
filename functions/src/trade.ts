@@ -2,7 +2,8 @@
 import { FieldValue } from 'firebase-admin/firestore'
 import { onCall, HttpsError } from 'firebase-functions/v2/https'
 import { RESOURCE_KEYS, replicate as replicateState, type ResourceKey } from '../../src/shared/economy'
-import { GOOD_KEYS, TRADE_KEYS, BAZAAR_RANGE, tradeQuote, type GoodKey, type TradeKey } from '../../src/shared/frontier'
+import { GOOD_KEYS, TRADE_KEYS, BAZAAR_RANGE, tradeQuote, tradeValue, TRADE_FEE, type GoodKey, type TradeKey } from '../../src/shared/frontier'
+import { nomadBonus, tradeRep, tributeRep, TRIBUTE_MIN } from '../../src/shared/factions'
 import { colossusPos, dist } from '../../src/shared/world'
 import { bumpDaily, dayOf } from '../../src/shared/daily'
 import { db, system, playerRef, requireAuth, stateFields, loadPlayer } from './common'
@@ -26,7 +27,9 @@ export const trade = onCall(async (req) => {
     const have = (k: TradeKey) => GOOD_KEYS.includes(k as GoodKey) ? state.goods[k as GoodKey] : state.res[k as ResourceKey]
     if (have(from) < amount) throw new HttpsError('failed-precondition', 'Davon hast du nicht genug.')
     const atBazaar = dist(colossusPos(colossus, now), station.pos) <= BAZAAR_RANGE
-    got = tradeQuote(stationId, from, to, amount, dayOf(now), atBazaar)
+    got = Math.floor(tradeQuote(stationId, from, to, amount, dayOf(now), atBazaar) * nomadBonus(state.rep, atBazaar, TRADE_FEE))
+    // Nomaden-Ruf wächst mit dem Wert des Tauschs
+    state.rep = { ...(state.rep ?? {}), nomaden: (state.rep?.nomaden ?? 0) + tradeRep(amount * tradeValue(stationId, from, dayOf(now))) }
     if (got < 1) throw new HttpsError('failed-precondition', 'Dafür bekommst du nicht einmal eine Einheit.')
     const add = (k: TradeKey, n: number) => {
       if (GOOD_KEYS.includes(k as GoodKey)) state.goods[k as GoodKey] += n
@@ -57,3 +60,23 @@ export const replicate = onCall(async (req) => {
   })
   return { ok: true, state: written }
 })
+/** Tribut an die Leerenpiraten: kostet Rohstoffe, bringt Ruf – und damit Ruhe vor Überfällen. */
+export const payTribute = onCall(async (req) => {
+  const uid = requireAuth(req)
+  const pay = { erz: Number(req.data?.erz ?? 0), kristall: Number(req.data?.kristall ?? 0), plasma: Number(req.data?.plasma ?? 0) }
+  if (RESOURCE_KEYS.some((k) => !Number.isInteger(pay[k]) || pay[k] < 0 || pay[k] > 10_000_000)) throw new HttpsError('invalid-argument', 'Ungültige Menge.')
+  const value = pay.erz + pay.kristall * 1.6 + pay.plasma * 3
+  if (value < TRIBUTE_MIN) throw new HttpsError('invalid-argument', `Unter ${TRIBUTE_MIN} Erz Wert lachen die Piraten nur.`)
+  let gained = 0
+  let written: ReturnType<typeof stateFields> | null = null
+  await db.runTransaction(async (tx) => {
+    const { state } = await loadPlayer(tx, uid, Date.now(), req)
+    if (RESOURCE_KEYS.some((k) => state.res[k] < pay[k])) throw new HttpsError('failed-precondition', 'Davon hast du nicht genug.')
+    for (const k of RESOURCE_KEYS) state.res[k] -= pay[k]
+    gained = tributeRep(value)
+    state.rep = { ...(state.rep ?? {}), piraten: (state.rep?.piraten ?? 0) + gained }
+    tx.update(playerRef(uid), (written = stateFields(state)))
+  })
+  return { ok: true, gained, state: written }
+})
+

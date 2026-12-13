@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { sternResearchMult } from '../shared/factions'
 import { computed, ref, watch } from 'vue'
 import { GENES, BRANCHES, geneCost, geneTime, geneCap, geneUnlocked, type GeneKey, type BranchKey } from '../shared/genome'
 import { relayResearch, RESOURCE_KEYS, WORLD_SPEED, speedCost, refundShare, hasLab2, LAB2_COST, type PlayerState } from '../shared/economy'
@@ -35,7 +36,7 @@ async function buyLab() {
 const progress = computed(() => {
   const r = props.live.research
   if (!r) return 0
-  const total = geneTime(r.gene, r.level, lab.value, WORLD_SPEED) * relayResearch(props.live.buildings.subraum)
+  const total = geneTime(r.gene, r.level, lab.value, WORLD_SPEED) * relayResearch(props.live.buildings.subraum) * (GENES[r.gene].branch === 'technik' ? sternResearchMult(props.live.rep) : 1)
   return Math.max(0, Math.min(1, 1 - (r.finishAt - props.now) / total))
 })
 </script>
@@ -93,7 +94,7 @@ const progress = computed(() => {
               {{ RES_LABEL[k] }} {{ fmt(geneCost(g, live.genes[g] + 1)[k]) }}
             </span>
           </template>
-          <span>⏱ {{ fmtDur(geneTime(g, live.genes[g] + 1, Math.max(1, lab), WORLD_SPEED) * relayResearch(live.buildings.subraum)) }}</span>
+          <span>⏱ {{ fmtDur(geneTime(g, live.genes[g] + 1, Math.max(1, lab), WORLD_SPEED) * relayResearch(live.buildings.subraum) * (GENES[g].branch === 'technik' ? sternResearchMult(live.rep) : 1)) }}</span>
         </div>
         <button :disabled="busy || !geneUnlocked(g, live.genes) || !canResearch(g) || !lab || live.genes[g] >= geneCap(g, lab) || !canAfford(g)" @click="go(g)">
           {{ !geneUnlocked(g, live.genes) ? 'Gesperrt' : live.genes[g] >= GENES[g].maxLevel ? 'Voll entwickelt'

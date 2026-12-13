@@ -13,6 +13,8 @@ import { toast } from '../toast'
 import MarketPanel from './MarketPanel.vue'
 import RelicPanel from './RelicPanel.vue'
 import ReplicatorPanel from './ReplicatorPanel.vue'
+import FactionsPanel from './FactionsPanel.vue'
+import { nomadBonus } from '../shared/factions'
 
 const props = defineProps<{ live: PlayerState; colossus: Colossus; now: number }>()
 const { stations } = generateSystem(WORLD_SEED)
@@ -31,7 +33,7 @@ const from = ref<TradeKey>('erz')
 const to = ref<TradeKey>('kristall')
 const amount = ref(1000)
 const have = (k: TradeKey) => GOOD_KEYS.includes(k as GoodKey) ? props.live.goods[k as GoodKey] : props.live.res[k as ResourceKey]
-const quote = computed(() => tradeQuote(stationId.value, from.value, to.value, Math.floor(amount.value || 0), day.value, atBazaar.value))
+const quote = computed(() => Math.floor(tradeQuote(stationId.value, from.value, to.value, Math.floor(amount.value || 0), day.value, atBazaar.value) * nomadBonus(props.live.rep, atBazaar.value, TRADE_FEE)))
 const busy = ref(false)
 const error = ref('')
 
@@ -88,6 +90,7 @@ const trend = (k: TradeKey) => { const f = stationFactor(stationId.value, k, day
     </div>
     <button class="go" :disabled="busy || quote < 1 || from === to || have(from) < amount" @click="doTrade">⚖ Handeln</button>
     <p v-if="error" class="err">{{ error }}</p>
+    <FactionsPanel :live="live" />
     <ReplicatorPanel :live="live" />
     <RelicPanel :live="live" />
     <MarketPanel :live="live" :now="now" />

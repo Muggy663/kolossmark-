@@ -8,14 +8,14 @@ import { relicSpeed, relicHull, rollFragment } from '../../src/shared/relics'
 import { equipHull, equipAttack, equipSpeed, equipCargo, MODULE_KEYS, MODULE_MAX, MODULES, moduleCost, moduleWerft, type ModuleKey } from '../../src/shared/equipment'
 import { eventAt, eventBreedMult, eventRaidCargoMult, eventSplitterMult } from '../../src/shared/events'
 import { SWARM_ID, SWARM_COLOSSUS, SWARM_MAX_WAVES, swarmArmy, swarmReward, swarmWins, type SwarmProgress } from '../../src/shared/swarm'
-import { towerHullMult, towerAttackMult, rebuildBonus, hullMult, attackMult, shieldMult, cargoMult, fleetSpeedMult, scoutPower, GENE_KEYS, type GeneKey } from '../../src/shared/genome'
+import { GENES, towerHullMult, towerAttackMult, rebuildBonus, hullMult, attackMult, shieldMult, cargoMult, fleetSpeedMult, scoutPower, GENE_KEYS, type GeneKey } from '../../src/shared/genome'
 import { onCall, HttpsError } from 'firebase-functions/v2/https'
 import { onSchedule } from 'firebase-functions/v2/scheduler'
 import { VORRH_COLOSSI, GATE_WARPKERN, isVorrhId, planGateFlight, planGateReturn } from '../../src/shared/vorrh'
 import { setGlobalOptions } from 'firebase-functions/v2'
 import * as logger from 'firebase-functions/logger'
 import { makePlayerColossus, colossusPos, dist, HOUR, WORLD_SEED, type Colossus, type Vec } from '../../src/shared/world'
-import { warpSpeed, tractorCargo, deflectorShare,
+import { TECH_BUILDINGS, warpSpeed, tractorCargo, deflectorShare,
   newPlayerState, startBuild, orderUnits, startResearch, BUILDING_KEYS, RESOURCE_KEYS, resolve, isOverloaded,
   cancelBuild, cancelResearch, cancelUnits, speedUp, speedCost, repairedShips, buySlot2, SLOT2_COST, buyLab2, LAB2_COST, sonarRange, chronitCost, enqueueBuild, dequeueBuild, missingRequirement, BUILDINGS, type SpeedKind,
   type BuildingKey, type PlayerState, type Resources,
@@ -108,6 +108,7 @@ interface FleetDoc {
 }
 
 import { COLONY_LAUNCH_LEVEL } from '../../src/shared/colonies'
+import { REP, pirateCooldownMult, type Reputation } from '../../src/shared/factions'
 const NAME_RE = /^[A-Za-z0-9ÄÖÜäöüß _-]{3,20}$/
 
 /** Spieler betritt die Welt: Name reservieren, Koloss erzeugen, Startzustand anlegen. */
@@ -152,6 +153,8 @@ export const build = onCall(async (req) => {
     if (r === 'cap') throw new HttpsError('failed-precondition', 'Baue zuerst das Kolossherz aus – es begrenzt die Stufe aller Gebäude.')
     if (r === 'locked') throw new HttpsError('failed-precondition', 'Dieses Gebäude schaltet erst ein höheres Kolossherz frei.')
     if (r === 'req') { const m = missingRequirement(state, b, state.buildings[b] + 1)!; throw new HttpsError('failed-precondition', `Zuerst muss ${BUILDINGS[m.building].name} Stufe ${m.level} stehen.`) }
+    // Sternenfahrer ehren, wer ihre Technik baut
+    if (TECH_BUILDINGS.includes(b)) r.rep = { ...(r.rep ?? {}), sternenfahrer: (r.rep?.sternenfahrer ?? 0) + REP.techBuild }
     tx.update(playerRef(uid), { ...(written = stateFields(r)), daily: bumpDaily(doc.daily, now, 'builds') })
     rufBump(tx, uid, doc.name, 'builds', 1, now)
   })
@@ -303,6 +306,7 @@ export const research = onCall(async (req) => {
     const { state, doc } = await loadPlayer(tx, uid, now, req)
     const r = startResearch(state, gene, now)
     if (typeof r === 'string') throw new HttpsError('failed-precondition', RESEARCH_ERRORS[r])
+    if (GENES[gene].branch === 'technik') r.rep = { ...(r.rep ?? {}), sternenfahrer: (r.rep?.sternenfahrer ?? 0) + REP.techGene }
     tx.update(playerRef(uid), { ...(written = stateFields(r)), daily: bumpDaily(doc.daily, now, 'research') })
   })
   return { ok: true, state: written }
@@ -843,7 +847,7 @@ async function processFleet(fleetId: string) {
         const rw = swarmReward(wave)
         swarmLoot = rw.res
         swarmGoods = { perlen: rw.perlen, ...(rw.urkern ? { urkern: rw.urkern } : {}) }
-        tx.set(playerRef(f.owner), { swarm: { day: dayOf(f.arriveAt), wins: wave + 1 }, chronit: FieldValue.increment(rw.chronit) }, { merge: true })
+        tx.set(playerRef(f.owner), { swarm: { day: dayOf(f.arriveAt), wins: wave + 1 }, chronit: FieldValue.increment(rw.chronit), rep: { piraten: FieldValue.increment(REP.swarmWin) } }, { merge: true })
         bossNote = { swarm: true, wave: wave + 1, chronit: rw.chronit } as unknown as Record<string, unknown>
       }
     } else if (f.targetKind === 'wild') {
@@ -963,7 +967,7 @@ async function processFleet(fleetId: string) {
       }, { merge: true })
       // Relikt-Fragment: 35 % bei Siegen über wilde Kolosse, 60 % bei Piratenschwarm-Wellen
       fragment = won && (f.targetKind === 'wild' || f.targetKind === 'swarm') ? rollFragment(fleetId, f.targetKind === 'swarm' ? 0.6 : 0.35) : null
-      if (won && f.targetKind === 'wild') tx.set(playerRef(f.owner), { wildWins: { [f.target]: FieldValue.increment(1) }, ...(isVorrhId(f.target) ? { stats: { vorrhRaids: FieldValue.increment(1) } } : {}) }, { merge: true })
+      if (won && f.targetKind === 'wild') tx.set(playerRef(f.owner), { wildWins: { [f.target]: FieldValue.increment(1) }, ...(isVorrhId(f.target) ? { stats: { vorrhRaids: FieldValue.increment(1) }, rep: { sternenfahrer: FieldValue.increment(REP.vorrhWin) } } : {}) }, { merge: true })
       if (fragment) tx.set(playerRef(f.owner), { fragments: { [fragment]: FieldValue.increment(1) } }, { merge: true })
       let daily = bumpDaily(attackerDoc?.daily, now, 'battles')
       if (statKey === 'raidsWon') daily = bumpDaily(daily, now, 'raids')
@@ -984,7 +988,7 @@ async function processFleet(fleetId: string) {
         if (f.targetKind === 'boss' && bossDealt > 0) rufBump(tx, o, m.f.ownerName, 'boss', Math.round((bossDealt * (attackShares[o] ?? 0)) / 100) / 10, now)
       }
     } else if (!won) {
-      tx.set(playerRef(f.target), { stats: { piratesRepelled: FieldValue.increment(1) } }, { merge: true })
+      tx.set(playerRef(f.target), { stats: { piratesRepelled: FieldValue.increment(1) }, rep: { piraten: FieldValue.increment(REP.pirateRepelled) } }, { merge: true })
     }
 
     const reportRef = reports.doc()
@@ -1064,7 +1068,8 @@ export async function spawnPirates(uid: string, force = false, quick = false): P
     if (!force) {
       if ((col.protectedUntil ?? 0) > now || isShielded(col, now) || isCloaked(col)) return false
       if (!(doc.quests ?? []).includes('e10')) return false        // erst nach der Einweisung
-      if ((doc.lastPirateAt ?? 0) > now - PIRATE_COOLDOWN) return false
+      // Ruf bei den Piraten: Tribut macht Überfälle seltener (Legende: gar keine mehr)
+      if ((doc.lastPirateAt ?? 0) > now - PIRATE_COOLDOWN * pirateCooldownMult((doc as PlayerDoc & { rep?: Reputation }).rep)) return false
     }
     const army = armyValue(armyOf(doc as PlayerState))
     const builds = Object.values(doc.buildings ?? {}).reduce((a, b) => a + b, 0)

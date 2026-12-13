@@ -52,6 +52,15 @@ export interface ChangelogEntry { version: string; date: string; items: string[]
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.26.0', date: '2026-12-16',
+    items: [
+      '🤝 Ruf bei den Fraktionen (Tab Handel): Nomaden, Leerenpiraten und Sternenfahrer merken sich, was du tust. Fünf Stufen von „Fremd“ bis „Legende“',
+      '🐪 Nomaden: Handel bringt Ruf, guter Ruf senkt die Gebühr beim Handel aus der Ferne (bis 5 % statt 15 %)',
+      '☠ Piraten: Tribut zahlen bringt Ruf und macht Überfälle seltener – als Legende kommen sie gar nicht mehr. Wer sie besiegt, verliert Ruf. Du entscheidest',
+      '🖖 Sternenfahrer: Technik-Gebäude, Technik-Gene und Siege in Vorrh-12 bringen Ruf und verkürzen die Technik-Forschung (bis −12 %)',
+    ],
+  },
+  {
     version: '0.25.0', date: '2026-12-16',
     items: [
       '⚔ Herdenangriff: Jeder Angriff eines Herdenmitglieds wird im Tab Herde angekündigt. Wer dasselbe Ziel antippt, kann sich mit einem Haken anschließen – bis zu 5 Flotten schlagen gleichzeitig ein und kämpfen als eine Flotte',

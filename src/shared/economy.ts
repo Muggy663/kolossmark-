@@ -11,6 +11,7 @@ import { colonyTotal, type Colony } from './colonies'
 import { relicProd, relicBuild, relicBreed } from './relics'
 import { emptyGoods, type Goods } from './frontier'
 import { CLOAK_PRODUCTION } from './protection'
+import { sternResearchMult, type Reputation } from './factions'
 import {
   UNITS, MAX_ORDER, MAX_ORDERS, unitTime, emptyShips, emptyDefense, SHIP_KEYS,
   type Ships, type Defense, type UnitKey, type UnitOrder, type ShipKey, type DefenseKey,
@@ -132,6 +133,8 @@ export interface PlayerState {
   /** Flotten-Ausrüstung (Modulstufen). */
   equipment?: Partial<Record<string, number>>
   fragments?: Record<string, number>
+  /** Ruf bei den Fraktionen (Punkte). */
+  rep?: Reputation
   goods: Goods
   chronit: number
   /** Seit wann der Tarnnebel aktiv ist (Produktion gedrosselt). */
@@ -178,6 +181,7 @@ export function cloneState(s: PlayerState): PlayerState {
     relics: [...(s.relics ?? [])],
     equipment: { ...(s.equipment ?? {}) },
     fragments: { ...(s.fragments ?? {}) },
+    rep: { ...(s.rep ?? {}) },
     colonies: (s.colonies ?? []).map((c) => ({ id: c.id, name: c.name, level: c.level, tier: c.tier, tamedAt: c.tamedAt, ...(c.modules ? { modules: { ...c.modules } } : {}) })),
     goods: { ...fresh.goods, ...(s.goods ?? {}) },
     chronit: s.chronit ?? START_CHRONIT,
@@ -731,7 +735,7 @@ export function startResearch(s: PlayerState, g: GeneKey, now: number): PlayerSt
   if (RESOURCE_KEYS.some((k) => s.res[k] < c[k])) return 'resources'
   const n = cloneState(s)
   for (const k of RESOURCE_KEYS) n.res[k] -= c[k]
-  const rq = { gene: g, level, startAt: now, finishAt: now + Math.round(geneTime(g, level, s.buildings.genlabor, WORLD_SPEED) * relayResearch(s.buildings.subraum)) }
+  const rq = { gene: g, level, startAt: now, finishAt: now + Math.round(geneTime(g, level, s.buildings.genlabor, WORLD_SPEED) * relayResearch(s.buildings.subraum) * (GENES[g].branch === 'technik' ? sternResearchMult(s.rep) : 1)) }
   if (useLab2) n.research2 = rq; else n.research = rq
   return n
 }

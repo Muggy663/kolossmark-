@@ -106,6 +106,7 @@ export const api = {
   claimMentor: fn<void, { ok: true; chronit: number; res: number }>('claimMentor'),
   setTitle: fn<{ id: string }, { ok: true }>('setTitle'),
   claimRuf: fn<{ week: string }, { ok: true; tiers: string[] }>('claimRuf'),
+  payTribute: fn<{ erz: number; kristall: number; plasma: number }, { ok: true; gained: number }>('payTribute'),
   replicate: fn<{ from: string; to: string; amount: number }, { ok: true }>('replicate'),
   createOffer: fn<{ give: { key: string; amount: number }; want: { key: string; amount: number }; auction?: { minBid: number; hours: number } | null }, { ok: true; id: string }>('createOffer'),
   bidOffer: fn<{ id: string; amount: number }, { ok: true }>('bidOffer'),
