@@ -9,7 +9,7 @@ import { APP_VERSION } from './version'
 import CommunityModal from './components/CommunityModal.vue'
 import ToastHost from './components/ToastHost.vue'
 import { toast } from './toast'
-import { Award, Orbit, Building2, Siren, MessageSquareHeart, Trophy, Volume2, VolumeX, Music, ShieldCheck, MailCheck, CircleHelp, LogOut, Bell, BellOff, Menu, Sparkles } from 'lucide-vue-next'
+import { GraduationCap, Award, Orbit, Building2, Siren, MessageSquareHeart, Trophy, Volume2, VolumeX, Music, ShieldCheck, MailCheck, CircleHelp, LogOut, Bell, BellOff, Menu, Sparkles } from 'lucide-vue-next'
 import { notifyOn, enableNotifications, disableNotifications, registerSW, scheduleUpcoming, localNotify, type Upcoming } from './notify'
 import { BUILDINGS } from './shared/economy'
 import { GENES } from './shared/genome'
@@ -19,6 +19,7 @@ import TutorialOverlay from './components/TutorialOverlay.vue'
 import MissionTracker from './components/MissionTracker.vue'
 import RankingModal from './components/RankingModal.vue'
 import TitlesModal from './components/TitlesModal.vue'
+import MentorModal from './components/MentorModal.vue'
 import AdminModal from './components/AdminModal.vue'
 import ProtectionModal from './components/ProtectionModal.vue'
 import type { DailyState } from './shared/daily'
@@ -57,6 +58,9 @@ type PlayerDoc = PlayerState & {
   /** Sternenruf: höchste abgeholte Stufe je Woche. */
   ruf?: Record<string, number>
   title?: string | null
+  joinedAt?: number
+  mentorName?: string | null
+  mentees?: Record<string, { name: string; paid: number }>
 }
 
 const { belts } = generateSystem(WORLD_SEED)
@@ -92,6 +96,7 @@ const now = ref(gameNow())
 const community = ref(false)
 const ranking = ref(false)
 const titlesOpen = ref(false)
+const mentorOpen = ref(false)
 const moreOpen = ref(false)
 const miniOpen = ref(false)
 const todayGame = computed(() => gameOfDay(dayOf(now.value)))
@@ -352,6 +357,7 @@ onBeforeUnmount(() => { stopAuth(); stopListeners(); unsubHerd(); clearInterval(
         <button class="tb monly" title="Feedback & Ideen" @click="community = true"><MessageSquareHeart :size="16" /><span class="mlbl">Feedback &amp; Ideen</span></button>
         <button class="tb" title="Ranglisten" @click="ranking = true"><Trophy :size="16" /><span class="mlbl">Ranglisten</span></button>
         <button class="tb titlesbtn" title="Ehrentitel" @click="titlesOpen = true"><Award :size="16" /><span class="mlbl">Ehrentitel</span></button>
+        <button class="tb mentorbtn" title="Mentoren" @click="mentorOpen = true"><GraduationCap :size="16" /><span class="mlbl">Mentoren</span></button>
         <button :class="['tb', { on: notifyOn }]" :title="notifyOn ? 'Benachrichtigungen aus' : 'Benachrichtigungen an'" @click="toggleNotify"><Bell v-if="notifyOn" :size="16" /><BellOff v-else :size="16" /><span class="mlbl">Benachrichtigungen {{ notifyOn ? 'an' : 'aus' }}</span></button>
         <button class="tb" :title="soundOn ? 'Ton aus' : 'Ton an'" @click="toggleSound"><Volume2 v-if="soundOn" :size="16" /><VolumeX v-else :size="16" /><span class="mlbl">Ton {{ soundOn ? 'an' : 'aus' }}</span></button>
         <button v-if="soundOn" :class="['tb', { amb: ambientOn }]" title="Klangteppich: Gesang der Kolosse" @click="setAmbient(!ambientOn)"><Music :size="16" /><span class="mlbl">Musik {{ ambientOn ? 'an' : 'aus' }}</span></button>
@@ -383,6 +389,7 @@ onBeforeUnmount(() => { stopAuth(); stopListeners(); unsubHerd(); clearInterval(
   <MiniGame v-if="miniOpen && player" :plays-left="gamesLeft" @close="miniOpen = false" />
   <BattleReplay v-if="replay" :key="replay.id" :report="replay" @close="replay = null" />
   <CommunityModal v-if="community && user" :my-id="user.uid" @close="community = false" />
+  <MentorModal v-if="mentorOpen && player && live" :my-name="player.name" :herz="live.buildings.nervenzentrum" :now="now" :joined-at="player.joinedAt" :mentor-name="player.mentorName" :mentees="player.mentees" @close="mentorOpen = false" />
   <TitlesModal v-if="titlesOpen && questCtx" :ctx="questCtx" :current="player?.title" @close="titlesOpen = false" />
   <RankingModal v-if="ranking && user" :my-id="user.uid" :my-herd-id="myHerdId" @close="ranking = false" />
   <AdminModal v-if="adminOpen && isAdmin" @close="adminOpen = false" />

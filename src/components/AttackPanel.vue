@@ -176,7 +176,7 @@ async function launch() {
       <button :class="{ on: mode === 'scout' }" @click="mode = 'scout'">🛰 Spionieren</button>
     </div>
 
-    <p v-if="toVorrh" :class="gateLocked ? 'need' : 'gen'">🌀 Ziel in Vorrh-12: Der Flug führt durchs Sprungtor (15 min Sprung) – kein Rückruf möglich.<template v-if="gateLocked"> Dafür brauchst du einen Warpkern der Stufe {{ GATE_WARPKERN }} (du: {{ live.buildings.warpkern ?? 0 }}).</template></p>
+    <p v-if="toVorrh" :class="gateLocked ? 'gatelock' : 'gen'">🌀 Ziel in Vorrh-12: Der Flug führt durchs Sprungtor (15 min Sprung) – kein Rückruf möglich.<template v-if="gateLocked"> Dafür brauchst du einen Warpkern der Stufe {{ GATE_WARPKERN }} (du: {{ live.buildings.warpkern ?? 0 }}).</template></p>
     <p v-if="isProtected && mode === 'attack'" class="prot">🛡 Neulingsschutz bis {{ fmtClock(target.protectedUntil!) }} – Spionage ist erlaubt.</p>
     <template v-else-if="canAttack || mode === 'scout'">
       <div v-for="k in rows" :key="k" class="row">
@@ -221,6 +221,7 @@ async function launch() {
 .intel { margin: 0; font-size: 12px; color: #ffb38a; }
 .unknown { margin: 0; font-size: 12px; color: #9fb4ff; }
 .prot { margin: 0; color: #7dffb0; font-size: 12px; }
+.gatelock { margin: 0; font-size: 12px; color: #ffb0b0; padding: 6px 8px; border-radius: 10px; border: 1px solid rgba(255,106,106,0.4); background: rgba(80,10,20,0.3); }
 .origin { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
 .origin select { flex: 1; min-width: 0; background: #0d1430; color: #fff; border: 1px solid #3a4a8a; border-radius: 6px; padding: 4px; font-size: 12px; }
 .warnprot { margin: 0; font-size: 12px; color: #ffd76a; }

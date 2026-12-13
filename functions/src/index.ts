@@ -50,6 +50,7 @@ export * from './admin'
 export * from './minigame'
 export * from './colonies'
 export * from './sternenruf'
+export * from './mentor'
 import { rufBump, rufUnbump, rufRef } from './sternenruf'
 import { weekId } from '../../src/shared/sternenruf'
 export * from './market'
@@ -125,7 +126,7 @@ export const joinWorld = onCall(async (req) => {
     tx.set(worldRef, { playerCount: index + 1, seed: WORLD_SEED }, { merge: true })
     tx.set(nameRef, { uid })
     tx.set(colossusRef(uid), { ...colossus, protectedUntil })
-    tx.set(playerRef(uid), { name, colossusId: uid, protectedUntil, ...newPlayerState(now) })
+    tx.set(playerRef(uid), { name, colossusId: uid, protectedUntil, joinedAt: now, ...newPlayerState(now) })
   })
   return { ok: true }
 })

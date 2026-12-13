@@ -6,12 +6,18 @@ import { api, auth, errMsg } from '../firebase'
 
 const name = ref('')
 const colossusName = ref('')
+// Einladungslink: ?mentor=Name trägt den Mentor schon ein
+const mentor = ref(new URLSearchParams(location.search).get('mentor')?.slice(0, 20) ?? '')
 const error = ref('')
 const busy = ref(false)
 
 async function join() {
   error.value = ''; busy.value = true
-  try { await api.joinWorld({ name: name.value.trim(), colossusName: colossusName.value.trim() }) }
+  try {
+    await api.joinWorld({ name: name.value.trim(), colossusName: colossusName.value.trim() })
+    // Mentor ist freiwillig – ein Fehler hier soll den Start nicht verhindern
+    if (mentor.value.trim()) await api.setMentor({ name: mentor.value.trim() }).catch(() => {})
+  }
   catch (e) { error.value = errMsg(e) }
   finally { busy.value = false }
 }
@@ -25,6 +31,7 @@ async function join() {
       <p class="tag">Ein junger Sternenkoloss wartet auf seinen Kommandanten. Wähle deinen Namen und taufe ihn.</p>
       <input v-model="name" placeholder="Dein Kommandantenname" minlength="3" maxlength="20" required />
       <input v-model="colossusName" placeholder="Name deines Kolosses" minlength="3" maxlength="20" required />
+      <input v-model="mentor" placeholder="Mentor (optional, Spielername)" maxlength="20" />
       <button type="submit" :disabled="busy">Koloss erwecken</button>
       <p v-if="error" class="err">{{ error }}</p>
       <p class="links"><a href="#" @click.prevent="signOut(auth)">Abmelden</a></p>

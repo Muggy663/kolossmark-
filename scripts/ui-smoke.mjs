@@ -51,6 +51,8 @@ async function selectTarget(page) {
   for (let y = 0.15; y < 0.95; y += 0.04) {
     for (let x = 0.3; x < 0.98; x += 0.04) {
       await page.mouse.click(box.x + box.width * x, box.y + box.height * y)
+      // Sprungtor getroffen: Vorrh-12 wieder schließen und weitersuchen
+      if (await page.locator('.vorrh').count()) { await page.click('.vorrh .back'); continue }
       if (await page.locator('.attack').count()) return true
     }
   }
@@ -261,6 +263,15 @@ async function desktop() {
   if (!tOk) errors.push('[desktop] Ehrentitel öffnen nicht')
   await shot(page, 'desktop-titles')
   await page.keyboard.press('Escape').catch(() => {})
+  await page.mouse.click(5, 790)
+  await page.waitForTimeout(300)
+  // Mentoren
+  await page.click('button.morebtn').catch(() => {})
+  await page.click('button.mentorbtn').catch((e) => errors.push(`[desktop] Mentor-Knopf: ${e.message}`))
+  const mOk = await page.waitForSelector('.modal section', { timeout: 8000 }).then(() => true, () => false)
+  console.log(`[desktop] Mentoren: ${mOk}`)
+  if (!mOk) errors.push('[desktop] Mentoren öffnen nicht')
+  await shot(page, 'desktop-mentor')
   await page.mouse.click(5, 790)
   await page.waitForTimeout(300)
   // Vorrh-12 hinter dem Sprungtor

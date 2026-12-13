@@ -102,6 +102,8 @@ export const api = {
   tameColossus: fn<{ wildId: string }, { ok: true }>('tameColossus'),
   upgradeColony: fn<{ id: string }, { ok: true }>('upgradeColony'),
   upgradeColonyModule: fn<{ id: string; module: string }, { ok: true }>('upgradeColonyModule'),
+  setMentor: fn<{ name: string }, { ok: true }>('setMentor'),
+  claimMentor: fn<void, { ok: true; chronit: number; res: number }>('claimMentor'),
   setTitle: fn<{ id: string }, { ok: true }>('setTitle'),
   claimRuf: fn<{ week: string }, { ok: true; tiers: string[] }>('claimRuf'),
   replicate: fn<{ from: string; to: string; amount: number }, { ok: true }>('replicate'),

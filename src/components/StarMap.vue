@@ -634,8 +634,6 @@ function onUp(e: PointerEvent) {
   if (drag && !drag.moved && canvas.value) {
     const r = canvas.value.getBoundingClientRect()
     const wp = toWorld(e.clientX - r.left, e.clientY - r.top, r.width, r.height)
-    // Sprungtor antippen öffnet Vorrh-12
-    if (Math.hypot(GATE_SERAPH.x - wp.x, GATE_SERAPH.y - wp.y) < 36 / cam.zoom) { drag = null; emit('gate'); return }
     let best: Colossus | null = null, bestD = 40 / cam.zoom
     for (const c of allColossi.value) {
       if (isCloaked(c) && c.id !== props.myId) continue
@@ -643,6 +641,8 @@ function onUp(e: PointerEvent) {
       const d = Math.hypot(p.x - wp.x, p.y - wp.y)
       if (d < bestD) { best = c; bestD = d }
     }
+    // Kein Koloss getroffen, aber das Sprungtor: Vorrh-12 öffnen
+    if (!best && Math.hypot(GATE_SERAPH.x - wp.x, GATE_SERAPH.y - wp.y) < 30 / cam.zoom) { drag = null; selected.value = null; emit('gate'); return }
     selected.value = best
     // Kein Koloss getroffen: Planet antippen zeigt seine Besonderheit
     selPlanet.value = null

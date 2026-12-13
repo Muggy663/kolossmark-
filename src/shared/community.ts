@@ -52,6 +52,14 @@ export interface ChangelogEntry { version: string; date: string; items: string[]
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.22.0', date: '2026-12-15',
+    items: [
+      '🎓 Mentoren (Menü ☰): Neue Spieler wählen in den ersten 7 Tagen einen erfahrenen Kommandanten (ab Kolossherz 5) und bekommen ein Startgeschenk. Erreicht der Schützling Kolossherz 3, 5 und 8, erhält der Mentor Chronit und Rohstoffe',
+      '🔗 Einladungslink: Im Mentoren-Fenster gibt es deinen persönlichen Link – wer darüber startet, hat dich schon als Mentor eingetragen',
+      '🌀 Sprungtor auf der Karte reagiert nur noch, wenn kein Koloss angetippt wurde; Torhüter ohne doppelten Namen; Sperrhinweis für Vorrh-12 in Rot',
+    ],
+  },
+  {
     version: '0.21.0', date: '2026-12-15',
     items: [
       '🔥 Torhüter Ul’Vas: der stärkste Uralte wacht in Vorrh-12 (Herden ab Kolossherz 8, Flug durchs Sprungtor). Beute für alle Beteiligten, bis zu 25 Chronit und 3 Urkerne',

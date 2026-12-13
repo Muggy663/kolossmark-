@@ -34,7 +34,7 @@ function resize() {
   el.width = Math.round(W * dpr); el.height = Math.round(H * dpr)
 }
 
-function drawWhale(ctx: CanvasRenderingContext2D, c: Colossus, t: number, sel: boolean) {
+function drawWhale(ctx: CanvasRenderingContext2D, c: Colossus, t: number, sel: boolean, label = true) {
   const p = colossusPos(c, props.now), ahead = colossusPos(c, props.now + 1_800_000)
   const s = toScreen(p), ang = Math.atan2(ahead.y - p.y, ahead.x - p.x)
   // Größe folgt dem Maßstab, damit die Kolosse auf dem Handy nicht das ganze System verdecken
@@ -57,6 +57,7 @@ function drawWhale(ctx: CanvasRenderingContext2D, c: Colossus, t: number, sel: b
   ctx.restore()
   ctx.font = '600 11px Inter, system-ui, sans-serif'; ctx.textAlign = 'center'
   ctx.fillStyle = tm ? col : 'rgba(220,235,255,0.75)'
+  if (!label) return
   const wide = scale() > 0.25
   ctx.font = `600 ${wide ? 11 : 9.5}px Inter, system-ui, sans-serif`
   ctx.fillText(tm ? `🐋 ${c.name}${wide ? ` · Kolonie von ${tm.tamedName}` : ''}` : wide ? `${c.name} · Klasse ${wildTier(c.size)}` : c.name, s.x, s.y - L - 6)
@@ -140,7 +141,7 @@ function frame() {
     const c = BOSSES[id].colossus, st = props.bosses?.[id]
     const alive = !st || isBossAlive(st)
     ctx.globalAlpha = alive ? 1 : 0.35
-    drawWhale(ctx, c, t, selected.value?.id === c.id)
+    drawWhale(ctx, c, t, selected.value?.id === c.id, false)
     ctx.globalAlpha = 1
     const s = toScreen(colossusPos(c, props.now)), L = Math.max(6, Math.min(42, c.size * 2.6 * scale()))
     const bw = Math.max(50, L * 3), hp = st ? bossHealth(st) : 1

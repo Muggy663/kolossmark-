@@ -558,7 +558,26 @@ const st5 = await withSession('claimSession', 'geraet-gggggggg', { device: 'PC' 
 const chB1 = (await adb.doc(`players/${uidB}`).get()).data().chronit
 ok(st5.data.welcome?.days === 5 && chB1 - chB0 === st5.data.welcome.chronit + (st5.data.bonus?.chronit ?? 0), `Willkommen zurück nach ${st5.data.welcome?.days} Tagen: +${st5.data.welcome?.chronit} Chronit`)
 await withSession('claimSession', 'geraet-ffffffff', { device: 'PC' })
+// Mentoren: B wählt A
+const herzA0 = (await adb.doc(`players/${uidA}`).get()).data().buildings.nervenzentrum
+const herzB0 = (await adb.doc(`players/${uidB}`).get()).data().buildings.nervenzentrum
+await rejects(withSession('setMentor', 'geraet-ffffffff', { name: 'gibtsnichtxyz' }), 'unbekannter Mentor abgelehnt', 'gibt es nicht')
+await adb.doc(`players/${uidA}`).update({ 'buildings.nervenzentrum': 2 })
+await rejects(withSession('setMentor', 'geraet-ffffffff', { name: `Nova${rnd}` }), 'Mentor braucht Kolossherz 5', 'Kolossherz 5')
+await adb.doc(`players/${uidA}`).update({ 'buildings.nervenzentrum': 5 })
+const chM0 = (await adb.doc(`players/${uidB}`).get()).data().chronit
+await withSession('setMentor', 'geraet-ffffffff', { name: `Nova${rnd}` })
+const bM = (await adb.doc(`players/${uidB}`).get()).data()
+const aM = (await adb.doc(`players/${uidA}`).get()).data()
+ok(bM.mentor === uidA && aM.mentees?.[uidB]?.paid === 0 && bM.chronit - chM0 === 15, 'Mentor gewählt, Startgeschenk für den Schützling')
+await rejects(withSession('setMentor', 'geraet-ffffffff', { name: `Nova${rnd}` }), 'Mentor nur einmal', 'schon einen Mentor')
+await adb.doc(`players/${uidB}`).update({ 'buildings.nervenzentrum': 3 })
 await asA()
+const cm = await call('claimMentor')
+ok(cm.data.chronit === 15, `Mentor-Belohnung für Kolossherz 3 des Schützlings: +${cm.data.chronit} Chronit`)
+await rejects(call('claimMentor'), 'Meilenstein nur einmal', 'nichts fällig')
+await adb.doc(`players/${uidA}`).update({ 'buildings.nervenzentrum': herzA0 })
+await adb.doc(`players/${uidB}`).update({ 'buildings.nervenzentrum': herzB0 })
 
 // Tagesmissionen neu würfeln (heute schon eingelöst → nicht mehr möglich)
 await rejects(call('rerollDaily'), 'Neu würfeln nach Einlösen gesperrt', 'nicht mehr')
