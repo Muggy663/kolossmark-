@@ -52,6 +52,18 @@ export interface ChangelogEntry { version: string; date: string; items: string[]
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.19.1', date: '2026-12-14',
+    items: [
+      '📱 Handy: Beim Antippen eines Tabs (Werft, Genom …) springt das Fenster direkt zum Inhalt, statt ihn unter der Stadtansicht zu verstecken',
+      '🎨 Die Tableiste verdeckt beim Scrollen sauber den Text dahinter; die Missionsleiste versteckt sich, solange ein Zielfenster offen ist',
+      '⚖ Replikator-Kurs höchstens 78 % (sonst ließ sich mit den Nomaden-Tageskursen Rohstoff aus dem Nichts erzeugen)',
+      '🏗 Technik-Gebäude haben Höchststufen: Replikator 9, Deflektorgitter 8, Subraum-Relais und Holokammer 12, Warpkern und Traktorstrahl 15',
+      '✨ Sternenruf: Abgebrochene Aufträge zählen nicht mehr; Belohnung der Vorwoche lässt sich noch abholen; nach Wochenwechsel erscheint der Knopf sofort',
+      '🔥 Brutmutter (allein bezwingbar) gibt 4 Chronit und keinen Urkern mehr, der Sternfresser dafür 20 Chronit und 2 Urkerne. Angriffe auf ruhende Uralte zählen nicht als Treffer',
+      '🚀 Startpunkt-Auswahl springt zurück auf den eigenen Koloss, wenn die gewählte Kolonie nicht mehr passt',
+    ],
+  },
+  {
     version: '0.19.0', date: '2026-12-14',
     items: [
       '✨ Sternenruf: ein Wochenziel für alle Kommandanten zusammen – mit oder ohne Herde. Jede Woche ein anderes Thema (Jagdwoche, Brutwelle, Beuteflut, Baufieber, Uraltenhatz)',
@@ -70,7 +82,7 @@ export const CHANGELOG: ChangelogEntry[] = [
     items: [
       '🖖 Kapitel 4 „Das Wrack der Sternenfahrer“: Im Kristallschleier treibt ein verlassener Forschungskreuzer – seine Technik lässt sich bergen',
       '🏗 Sechs neue Gebäude, nach und nach freigeschaltet: Replikator (Herz 3), Traktorstrahl und Warpkern (Herz 4), Subraum-Relais und Deflektorgitter (Herz 5), Holokammer (Herz 6). Jedes braucht bestimmte Stufen anderer Gebäude',
-      '🧊 Replikator im Tab Handel: Rohstoffe direkt an Bord umwandeln, fester Kurs 63–90 %',
+      '🧊 Replikator im Tab Handel: Rohstoffe direkt an Bord umwandeln, fester Kurs 62–78 %',
       '🛡 Deflektorgitter schützt bis zu 40 % deiner Vorräte vor Plünderung',
       '🌀 Neuer Forschungszweig Technik: Warpfeldtheorie, Phaserbündelung, Schildharmonik, Replikatormatrix, Traktorfokus und Meistergen Transwarp',
       '⚖ Weniger Kristallüberschuss: Gebäude kosten jetzt mehr Kristall und weniger Erz (Frachtgewölbe z. B. 650 Erz + 380 Kristall statt 1.000 Erz)',

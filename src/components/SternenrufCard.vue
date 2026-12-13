@@ -3,7 +3,7 @@ import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { doc, onSnapshot, type Unsubscribe } from 'firebase/firestore'
 import { db, api, errMsg } from '../firebase'
 import {
-  weekId, weekEndAt, weekTheme, themeOf, rufTarget, rufTier, rufMin, rufClaimable,
+  weekId, weekIndex, weekEndAt, weekTheme, themeOf, rufTarget, rufTier, rufMin, rufClaimable,
   RUF_TIERS, RUF_TIER_NAMES, RUF_CHRONIT, type RufDoc,
 } from '../shared/sternenruf'
 import { fmt, fmtDur } from '../format'
@@ -11,31 +11,39 @@ import { toast } from '../toast'
 
 const props = defineProps<{ uid: string; now: number; claimed?: Record<string, number> }>()
 const week = computed(() => weekId(props.now))
+const prevWeek = computed(() => `w${weekIndex(props.now) - 1}`)
 const data = ref<RufDoc | null>(null)
+const prev = ref<RufDoc | null>(null)
 let unsub: Unsubscribe | null = null
+let unsubPrev: Unsubscribe | null = null
 watch(week, (w) => {
-  unsub?.()
+  unsub?.(); unsubPrev?.()
   unsub = onSnapshot(doc(db, 'world', 'seraph7', 'ruf', w), (s) => { data.value = s.exists() ? s.data() as RufDoc : null }, () => { data.value = null })
+  // Letzte Woche: Belohnung kann noch abgeholt werden
+  unsubPrev = onSnapshot(doc(db, 'world', 'seraph7', 'ruf', prevWeek.value), (s) => { prev.value = s.exists() ? s.data() as RufDoc : null }, () => { prev.value = null })
 }, { immediate: true })
-onBeforeUnmount(() => unsub?.())
+onBeforeUnmount(() => { unsub?.(); unsubPrev?.() })
 
 const theme = computed(() => data.value ? themeOf(data.value.kind) : weekTheme(props.now))
 const target = computed(() => data.value?.target ?? rufTarget(theme.value.kind, 2))
 const total = computed(() => data.value?.total ?? 0)
 const mine = computed(() => data.value?.contrib?.[props.uid] ?? 0)
 const tier = computed(() => rufTier(total.value, target.value))
-const localClaim = ref(-1)
-const claimedUpTo = computed(() => Math.max(props.claimed?.[week.value] ?? -1, localClaim.value))
-const ready = computed(() => rufClaimable(data.value, props.uid, claimedUpTo.value))
+// Lokal gemerkte Abholungen je Woche (bis der Spielstand vom Server da ist)
+const localClaim = ref<Record<string, number>>({})
+const upTo = (w: string) => Math.max(props.claimed?.[w] ?? -1, localClaim.value[w] ?? -1)
+const claimedUpTo = computed(() => upTo(week.value))
+const ready = computed(() => data.value?.target ? rufClaimable(data.value, props.uid, claimedUpTo.value) : [])
+const prevReady = computed(() => prev.value?.target ? rufClaimable(prev.value, props.uid, upTo(prevWeek.value)) : [])
 const top = computed(() => Object.entries(data.value?.contrib ?? {}).sort((a, b) => b[1] - a[1]).slice(0, 5)
   .map(([uid, n]) => ({ uid, n, name: data.value?.names?.[uid] ?? '?' })))
 const busy = ref(false)
 const error = ref('')
-async function claim() {
+async function claim(w = week.value, list = ready.value) {
   busy.value = true; error.value = ''
   try {
-    const r = await api.claimRuf({ week: week.value })
-    localClaim.value = ready.value[ready.value.length - 1]
+    const r = await api.claimRuf({ week: w })
+    localClaim.value = { ...localClaim.value, [w]: list[list.length - 1] }
     toast('✨ Sternenruf', `Stufe ${r.data.tiers.join(', ')} abgeholt.`, 'epic', 5000)
   } catch (e) { error.value = errMsg(e) } finally { busy.value = false }
 }
@@ -54,7 +62,8 @@ async function claim() {
       <span v-for="(n, i) in RUF_TIER_NAMES" :key="n" :class="{ hit: tier >= i, got: claimedUpTo >= i }">{{ n }} ⧗{{ RUF_CHRONIT[i] }}</span>
     </p>
     <p v-if="mine < rufMin(target)" class="hint">Belohnt wird, wer mindestens {{ fmt(rufMin(target)) }} {{ theme.unit }} beiträgt.</p>
-    <button v-if="ready.length" class="claim" :disabled="busy" @click="claim">✨ {{ ready.map((t) => RUF_TIER_NAMES[t]).join(' + ') }} abholen</button>
+    <button v-if="prevReady.length" class="claim" :disabled="busy" @click="claim(prevWeek, prevReady)">✨ Letzte Woche: {{ prevReady.map((t) => RUF_TIER_NAMES[t]).join(' + ') }} abholen</button>
+    <button v-if="ready.length" class="claim" :disabled="busy" @click="claim()">✨ {{ ready.map((t) => RUF_TIER_NAMES[t]).join(' + ') }} abholen</button>
     <ol v-if="top.length" class="top">
       <li v-for="t in top" :key="t.uid" :class="{ me: t.uid === uid }">{{ t.name }} <b>{{ fmt(Math.floor(t.n)) }}</b></li>
     </ol>

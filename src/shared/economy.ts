@@ -30,6 +30,8 @@ export interface BuildingDef {
   costFactor: number
   produces?: ResourceKey
   baseProdPerH?: number
+  /** Höchststufe (sonst nur durch das Kolossherz begrenzt). */
+  maxLevel?: number
 }
 
 /** Spielgeschwindigkeit des Servers. 1 = normal. */
@@ -75,27 +77,27 @@ export const BUILDINGS: Record<BuildingKey, BuildingDef> = {
   // ── Sternenfahrer-Technik: aus dem Wrack eines verschollenen Forschungsschiffs geborgen ──
   replikator: {
     name: 'Replikator', desc: 'Zerlegt Rohstoffe in Energie und setzt sie als anderen Rohstoff wieder zusammen – direkt an Bord, ohne Nomaden. Jede Stufe verbessert den Kurs.',
-    baseCost: { erz: 500, kristall: 1300, plasma: 300 }, costFactor: 1.8,
+    baseCost: { erz: 500, kristall: 1300, plasma: 300 }, costFactor: 1.8, maxLevel: 9,
   },
   traktor: {
     name: 'Traktorstrahl', desc: 'Ein Strahlemitter am Bug zieht Beute in die Laderäume. Jede Stufe +6 % Ladekapazität aller Flotten.',
-    baseCost: { erz: 900, kristall: 1100, plasma: 500 }, costFactor: 1.8,
+    baseCost: { erz: 900, kristall: 1100, plasma: 500 }, costFactor: 1.8, maxLevel: 15,
   },
   warpkern: {
     name: 'Warpkern', desc: 'Ein pulsierender Materie-Antimaterie-Kern. Jede Stufe +5 % Flottentempo – frisst aber viel Plasma.',
-    baseCost: { erz: 800, kristall: 900, plasma: 1400 }, costFactor: 1.8,
+    baseCost: { erz: 800, kristall: 900, plasma: 1400 }, costFactor: 1.8, maxLevel: 15,
   },
   subraum: {
     name: 'Subraum-Relais', desc: 'Lauscht dem Subraum nach Wissen fremder Völker. Jede Stufe −5 % Forschungszeit.',
-    baseCost: { erz: 700, kristall: 1500, plasma: 600 }, costFactor: 1.8,
+    baseCost: { erz: 700, kristall: 1500, plasma: 600 }, costFactor: 1.8, maxLevel: 12,
   },
   deflektor: {
     name: 'Deflektorgitter', desc: 'Ein Energieschirm um die Frachtgewölbe. Jede Stufe schützt 5 % deiner Vorräte vor Plünderung (höchstens 40 %).',
-    baseCost: { erz: 1200, kristall: 1400, plasma: 700 }, costFactor: 1.8,
+    baseCost: { erz: 1200, kristall: 1400, plasma: 700 }, costFactor: 1.8, maxLevel: 8,
   },
   holokammer: {
     name: 'Holokammer', desc: 'Simulierte Schlachten trainieren die Brut, bevor sie schlüpft. Jede Stufe −4 % Zuchtzeit.',
-    baseCost: { erz: 1500, kristall: 1800, plasma: 900 }, costFactor: 1.8,
+    baseCost: { erz: 1500, kristall: 1800, plasma: 900 }, costFactor: 1.8, maxLevel: 12,
   },
 }
 
@@ -387,7 +389,7 @@ export function kolossTier(herz: number) {
 }
 /** Höchste Stufe eines Gebäudes bei gegebener Kolossherz-Stufe. */
 export function buildingCap(b: BuildingKey, herz: number): number {
-  return b === 'nervenzentrum' ? 30 : herz * 3 + 2
+  return b === 'nervenzentrum' ? 30 : Math.min(BUILDINGS[b].maxLevel ?? Infinity, herz * 3 + 2)
 }
 /** Benötigte Kolossherz-Stufe, um ein Gebäude zu errichten. */
 /**
@@ -430,8 +432,9 @@ export const holoBreed = (lv = 0) => Math.pow(0.96, lv || 0)
 export const deflectorShare = (lv = 0) => Math.min(0.4, 0.05 * (lv || 0))
 /** Wert der Rohstoffe für den Replikator (wie bei den Nomaden: Kristall 1,6 · Plasma 3 Erz). */
 export const REPLICATOR_VALUE: Resources = { erz: 1, kristall: 1.6, plasma: 3 }
-/** Anteil des Werts, der beim Umwandeln ankommt (Stufe 1: 63 %, höchstens 90 %). */
-export const replicatorRate = (lv: number, genes?: Partial<Genes>) => lv > 0 ? Math.min(0.9, 0.6 + 0.03 * lv + 0.01 * (genes?.replikatormatrix ?? 0)) : 0
+/** Anteil des Werts, der beim Umwandeln ankommt (Stufe 1: 62 %, höchstens 78 % – darüber entstünde mit Nomaden-Tageskursen eine Gewinnschleife). */
+export const REPLICATOR_MAX_RATE = 0.78
+export const replicatorRate = (lv: number, genes?: Partial<Genes>) => lv > 0 ? Math.min(REPLICATOR_MAX_RATE, 0.6 + 0.02 * lv + 0.01 * (genes?.replikatormatrix ?? 0)) : 0
 export function replicatorQuote(lv: number, genes: Partial<Genes> | undefined, from: ResourceKey, to: ResourceKey, amount: number) {
   if (from === to || amount <= 0) return 0
   return Math.floor((amount * REPLICATOR_VALUE[from] / REPLICATOR_VALUE[to]) * replicatorRate(lv, genes))

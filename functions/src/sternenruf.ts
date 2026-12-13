@@ -13,9 +13,20 @@ export const rufRef = (id: string) => worldRef.collection('ruf').doc(id)
 /** Beitrag zum Wochenziel verbuchen (nur Schreibzugriff, darf nach allen Lesezugriffen der Transaktion stehen). */
 export function rufBump(tx: Transaction, uid: string, name: string, kind: RufKind, n: number, now: number) {
   if (!(n > 0) || weekTheme(now).kind !== kind) return
+  // Konten des automatischen Live-Tests (scripts/live-check.mjs) zählen nicht
+  if (/^testpilot[a-z0-9]{1,5}$/i.test(name)) return
   tx.set(rufRef(weekId(now)), {
     kind, total: FieldValue.increment(n), contrib: { [uid]: FieldValue.increment(n) }, names: { [uid]: name },
   }, { merge: true })
+}
+
+/** Beitrag zurücknehmen (z. B. abgebrochener Auftrag). Höchstens so viel, wie der Spieler beigetragen hat. */
+export function rufUnbump(tx: Transaction, snap: FirebaseFirestore.DocumentSnapshot, uid: string, kind: RufKind, n: number, now: number) {
+  const d = snap.data() as RufDoc | undefined
+  if (!d || d.kind !== kind || weekTheme(now).kind !== kind) return
+  const take = Math.min(n, d.contrib?.[uid] ?? 0)
+  if (!(take > 0)) return
+  tx.set(snap.ref, { total: FieldValue.increment(-take), contrib: { [uid]: FieldValue.increment(-take) } }, { merge: true })
 }
 
 /** Ziel der laufenden Woche festlegen (einmal, nach Zahl der aktiven Spieler). */
@@ -40,7 +51,9 @@ export const claimRuf = onCall(async (req) => {
     const rSnap = await tx.get(rufRef(week))
     const { doc, state } = await loadPlayer(tx, uid, now, req)
     const claimed = ((doc as typeof doc & { ruf?: Record<string, number> }).ruf ?? {})[week] ?? -1
-    got = rufClaimable(rSnap.data() as RufDoc | undefined, uid, claimed)
+    const rd = rSnap.data() as RufDoc | undefined
+    if (rd && !rd.target) throw new HttpsError('failed-precondition', 'Das Wochenziel wird gerade berechnet. Versuch es in ein paar Minuten noch einmal.')
+    got = rufClaimable(rd, uid, claimed)
     if (!got.length) throw new HttpsError('failed-precondition', 'Gerade gibt es keine Stufe abzuholen. Trage etwas bei oder warte, bis die nächste Stufe erreicht ist.')
     for (const t of got) {
       const r = dailyReward(state, true)

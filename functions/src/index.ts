@@ -49,7 +49,8 @@ export * from './admin'
 export * from './minigame'
 export * from './colonies'
 export * from './sternenruf'
-import { rufBump } from './sternenruf'
+import { rufBump, rufUnbump, rufRef } from './sternenruf'
+import { weekId } from '../../src/shared/sternenruf'
 export * from './market'
 export * from './reports'
 export * from './relics'
@@ -191,10 +192,14 @@ export const cancelQueue = onCall(async (req) => {
   let written: ReturnType<typeof stateFields> | null = null
   await db.runTransaction(async (tx) => {
     const now = Date.now()
+    const rufSnap = await tx.get(rufRef(weekId(now)))
     const { state } = await loadPlayer(tx, uid, now, req)
+    const unitsCancelled = kind === 'units' ? state.unitQueue[index]?.count ?? 0 : 0
     const r = kind === 'build' || kind === 'build2' ? cancelBuild(state, now, kind === 'build2') : kind === 'research' || kind === 'research2' ? cancelResearch(state, now, kind === 'research2') : cancelUnits(state, index, now)
     if (r === 'none') throw new HttpsError('failed-precondition', 'Da läuft nichts, was man abbrechen könnte.')
     tx.update(playerRef(uid), (written = stateFields(r)))
+    if (kind === 'build' || kind === 'build2') rufUnbump(tx, rufSnap, uid, 'builds', 1, now)
+    if (kind === 'units') rufUnbump(tx, rufSnap, uid, 'units', unitsCancelled, now)
   })
   return { ok: true, state: written }
 })
@@ -741,7 +746,7 @@ async function processFleet(fleetId: string) {
                 kristall: FieldValue.increment(Math.floor(pot.kristall * share)),
                 plasma: FieldValue.increment(Math.floor(pot.plasma * share)),
               },
-              ...(share >= 0.05 ? { goods: { urkern: FieldValue.increment(1) }, chronit: FieldValue.increment(10) } : {}),
+              ...(share >= 0.05 ? { ...(bdef.bonus.urkern ? { goods: { urkern: FieldValue.increment(bdef.bonus.urkern) } } : {}), chronit: FieldValue.increment(bdef.bonus.chronit) } : {}),
             }, { merge: true })
           }
           if (f.ownerHerd) tx.update(herdRef(f.ownerHerd), { bossKills: FieldValue.increment(1) })
@@ -853,7 +858,8 @@ async function processFleet(fleetId: string) {
 
     if (!npc) {
       // Statistik für Missionen
-      const statKey = f.targetKind === 'boss' ? 'bossHits' : won ? (f.targetKind === 'wild' ? 'raidsWon' : f.targetKind === 'swarm' ? 'swarmWins' : 'pvpWon') : null
+      const bossDealt = (bossNote as { damage?: number } | null)?.damage ?? 0
+      const statKey = f.targetKind === 'boss' ? (bossDealt > 0 ? 'bossHits' : null) : won ? (f.targetKind === 'wild' ? 'raidsWon' : f.targetKind === 'swarm' ? 'swarmWins' : 'pvpWon') : null
       tx.set(playerRef(f.owner), {
         stats: { battles: FieldValue.increment(1), ...(statKey ? { [statKey]: FieldValue.increment(1) } : {}) },
       }, { merge: true })
@@ -868,8 +874,7 @@ async function processFleet(fleetId: string) {
       // Sternenruf: gemeinsames Wochenziel
       if (statKey === 'raidsWon') rufBump(tx, f.owner, f.ownerName, 'raids', 1, now)
       if (won && f.targetKind !== 'boss') rufBump(tx, f.owner, f.ownerName, 'loot', Math.round((loot.erz + loot.kristall + loot.plasma) / 100) / 10, now)
-      const dealt = (bossNote as { damage?: number } | null)?.damage ?? 0
-      if (f.targetKind === 'boss' && dealt > 0) rufBump(tx, f.owner, f.ownerName, 'boss', Math.round(dealt / 100) / 10, now)
+      if (f.targetKind === 'boss' && bossDealt > 0) rufBump(tx, f.owner, f.ownerName, 'boss', Math.round(bossDealt / 100) / 10, now)
     } else if (!won) {
       tx.set(playerRef(f.target), { stats: { piratesRepelled: FieldValue.increment(1) } }, { merge: true })
     }

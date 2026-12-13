@@ -17,6 +17,8 @@ export interface BossDef {
   minHerz: number
   respawnMs: number
   color: number
+  /** Bonus für jeden mit mindestens 5 % Schaden. */
+  bonus: { chronit: number; urkern: number }
 }
 export const BOSSES: Record<BossId, BossDef> = {
   brutmutter: {
@@ -24,21 +26,21 @@ export const BOSSES: Record<BossId, BossDef> = {
     colossus: { id: 'brutmutter', name: 'Brutmutter Ysra', owner: '', baseRadius: 380, wobble: 60, wobblePeriodH: 14, periodH: -140, phase: 4.6, size: 22, hue: 300 },
     lore: 'Die kleinste der Uralten – sie brütet Schwärme aus. Auch allein zu bezwingen, ideal für junge Kolosse und kleine Herden.',
     army: { stachel: 220, nessel: 90, plasmawerfer: 25, membran: 10 },
-    reward: { erz: 9000, kristall: 6000, plasma: 2500 }, herdOnly: false, minHerz: 2, respawnMs: 6 * HOUR, color: 0xff6ad5,
+    reward: { erz: 9000, kristall: 6000, plasma: 2500 }, herdOnly: false, minHerz: 2, respawnMs: 6 * HOUR, color: 0xff6ad5, bonus: { chronit: 4, urkern: 0 },
   },
   urkoloss: {
     id: 'urkoloss',
     colossus: { id: 'urkoloss', name: 'Urkoloss Vhaal', owner: '', baseRadius: 540, wobble: 90, wobblePeriodH: 30, periodH: 320, phase: 1.7, size: 34, hue: 18 },
     lore: 'Ein uralter Gigant. Seine Panzer wachsen nicht nach – jede Herde, die ihn angreift, bringt ihn dem Fall näher.',
     army: { stachel: 2600, plasmawerfer: 500, membran: 220 },
-    reward: { erz: 40000, kristall: 26000, plasma: 12000 }, herdOnly: true, minHerz: 1, respawnMs: 12 * HOUR, color: 0xff7a30,
+    reward: { erz: 40000, kristall: 26000, plasma: 12000 }, herdOnly: true, minHerz: 1, respawnMs: 12 * HOUR, color: 0xff7a30, bonus: { chronit: 10, urkern: 1 },
   },
   sternfresser: {
     id: 'sternfresser',
     colossus: { id: 'sternfresser', name: 'Sternfresser Kor’thal', owner: '', baseRadius: 980, wobble: 120, wobblePeriodH: 50, periodH: 600, phase: 0.4, size: 46, hue: 255 },
     lore: 'Er frisst ganze Sonnen. Nur große, starke Herden mit Flaggschiffen und Sporenkanonen haben eine Chance.',
     army: { stachel: 5200, plasmawerfer: 1800, sporenkanone: 700, membran: 500 },
-    reward: { erz: 150000, kristall: 100000, plasma: 50000 }, herdOnly: true, minHerz: 6, respawnMs: 24 * HOUR, color: 0x9a7aff,
+    reward: { erz: 150000, kristall: 100000, plasma: 50000 }, herdOnly: true, minHerz: 6, respawnMs: 24 * HOUR, color: 0x9a7aff, bonus: { chronit: 20, urkern: 2 },
   },
 }
 export const BOSS_IDS = Object.keys(BOSSES) as BossId[]

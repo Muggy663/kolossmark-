@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, reactive, ref } from 'vue'
+import { computed, reactive, ref, watch } from 'vue'
 import { emptyShips, SHIP_KEYS, UNITS, fleetCargo, fleetSpeed, type Ships, type ShipKey } from '../shared/units'
 import { planFlight, wildDefense } from '../shared/missions'
 import { generateSystem, WORLD_SEED, type Colossus } from '../shared/world'
@@ -58,6 +58,8 @@ const speed = computed(() => Math.round(fleetSpeed(sel.value) * sMult.value))
 const wildCols = new Map(generateSystem(WORLD_SEED).colossi.map((c) => [c.id, c]))
 const origins = computed(() => launchColonies(props.live.colonies).filter((c) => c.id !== props.target.id && wildCols.has(c.id)))
 const fromId = ref('')
+// Gewählte Kolonie fällt weg (z. B. neues Ziel ist genau diese Kolonie) → zurück zum eigenen Koloss
+watch(origins, (o) => { if (fromId.value && !o.some((c) => c.id === fromId.value)) fromId.value = '' })
 const origin = computed(() => (fromId.value && wildCols.get(fromId.value)) || props.home)
 const plan = computed(() => total.value ? planFlight(origin.value, props.target, sel.value, props.now, sMult.value) : null)
 /** Flugzeit vom eigenen Koloss zum Vergleich. */

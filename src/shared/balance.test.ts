@@ -49,8 +49,8 @@ describe('Sternenfahrer-Technik', () => {
     const r = replicate(s, 'kristall', 'erz', 1000) as PlayerState
     expect(r.res.kristall).toBe(19000)
     expect(r.res.erz).toBe(Math.floor(1000 * 1.6 * replicatorRate(2)))
-    expect(replicatorRate(50, { replikatormatrix: 10 })).toBe(0.9)
-    expect(replicatorQuote(1, {}, 'erz', 'plasma', 300)).toBe(Math.floor(100 * 0.63))
+    expect(replicatorRate(50, { replikatormatrix: 10 })).toBe(0.78)
+    expect(replicatorQuote(1, {}, 'erz', 'plasma', 300)).toBe(Math.floor(100 * 0.62))
   })
   it('Effekte der Gebäude', () => {
     expect(warpSpeed(4)).toBeCloseTo(1.2)

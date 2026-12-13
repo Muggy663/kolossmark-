@@ -58,6 +58,22 @@ const tierProgress = computed(() => {
 const capOf = (b: BuildingKey) => buildingCap(b, props.live.buildings.nervenzentrum)
 const lockedBy = (b: BuildingKey) => BUILDING_UNLOCK[b] && props.live.buildings.nervenzentrum < BUILDING_UNLOCK[b]! ? BUILDING_UNLOCK[b] : 0
 const tab = ref<Tab>('bau')
+const rootEl = ref<HTMLElement | null>(null)
+const tabsEl = ref<HTMLElement | null>(null)
+/** Tableiste klebt oben (dann deckt sie den Rand darüber ab). */
+const stuck = ref(false)
+function onScroll() { const r = rootEl.value, n = tabsEl.value; stuck.value = !!r && !!n && r.scrollTop >= n.offsetTop - 14 }
+/** Tab wählen. Auf kleinen Bildschirmen den Inhalt direkt unter die Tableiste holen, statt ihn unter der Stadtansicht zu verstecken. */
+function pickTab(t: Tab) {
+  tab.value = t
+  if (window.innerWidth > 760 && window.innerHeight > 520) return
+  nextTick(() => {
+    const r = rootEl.value, n = tabsEl.value
+    if (!r || !n) return
+    const top = n.offsetTop - 6
+    if (r.scrollTop < top) r.scrollTo({ top, behavior: 'smooth' })
+  })
+}
 const error = ref('')
 const busy = ref(false)
 
@@ -194,7 +210,7 @@ watch(() => UNIT_KEYS.map(unitCount), (now, old) => {
 </script>
 
 <template>
-  <aside :class="['base', { compact }]">
+  <aside ref="rootEl" :class="['base', { compact }]" @scroll.passive="onScroll">
     <div class="titlebar">
       <div>
         <h2>{{ colossus.name }}</h2>
@@ -239,16 +255,16 @@ watch(() => UNIT_KEYS.map(unitCount), (now, old) => {
       </div>
     </div>
 
-    <nav class="tabs">
-      <button data-tab="bau" :class="{ on: tab === 'bau' }" @click="tab = 'bau'"><i><Hammer :size="16" /></i>Bauen</button>
-      <button data-tab="genom" :class="{ on: tab === 'genom', glow: !!live.research }" @click="tab = 'genom'"><i><Dna :size="16" /></i>Genom</button>
-      <button data-tab="werft" :class="{ on: tab === 'werft' }" @click="tab = 'werft'"><i><Rocket :size="16" /></i>Werft</button>
-      <button data-tab="flotten" :class="{ on: tab === 'flotten', alarm: incomingCount }" @click="tab = 'flotten'">
+    <nav ref="tabsEl" :class="['tabs', { stuck }]">
+      <button data-tab="bau" :class="{ on: tab === 'bau' }" @click="pickTab('bau')"><i><Hammer :size="16" /></i>Bauen</button>
+      <button data-tab="genom" :class="{ on: tab === 'genom', glow: !!live.research }" @click="pickTab('genom')"><i><Dna :size="16" /></i>Genom</button>
+      <button data-tab="werft" :class="{ on: tab === 'werft' }" @click="pickTab('werft')"><i><Rocket :size="16" /></i>Werft</button>
+      <button data-tab="flotten" :class="{ on: tab === 'flotten', alarm: incomingCount }" @click="pickTab('flotten')">
         <i><Navigation :size="16" /></i>Flotten<span v-if="ownCount || incomingCount" class="badge">{{ incomingCount ? '⚠' + incomingCount : ownCount }}</span>
       </button>
-      <button data-tab="berichte" :class="{ on: tab === 'berichte' }" @click="tab = 'berichte'"><i><ScrollText :size="16" /></i>Berichte</button>
-      <button data-tab="handel" :class="{ on: tab === 'handel' }" @click="tab = 'handel'"><i><Scale :size="16" /></i>Handel</button>
-      <button data-tab="herde" :class="{ on: tab === 'herde' }" @click="tab = 'herde'"><i><Users :size="16" /></i>Herde</button>
+      <button data-tab="berichte" :class="{ on: tab === 'berichte' }" @click="pickTab('berichte')"><i><ScrollText :size="16" /></i>Berichte</button>
+      <button data-tab="handel" :class="{ on: tab === 'handel' }" @click="pickTab('handel')"><i><Scale :size="16" /></i>Handel</button>
+      <button data-tab="herde" :class="{ on: tab === 'herde' }" @click="pickTab('herde')"><i><Users :size="16" /></i>Herde</button>
     </nav>
 
     <template v-if="tab === 'bau'">
@@ -486,6 +502,8 @@ h2 { font-family: var(--display); font-weight: 700; background: linear-gradient(
 .fill i { display: block; height: 100%; border-radius: 2px; background: var(--rc); transition: width .6s cubic-bezier(.2,.8,.3,1); }
 .cap { margin-top: 2px; display: flex; flex-wrap: wrap; align-items: center; gap: 2px; }
 .tabs { background: rgba(8,12,30,0.88); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); border-radius: 12px; padding: 4px; }
+/* Abdeckung über der klebenden Tableiste: gescrollter Text scheint sonst oberhalb durch */
+.tabs.stuck::before { content: ''; position: absolute; left: -14px; right: -14px; top: -16px; height: 16px; background: rgba(9,12,30,0.97); pointer-events: none; }
 .tabs button { border-radius: 10px; border-color: transparent; background: transparent; }
 .tabs button:not(.on):hover { background: rgba(120,150,255,0.12); }
 .tabs button.on { border-color: rgba(255,215,106,0.55); }

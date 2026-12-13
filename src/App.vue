@@ -73,7 +73,10 @@ const mapRef = ref<InstanceType<typeof StarMap> | null>(null)
 // Auf kleinen Bildschirmen ist immer nur ein großes Fenster offen
 const isSmall = () => window.innerWidth <= 760 || window.innerHeight <= 520
 let baseBeforeSelect: boolean | null = null
+/** Zielfenster offen: Missionsleiste ausblenden, damit sie nicht unter dem Fenster hervorschaut. */
+const hasTarget = ref(false)
 function onSelect(c: Colossus | null) {
+  hasTarget.value = !!c
   if (!isSmall()) return
   if (c && baseBeforeSelect === null) { baseBeforeSelect = showBase.value; showBase.value = false }
   else if (!c && baseBeforeSelect !== null) { showBase.value = baseBeforeSelect; baseBeforeSelect = null }
@@ -358,7 +361,7 @@ onBeforeUnmount(() => { stopAuth(); stopListeners(); unsubHerd(); clearInterval(
     <BasePanel v-if="showBase && myColossus && live" :live="live" :now="now" :colossus="myColossus" :belts="belts"
       :fleets="fleets" :reports="reports" :my-id="user.uid" :my-name="player.name"
       :herd="herd" :allies="allies" :all-colossi="colossi" @replay="replay = $event" @protection="protOpen = true" />
-    <MissionTracker v-if="questCtx" :ctx="questCtx" :claimed="player.quests ?? []" :uid="user.uid" :daily="player.daily" :now="now" :ruf="player.ruf" />
+    <MissionTracker v-if="questCtx && !hasTarget" :ctx="questCtx" :claimed="player.quests ?? []" :uid="user.uid" :daily="player.daily" :now="now" :ruf="player.ruf" />
   </StarMap>
   <MiniGame v-if="miniOpen && player" :plays-left="gamesLeft" @close="miniOpen = false" />
   <BattleReplay v-if="replay" :key="replay.id" :report="replay" @close="replay = null" />

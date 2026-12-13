@@ -60,7 +60,7 @@ export async function computeRankings(): Promise<Rankings> {
   }
   await rankingsRef.set(r)
   // Sternenruf: Wochenziel nach Zahl aktiver Spieler festlegen
-  await ensureRufTarget(list.filter((p) => p.active).length, now).catch(() => {})
+  await ensureRufTarget(list.filter((p) => p.active).length, now).catch((e) => console.error('Sternenruf-Ziel fehlgeschlagen', e))
   return r
 }
 

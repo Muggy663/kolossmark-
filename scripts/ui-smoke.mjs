@@ -317,8 +317,13 @@ async function mobile() {
   await page.mouse.click(30, 400)
   await page.setViewportSize({ width: 390, height: 844 })
   await page.click('nav.tabs >> text=Werft')
-  await page.waitForTimeout(300)
+  await page.waitForTimeout(900)
   await shot(page, 'mobile-2-werft')
+  // Tab-Inhalt muss nach dem Antippen sichtbar sein (nicht unter der Stadtansicht versteckt)
+  const wbox = await page.locator('.ulist li').first().boundingBox()
+  const wVisible = !!wbox && wbox.y < 844 && wbox.y > 0
+  console.log(`[mobile] Werft-Inhalt sichtbar: ${wVisible}`)
+  if (!wVisible) errors.push('[mobile] Werft-Inhalt nach Tab-Wechsel nicht sichtbar')
   await page.close()
 }
 
