@@ -79,7 +79,9 @@ interface FleetDoc {
   cargoMult?: number           // Gen Frachtmagen beim Start
   mission?: Mission            // Standard: attack
   hours?: number               // Expeditionsdauer
-  from?: Vec                   // Startpunkt (NPC-Flotten ohne Heimatkoloss)
+  from?: Vec                   // Startpunkt (NPC-Flotten oder Start an einer Kolonie)
+  originId?: string            // Kolonie, von der die Flotte startete
+  originName?: string
   goods?: Partial<Goods> | null
   launchAt: number
   arriveAt: number
@@ -91,6 +93,7 @@ interface FleetDoc {
   reportId: string | null
 }
 
+import { COLONY_LAUNCH_LEVEL } from '../../src/shared/colonies'
 const NAME_RE = /^[A-Za-z0-9ÄÖÜäöüß _-]{3,20}$/
 
 /** Spieler betritt die Welt: Name reservieren, Koloss erzeugen, Startzustand anlegen. */
@@ -307,6 +310,8 @@ export const launchFleet = onCall(async (req) => {
   const targetId = mission === 'expedition' ? 'leere' : String(req.data?.target ?? '')
   const ships = parseShips(req.data?.ships)
   const hours = Number(req.data?.hours ?? 0)
+  const fromId = req.data?.from ? String(req.data.from) : ''
+  if (fromId && mission === 'expedition') throw new HttpsError('invalid-argument', 'Expeditionen starten immer am eigenen Koloss.')
   if (mission === 'scout' && SHIP_KEYS.some((k) => k !== 'spaeher' && ships[k] > 0)) {
     throw new HttpsError('invalid-argument', 'Spionageflüge bestehen nur aus Späherdrohnen.')
   }
@@ -388,10 +393,21 @@ export const launchFleet = onCall(async (req) => {
           throw new HttpsError('failed-precondition', 'Mitglieder deiner eigenen Herde kannst du weder angreifen noch ausspionieren.')
         }
       }
-      const plan = planFlight(colossus, target, ships, now, sMult)
+      // Start an einer eigenen Kolonie (ab Kolonie-Stufe COLONY_LAUNCH_LEVEL)
+      let origin: Colossus = colossus
+      if (fromId) {
+        const col = (state.colonies ?? []).find((c) => c.id === fromId)
+        const wc = wildById.get(fromId)
+        if (!col || !wc) throw new HttpsError('failed-precondition', 'Diese Kolonie gehört dir nicht.')
+        if (col.level < COLONY_LAUNCH_LEVEL) throw new HttpsError('failed-precondition', `Flotten starten erst ab Kolonie-Stufe ${COLONY_LAUNCH_LEVEL}.`)
+        if (fromId === targetId) throw new HttpsError('invalid-argument', 'Start und Ziel sind derselbe Koloss.')
+        origin = wc
+      }
+      const plan = planFlight(origin, target, ships, now, sMult)
       if (!plan) throw new HttpsError('failed-precondition', 'Ziel ist innerhalb von 48 h nicht erreichbar.')
       fleet = { ...base, target: targetId, targetKind: isBoss ? 'boss' : wild ? 'wild' : isSwarm ? 'swarm' : 'player', targetName: target.name,
-        speed: plan.speed, arriveAt: plan.arriveAt, point: plan.point, nextAt: plan.arriveAt, ...(mission === 'defend' ? { hours } : {}) }
+        speed: plan.speed, arriveAt: plan.arriveAt, point: plan.point, nextAt: plan.arriveAt, ...(mission === 'defend' ? { hours } : {}),
+        ...(fromId ? { from: colossusPos(origin, now), originId: fromId, originName: origin.name } : {}) }
     }
 
     // Herden-Mutterschiff stärkt Angriffe auf den Urkoloss
@@ -550,7 +566,7 @@ export const recallFleet = onCall(async (req) => {
     // Unterwegs abbrechen: von der aktuellen Position aus umkehren
     const home = (await tx.get(colossusRef(uid))).data() as Colossus | undefined
     if (!home) throw new HttpsError('failed-precondition', 'Kein Heimatkoloss.')
-    const start = colossusPos(home, f.launchAt)
+    const start = f.from ?? colossusPos(home, f.launchAt)
     const travelEnd = f.mission === 'expedition' ? f.arriveAt - (f.hours ?? 0) * HOUR : f.arriveAt
     const k = Math.min(1, Math.max(0, (now - f.launchAt) / Math.max(1, travelEnd - f.launchAt)))
     const pos = { x: start.x + (f.point.x - start.x) * k, y: start.y + (f.point.y - start.y) * k }

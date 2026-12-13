@@ -41,7 +41,7 @@ Relikte (`relics.ts`, Fragmente `frag:relikt:n`, `completeRelic`), Auktionen (`b
 15 Minispiele (`MINIGAMES`, `gameOfDay`), Flug beschleunigen (`speedUpFleet`, nicht gegen Spieler), Berichte löschen (`deleteReports`, `reportsCleanup` 48 h).
 
 ## Roadmap (Stand v0.13)
-1. ~~**Kolosse zähmen (Kolonien)**~~ – Grundversion in v0.14 (Produktion + Ausbau). Kolonie-Gebäude (v0.17). Offen: Kolonie als Startpunkt für Flotten. Plan: wilder Koloss nach 3 Siegen + „Zähmungskern“ (Urkern + 10 Splitter)
+1. ~~**Kolosse zähmen (Kolonien)**~~ – Grundversion in v0.14 (Produktion + Ausbau). Kolonie-Gebäude (v0.17), Kolonie als Startpunkt für Flotten (v0.18.1). Plan: wilder Koloss nach 3 Siegen + „Zähmungskern“ (Urkern + 10 Splitter)
    übernehmen; `players/{uid}/colonies/{id}` mit eigenem PlayerState; Umschalter im Basisfenster; Anzahl durch Kolossherz-Rang begrenzt.
 2. ~~**Forschungs-Zweitplatz**~~ (v0.14), ~~**Ausrüstung**~~ (v0.16, equipment.ts) (Module: Panzerplatten, Triebwerke, Frachtnetze).
 3. ~~**Spielermarkt**~~ (v0.14) an den Stationen (Angebote, Gebühr an Nomaden, nur Rohstoffe und Güter).

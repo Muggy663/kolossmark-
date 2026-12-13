@@ -52,6 +52,12 @@ export interface ChangelogEntry { version: string; date: string; items: string[]
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.18.1', date: '2026-12-14',
+    items: [
+      '🚀 Kolonien als Startpunkt: Ab Kolonie-Stufe 3 öffnet sich eine Brutbucht. Angriffe und Spionageflüge können dort starten (Zielfenster → „Start von“) – kürzere Wege zu fernen Zielen. Der Rückflug geht immer zum eigenen Koloss',
+    ],
+  },
+  {
     version: '0.18.0', date: '2026-12-14',
     items: [
       '🖖 Kapitel 4 „Das Wrack der Sternenfahrer“: Im Kristallschleier treibt ein verlassener Forschungskreuzer – seine Technik lässt sich bergen',

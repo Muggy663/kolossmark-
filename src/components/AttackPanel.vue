@@ -2,7 +2,7 @@
 import { computed, reactive, ref } from 'vue'
 import { emptyShips, SHIP_KEYS, UNITS, fleetCargo, fleetSpeed, type Ships, type ShipKey } from '../shared/units'
 import { planFlight, wildDefense } from '../shared/missions'
-import type { Colossus } from '../shared/world'
+import { generateSystem, WORLD_SEED, type Colossus } from '../shared/world'
 import { warpSpeed, type PlayerState } from '../shared/economy'
 import { fleetSpeedMult } from '../shared/genome'
 import { BOSSES, isBossId, bossHealth, bossReward, isBossAlive, type BossState, type BossId } from '../shared/boss'
@@ -14,7 +14,7 @@ import { toast } from '../toast'
 import { fmt, fmtDur, fmtClock } from '../format'
 import { totalHint, herdProjects } from '../away'
 import { SWARM_ID, SWARM_MAX_WAVES, swarmArmy, swarmReward } from '../shared/swarm'
-import { TAME_WINS, TAME_COST, colonySlots } from '../shared/colonies'
+import { TAME_WINS, TAME_COST, colonySlots, launchColonies, COLONY_LAUNCH_LEVEL } from '../shared/colonies'
 import { herdSpeedMult } from '../shared/herds'
 import { equipSpeed } from '../shared/equipment'
 import { relicSpeed } from '../shared/relics'
@@ -54,7 +54,14 @@ const sel = computed<Ships>(() => {
 const total = computed(() => SHIP_KEYS.reduce((s, k) => s + sel.value[k], 0))
 const sMult = computed(() => fleetSpeedMult(props.live.genes, mode.value === 'scout') * herdSpeedMult(herdProjects.value) * relicSpeed(props.live.relics) * equipSpeed(props.live.equipment) * warpSpeed(props.live.buildings.warpkern))
 const speed = computed(() => Math.round(fleetSpeed(sel.value) * sMult.value))
-const plan = computed(() => total.value ? planFlight(props.home, props.target, sel.value, props.now, sMult.value) : null)
+// Startpunkt: eigener Koloss oder eine Kolonie ab COLONY_LAUNCH_LEVEL
+const wildCols = new Map(generateSystem(WORLD_SEED).colossi.map((c) => [c.id, c]))
+const origins = computed(() => launchColonies(props.live.colonies).filter((c) => c.id !== props.target.id && wildCols.has(c.id)))
+const fromId = ref('')
+const origin = computed(() => (fromId.value && wildCols.get(fromId.value)) || props.home)
+const plan = computed(() => total.value ? planFlight(origin.value, props.target, sel.value, props.now, sMult.value) : null)
+/** Flugzeit vom eigenen Koloss zum Vergleich. */
+const homePlan = computed(() => total.value && fromId.value ? planFlight(props.home, props.target, sel.value, props.now, sMult.value) : null)
 
 /** Bekannte Abwehr: wild/Urkoloss offen, Spieler nur per Spionagebericht. */
 const known = computed<{ army: Army; source: string; genes?: PlayerState['genes'] } | null>(() => {
@@ -108,7 +115,7 @@ async function launch() {
   error.value = ''; info.value = ''; busy.value = true
   try {
     sfx('launch')
-    await api.launchFleet({ target: props.target.id, ships: { ...sel.value }, mission: mode.value })
+    await api.launchFleet({ target: props.target.id, ships: { ...sel.value }, mission: mode.value, ...(fromId.value && origin.value !== props.home ? { from: fromId.value } : {}) })
     toast(mode.value === 'scout' ? '🛰 Drohnen unterwegs' : isBoss.value ? `🔥 Auf zu ${props.target.name}!` : '⚔ Flotte gestartet', `Ziel: ${props.target.name} · Ankunft ${plan.value ? fmtClock(plan.value.arriveAt) : ''}`, 'success', 3500)
     for (const k of SHIP_KEYS) pick[k] = 0
     emit('launched')
@@ -169,6 +176,12 @@ async function launch() {
         <span class="avail">/ {{ live.ships[k] }} <small>{{ totalHint(live.ships[k], k) }}</small></span>
       </div>
       <button class="mini" @click="all">{{ mode === 'scout' ? 'Alle Drohnen' : 'Alle Schiffe' }}</button>
+      <label v-if="origins.length" class="origin">Start von
+        <select v-model="fromId">
+          <option value="">Eigener Koloss</option>
+          <option v-for="c in origins" :key="c.id" :value="c.id">🐋 Kolonie {{ c.name }}</option>
+        </select>
+      </label>
       <p v-if="mode === 'scout'" class="hint">Mehr Drohnen als das Ziel besitzt = genauerer Bericht. Hat das Ziel doppelt so viele, werden deine abgefangen. Drohnen sind Einwegsonden und vergehen nach dem Bericht. Wild- und Urkolosse liefern immer einen vollständigen Bericht.</p>
       <div v-if="chance !== null" class="chance" :style="{ borderColor: chanceColor, color: chanceColor }">
         Siegchance ≈ <strong>{{ Math.round(chance * 100) }} %</strong>
@@ -177,6 +190,7 @@ async function launch() {
       <p v-if="plan" class="eta">
         <span class="spd">➤ {{ speed }} E/h<template v-if="sMult > 1.001"> (+{{ Math.round((sMult - 1) * 100) }} % Gene)</template></span><br />
         Flugzeit {{ fmtDur(plan.arriveAt - now) }} · Ankunft {{ fmtClock(plan.arriveAt) }}<br />
+        <template v-if="homePlan">vom eigenen Koloss: {{ fmtDur(homePlan.arriveAt - now) }} · Rückflug immer zum eigenen Koloss<br /></template>
         <template v-if="mode === 'attack'">Laderaum {{ fmt(fleetCargo(sel)) }}</template>
       </p>
       <p v-else-if="total" class="miss">Ziel ist mit diesem Tempo nicht innerhalb von 48 h erreichbar.</p>
@@ -198,6 +212,8 @@ async function launch() {
 .intel { margin: 0; font-size: 12px; color: #ffb38a; }
 .unknown { margin: 0; font-size: 12px; color: #9fb4ff; }
 .prot { margin: 0; color: #7dffb0; font-size: 12px; }
+.origin { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
+.origin select { flex: 1; min-width: 0; background: #0d1430; color: #fff; border: 1px solid #3a4a8a; border-radius: 6px; padding: 4px; font-size: 12px; }
 .warnprot { margin: 0; font-size: 12px; color: #ffd76a; }
 .warnprot.loud { color: #ff8a8a; font-weight: 700; }
 .modes { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }

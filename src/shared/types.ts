@@ -18,6 +18,9 @@ export interface Fleet {
   arriveAt: number
   point: Vec
   from?: Vec
+  /** Start an einer eigenen Kolonie. */
+  originId?: string
+  originName?: string
   /** stationed = Verstärkung wartet beim Verbündeten */
   status: 'outbound' | 'returning' | 'stationed'
   returnAt: number | null

@@ -35,6 +35,10 @@ export interface ColonyRes { erz: number; kristall: number; plasma: number }
 /** Siege über denselben wilden Koloss, bevor er sich zähmen lässt. */
 export const TAME_WINS = 3
 export const COLONY_MAX_LEVEL = 12
+/** Ab dieser Kolonie-Stufe öffnet sich eine Brutbucht: Flotten können von der Kolonie aus starten. */
+export const COLONY_LAUNCH_LEVEL = 3
+/** Kolonien, von denen Flotten starten dürfen. */
+export const launchColonies = (list: Colony[] | null | undefined) => (list ?? []).filter((c) => c.level >= COLONY_LAUNCH_LEVEL)
 export const TAME_COST = { res: { erz: 8000, kristall: 6000, plasma: 3000 }, splitter: 8, perlen: 3 }
 
 /** Wie viele Kolonien das Kolossherz erlaubt. */

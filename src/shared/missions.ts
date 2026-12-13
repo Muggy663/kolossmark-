@@ -57,7 +57,8 @@ export function fleetPos(
     const to = colossusPos(home, f.returnAt)
     return { pos: lerp(f.point, to, clamp((t - f.arriveAt) / (f.returnAt - f.arriveAt))), from: f.point, to }
   }
-  const from = colossusPos(home, f.launchAt)
+  // Start an einer Kolonie: fester Startpunkt, sonst der eigene Koloss beim Start
+  const from = f.from ?? colossusPos(home, f.launchAt)
   return { pos: lerp(from, f.point, clamp((t - f.launchAt) / (f.arriveAt - f.launchAt))), from, to: f.point }
 }
 

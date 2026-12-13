@@ -645,6 +645,19 @@ await call('replicate', { from: 'kristall', to: 'erz', amount: 2000 })
 const repA = (await adb.doc(`players/${uidA}`).get()).data()
 ok(repA.res.kristall < 18100 && repA.res.erz > 2900, `Replikator: 2.000 Kristall → ${Math.round(repA.res.erz - 1000)} Erz`)
 await adb.doc(`players/${uidA}`).update({ res: resBeforeRep, lastUpdate: Date.now() })
+// Kolonie als Startpunkt
+const shipsBeforeCol = (await adb.doc(`players/${uidA}`).get()).data().ships
+await adb.doc(`players/${uidA}`).update({ 'ships.jaeger': 20, lastUpdate: Date.now() })
+await rejects(call('launchFleet', { target: wild1.id, ships: { jaeger: 5 }, from: wild0.id }), 'Start von Kolonie erst ab Stufe 3', 'Kolonie-Stufe')
+await rejects(call('launchFleet', { target: wild1.id, ships: { jaeger: 5 }, from: 'gibtsnicht' }), 'fremde Kolonie als Start abgelehnt', 'gehört dir nicht')
+const colsNow = (await adb.doc(`players/${uidA}`).get()).data().colonies
+await adb.doc(`players/${uidA}`).update({ colonies: colsNow.map((c) => c.id === wild0.id ? { ...c, level: 3 } : c) })
+const cf = await call('launchFleet', { target: wild1.id, ships: { jaeger: 5 }, from: wild0.id })
+const cfd = (await adb.doc(`fleets/${cf.data.fleetId}`).get()).data()
+const w0p = libWorld.colossusPos(wild0, cfd.launchAt)
+ok(cfd.originId === wild0.id && Math.hypot(cfd.from.x - w0p.x, cfd.from.y - w0p.y) < 1, 'Flotte startet an der Kolonie')
+await adb.doc(`fleets/${cf.data.fleetId}`).delete()
+await adb.doc(`players/${uidA}`).update({ ships: shipsBeforeCol, colonies: colsNow, lastUpdate: Date.now() })
 // Spielermarkt: A bietet Erz gegen Kristall, B nimmt an
 pa = (await adb.doc(`players/${uidA}`).get()).data()
 await rejects(call('createOffer', { give: { key: 'kristall', amount: 50000 }, want: { key: 'erz', amount: 1 } }), 'Verschenken abgelehnt', 'unrealistisch')

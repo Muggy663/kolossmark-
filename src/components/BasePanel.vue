@@ -30,7 +30,7 @@ import TipBox from './TipBox.vue'
 import { webglOk, notify3dFailed } from '../webgl'
 import { planetsNear, traitOf } from '../shared/planets'
 import { relicBuild, relicProd } from '../shared/relics'
-import { TAME_WINS, COLONY_MAX_LEVEL, colonySlots, colonyOutput, colonyTotal, colonyUpgradeCost, COLONY_MODULES, COLONY_MODULE_KEYS, COLONY_MODULE_MAX, colonyModuleCost, colonyModuleBlock, colonyModuleSum, type ColonyModuleKey } from '../shared/colonies'
+import { TAME_WINS, COLONY_MAX_LEVEL, colonySlots, colonyOutput, colonyTotal, colonyUpgradeCost, COLONY_MODULES, COLONY_MODULE_KEYS, COLONY_MODULE_MAX, colonyModuleCost, colonyModuleBlock, colonyModuleSum, COLONY_LAUNCH_LEVEL, type ColonyModuleKey } from '../shared/colonies'
 import { GOODS, GOOD_KEYS } from '../shared/frontier'
 import { kolossTier, buildingCap, BUILDING_UNLOCK } from '../shared/economy'
 // Hauptgebäude zuerst
@@ -333,6 +333,7 @@ watch(() => UNIT_KEYS.map(unitCount), (now, old) => {
         <li v-for="c in live.colonies" :key="c.id">
           <div class="head"><strong class="bname"><span class="bico">🐋</span>{{ c.name }}</strong><span class="lvl">Stufe {{ c.level }}<small> / {{ Math.min(COLONY_MAX_LEVEL, live.buildings.nervenzentrum + 2) }}</small></span></div>
           <p class="effect"><span class="now">+{{ fmt(colonyOutput(c).erz) }} Erz · +{{ fmt(colonyOutput(c).kristall) }} Kristall · +{{ fmt(colonyOutput(c).plasma) }} Plasma /h</span></p>
+          <p class="colhint">{{ c.level >= COLONY_LAUNCH_LEVEL ? '🚀 Brutbucht offen: Angriffe und Spionage können hier starten (Zielfenster → Start von).' : `🚀 Ab Kolonie-Stufe ${COLONY_LAUNCH_LEVEL} können Flotten von hier starten.` }}</p>
           <template v-if="c.level < Math.min(COLONY_MAX_LEVEL, live.buildings.nervenzentrum + 2)">
             <p class="effect"><span class="arrow">➜</span><span class="up">+{{ fmt(colonyOutput({ ...c, level: c.level + 1 }).erz) }} Erz/h</span></p>
             <div class="cost">
