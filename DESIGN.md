@@ -41,12 +41,13 @@ Relikte (`relics.ts`, Fragmente `frag:relikt:n`, `completeRelic`), Auktionen (`b
 15 Minispiele (`MINIGAMES`, `gameOfDay`), Flug beschleunigen (`speedUpFleet`, nicht gegen Spieler), Berichte löschen (`deleteReports`, `reportsCleanup` 48 h).
 
 ## Roadmap (Stand v0.13)
-1. ~~**Kolosse zähmen (Kolonien)**~~ – Grundversion in v0.14 (Produktion + Ausbau). Offen: eigene Gebäude/Flotten je Kolonie, Kolonie als Startpunkt. Plan: wilder Koloss nach 3 Siegen + „Zähmungskern“ (Urkern + 10 Splitter)
+1. ~~**Kolosse zähmen (Kolonien)**~~ – Grundversion in v0.14 (Produktion + Ausbau). Kolonie-Gebäude (v0.17). Offen: Kolonie als Startpunkt für Flotten. Plan: wilder Koloss nach 3 Siegen + „Zähmungskern“ (Urkern + 10 Splitter)
    übernehmen; `players/{uid}/colonies/{id}` mit eigenem PlayerState; Umschalter im Basisfenster; Anzahl durch Kolossherz-Rang begrenzt.
 2. ~~**Forschungs-Zweitplatz**~~ (v0.14), ~~**Ausrüstung**~~ (v0.16, equipment.ts) (Module: Panzerplatten, Triebwerke, Frachtnetze).
 3. ~~**Spielermarkt**~~ (v0.14) an den Stationen (Angebote, Gebühr an Nomaden, nur Rohstoffe und Güter).
 4. ~~**Bosse mit Stufen**~~ – Stufen + Beute nach Beteiligung (v0.16), drei Urkolosse: Brutmutter (solo), Vhaal, Sternfresser (v0.17).
 5. **Weitere Systeme** – Sprungtor, eigenes Seed, langsame Reise ganzer Herden.
+5b. ~~**Sternenfahrer-Technik**~~ (v0.18): sechs Technik-Gebäude (Replikator, Traktorstrahl, Warpkern, Subraum-Relais, Deflektorgitter, Holokammer), Forschungszweig Technik, Kapitel 4. Kosten neu austariert (Kristall/Erz).
 6. Weitere Minispiele (z. B. „Strömungsrennen“, Kristall-Puzzle) und tägliche Bestenliste der Splitterjagd.
 7. Saisons – erst nach Rückmeldung.
 Echtgeld: wenn überhaupt, nur Kosmetik oder Chronit-Pakete in Maßen – keine kaufbare Kampfkraft.

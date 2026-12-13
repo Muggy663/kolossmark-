@@ -1,0 +1,67 @@
+<script setup lang="ts">
+import { computed, ref } from 'vue'
+import { RESOURCE_KEYS, replicatorQuote, replicatorRate, replicatorMax, type PlayerState, type ResourceKey } from '../shared/economy'
+import { api, errMsg } from '../firebase'
+import { RES_LABEL, fmt } from '../format'
+import { toast } from '../toast'
+import { sfx } from '../sound'
+import { Boxes } from 'lucide-vue-next'
+
+const props = defineProps<{ live: PlayerState }>()
+const lv = computed(() => props.live.buildings.replikator ?? 0)
+const from = ref<ResourceKey>('kristall')
+const to = ref<ResourceKey>('erz')
+const amount = ref(1000)
+const max = computed(() => replicatorMax(lv.value))
+const amt = computed(() => Math.max(0, Math.min(max.value, Math.floor(amount.value || 0))))
+const got = computed(() => replicatorQuote(lv.value, props.live.genes, from.value, to.value, amt.value))
+const rate = computed(() => replicatorRate(lv.value, props.live.genes))
+const busy = ref(false)
+const error = ref('')
+function all() { amount.value = Math.min(max.value, Math.floor(props.live.res[from.value])) }
+async function run() {
+  busy.value = true; error.value = ''
+  try {
+    await api.replicate({ from: from.value, to: to.value, amount: amt.value })
+    sfx('build')
+    toast('🧊 Replikator', `${fmt(amt.value)} ${RES_LABEL[from.value]} → ${fmt(got.value)} ${RES_LABEL[to.value]}`, 'success', 3200)
+  } catch (e) { error.value = errMsg(e) } finally { busy.value = false }
+}
+</script>
+
+<template>
+  <section class="rep">
+    <h4><Boxes :size="15" /> Replikator <span v-if="lv">Stufe {{ lv }} · Kurs {{ Math.round(rate * 100) }} %</span></h4>
+    <p v-if="!lv" class="hint">Bau den Replikator (Sternenfahrer-Technik, ab Kolossherz 3, braucht Kristallsieb 5 und Genlabor 2).
+      Dann wandelst du Rohstoffe direkt an Bord um – ohne Station, aber mit Verlust.</p>
+    <template v-else>
+      <div class="row">
+        <select v-model="from"><option v-for="k in RESOURCE_KEYS" :key="k" :value="k">{{ RES_LABEL[k] }}</option></select>
+        <input v-model.number="amount" type="number" min="1" :max="max" />
+        <span class="arrow">→</span>
+        <select v-model="to"><option v-for="k in RESOURCE_KEYS" :key="k" :value="k">{{ RES_LABEL[k] }}</option></select>
+        <b class="got">{{ fmt(got) }}</b>
+      </div>
+      <small>Höchstens {{ fmt(max) }} je Vorgang · vorhanden {{ fmt(live.res[from]) }} · <a href="#" @click.prevent="all">alles</a>.
+        Fester Kurs nach Wert (Kristall 1,6 · Plasma 3 Erz), unabhängig von den Nomaden.</small>
+      <button class="go" :disabled="busy || from === to || got < 1 || live.res[from] < amt" @click="run">Replizieren</button>
+    </template>
+    <p v-if="error" class="err">{{ error }}</p>
+  </section>
+</template>
+
+<style scoped>
+.rep { display: grid; gap: 6px; padding: 10px; border-radius: 14px; border: 1px solid rgba(185,168,255,0.35);
+  background: linear-gradient(160deg, rgba(60,40,140,0.35), rgba(8,11,28,0.6)); }
+h4 { margin: 0; display: flex; align-items: center; gap: 6px; font-size: 13px; color: #d9cfff; }
+h4 span { margin-left: auto; font-weight: 400; font-size: 11px; color: var(--muted); }
+.hint { margin: 0; font-size: 12px; color: var(--muted); }
+.row { display: grid; grid-template-columns: minmax(86px, 1.2fr) minmax(0, 1fr) auto minmax(70px, 1fr) auto; gap: 4px; align-items: center; }
+.row select, .row input { background: #0d1430; color: #fff; border: 1px solid #3a4a8a; border-radius: 6px; padding: 4px; width: 100%; box-sizing: border-box; font-size: 12px; min-width: 0; }
+.arrow { opacity: 0.6; }
+.got { color: #b9a8ff; font-size: 13px; min-width: 40px; text-align: right; }
+small { font-size: 10px; color: var(--muted); } small a { color: #9fb4ff; }
+.go { width: 100%; padding: 7px !important; border-color: #b9a8ff !important; color: #d9cfff !important; }
+.err { color: #ff8a8a; margin: 0; font-size: 12px; }
+@media (max-width: 380px) { .row { grid-template-columns: 1fr 1fr; } .arrow { display: none; } }
+</style>

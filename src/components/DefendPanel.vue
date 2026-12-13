@@ -4,7 +4,7 @@ import { computed, reactive, ref } from 'vue'
 import { emptyShips, SHIP_KEYS, UNITS, fleetSpeed, type Ships } from '../shared/units'
 import { planFlight, DEFEND_HOURS } from '../shared/missions'
 import type { Colossus } from '../shared/world'
-import type { PlayerState } from '../shared/economy'
+import { warpSpeed, type PlayerState } from '../shared/economy'
 import { fleetSpeedMult } from '../shared/genome'
 import { herdSpeedMult } from '../shared/herds'
 import { equipSpeed } from '../shared/equipment'
@@ -30,7 +30,7 @@ const sel = computed<Ships>(() => {
   return s
 })
 const total = computed(() => rows.reduce((s, k) => s + sel.value[k], 0))
-const sMult = computed(() => fleetSpeedMult(props.live.genes, false) * herdSpeedMult(herdProjects.value) * relicSpeed(props.live.relics) * equipSpeed(props.live.equipment))
+const sMult = computed(() => fleetSpeedMult(props.live.genes, false) * herdSpeedMult(herdProjects.value) * relicSpeed(props.live.relics) * equipSpeed(props.live.equipment) * warpSpeed(props.live.buildings.warpkern))
 const speed = computed(() => Math.round(fleetSpeed(sel.value) * sMult.value))
 const plan = computed(() => total.value ? planFlight(props.home, props.target, sel.value, props.now, sMult.value) : null)
 function all() { for (const k of rows) pick[k] = props.live.ships[k] }

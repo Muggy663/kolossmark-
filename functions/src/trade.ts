@@ -1,7 +1,7 @@
 // Handel mit den Nomaden an den Stationen.
 import { FieldValue } from 'firebase-admin/firestore'
 import { onCall, HttpsError } from 'firebase-functions/v2/https'
-import { RESOURCE_KEYS, type ResourceKey } from '../../src/shared/economy'
+import { RESOURCE_KEYS, replicate as replicateState, type ResourceKey } from '../../src/shared/economy'
 import { GOOD_KEYS, TRADE_KEYS, BAZAAR_RANGE, tradeQuote, type GoodKey, type TradeKey } from '../../src/shared/frontier'
 import { colossusPos, dist } from '../../src/shared/world'
 import { bumpDaily, dayOf } from '../../src/shared/daily'
@@ -37,4 +37,23 @@ export const trade = onCall(async (req) => {
     tx.update(playerRef(uid), { ...(written = stateFields(state)), daily: bumpDaily(doc.daily, now, 'trades'), 'stats.trades': FieldValue.increment(1) })
   })
   return { ok: true, got, state: written }
+})
+/** Replikator: Rohstoffe an Bord umwandeln (fester Kurs nach Wert, Verlust je nach Stufe). */
+export const replicate = onCall(async (req) => {
+  const uid = requireAuth(req)
+  const from = String(req.data?.from ?? '') as ResourceKey
+  const to = String(req.data?.to ?? '') as ResourceKey
+  const amount = Number(req.data?.amount)
+  if (!RESOURCE_KEYS.includes(from) || !RESOURCE_KEYS.includes(to)) throw new HttpsError('invalid-argument', 'Ungültiger Rohstoff.')
+  let written: ReturnType<typeof stateFields> | null = null
+  await db.runTransaction(async (tx) => {
+    const { state } = await loadPlayer(tx, uid, Date.now(), req)
+    const r = replicateState(state, from, to, amount)
+    if (r === 'level') throw new HttpsError('failed-precondition', 'Du brauchst zuerst einen Replikator.')
+    if (r === 'same') throw new HttpsError('invalid-argument', 'Wähle zwei verschiedene Rohstoffe.')
+    if (r === 'amount') throw new HttpsError('invalid-argument', `Ungültige Menge (höchstens ${(state.buildings.replikator ?? 0) * 5000} je Vorgang).`)
+    if (r === 'resources') throw new HttpsError('failed-precondition', 'Davon hast du nicht genug.')
+    tx.update(playerRef(uid), (written = stateFields(r)))
+  })
+  return { ok: true, state: written }
 })

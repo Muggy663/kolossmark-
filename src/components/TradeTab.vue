@@ -12,6 +12,7 @@ import { fmt } from '../format'
 import { toast } from '../toast'
 import MarketPanel from './MarketPanel.vue'
 import RelicPanel from './RelicPanel.vue'
+import ReplicatorPanel from './ReplicatorPanel.vue'
 
 const props = defineProps<{ live: PlayerState; colossus: Colossus; now: number }>()
 const { stations } = generateSystem(WORLD_SEED)
@@ -87,6 +88,7 @@ const trend = (k: TradeKey) => { const f = stationFactor(stationId.value, k, day
     </div>
     <button class="go" :disabled="busy || quote < 1 || from === to || have(from) < amount" @click="doTrade">⚖ Handeln</button>
     <p v-if="error" class="err">{{ error }}</p>
+    <ReplicatorPanel :live="live" />
     <RelicPanel :live="live" />
     <MarketPanel :live="live" :now="now" />
   </div>

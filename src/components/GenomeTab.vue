@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { GENES, BRANCHES, geneCost, geneTime, geneCap, geneUnlocked, type GeneKey, type BranchKey } from '../shared/genome'
-import { RESOURCE_KEYS, WORLD_SPEED, speedCost, refundShare, hasLab2, LAB2_COST, type PlayerState } from '../shared/economy'
+import { relayResearch, RESOURCE_KEYS, WORLD_SPEED, speedCost, refundShare, hasLab2, LAB2_COST, type PlayerState } from '../shared/economy'
 import QueueActions from './QueueActions.vue'
 import TipBox from './TipBox.vue'
 import { api, errMsg } from '../firebase'
@@ -35,7 +35,7 @@ async function buyLab() {
 const progress = computed(() => {
   const r = props.live.research
   if (!r) return 0
-  const total = geneTime(r.gene, r.level, lab.value, WORLD_SPEED)
+  const total = geneTime(r.gene, r.level, lab.value, WORLD_SPEED) * relayResearch(props.live.buildings.subraum)
   return Math.max(0, Math.min(1, 1 - (r.finishAt - props.now) / total))
 })
 </script>
@@ -93,7 +93,7 @@ const progress = computed(() => {
               {{ RES_LABEL[k] }} {{ fmt(geneCost(g, live.genes[g] + 1)[k]) }}
             </span>
           </template>
-          <span>⏱ {{ fmtDur(geneTime(g, live.genes[g] + 1, Math.max(1, lab), WORLD_SPEED)) }}</span>
+          <span>⏱ {{ fmtDur(geneTime(g, live.genes[g] + 1, Math.max(1, lab), WORLD_SPEED) * relayResearch(live.buildings.subraum)) }}</span>
         </div>
         <button :disabled="busy || !geneUnlocked(g, live.genes) || !canResearch(g) || !lab || live.genes[g] >= geneCap(g, lab) || !canAfford(g)" @click="go(g)">
           {{ !geneUnlocked(g, live.genes) ? 'Gesperrt' : live.genes[g] >= GENES[g].maxLevel ? 'Voll entwickelt'
@@ -146,7 +146,7 @@ h4 { font-family: var(--display); }
 .glist li strong { font-family: var(--display); font-weight: 600; }
 .glist button { border-radius: 10px; padding: 7px; font-weight: 600; }
 .glist button:not(:disabled) { background: linear-gradient(100deg, rgba(127,227,255,0.22), rgba(169,155,255,0.22) 55%, rgba(255,155,230,0.2)); border-color: rgba(170,200,255,0.55); }.glist li { --acc: #7dffb0; }
-.branches { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; margin: 6px 0; }
+.branches { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; margin: 6px 0; }
 .branches button { display: grid; justify-items: center; gap: 1px; padding: 6px 2px; border-radius: 11px; font-size: 10.5px; background: rgba(20,26,60,0.5); }
 .branches button.on { border-color: var(--mint); color: #fff; background: linear-gradient(160deg, rgba(125,255,176,0.22), rgba(20,26,60,0.6)); box-shadow: 0 0 14px rgba(125,255,176,0.2); }
 .branches .bi { font-size: 16px; } .branches small { color: var(--mint); font-size: 10px; }

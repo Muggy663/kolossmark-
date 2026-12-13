@@ -635,6 +635,16 @@ await call('upgradeColonyModule', { id: wild0.id, module: 'erzader' })
 const colM = (await adb.doc(`players/${uidA}`).get()).data().colonies[0]
 ok(colM.modules?.erzader === 2, 'Kolonie-Gebäude Erzader-Bohrer auf Stufe 2')
 await rejects(call('upgradeColonyModule', { id: wild0.id, module: 'kristallgarten' }), 'Kolonie-Bauplätze begrenzt durch Kolonie-Stufe', 'Bauplätze')
+// Replikator (Sternenfahrer-Technik)
+const resBeforeRep = (await adb.doc(`players/${uidA}`).get()).data().res
+await adb.doc(`players/${uidA}`).update({ 'buildings.replikator': 0, res: { erz: 1000, kristall: 20000, plasma: 1000 }, lastUpdate: Date.now() })
+await rejects(call('replicate', { from: 'kristall', to: 'erz', amount: 1000 }), 'Replikator nötig', 'Replikator')
+await adb.doc(`players/${uidA}`).update({ 'buildings.replikator': 2 })
+await rejects(call('replicate', { from: 'kristall', to: 'erz', amount: 999999 }), 'Replikator-Menge begrenzt', 'Menge')
+await call('replicate', { from: 'kristall', to: 'erz', amount: 2000 })
+const repA = (await adb.doc(`players/${uidA}`).get()).data()
+ok(repA.res.kristall < 18100 && repA.res.erz > 2900, `Replikator: 2.000 Kristall → ${Math.round(repA.res.erz - 1000)} Erz`)
+await adb.doc(`players/${uidA}`).update({ res: resBeforeRep, lastUpdate: Date.now() })
 // Spielermarkt: A bietet Erz gegen Kristall, B nimmt an
 pa = (await adb.doc(`players/${uidA}`).get()).data()
 await rejects(call('createOffer', { give: { key: 'kristall', amount: 50000 }, want: { key: 'erz', amount: 1 } }), 'Verschenken abgelehnt', 'unrealistisch')

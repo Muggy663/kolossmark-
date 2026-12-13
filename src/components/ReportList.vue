@@ -9,7 +9,7 @@ import { GOODS, GOOD_KEYS } from '../shared/frontier'
 import { UNITS, SHIP_KEYS } from '../shared/units'
 import { BUILDINGS } from '../shared/economy'
 import { GENES } from '../shared/genome'
-import { fmt, fmtClock } from '../format'
+import { fmt, fmtClock, stardate } from '../format'
 
 const props = defineProps<{ reports: Report[]; myName: string }>()
 defineEmits<{ open: [r: Report] }>()
@@ -51,7 +51,7 @@ const levelHint = ['', 'Nur Rohstoffe sichtbar. Die Abwehr siehst du ab 3 Drohne
 
 <template>
   <div>
-    <div v-if="visible.length" class="rtools"><span>Berichte werden nach 48 h automatisch gelöscht.</span><button class="delall" :disabled="!!deleting" @click="delAll">{{ confirmAll ? 'Wirklich alle löschen?' : 'Alle löschen' }}</button></div>
+    <div v-if="visible.length" class="rtools"><span>📓 Logbuch · Sternzeit {{ stardate(Date.now()) }}. Berichte werden nach 48 h automatisch gelöscht.</span><button class="delall" :disabled="!!deleting" @click="delAll">{{ confirmAll ? 'Wirklich alle löschen?' : 'Alle löschen' }}</button></div>
     <p v-if="!visible.length" class="empty">Noch keine Berichte.</p>
     <ul class="rlist">
       <li v-for="r in visible" :key="r.id" :class="kind(r)" @click="kind(r) === 'battle' && $emit('open', r)">
@@ -60,7 +60,7 @@ const levelHint = ['', 'Nur Rohstoffe sichtbar. Die Abwehr siehst du ab 3 Drohne
         <template v-if="kind(r) === 'battle'">
           <div class="head">
             <span :class="['res', outcome(r).cls]">{{ r.pirates ? '☠ ' : '⚔ ' }}{{ outcome(r).text }}</span>
-            <span class="time">{{ fmtClock(r.createdAt) }}</span>
+            <span class="time" :title="`Sternzeit ${stardate(r.createdAt)}`">{{ fmtClock(r.createdAt) }}</span>
           </div>
           <div>{{ r.attackerName }} → {{ r.defenderName }}</div>
           <div v-if="r.loot.erz + r.loot.kristall + r.loot.plasma > 0" class="loot">
@@ -79,7 +79,7 @@ const levelHint = ['', 'Nur Rohstoffe sichtbar. Die Abwehr siehst du ab 3 Drohne
 
         <!-- Spionage -->
         <template v-else-if="kind(r) === 'scout'">
-          <div class="head"><span class="res scout">🛰 Spionage · {{ levelText[r.intel?.level ?? 0] }}</span><span class="time">{{ fmtClock(r.createdAt) }}</span></div>
+          <div class="head"><span class="res scout">🛰 Spionage · {{ levelText[r.intel?.level ?? 0] }}</span><span class="time" :title="`Sternzeit ${stardate(r.createdAt)}`">{{ fmtClock(r.createdAt) }}</span></div>
           <div>{{ r.defenderName }} <small>({{ r.scouts }} Drohnen)</small></div>
           <template v-if="r.intel && r.intel.level > 0">
             <div v-if="r.intel.res" class="row">💰 {{ fmt(r.intel.res.erz) }} Erz · {{ fmt(r.intel.res.kristall) }} Kristall · {{ fmt(r.intel.res.plasma) }} Plasma</div>
@@ -96,14 +96,14 @@ const levelHint = ['', 'Nur Rohstoffe sichtbar. Die Abwehr siehst du ab 3 Drohne
 
         <!-- Ausspioniert worden -->
         <template v-else-if="kind(r) === 'scouted'">
-          <div class="head"><span class="res warnx">👁 Spionage entdeckt</span><span class="time">{{ fmtClock(r.createdAt) }}</span></div>
+          <div class="head"><span class="res warnx">👁 Spionage entdeckt</span><span class="time" :title="`Sternzeit ${stardate(r.createdAt)}`">{{ fmtClock(r.createdAt) }}</span></div>
           <div>{{ r.attackerName }} hat {{ r.scouts }} Drohnen geschickt{{ r.caught ? ' – abgefangen!' : '.' }}</div>
           <div class="hintsm">Eigene Späherdrohnen daheim stören fremde Spionage.</div>
         </template>
 
         <!-- Marktverkauf -->
         <template v-else-if="kind(r) === 'market'">
-          <div class="head"><span class="res mkt">⚖ {{ r.text ? 'Spielermarkt' : 'Verkauft auf dem Markt' }}</span><span class="time">{{ fmtClock(r.createdAt) }}</span></div>
+          <div class="head"><span class="res mkt">⚖ {{ r.text ? 'Spielermarkt' : 'Verkauft auf dem Markt' }}</span><span class="time" :title="`Sternzeit ${stardate(r.createdAt)}`">{{ fmtClock(r.createdAt) }}</span></div>
           <div v-if="r.text">{{ r.text }}</div>
           <template v-else>
           <div>{{ r.attackerName }} hat dein Angebot angenommen: {{ fmt(r.give?.amount ?? 0) }} {{ keyName(r.give?.key) }} gegen {{ fmt(r.want?.amount ?? 0) }} {{ keyName(r.want?.key) }}.</div>
@@ -111,12 +111,12 @@ const levelHint = ['', 'Nur Rohstoffe sichtbar. Die Abwehr siehst du ab 3 Drohne
           </template>
         </template>
         <template v-else-if="kind(r) === 'blocked'">
-          <div class="head"><span class="res warnx">⛔ Angriff abgebrochen</span><span class="time">{{ fmtClock(r.createdAt) }}</span></div>
+          <div class="head"><span class="res warnx">⛔ Angriff abgebrochen</span><span class="time" :title="`Sternzeit ${stardate(r.createdAt)}`">{{ fmtClock(r.createdAt) }}</span></div>
           <div>{{ r.defenderName }}: {{ r.text }}</div>
         </template>
         <!-- Expedition -->
         <template v-else>
-          <div class="head"><span class="res exp">🌌 Expedition ({{ r.hours }} h)</span><span class="time">{{ fmtClock(r.createdAt) }}</span></div>
+          <div class="head"><span class="res exp">🌌 Expedition ({{ r.hours }} h)</span><span class="time" :title="`Sternzeit ${stardate(r.createdAt)}`">{{ fmtClock(r.createdAt) }}</span></div>
           <div class="story">{{ r.text }}</div>
           <div v-if="r.outcome?.kind === 'res'" class="loot">+{{ fmt(r.outcome.res.erz) }} Erz · +{{ fmt(r.outcome.res.kristall) }} Kristall · +{{ fmt(r.outcome.res.plasma) }} Plasma</div>
           <div v-if="r.outcome?.kind === 'goods'" class="goods">{{ goodsText(r.outcome.goods) }}</div>

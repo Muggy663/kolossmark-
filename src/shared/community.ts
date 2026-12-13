@@ -52,6 +52,19 @@ export interface ChangelogEntry { version: string; date: string; items: string[]
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.18.0', date: '2026-12-14',
+    items: [
+      '🖖 Kapitel 4 „Das Wrack der Sternenfahrer“: Im Kristallschleier treibt ein verlassener Forschungskreuzer – seine Technik lässt sich bergen',
+      '🏗 Sechs neue Gebäude, nach und nach freigeschaltet: Replikator (Herz 3), Traktorstrahl und Warpkern (Herz 4), Subraum-Relais und Deflektorgitter (Herz 5), Holokammer (Herz 6). Jedes braucht bestimmte Stufen anderer Gebäude',
+      '🧊 Replikator im Tab Handel: Rohstoffe direkt an Bord umwandeln, fester Kurs 63–90 %',
+      '🛡 Deflektorgitter schützt bis zu 40 % deiner Vorräte vor Plünderung',
+      '🌀 Neuer Forschungszweig Technik: Warpfeldtheorie, Phaserbündelung, Schildharmonik, Replikatormatrix, Traktorfokus und Meistergen Transwarp',
+      '⚖ Weniger Kristallüberschuss: Gebäude kosten jetzt mehr Kristall und weniger Erz (Frachtgewölbe z. B. 650 Erz + 380 Kristall statt 1.000 Erz)',
+      '🐋 Einzelgänger willkommen: „Dein Weg“ (Herde oder 3 Raubzüge), „Das Herz des Giganten“ geht mit der Brutmutter auch allein, „Gleichklang oder eigener Takt“ (Spende oder 8 Raubzüge)',
+      '📓 Logbuch mit Sternzeit in den Berichten',
+    ],
+  },
+  {
     version: '0.17.0', date: '2026-12-13',
     items: [
       '🔥 Drei Uralte im System: Brutmutter Ysra (klein, auch allein angreifbar ab Kolossherz 2, erwacht nach 6 h), Urkoloss Vhaal (Herden, 12 h) und Sternfresser Kor’thal (riesig, Herden ab Kolossherz 6, 24 h)',

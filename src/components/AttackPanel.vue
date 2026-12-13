@@ -3,7 +3,7 @@ import { computed, reactive, ref } from 'vue'
 import { emptyShips, SHIP_KEYS, UNITS, fleetCargo, fleetSpeed, type Ships, type ShipKey } from '../shared/units'
 import { planFlight, wildDefense } from '../shared/missions'
 import type { Colossus } from '../shared/world'
-import type { PlayerState } from '../shared/economy'
+import { warpSpeed, type PlayerState } from '../shared/economy'
 import { fleetSpeedMult } from '../shared/genome'
 import { BOSSES, isBossId, bossHealth, bossReward, isBossAlive, type BossState, type BossId } from '../shared/boss'
 import { estimateWin, type ScoutIntel } from '../shared/frontier'
@@ -52,7 +52,7 @@ const sel = computed<Ships>(() => {
   return s
 })
 const total = computed(() => SHIP_KEYS.reduce((s, k) => s + sel.value[k], 0))
-const sMult = computed(() => fleetSpeedMult(props.live.genes, mode.value === 'scout') * herdSpeedMult(herdProjects.value) * relicSpeed(props.live.relics) * equipSpeed(props.live.equipment))
+const sMult = computed(() => fleetSpeedMult(props.live.genes, mode.value === 'scout') * herdSpeedMult(herdProjects.value) * relicSpeed(props.live.relics) * equipSpeed(props.live.equipment) * warpSpeed(props.live.buildings.warpkern))
 const speed = computed(() => Math.round(fleetSpeed(sel.value) * sMult.value))
 const plan = computed(() => total.value ? planFlight(props.home, props.target, sel.value, props.now, sMult.value) : null)
 

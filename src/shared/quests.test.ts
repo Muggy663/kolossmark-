@@ -38,6 +38,10 @@ describe('Missionen', () => {
     expect(isDone(raid, c)).toBe(true)
     c.inHerd = true
     expect(isDone(QUESTS.find((q) => q.id === 'e9')!, c)).toBe(true)
+    c.inHerd = false
+    expect(isDone(QUESTS.find((q) => q.id === 'e9')!, c)).toBe(false)
+    c.stats.raidsWon = 3
+    expect(isDone(QUESTS.find((q) => q.id === 'e9')!, c)).toBe(true)
   })
 
   it('Belohnungstext', () => {

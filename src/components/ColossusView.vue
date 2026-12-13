@@ -3,7 +3,7 @@
 // Biolumineszenz unter der Haut, Hologramm-Baustellen mit Fortschrittsring.
 // Antippen eines Gebäudes wählt es in der Bauliste aus.
 import { onBeforeUnmount, onMounted, ref } from 'vue'
-import { buildTime, BUILDINGS, type BuildingKey, type PlayerState } from '../shared/economy'
+import { TECH_BUILDINGS, buildTime, BUILDINGS, type BuildingKey, type PlayerState } from '../shared/economy'
 
 const props = defineProps<{ live: PlayerState; hue: number; now: number; storm?: boolean }>()
 const emit = defineEmits<{ pick: [b: BuildingKey] }>()
@@ -25,10 +25,17 @@ const picked = { b: null as BuildingKey | null, t: 0 }
 // Bauplätze entlang des Rückens (Anteil der Breite) und Leuchtfarbe je Gebäude
 const SLOTS: Record<BuildingKey, number> = {
   lager: 0.09, erzbohrer: 0.185, kristallsieb: 0.28, genlabor: 0.375, nervenzentrum: 0.47, heilnest: 0.565, plasmazapfer: 0.66, werft: 0.755, sonar: 0.85,
+  // Sternenfahrer-Technik: hintere Reihe zwischen den Bauplätzen, erscheint erst nach dem Bau
+  traktor: 0.1375, replikator: 0.2325, deflektor: 0.3275, subraum: 0.4225, warpkern: 0.6125, holokammer: 0.7075,
 }
+const isTech = (b: BuildingKey) => TECH_BUILDINGS.includes(b)
+/** Sichtbare Bauplätze: alle Grundgebäude, Technik nur wenn gebaut oder im Bau. */
+const visibleSlots = (): BuildingKey[] => (Object.keys(SLOTS) as BuildingKey[]).filter((b) => !isTech(b) || (props.live.buildings[b] ?? 0) > 0 || props.live.queue?.building === b || props.live.queue2?.building === b)
+const TECH_LIFT = 9, TECH_SCALE = 0.8
 const ACCENT: Record<BuildingKey, string> = {
   erzbohrer: '#ffb36a', kristallsieb: '#7fe3ff', plasmazapfer: '#ff8ae0', lager: '#9fb4ff',
   nervenzentrum: '#ffd76a', genlabor: '#7dffb0', heilnest: '#8dffcf', werft: '#a6f0ff', sonar: '#ffe39a',
+  replikator: '#b9a8ff', traktor: '#6affd8', warpkern: '#5ab8ff', subraum: '#c6ff7a', deflektor: '#8f9bff', holokammer: '#ffcf5a',
 }
 
 /** Oberkante des Rückens. Kopf rechts, Schwanz links. */
@@ -190,6 +197,98 @@ function drawModule(ctx: CanvasRenderingContext2D, b: BuildingKey, level: number
           ctx.strokeStyle = `rgba(255,227,154,${0.6 * (1 - k)})`
           ctx.beginPath(); ctx.arc(0, -14, 4 + k * 18, -Math.PI * 0.85, -Math.PI * 0.15); ctx.stroke()
         }
+      }
+      break
+    }
+    case 'replikator': {
+      ctx.fillStyle = holo ? 'rgba(127,227,255,0.12)' : glass(ctx, c, -22, 0)
+      rr(ctx, -8, -22, 16, 22, 3); ctx.fill(); ctx.stroke()
+      if (!holo) {
+        ctx.fillStyle = 'rgba(10,8,30,0.85)'; rr(ctx, -5, -18, 10, 12, 2); ctx.fill()
+        // Funkeln der Rematerialisierung
+        for (let i = 0; i < 7; i++) {
+          const k = (t / 520 + i / 7) % 1
+          ctx.fillStyle = `rgba(230,220,255,${1 - k})`; ctx.fillRect(-4 + ((i * 37) % 8), -7 - k * 10, 1, 1.6)
+        }
+        ctx.shadowColor = c; ctx.shadowBlur = 8; ctx.fillStyle = c; ctx.fillRect(-5, -6.5, 10, 1.2); ctx.shadowBlur = 0
+      }
+      break
+    }
+    case 'warpkern': {
+      ctx.fillStyle = holo ? 'rgba(127,227,255,0.12)' : 'rgba(40,90,160,0.28)'
+      rr(ctx, -4.5, -38, 9, 38, 3); ctx.fill(); ctx.stroke()
+      if (!holo) {
+        // Pulsierende Kernsegmente laufen nach oben
+        for (let i = 0; i < 7; i++) {
+          const p = 0.5 + 0.5 * Math.sin(t / 170 - i * 0.9)
+          ctx.fillStyle = `rgba(120,200,255,${0.3 + p * 0.7})`; ctx.shadowColor = c; ctx.shadowBlur = 4 + p * 8
+          ctx.fillRect(-3.5, -6 - i * 5, 7, 2.6)
+        }
+        const p = 0.5 + 0.5 * Math.sin(t / 170)
+        ctx.fillStyle = `rgba(210,240,255,${0.5 + p * 0.5})`; ctx.beginPath(); ctx.ellipse(0, -20, 7, 2.2, 0, 0, Math.PI * 2); ctx.fill()
+        ctx.shadowBlur = 0
+      }
+      break
+    }
+    case 'traktor': {
+      ctx.fillStyle = holo ? 'rgba(127,227,255,0.12)' : glass(ctx, c, -14, 0)
+      ctx.beginPath(); ctx.moveTo(-3, 0); ctx.lineTo(-2, -12); ctx.lineTo(2, -12); ctx.lineTo(3, 0); ctx.closePath(); ctx.fill(); ctx.stroke()
+      ctx.beginPath(); ctx.ellipse(0, -13, 6.5, 2.2, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke()
+      if (!holo) {
+        const g = ctx.createLinearGradient(0, -13, 0, -42); g.addColorStop(0, c + '88'); g.addColorStop(1, 'transparent')
+        ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(-5, -13); ctx.lineTo(-12, -42); ctx.lineTo(12, -42); ctx.lineTo(5, -13); ctx.closePath(); ctx.fill()
+        // Beute wird hereingezogen
+        for (let i = 0; i < 4; i++) {
+          const k = (t / 900 + i / 4) % 1
+          ctx.fillStyle = `rgba(220,255,245,${k})`; ctx.beginPath(); ctx.arc(Math.sin(i * 2.1) * 9 * (1 - k), -42 + k * 28, 1.2, 0, Math.PI * 2); ctx.fill()
+        }
+      }
+      break
+    }
+    case 'subraum': {
+      ctx.lineWidth = 1.2
+      ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(0, -34); ctx.stroke()
+      for (const [y, w] of [[-12, 8], [-20, 6], [-27, 4]] as const) { ctx.beginPath(); ctx.moveTo(-w, y); ctx.lineTo(w, y); ctx.stroke() }
+      if (!holo) {
+        const blink = Math.sin(t / 260) > 0.3
+        ctx.fillStyle = blink ? '#fff' : c; ctx.shadowColor = c; ctx.shadowBlur = blink ? 12 : 4
+        ctx.beginPath(); ctx.arc(0, -35, 1.8, 0, Math.PI * 2); ctx.fill(); ctx.shadowBlur = 0
+        for (let i = 0; i < 2; i++) {
+          const k = (t / 1600 + i / 2) % 1
+          ctx.strokeStyle = `rgba(198,255,122,${0.6 * (1 - k)})`
+          ctx.beginPath(); ctx.arc(0, -35, 3 + k * 14, -Math.PI * 0.2, Math.PI * 0.2); ctx.stroke()
+          ctx.beginPath(); ctx.arc(0, -35, 3 + k * 14, Math.PI * 0.8, Math.PI * 1.2); ctx.stroke()
+        }
+      }
+      break
+    }
+    case 'deflektor': {
+      const p = 0.5 + 0.5 * Math.sin(t / 800)
+      ctx.fillStyle = holo ? 'rgba(127,227,255,0.1)' : `rgba(143,155,255,${0.12 + p * 0.12})`
+      ctx.beginPath(); ctx.arc(0, 0, 13, Math.PI, 0); ctx.closePath(); ctx.fill(); ctx.stroke()
+      if (!holo) {
+        // Sechseck-Schimmer auf dem Schirm
+        ctx.strokeStyle = `rgba(200,210,255,${0.25 + p * 0.4})`
+        for (let i = 0; i < 5; i++) {
+          const a = Math.PI + (i + 0.5) * (Math.PI / 5), hx = Math.cos(a) * 8, hy = Math.sin(a) * 8
+          ctx.beginPath(); for (let k = 0; k < 6; k++) { const b2 = (k / 6) * Math.PI * 2; ctx.lineTo(hx + Math.cos(b2) * 2.2, hy + Math.sin(b2) * 2.2) } ctx.closePath(); ctx.stroke()
+        }
+        ctx.fillStyle = c; ctx.shadowColor = c; ctx.shadowBlur = 8; ctx.beginPath(); ctx.arc(0, -2, 2, 0, Math.PI * 2); ctx.fill(); ctx.shadowBlur = 0
+      }
+      break
+    }
+    case 'holokammer': {
+      ctx.fillStyle = holo ? 'rgba(127,227,255,0.1)' : 'rgba(12,10,4,0.9)'
+      rr(ctx, -10, -20, 20, 20, 2); ctx.fill(); ctx.stroke()
+      if (!holo) {
+        // Leuchtendes Gitter wie in jeder Simulationskammer
+        ctx.save(); rr(ctx, -10, -20, 20, 20, 2); ctx.clip()
+        const p = 0.4 + 0.3 * Math.sin(t / 900)
+        ctx.strokeStyle = `rgba(255,207,90,${p})`; ctx.lineWidth = 0.7
+        for (let i = -8; i <= 8; i += 4) { ctx.beginPath(); ctx.moveTo(i, -20); ctx.lineTo(i, 0); ctx.stroke() }
+        for (let j = -16; j <= 0; j += 4) { ctx.beginPath(); ctx.moveTo(-10, j); ctx.lineTo(10, j); ctx.stroke() }
+        ctx.restore()
+        ctx.fillStyle = c; ctx.shadowColor = c; ctx.shadowBlur = 6; ctx.fillRect(-2.5, -9, 5, 9); ctx.shadowBlur = 0
       }
       break
     }
@@ -402,8 +501,9 @@ function frame() {
   }
 
   // Gebäude
-  for (const b of Object.keys(SLOTS) as BuildingKey[]) {
-    const x = SLOTS[b] * W, base = backY(x, t) + 1
+  const order = visibleSlots().sort((a, b) => Number(isTech(b)) - Number(isTech(a)))
+  for (const b of order) {
+    const x = SLOTS[b] * W, base = backY(x, t) + 1 - (isTech(b) ? TECH_LIFT : 0)
     const q = s.queue?.building === b ? s.queue : s.queue2?.building === b ? s.queue2 : null
     const inQueue = !!q
     let progress = 0
@@ -411,7 +511,11 @@ function frame() {
       const total = q.startAt ? q.finishAt - q.startAt : buildTime(q.building, q.level, s.buildings.nervenzentrum, s.genes)
       progress = Math.max(0.03, Math.min(1, 1 - (q.finishAt - props.now) / total))
     }
-    drawBuilding(ctx, b, s.buildings[b] ?? 0, x, base, t, inQueue, progress)
+    if (isTech(b)) {
+      ctx.save(); ctx.translate(x, base); ctx.scale(TECH_SCALE, TECH_SCALE)
+      drawBuilding(ctx, b, s.buildings[b] ?? 0, 0, 0, t, inQueue, progress)
+      ctx.restore()
+    } else drawBuilding(ctx, b, s.buildings[b] ?? 0, x, base, t, inQueue, progress)
   }
 
   // Name des Gebäudes unter dem Finger/Mauszeiger
@@ -479,12 +583,14 @@ function slotAt(e: PointerEvent): BuildingKey | null {
   if (!el) return null
   const r = el.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top
   let best: BuildingKey | null = null, bd = 1e9
-  for (const b of Object.keys(SLOTS) as BuildingKey[]) {
-    const d = Math.abs(SLOTS[b] * W - x)
+  for (const b of visibleSlots()) {
+    const by0 = backY(SLOTS[b] * W, performance.now()) - (isTech(b) ? TECH_LIFT : 0)
+    // Höhe mitwerten, damit vordere und hintere Reihe unterscheidbar sind
+    const d = Math.abs(SLOTS[b] * W - x) + Math.abs(y - (by0 - 16)) * 0.25
     if (d < bd) { bd = d; best = b }
   }
   const by = best ? backY(SLOTS[best] * W, performance.now()) : 0
-  return bd < W * 0.055 && y > by - 60 && y < by + 14 ? best : null
+  return bd < W * 0.07 && y > by - 60 && y < by + 14 ? best : null
 }
 function onMove(e: PointerEvent) {
   if (e.pointerType !== 'mouse') return

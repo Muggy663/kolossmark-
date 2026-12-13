@@ -14,7 +14,7 @@ import { onSchedule } from 'firebase-functions/v2/scheduler'
 import { setGlobalOptions } from 'firebase-functions/v2'
 import * as logger from 'firebase-functions/logger'
 import { makePlayerColossus, colossusPos, dist, HOUR, WORLD_SEED, type Colossus, type Vec } from '../../src/shared/world'
-import {
+import { warpSpeed, tractorCargo, deflectorShare,
   newPlayerState, startBuild, orderUnits, startResearch, BUILDING_KEYS, RESOURCE_KEYS, resolve, isOverloaded,
   cancelBuild, cancelResearch, cancelUnits, speedUp, speedCost, repairedShips, buySlot2, SLOT2_COST, buyLab2, LAB2_COST, sonarRange, chronitCost, enqueueBuild, dequeueBuild, missingRequirement, BUILDINGS, type SpeedKind,
   type BuildingKey, type PlayerState, type Resources,
@@ -346,10 +346,10 @@ export const launchFleet = onCall(async (req) => {
       if (ships[k] > state.ships[k]) throw new HttpsError('failed-precondition', `Nicht genug ${UNITS[k].name}.`)
     }
     const droneOnly = SHIP_KEYS.every((k) => k === 'spaeher' || !ships[k])
-    const sMult = fleetSpeedMult(state.genes, droneOnly) * herdSpeedMult(herd?.projects) * relicSpeed(state.relics) * equipSpeed(state.equipment)
+    const sMult = fleetSpeedMult(state.genes, droneOnly) * herdSpeedMult(herd?.projects) * relicSpeed(state.relics) * equipSpeed(state.equipment) * warpSpeed(state.buildings.warpkern)
     const base = {
       owner: uid, ownerName: doc.name, ownerHerd: doc.herdId ?? null, ships, speedMult: sMult,
-      hullMult: hullMult(state.genes) * relicHull(state.relics) * equipHull(state.equipment), attackMult: attackMult(state.genes) * equipAttack(state.equipment), shieldMult: shieldMult(state.genes), cargoMult: cargoMult(state.genes) * equipCargo(state.equipment), launchAt: now, status: 'outbound' as const,
+      hullMult: hullMult(state.genes) * relicHull(state.relics) * equipHull(state.equipment), attackMult: attackMult(state.genes) * equipAttack(state.equipment), shieldMult: shieldMult(state.genes), cargoMult: cargoMult(state.genes) * equipCargo(state.equipment) * tractorCargo(state.buildings.traktor), launchAt: now, status: 'outbound' as const,
       returnAt: null, loot: null, reportId: null, mission,
     }
     let fleet: FleetDoc
@@ -779,7 +779,9 @@ async function processFleet(fleetId: string) {
       const ownArmy = armyOf(d.state)
       defenderArmy = { ...ownArmy }
       for (const g of guards) for (const k of SHIP_KEYS) if (g.f.ships[k]) defenderArmy[k] = (defenderArmy[k] ?? 0) + g.f.ships[k]
-      defenderRes = d.state.res
+      // Deflektorgitter: ein Teil der Vorräte ist vor Plünderung geschützt
+      const guard = 1 - deflectorShare(d.state.buildings.deflektor)
+      defenderRes = { erz: d.state.res.erz * guard, kristall: d.state.res.kristall * guard, plasma: d.state.res.plasma * guard }
       defenderHull = hullMult(d.state.genes) * relicHull(d.state.relics) * equipHull(d.state.equipment)
       defenderAttack = attackMult(d.state.genes) * equipAttack(d.state.equipment)
       defenderShield = shieldMult(d.state.genes)

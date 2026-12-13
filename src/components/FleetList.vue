@@ -9,7 +9,7 @@ import { fleetSpeedMult } from '../shared/genome'
 import { herdSpeedMult } from '../shared/herds'
 import { herdProjects } from '../away'
 import { fmtClock } from '../format'
-import { chronitCost } from '../shared/economy'
+import { warpSpeed, chronitCost } from '../shared/economy'
 import { api, errMsg } from '../firebase'
 import { sfx } from '../sound'
 import { fmt, fmtDur } from '../format'
@@ -75,7 +75,7 @@ const expShips = computed<Ships>(() => {
 const expPlan = computed(() => {
   if (!SK.some((k) => expShips.value[k])) return null
   const droneOnly = SK.every((k) => k === 'spaeher' || !expShips.value[k])
-  const speed = fleetSpeed(expShips.value) * fleetSpeedMult(props.live.genes, droneOnly) * herdSpeedMult(herdProjects.value)
+  const speed = fleetSpeed(expShips.value) * fleetSpeedMult(props.live.genes, droneOnly) * herdSpeedMult(herdProjects.value) * warpSpeed(props.live.buildings.warpkern)
   const leg = expeditionLegMs(speed)
   const total = leg * 2 + hours.value * 3_600_000
   return { speed: Math.round(speed), leg, total, back: props.now + total }

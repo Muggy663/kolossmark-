@@ -10,3 +10,8 @@ export function fmtDur(ms: number) {
 
 export const fmtClock = (t: number) =>
   new Date(t).toLocaleString('de-DE', { weekday: 'short', hour: '2-digit', minute: '2-digit' })
+/** Sternzeit für Logbuch-Einträge (eigene Zählung ab Serverstart 2026). */
+export function stardate(t: number): string {
+  const d = (t - Date.UTC(2026, 0, 1)) / 86_400_000
+  return (47000 + d * 2.74).toFixed(1).replace('.', ',')
+}

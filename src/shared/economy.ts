@@ -21,6 +21,7 @@ export type Resources = Record<ResourceKey, number>
 export const RESOURCE_KEYS: ResourceKey[] = ['erz', 'kristall', 'plasma']
 
 export type BuildingKey = 'erzbohrer' | 'kristallsieb' | 'plasmazapfer' | 'lager' | 'nervenzentrum' | 'werft' | 'genlabor' | 'heilnest' | 'sonar'
+  | 'replikator' | 'traktor' | 'warpkern' | 'subraum' | 'deflektor' | 'holokammer'
 
 export interface BuildingDef {
   name: string
@@ -37,27 +38,27 @@ export const WORLD_SPEED = 4
 export const BUILDINGS: Record<BuildingKey, BuildingDef> = {
   erzbohrer: {
     name: 'Erzbohrer', desc: 'Bohrt Erz aus Asteroiden, die der Koloss streift.',
-    baseCost: { erz: 60, kristall: 15, plasma: 0 }, costFactor: 1.5, produces: 'erz', baseProdPerH: 30,
+    baseCost: { erz: 55, kristall: 24, plasma: 0 }, costFactor: 1.5, produces: 'erz', baseProdPerH: 30,
   },
   kristallsieb: {
     name: 'Kristallsieb', desc: 'Filtert Kristallstaub aus dem All.',
-    baseCost: { erz: 48, kristall: 24, plasma: 0 }, costFactor: 1.6, produces: 'kristall', baseProdPerH: 20,
+    baseCost: { erz: 40, kristall: 26, plasma: 0 }, costFactor: 1.6, produces: 'kristall', baseProdPerH: 20,
   },
   plasmazapfer: {
     name: 'Plasmazapfer', desc: 'Zapft Plasma aus dem Kreislauf des Kolosses.',
-    baseCost: { erz: 225, kristall: 75, plasma: 0 }, costFactor: 1.5, produces: 'plasma', baseProdPerH: 10,
+    baseCost: { erz: 180, kristall: 110, plasma: 0 }, costFactor: 1.5, produces: 'plasma', baseProdPerH: 10,
   },
   lager: {
     name: 'Frachtgewölbe', desc: 'Erhöht die Lagerkapazität für alle Rohstoffe.',
-    baseCost: { erz: 1000, kristall: 0, plasma: 0 }, costFactor: 2,
+    baseCost: { erz: 650, kristall: 380, plasma: 0 }, costFactor: 2,
   },
   nervenzentrum: {
     name: 'Kolossherz', desc: 'Das Hauptgebäude. Bestimmt den Rang deines Kolosses, wie hoch andere Gebäude wachsen dürfen und schaltet neue Gebäude frei. Jede Stufe verkürzt alle Bauzeiten um 10 %.',
-    baseCost: { erz: 400, kristall: 120, plasma: 200 }, costFactor: 2,
+    baseCost: { erz: 340, kristall: 260, plasma: 200 }, costFactor: 2,
   },
   werft: {
     name: 'Brutwerft', desc: 'Züchtet Schiffe und Türme. Höhere Stufen schalten stärkere Einheiten frei und beschleunigen die Zucht.',
-    baseCost: { erz: 400, kristall: 200, plasma: 100 }, costFactor: 2,
+    baseCost: { erz: 340, kristall: 280, plasma: 140 }, costFactor: 2,
   },
   genlabor: {
     name: 'Genlabor', desc: 'Entschlüsselt das Genom des Kolosses. Jede Stufe erlaubt zwei weitere Genstufen und forscht schneller.',
@@ -70,6 +71,31 @@ export const BUILDINGS: Record<BuildingKey, BuildingDef> = {
   sonar: {
     name: 'Sonar', desc: 'Ein Echoorgan im Schädel des Kolosses. Zeigt fremde Flotten in der Umgebung auf der Karte – auch, wenn sie gar nicht zu dir wollen. Jede Stufe vergrößert die Reichweite.',
     baseCost: { erz: 500, kristall: 800, plasma: 200 }, costFactor: 1.7,
+  },
+  // ── Sternenfahrer-Technik: aus dem Wrack eines verschollenen Forschungsschiffs geborgen ──
+  replikator: {
+    name: 'Replikator', desc: 'Zerlegt Rohstoffe in Energie und setzt sie als anderen Rohstoff wieder zusammen – direkt an Bord, ohne Nomaden. Jede Stufe verbessert den Kurs.',
+    baseCost: { erz: 500, kristall: 1300, plasma: 300 }, costFactor: 1.8,
+  },
+  traktor: {
+    name: 'Traktorstrahl', desc: 'Ein Strahlemitter am Bug zieht Beute in die Laderäume. Jede Stufe +6 % Ladekapazität aller Flotten.',
+    baseCost: { erz: 900, kristall: 1100, plasma: 500 }, costFactor: 1.8,
+  },
+  warpkern: {
+    name: 'Warpkern', desc: 'Ein pulsierender Materie-Antimaterie-Kern. Jede Stufe +5 % Flottentempo – frisst aber viel Plasma.',
+    baseCost: { erz: 800, kristall: 900, plasma: 1400 }, costFactor: 1.8,
+  },
+  subraum: {
+    name: 'Subraum-Relais', desc: 'Lauscht dem Subraum nach Wissen fremder Völker. Jede Stufe −5 % Forschungszeit.',
+    baseCost: { erz: 700, kristall: 1500, plasma: 600 }, costFactor: 1.8,
+  },
+  deflektor: {
+    name: 'Deflektorgitter', desc: 'Ein Energieschirm um die Frachtgewölbe. Jede Stufe schützt 5 % deiner Vorräte vor Plünderung (höchstens 40 %).',
+    baseCost: { erz: 1200, kristall: 1400, plasma: 700 }, costFactor: 1.8,
+  },
+  holokammer: {
+    name: 'Holokammer', desc: 'Simulierte Schlachten trainieren die Brut, bevor sie schlüpft. Jede Stufe −4 % Zuchtzeit.',
+    baseCost: { erz: 1500, kristall: 1800, plasma: 900 }, costFactor: 1.8,
   },
 }
 
@@ -114,7 +140,7 @@ export interface PlayerState {
 export function newPlayerState(now: number): PlayerState {
   return {
     res: { erz: 500, kristall: 300, plasma: 100 },
-    buildings: { erzbohrer: 1, kristallsieb: 1, plasmazapfer: 0, lager: 0, nervenzentrum: 1, werft: 0, genlabor: 0, heilnest: 0, sonar: 0 },
+    buildings: { erzbohrer: 1, kristallsieb: 1, plasmazapfer: 0, lager: 0, nervenzentrum: 1, werft: 0, genlabor: 0, heilnest: 0, sonar: 0, replikator: 0, traktor: 0, warpkern: 0, subraum: 0, deflektor: 0, holokammer: 0 },
     queue: null,
     ships: emptyShips(),
     defense: emptyDefense(),
@@ -194,6 +220,12 @@ export function buildingEffect(b: BuildingKey, level: number): string {
     case 'genlabor': return level ? `Gene bis Stufe ${level * 2}` : 'keine Forschung'
     case 'sonar': return level ? `Reichweite ${sonarRange(level)}` : 'kein Sonar'
     case 'heilnest': return level ? `repariert ${Math.round(Math.min(0.6, 0.08 * level) * 100)} % der Schiffsverluste` : 'keine Reparatur'
+    case 'replikator': return level ? `Kurs ${Math.round(replicatorRate(level) * 100)} %` : 'kein Replikator'
+    case 'traktor': return `+${level * 6} % Ladung`
+    case 'warpkern': return `+${level * 5} % Flottentempo`
+    case 'subraum': return `−${Math.round((1 - relayResearch(level)) * 100)} % Forschungszeit`
+    case 'deflektor': return `${Math.round(deflectorShare(level) * 100)} % der Vorräte geschützt`
+    case 'holokammer': return `−${Math.round((1 - holoBreed(level)) * 100)} % Zuchtzeit`
     default: return ''
   }
 }
@@ -374,6 +406,12 @@ export function buildingRequirements(b: BuildingKey, level: number): { building:
     case 'erzbohrer': if (level >= 8) add('lager', 3); if (level >= 12) add('lager', 5); break
     case 'kristallsieb': if (level >= 8) add('lager', 3); if (level >= 12) add('lager', 5); break
     case 'lager': if (level >= 4) add('erzbohrer', 6); break
+    case 'replikator': add('kristallsieb', 5); add('genlabor', 2); if (level >= 5) add('plasmazapfer', 6); break
+    case 'traktor': add('lager', 3); add('werft', 3); if (level >= 5) add('replikator', 3); break
+    case 'warpkern': add('plasmazapfer', 5); add('werft', 3); if (level >= 5) add('subraum', 3); break
+    case 'subraum': add('sonar', 2); add('genlabor', 3); if (level >= 5) add('warpkern', 4); break
+    case 'deflektor': add('lager', 4); add('warpkern', 2); if (level >= 5) add('sonar', 4); break
+    case 'holokammer': add('werft', 4); add('subraum', 2); if (level >= 5) add('heilnest', 4); break
   }
   return r
 }
@@ -381,7 +419,39 @@ export function buildingRequirements(b: BuildingKey, level: number): { building:
 export function missingRequirement(s: Pick<PlayerState, 'buildings'>, b: BuildingKey, level: number) {
   return buildingRequirements(b, level).find((q) => (s.buildings[q.building] ?? 0) < q.level) ?? null
 }
-export const BUILDING_UNLOCK: Partial<Record<BuildingKey, number>> = { genlabor: 2, heilnest: 3, sonar: 2 }
+export const BUILDING_UNLOCK: Partial<Record<BuildingKey, number>> = { genlabor: 2, heilnest: 3, sonar: 2, replikator: 3, traktor: 4, warpkern: 4, subraum: 5, deflektor: 5, holokammer: 6 }
+/** Gebäude der Sternenfahrer-Technik (eigene Reihe in der Stadtansicht). */
+export const TECH_BUILDINGS: BuildingKey[] = ['replikator', 'traktor', 'warpkern', 'subraum', 'deflektor', 'holokammer']
+// Effekte der Technik-Gebäude
+export const warpSpeed = (lv = 0) => 1 + 0.05 * (lv || 0)
+export const tractorCargo = (lv = 0) => 1 + 0.06 * (lv || 0)
+export const relayResearch = (lv = 0) => Math.pow(0.95, lv || 0)
+export const holoBreed = (lv = 0) => Math.pow(0.96, lv || 0)
+export const deflectorShare = (lv = 0) => Math.min(0.4, 0.05 * (lv || 0))
+/** Wert der Rohstoffe für den Replikator (wie bei den Nomaden: Kristall 1,6 · Plasma 3 Erz). */
+export const REPLICATOR_VALUE: Resources = { erz: 1, kristall: 1.6, plasma: 3 }
+/** Anteil des Werts, der beim Umwandeln ankommt (Stufe 1: 63 %, höchstens 90 %). */
+export const replicatorRate = (lv: number, genes?: Partial<Genes>) => lv > 0 ? Math.min(0.9, 0.6 + 0.03 * lv + 0.01 * (genes?.replikatormatrix ?? 0)) : 0
+export function replicatorQuote(lv: number, genes: Partial<Genes> | undefined, from: ResourceKey, to: ResourceKey, amount: number) {
+  if (from === to || amount <= 0) return 0
+  return Math.floor((amount * REPLICATOR_VALUE[from] / REPLICATOR_VALUE[to]) * replicatorRate(lv, genes))
+}
+/** Höchstens so viel Rohstoff je Umwandlung (Stufe × 5.000). */
+export const replicatorMax = (lv: number) => lv * 5000
+export type ReplicateError = 'level' | 'amount' | 'resources' | 'same'
+export function replicate(s: PlayerState, from: ResourceKey, to: ResourceKey, amount: number): PlayerState | ReplicateError {
+  const lv = s.buildings.replikator ?? 0
+  if (!lv) return 'level'
+  if (from === to) return 'same'
+  if (!Number.isInteger(amount) || amount < 1 || amount > replicatorMax(lv)) return 'amount'
+  if (s.res[from] < amount) return 'resources'
+  const got = replicatorQuote(lv, s.genes, from, to, amount)
+  if (got < 1) return 'amount'
+  const n = cloneState(s)
+  n.res[from] -= amount
+  n.res[to] += got
+  return n
+}
 
 /** Anteil zerstörter Verteidigungsschiffe, den das Heilnest nach dem Kampf repariert. */
 /** Sonar-Reichweite in Karteneinheiten. */
@@ -540,7 +610,7 @@ export function refundShare(s: PlayerState, kind: SpeedKind, index: number, now:
   const rq = kind === 'research' ? s.research : kind === 'research2' ? s.research2 : null
   if (rq) {
     const r = rq
-    const total = r.startAt ? r.finishAt - r.startAt : geneTime(r.gene, r.level, Math.max(1, s.buildings.genlabor), WORLD_SPEED)
+    const total = r.startAt ? r.finishAt - r.startAt : geneTime(r.gene, r.level, Math.max(1, s.buildings.genlabor), WORLD_SPEED) * relayResearch(s.buildings.subraum)
     return refundOf(r.finishAt - now, total)
   }
   if (kind === 'units' && s.unitQueue[index]) {
@@ -638,7 +708,7 @@ export function orderUnits(s: PlayerState, key: UnitKey, count: number, now: num
   for (const k of RESOURCE_KEYS) n.res[k] -= d.cost[k] * count
   const last = n.unitQueue[n.unitQueue.length - 1]
   const startAt = last ? Math.max(now, last.startAt + last.count * last.unitMs) : now
-  n.unitQueue.push({ key, count, unitMs: Math.max(1000, Math.round(unitTime(key, s.buildings.werft, WORLD_SPEED) * breedMult(s.genes) * herdMult * relicBreed(s.relics))), startAt })
+  n.unitQueue.push({ key, count, unitMs: Math.max(1000, Math.round(unitTime(key, s.buildings.werft, WORLD_SPEED) * breedMult(s.genes) * herdMult * relicBreed(s.relics) * holoBreed(s.buildings.holokammer))), startAt })
   return n
 }
 
@@ -658,7 +728,7 @@ export function startResearch(s: PlayerState, g: GeneKey, now: number): PlayerSt
   if (RESOURCE_KEYS.some((k) => s.res[k] < c[k])) return 'resources'
   const n = cloneState(s)
   for (const k of RESOURCE_KEYS) n.res[k] -= c[k]
-  const rq = { gene: g, level, startAt: now, finishAt: now + geneTime(g, level, s.buildings.genlabor, WORLD_SPEED) }
+  const rq = { gene: g, level, startAt: now, finishAt: now + Math.round(geneTime(g, level, s.buildings.genlabor, WORLD_SPEED) * relayResearch(s.buildings.subraum)) }
   if (useLab2) n.research2 = rq; else n.research = rq
   return n
 }

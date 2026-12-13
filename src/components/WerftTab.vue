@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, reactive, ref } from 'vue'
 import { UNITS, SHIP_KEYS, DEFENSE_KEYS, MAX_ORDER, unitTime, CLASS_NAME, type UnitKey, type ShipKey, type UnitClass } from '../shared/units'
-import { RESOURCE_KEYS, WORLD_SPEED, speedCost, refundShare, type PlayerState } from '../shared/economy'
+import { tractorCargo, holoBreed, RESOURCE_KEYS, WORLD_SPEED, speedCost, refundShare, type PlayerState } from '../shared/economy'
 import QueueActions from './QueueActions.vue'
 import TipBox from './TipBox.vue'
 import { toast } from '../toast'
@@ -58,7 +58,7 @@ const CLASS_COLOR: Record<UnitClass, string> = { leicht: '#7fe3ff', schwer: '#ff
 const atk = computed(() => attackMult(props.live.genes) * equipAttack(props.live.equipment))
 const hull = computed(() => hullMult(props.live.genes) * equipHull(props.live.equipment) * relicHull(props.live.relics))
 const shd = computed(() => shieldMult(props.live.genes))
-const cargo = computed(() => cargoMult(props.live.genes) * equipCargo(props.live.equipment))
+const cargo = computed(() => cargoMult(props.live.genes) * equipCargo(props.live.equipment) * tractorCargo(props.live.buildings.traktor))
 const geneMissing = (k: UnitKey) => { const g = UNITS[k].gene; return !!g && (props.live.genes[g.key as GeneKey] ?? 0) < g.level }
 const available = (k: UnitKey) => props.live.buildings.werft >= UNITS[k].werft && !geneMissing(k)
 function vsText(k: UnitKey) {
@@ -131,7 +131,7 @@ function vsText(k: UnitKey) {
           <template v-for="r in RESOURCE_KEYS" :key="r">
             <span v-if="UNITS[k].cost[r]" :class="r">{{ RES_LABEL[r] }} {{ fmt(UNITS[k].cost[r]) }}</span>
           </template>
-          <span>⏱ {{ fmtDur(unitTime(k, Math.max(1, live.buildings.werft), WORLD_SPEED) * breedMult(live.genes) * herdBreedMult(herdProjects) * eventBreedMult(now) * relicBreed(live.relics)) }}</span>
+          <span>⏱ {{ fmtDur(unitTime(k, Math.max(1, live.buildings.werft), WORLD_SPEED) * breedMult(live.genes) * herdBreedMult(herdProjects) * eventBreedMult(now) * relicBreed(live.relics) * holoBreed(live.buildings.holokammer)) }}</span>
         </div>
         <p v-if="live.buildings.werft < UNITS[k].werft" class="req">🔒 Benötigt Brutwerft Stufe {{ UNITS[k].werft }}</p>
         <p v-else-if="geneMissing(k)" class="req">🔒 Benötigt Gen {{ GENES[UNITS[k].gene!.key as GeneKey].name }} Stufe {{ UNITS[k].gene!.level }}</p>

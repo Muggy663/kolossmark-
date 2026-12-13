@@ -3,7 +3,7 @@
 // Ziehen = drehen, Antippen eines Gebäudes = Karte in der Bauliste.
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import * as THREE from 'three'
-import { buildTime, BUILDINGS, type BuildingKey, type PlayerState } from '../shared/economy'
+import { buildTime, BUILDINGS, TECH_BUILDINGS, type BuildingKey, type PlayerState } from '../shared/economy'
 
 const props = defineProps<{ live: PlayerState; hue: number; now: number; storm?: boolean }>()
 const emit = defineEmits<{ pick: [b: BuildingKey]; failed: [] }>()
@@ -14,9 +14,22 @@ const ORDER: BuildingKey[] = ['lager', 'erzbohrer', 'kristallsieb', 'genlabor', 
 const ACCENT: Record<BuildingKey, number> = {
   erzbohrer: 0xffb36a, kristallsieb: 0x7fe3ff, plasmazapfer: 0xff8ae0, lager: 0x9fb4ff, nervenzentrum: 0xffd76a,
   genlabor: 0x7dffb0, heilnest: 0x8dffcf, werft: 0xa6f0ff, sonar: 0xffe39a,
+  replikator: 0xb9a8ff, traktor: 0x6affd8, warpkern: 0x5ab8ff, subraum: 0xc6ff7a, deflektor: 0x8f9bff, holokammer: 0xffcf5a,
 }
 const BODY_LEN = 3.4
 const slotX = (i: number) => -2.5 + (i * 5.0) / (ORDER.length - 1)
+// Sternenfahrer-Technik: zweite Reihe auf der Flanke, zwischen den Bauplätzen
+const TECH_X: Partial<Record<BuildingKey, number>> = { traktor: -2.1875, replikator: -1.5625, deflektor: -0.9375, subraum: -0.3125, warpkern: 0.9375, holokammer: 1.5625 }
+const TECH_Z = -0.42
+/** Oberfläche bei (x, z) – der Rücken ist im Querschnitt eine Ellipse. */
+const yAt = (x: number, z: number) => { const rz = 1.05 * taper(x) * Math.sqrt(Math.max(0, 1 - (x / BODY_LEN) ** 2)); return topAt(x) * Math.sqrt(Math.max(0, 1 - (z / Math.max(0.01, rz)) ** 2)) }
+function slotPos(b: BuildingKey): [number, number] | null {
+  const i = ORDER.indexOf(b)
+  if (i >= 0) return [slotX(i), 0]
+  const x = TECH_X[b]
+  return x === undefined ? null : [x, TECH_Z]
+}
+const techVisible = (b: BuildingKey) => (props.live.buildings[b] ?? 0) > 0 || props.live.queue?.building === b || props.live.queue2?.building === b
 /** Höhe der Rückenoberfläche bei x (passend zur Körperverformung). */
 const topAt = (x: number) => 0.92 * Math.sqrt(Math.max(0, 1 - (x / BODY_LEN) ** 2)) * taper(x)
 function taper(x: number) { return x < 0 ? 1 + (x / BODY_LEN) * 0.55 : 1 - (x / BODY_LEN) ** 4 * 0.2 }
@@ -202,6 +215,56 @@ function makeBuilding(b: BuildingKey, level: number, holo = false): THREE.Group 
       anim.push((t) => { egg.visible = holo || props.live.unitQueue.length > 0; egg.scale.setScalar(1 + Math.sin(t / 250) * 0.08); egg.scale.y = 1.3 })
       break
     }
+    case 'replikator': {
+      const box = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.3, 0.22), glass); box.position.y = 0.15; g.add(box)
+      const pad = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.015, 0.14), bright); pad.position.y = 0.06; g.add(pad)
+      const sparks = new THREE.Group(); g.add(sparks)
+      for (let i = 0; i < 8; i++) { const sp = new THREE.Mesh(new THREE.SphereGeometry(0.008, 6, 4), holo ? mat : glow(0xeee6ff)); sp.position.set(((i * 37) % 7 - 3) * 0.022, 0.07, ((i * 53) % 5 - 2) * 0.02); sparks.add(sp) }
+      anim.push((t) => { sparks.children.forEach((sp, i) => { const k = (t / 600 + i / 8) % 1; sp.position.y = 0.07 + k * 0.18; sp.scale.setScalar(1.4 - k) }) })
+      break
+    }
+    case 'warpkern': {
+      const tube = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.075, 0.78, 16, 1, true), glass); tube.position.y = 0.39; g.add(tube)
+      const segs: THREE.Mesh[] = []
+      for (let i = 0; i < 8; i++) { const sgm = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.04, 16), holo ? mat : glow(0x7ac8ff, 0.9)); sgm.position.y = 0.07 + i * 0.09; g.add(sgm); segs.push(sgm) }
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.13, 0.015, 8, 32), bright); ring.rotation.x = Math.PI / 2; ring.position.y = 0.42; g.add(ring)
+      const light = new THREE.PointLight(0x5ab8ff, holo ? 0 : 1.2, 1.8); light.position.y = 0.42; g.add(light)
+      anim.push((t) => { segs.forEach((sgm, i) => { const p = 0.5 + 0.5 * Math.sin(t / 170 - i * 0.9); (sgm.material as THREE.MeshBasicMaterial).opacity = holo ? 0.5 : 0.35 + p * 0.65; (sgm.material as THREE.MeshBasicMaterial).transparent = true }); ring.scale.setScalar(1 + Math.sin(t / 170) * 0.08); light.intensity = holo ? 0 : 0.9 + Math.sin(t / 170) * 0.4 })
+      break
+    }
+    case 'traktor': {
+      const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.07, 0.25, 10), mat); stem.position.y = 0.12; g.add(stem)
+      const dish = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.05, 0.05, 16), mat); dish.position.y = 0.27; g.add(dish)
+      const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.1, 0.8, 20, 1, true), holo ? mat : new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: 0.18, side: THREE.DoubleSide, depthWrite: false }))
+      beam.position.y = 0.7; g.add(beam)
+      anim.push((t) => { if (!holo) (beam.material as THREE.MeshBasicMaterial).opacity = 0.12 + 0.08 * Math.sin(t / 400); beam.rotation.y = t / 1500 })
+      break
+    }
+    case 'subraum': {
+      const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.03, 0.7, 8), mat); mast.position.y = 0.35; g.add(mast)
+      const rings3: THREE.Mesh[] = []
+      for (let i = 0; i < 3; i++) { const r = new THREE.Mesh(new THREE.TorusGeometry(0.12 - i * 0.025, 0.008, 6, 28), bright); r.position.y = 0.3 + i * 0.13; g.add(r); rings3.push(r) }
+      const tip = new THREE.Mesh(new THREE.SphereGeometry(0.03, 10, 8), bright); tip.position.y = 0.72; g.add(tip)
+      anim.push((t) => { rings3.forEach((r, i) => { r.rotation.x = t / (700 + i * 200); r.rotation.y = t / (900 - i * 150) }); tip.visible = holo || Math.sin(t / 260) > -0.3 })
+      break
+    }
+    case 'deflektor': {
+      const dome = new THREE.Mesh(new THREE.SphereGeometry(0.24, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2), holo ? mat : new THREE.MeshStandardMaterial({ color: c, emissive: c, emissiveIntensity: 0.5, transparent: true, opacity: 0.3, roughness: 0.05, depthWrite: false }))
+      g.add(dome)
+      const wire = new THREE.Mesh(new THREE.IcosahedronGeometry(0.245, 1), new THREE.MeshBasicMaterial({ color: 0xc8d0ff, wireframe: true, transparent: true, opacity: 0.25 }))
+      wire.scale.y = 1; wire.position.y = 0; g.add(wire)
+      const core = new THREE.Mesh(new THREE.SphereGeometry(0.04, 12, 8), bright); core.position.y = 0.05; g.add(core)
+      anim.push((t) => { const p = 0.5 + 0.5 * Math.sin(t / 800); if (!holo) (dome.material as THREE.MeshStandardMaterial).opacity = 0.2 + p * 0.2; (wire.material as THREE.MeshBasicMaterial).opacity = 0.15 + p * 0.25; wire.rotation.y = t / 4000; wire.visible = !holo })
+      break
+    }
+    case 'holokammer': {
+      const box = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.28, 0.3), holo ? mat : std(0x141008, 0x000000, 0)); box.position.y = 0.14; g.add(box)
+      const grid = new THREE.Mesh(new THREE.BoxGeometry(0.345, 0.285, 0.305, 4, 3, 4), new THREE.MeshBasicMaterial({ color: 0xffcf5a, wireframe: true, transparent: true, opacity: 0.6 }))
+      grid.position.y = 0.14; g.add(grid)
+      const door = new THREE.Mesh(new THREE.PlaneGeometry(0.08, 0.16), bright); door.position.set(0, 0.09, 0.153); g.add(door)
+      anim.push((t) => { (grid.material as THREE.MeshBasicMaterial).opacity = 0.35 + 0.3 * Math.sin(t / 900) })
+      break
+    }
     case 'sonar': {
       const dish = new THREE.Mesh(new THREE.SphereGeometry(0.17, 20, 10, 0, Math.PI * 2, 0, Math.PI / 3), glass); dish.rotation.x = Math.PI; dish.position.y = 0.3; g.add(dish)
       const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.03, 0.3, 8), mat); mast.position.y = 0.15; g.add(mast)
@@ -219,10 +282,12 @@ function rebuildBuildings() {
   buildingsGroup = new THREE.Group(); root.add(buildingsGroup)
   anim.length = baseAnims; pickables.length = 0
   const s = props.live
-  ORDER.forEach((b, i) => {
-    const x = slotX(i), y = topAt(x)
+  const slots: BuildingKey[] = [...ORDER, ...TECH_BUILDINGS.filter(techVisible)]
+  slots.forEach((b) => {
+    const [x, z] = slotPos(b)!, y = yAt(x, z)
     const lv = s.buildings[b] ?? 0
-    const slot = new THREE.Group(); slot.position.set(x, y - 0.03, 0)
+    const slot = new THREE.Group(); slot.position.set(x, y - 0.03, z)
+    if (z) { slot.rotation.x = -Math.asin(Math.min(0.6, Math.abs(z) * 0.9)) * Math.sign(z); slot.scale.setScalar(0.85) }
     // Leuchtplattform
     const pad = new THREE.Mesh(new THREE.RingGeometry(0.16, 0.22, 32), glow(lv ? ACCENT[b] : 0x9fb4ff, lv ? 0.75 : 0.3))
     pad.rotation.x = -Math.PI / 2; pad.position.y = 0.01; slot.add(pad)
@@ -263,10 +328,10 @@ function rebuildShips() {
 let baseAnims = 0
 
 function celebrate(b: BuildingKey) {
-  const i = ORDER.indexOf(b)
-  if (i < 0 || !scene) return
+  const p = slotPos(b)
+  if (!p || !scene) return
   const ring = new THREE.Mesh(new THREE.RingGeometry(0.2, 0.26, 48), glow(ACCENT[b], 1))
-  ring.rotation.x = -Math.PI / 2; ring.position.set(slotX(i), topAt(slotX(i)) + 0.05, 0)
+  ring.rotation.x = -Math.PI / 2; ring.position.set(p[0], yAt(p[0], p[1]) + 0.05, p[1])
   root.add(ring); rings.push({ m: ring, t: performance.now() })
 }
 function startBuild(_b: BuildingKey) { /* Das Hologramm erscheint über den Spielstand */ }
@@ -321,7 +386,7 @@ function pointerUp(e: PointerEvent) {
     if (b) { label.value = `${BUILDINGS[b].name} · Stufe ${props.live.buildings[b] ?? 0}`; emit('pick', b); celebrateSoft(b) }
   }
 }
-function celebrateSoft(b: BuildingKey) { const i = ORDER.indexOf(b); if (i >= 0) { const r = new THREE.Mesh(new THREE.RingGeometry(0.22, 0.25, 48), glow(0xffffff, 0.8)); r.rotation.x = -Math.PI / 2; r.position.set(slotX(i), topAt(slotX(i)) + 0.02, 0); root.add(r); rings.push({ m: r, t: performance.now() }) } }
+function celebrateSoft(b: BuildingKey) { const p = slotPos(b); if (p) { const r = new THREE.Mesh(new THREE.RingGeometry(0.22, 0.25, 48), glow(0xffffff, 0.8)); r.rotation.x = -Math.PI / 2; r.position.set(p[0], yAt(p[0], p[1]) + 0.02, p[1]); root.add(r); rings.push({ m: r, t: performance.now() }) } }
 const ray = new THREE.Raycaster()
 function pickAt(e: PointerEvent): BuildingKey | null {
   if (!host.value) return null
@@ -372,7 +437,7 @@ onMounted(() => {
   raf = requestAnimationFrame(frame)
 })
 // Neu aufbauen, wenn sich Stufen, Bauaufträge oder Schiffe ändern
-watch(() => [ORDER.map((b) => props.live.buildings[b]).join(), props.live.queue?.building, props.live.queue2?.building, props.live.queue?.finishAt, props.live.queue2?.finishAt].join('|'), () => { rebuildBuildings(); rebuildShips() })
+watch(() => [[...ORDER, ...TECH_BUILDINGS].map((b) => props.live.buildings[b]).join(), props.live.queue?.building, props.live.queue2?.building, props.live.queue?.finishAt, props.live.queue2?.finishAt].join('|'), () => { rebuildBuildings(); rebuildShips() })
 watch(() => Object.values(props.live.ships).reduce((a, b) => a + b, 0), () => { const a = anim.length; void a; rebuildBuildings(); rebuildShips() })
 onBeforeUnmount(() => {
   cancelAnimationFrame(raf); ro?.disconnect()
