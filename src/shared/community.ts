@@ -52,6 +52,14 @@ export interface ChangelogEntry { version: string; date: string; items: string[]
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.37.0', date: '2026-12-14',
+    items: [
+      '⚔️ Längere, echtere Kämpfe: bis zu 8 Runden statt 4',
+      '🏳 Rückzug: Hat der Angreifer 70 % seiner Stärke verloren, dreht er ab. Die Überlebenden fliegen heim, der Angriff gilt als abgewehrt. Verteidiger kämpfen auf ihrem eigenen Koloss bis zuletzt',
+      '⚖️ Nach Punkten entscheidet nur noch, wer nach 8 Runden noch beide Seiten im Feld hat',
+    ],
+  },
+  {
     version: '0.36.1', date: '2026-12-14',
     items: [
       '🩹 Die Tab-Leiste (Bauen, Genom …) verdeckt die Zeile mit Lager und Chronit nicht mehr',

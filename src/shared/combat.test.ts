@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { simulate, plunder, hashSeed, MAX_ROUNDS } from './combat'
+import { simulate, plunder, hashSeed, MAX_ROUNDS, RETREAT_AT } from './combat'
 import { newPlayerState, orderUnits, resolve, cloneState } from './economy'
 import { unitTime, fleetSpeed, fleetCargo, UNITS } from './units'
 import { wildDefense, wildResources, planFlight, planReturn } from './missions'
@@ -21,11 +21,26 @@ describe('Kampf', () => {
     expect(simulate({ jaeger: 2 }, { plasmawerfer: 20 }, 1).winner).toBe('defender')
   })
 
-  it('dauert höchstens 4 Runden, ohne Unentschieden', () => {
+  it('dauert höchstens 8 Runden, ohne Unentschieden', () => {
     const r = simulate({ frachter: 100 }, { membran: 100 }, 7)
     expect(r.rounds.length).toBeLessThanOrEqual(MAX_ROUNDS)
     expect(r.winner).toBe('defender')
     expect(r.points).toBe(true)
+  })
+
+  it('Angreifer mit 70 % Verlust dreht ab und verliert', () => {
+    let retreats = 0
+    for (let seed = 1; seed < 30; seed++) {
+      const r = simulate({ jaeger: 60 }, { stachel: 60, plasmawerfer: 8 }, seed)
+      if (!r.retreat) continue
+      retreats++
+      expect(r.winner).toBe('defender')
+      expect(Object.values(r.attackerEnd).some((n) => (n ?? 0) > 0)).toBe(true)
+      // Rückzug beendet den Kampf vor der letzten Runde oder genau dann
+      expect(r.rounds.length).toBeLessThanOrEqual(MAX_ROUNDS)
+    }
+    expect(retreats).toBeGreaterThan(0)
+    expect(RETREAT_AT).toBe(0.3)
   })
 
   it('zähe Kämpfe entscheidet die verbliebene Kampfkraft', () => {

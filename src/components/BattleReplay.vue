@@ -17,8 +17,8 @@ const canvas = ref<HTMLCanvasElement | null>(null)
 const round = ref(0)
 const finished = ref(false)
 const W = 960, H = 540
-const INTRO = 2600, ROUND = 3200
 const b = props.report.battle
+const INTRO = 2600, ROUND = b.rounds.length > 5 ? 2500 : 3200
 const END = INTRO + b.rounds.length * ROUND
 const calm = typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches
 
@@ -88,6 +88,7 @@ function pos(u: Unit, t: number) {
     x += (1 - easeOut(k)) * 900
     const ri = Math.floor((t - INTRO) / ROUND), rt = (t - INTRO) - ri * ROUND
     if (ri >= 0 && ri < b.rounds.length) x -= Math.sin(Math.min(1, rt / 2400) * Math.PI) * 34
+    if (b.retreat === 'attacker' && t > END) { const k = Math.min(1, (t - END) / 1400); x += k * k * 900 }
   }
   return { x, y }
 }
@@ -162,7 +163,7 @@ function step(dt: number) {
     roundsStarted++
     round.value = roundsStarted + 1
     const t0 = INTRO + roundsStarted * ROUND
-    cards.push({ text: roundsStarted === b.rounds.length - 1 && b.rounds.length > 1 ? 'Letzte Runde' : `Runde ${roundsStarted + 1}`, t0 })
+    cards.push({ text: roundsStarted === b.rounds.length - 1 && b.rounds.length > 1 && !b.retreat ? 'Letzte Runde' : `Runde ${roundsStarted + 1}`, t0 })
     planRound(roundsStarted, t0)
     if (roundsStarted === b.rounds.length - 1) lastKill = Math.max(...shots.filter((s) => s.kill).map((s) => s.t0 + s.dur), 0)
   }
@@ -499,9 +500,9 @@ const rows = computed(() => UNIT_KEYS.filter((k) => b.attackerStart[k] || b.defe
   a0: b.attackerStart[k] ?? 0, a1: b.attackerEnd[k] ?? 0,
   d0: b.defenderStart[k] ?? 0, d1: b.defenderEnd[k] ?? 0, rb: b.defenderRebuilt[k] ?? 0,
 })))
-const winnerTitle = computed(() => b.winner === 'attacker' ? 'Durchbruch!' : b.winner === 'defender' ? 'Abgewehrt!' : 'Patt')
-const winnerText = computed(() => (b.winner === 'attacker' ? `${props.report.attackerName} siegt` :
-  b.winner === 'defender' ? `${props.report.defenderName} hält stand` : 'Unentschieden') + (b.points ? ' (nach Punkten)' : ''))
+const winnerTitle = computed(() => b.retreat === 'attacker' ? 'Rückzug!' : b.winner === 'attacker' ? 'Durchbruch!' : b.winner === 'defender' ? 'Abgewehrt!' : 'Patt')
+const winnerText = computed(() => b.retreat === 'attacker' ? `${props.report.attackerName} dreht ab – ${props.report.defenderName} hält stand`
+  : (b.winner === 'attacker' ? `${props.report.attackerName} siegt` : b.winner === 'defender' ? `${props.report.defenderName} hält stand` : 'Unentschieden') + (b.points ? ' (nach Punkten)' : ''))
 </script>
 
 <template>

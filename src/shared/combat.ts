@@ -15,11 +15,15 @@ export interface BattleResult {
   defenderRebuilt: Army          // wieder aufgebaute Verteidigung
   /** 'draw' kommt nur noch in alten Berichten vor. */
   winner: 'attacker' | 'defender' | 'draw'
-  /** Nach 4 Runden ohne Vernichtung: Sieg nach Punkten (verbliebene Kampfkraft). */
+  /** Nach allen Runden ohne Entscheidung: Sieg nach Punkten (verbliebene Kampfkraft). */
   points?: boolean
+  /** Der Angreifer hat zu viel verloren und abgedreht (Verteidiger kämpfen auf dem eigenen Koloss bis zuletzt). */
+  retreat?: 'attacker'
 }
 
-export const MAX_ROUNDS = 4
+export const MAX_ROUNDS = 8
+/** Hat der Angreifer weniger als diesen Anteil seiner Stärke übrig, dreht er ab (70 % Verlust). */
+export const RETREAT_AT = 0.3
 /** Anteil zerstörter Verteidigungsanlagen, die sich nach dem Kampf regenerieren. */
 export const DEFENSE_REBUILD = 0.7
 
@@ -81,7 +85,9 @@ export function simulate(attacker: Army, defender: Army, seed: number, mods: Bat
   let att = expand(attacker, mods.attackerHull ?? 1)
   let def = expand(defender, mods.defenderHull ?? 1, mods.defenderTowerHull ?? 1)
   const rounds: RoundSnapshot[] = []
-  for (let i = 0; i < MAX_ROUNDS && att.length && def.length; i++) {
+  const v0a = Math.max(1, value(attacker)), v0d = Math.max(1, value(defender))
+  let retreat: 'attacker' | undefined
+  for (let i = 0; i < MAX_ROUNDS && att.length && def.length && !retreat; i++) {
     // Schilde laden jede Runde neu (Verteidiger zusätzlich mit Membran-Bonus)
     const mb = membraneBonus(def)
     for (const u of att) u.shield = UNITS[u.key].shield * (mods.attackerShield ?? 1)
@@ -91,7 +97,13 @@ export function simulate(attacker: Army, defender: Army, seed: number, mods: Bat
     att = att.filter((u) => u.hull > 0)
     def = def.filter((u) => u.hull > 0)
     rounds.push({ attacker: count(att), defender: count(def), attackerShots: as, defenderShots: ds })
-  }  const defenderEnd = count(def)
+    // Rückzug: Fällt der Angreifer unter 30 % seiner Stärke und steht schlechter da als die Abwehr, dreht er ab
+    if (att.length && def.length) {
+      const fa = strength(att) / v0a
+      if (fa < RETREAT_AT && fa <= strength(def) / v0d) retreat = 'attacker'
+    }
+  }
+  const defenderEnd = count(def)
   const rebuilt: Army = {}
   for (const [k, n] of Object.entries(defender) as [UnitKey, number][]) {
     if (UNITS[k].kind !== 'defense' || mods.noRebuild) continue
@@ -102,18 +114,19 @@ export function simulate(attacker: Army, defender: Army, seed: number, mods: Bat
     if (back) rebuilt[k] = back
   }
 
-  // Kein Unentschieden: Steht nach 4 Runden noch jemand, entscheidet der Anteil verbliebener Kampfkraft
-  // (Kosten der Einheiten × verbliebene Hülle). Gleichstand oder beide vernichtet: Der Verteidiger hält stand.
+  // Kein Unentschieden: Vernichtung oder Rückzug entscheidet. Steht nach allen Runden noch jeder, zählt der
+  // Anteil verbliebener Kampfkraft (Kosten × verbliebene Hülle). Gleichstand oder beide vernichtet: Der Verteidiger hält.
   let winner: 'attacker' | 'defender', points = false
   if (!def.length && att.length) winner = 'attacker'
   else if (!att.length) winner = 'defender'
+  else if (retreat) winner = 'defender'
   else {
     points = true
-    winner = strength(att) / Math.max(1, value(attacker)) > strength(def) / Math.max(1, value(defender)) ? 'attacker' : 'defender'
+    winner = strength(att) / v0a > strength(def) / v0d ? 'attacker' : 'defender'
   }
   return {
     rounds, attackerStart: { ...attacker }, defenderStart: { ...defender },
-    attackerEnd: count(att), defenderEnd, defenderRebuilt: rebuilt, winner, ...(points ? { points } : {}),
+    attackerEnd: count(att), defenderEnd, defenderRebuilt: rebuilt, winner, ...(points ? { points } : {}), ...(retreat && att.length && def.length ? { retreat } : {}),
   }
 }
 
