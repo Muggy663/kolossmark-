@@ -37,7 +37,7 @@ export const UNITS: Record<UnitKey, UnitDef> = {
   },
   spaeher: {
     name: 'Späherdrohne', desc: 'Schnell und unbewaffnet. Spioniert Ziele aus und vergeht nach dem Bericht. Je mehr Drohnen, desto genauer der Bericht.', kind: 'ship', cls: 'leicht', role: 'Spionage (Einweg)',
-    cost: { erz: 100, kristall: 300, plasma: 0 }, attack: 0, hull: 10, shield: 0, speed: 850, cargo: 5, werft: 1,
+    cost: { erz: 100, kristall: 300, plasma: 0 }, attack: 0, hull: 10, shield: 0, speed: 3000, cargo: 5, werft: 1,
   },
   wespe: {
     name: 'Plasmawespe', desc: 'Wendiger Abfangjäger. Zerlegt leichte Schiffe, prallt aber an schweren Panzern ab.', kind: 'ship', cls: 'leicht', vs: { leicht: 2.2, schwer: 0.6 }, role: 'Jäger gegen leichte Schiffe',

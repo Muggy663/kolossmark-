@@ -19,6 +19,8 @@ export function playerScore(s: PlayerState): { total: number; build: number; gen
 export interface RankPlayer {
   uid: string; name: string; colossus: string; herdTag: string | null
   score: number; build: number; genes: number; army: number; raids: number
+  /** Höchste Etage im Leerenturm. */
+  tower?: number
 }
 export interface RankHerd { id: string; name: string; tag: string; members: number; score: number; bossKills: number }
 export interface Rankings { updatedAt: number; players: RankPlayer[]; herds: RankHerd[] }

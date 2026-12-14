@@ -9,7 +9,7 @@ import { APP_VERSION } from './version'
 import CommunityModal from './components/CommunityModal.vue'
 import ToastHost from './components/ToastHost.vue'
 import { toast } from './toast'
-import { Download, LayoutGrid, GraduationCap, Award, Orbit, Building2, Siren, MessageSquareHeart, Trophy, Volume2, VolumeX, Music, ShieldCheck, MailCheck, CircleHelp, LogOut, Bell, BellOff, Menu, Sparkles } from 'lucide-vue-next'
+import { Download, LayoutGrid, GraduationCap, Award, Orbit, Building2, Siren, MessageSquareHeart, Trophy, Volume2, VolumeX, Music, ShieldCheck, MailCheck, CircleHelp, LogOut, Bell, BellOff, Menu, Sparkles, Castle } from 'lucide-vue-next'
 import { notifyOn, enableNotifications, disableNotifications, registerSW, scheduleUpcoming, localNotify, type Upcoming } from './notify'
 import { BUILDINGS } from './shared/economy'
 import { GENES } from './shared/genome'
@@ -50,9 +50,12 @@ import MiniGame from './components/MiniGame.vue'
 import { playsLeft, gameOfDay, type MinigameState } from './shared/minigame'
 import { dayOf } from './shared/daily'
 import BattleReplay from './components/BattleReplay.vue'
+import TowerModal from './components/TowerModal.vue'
+import { soldReady, type TowerState } from './shared/tower'
 
 type PlayerDoc = PlayerState & {
   swarm?: SwarmProgress
+  tower?: TowerState
   wildWins?: Record<string, number>
   name: string; colossusId: string; protectedUntil?: number; herdId?: string | null
   session?: { id: string; at: number; device: string } | null
@@ -106,6 +109,7 @@ const now = ref(gameNow())
 const community = ref(false)
 const ranking = ref(false)
 const titlesOpen = ref(false)
+const towerOpen = ref(false)
 async function doInstall() {
   if (isIos) { toast('📲 Auf dem iPhone installieren', 'Unten auf „Teilen“ tippen, dann „Zum Home-Bildschirm“. Danach startet Kolossmark wie eine App.', 'info', 9000); return }
   if (await installApp()) toast('📲 Installiert', 'Kolossmark liegt jetzt auf deinem Startbildschirm.', 'success', 4000)
@@ -374,6 +378,7 @@ onBeforeUnmount(() => { stopAuth(); stopListeners(); unsubHerd(); unsubRaids(); 
       <button :class="['tb', { on: showBase }]" title="Basis" @click="showBase = !showBase"><Building2 :size="16" /><span class="lbl">Basis</span></button>
       <button v-if="tutDone || isExpert(live)" class="tb game" :title="`Minispiel des Tages: ${todayGame.name} (noch ${gamesLeft} Runden heute)`" @click="miniOpen = true"><Sparkles :size="16" /><span class="lbl">{{ todayGame.name }}</span><span v-if="gamesLeft > 0" class="gbadge">{{ gamesLeft }}</span></button>
       <button v-if="isExpert(live) || (tutDone && (live?.buildings.nervenzentrum ?? 1) >= 3)" class="tb gate" title="Sprungtor nach Vorrh-12" @click="vorrhOpen = true"><Orbit :size="16" /><span class="lbl">Vorrh-12</span></button>
+      <button v-if="isExpert(live) || (tutDone && (live?.buildings.werft ?? 0) >= 1)" class="tb towerbtn" title="Leerenturm: Etage für Etage gegen Echo-Flotten" @click="towerOpen = true"><Castle :size="16" /><span class="lbl">Leerenturm</span><span v-if="soldReady(player.tower, now)" class="gbadge">!</span></button>
       <span v-if="nextIncoming" class="alarm" @click="showBase = true"><Siren :size="14" /> {{ fmtDur(nextIncoming.arriveAt - now) }}</span>
       <span v-if="syncError" class="err small">{{ syncError }}</span>
       <span class="grow" />
@@ -384,6 +389,7 @@ onBeforeUnmount(() => { stopAuth(); stopListeners(); unsubHerd(); unsubRaids(); 
         <button class="tb monly" title="Feedback & Ideen" @click="community = true"><MessageSquareHeart :size="16" /><span class="mlbl">Feedback &amp; Ideen</span></button>
         <button class="tb" title="Ranglisten" @click="ranking = true"><Trophy :size="16" /><span class="mlbl">Ranglisten</span></button>
         <button class="tb" :title="expertFlag ? 'Einsteigeransicht' : 'Alles anzeigen'" @click="setExpert(!expertFlag)"><LayoutGrid :size="16" /><span class="mlbl">{{ expertFlag ? 'Einsteigeransicht' : 'Alles anzeigen' }}</span></button>
+        <button v-if="isExpert(live) || (tutDone && (live?.buildings.werft ?? 0) >= 1)" class="tb towermenu" title="Leerenturm" @click="towerOpen = true"><Castle :size="16" /><span class="mlbl">Leerenturm</span></button>
         <button class="tb titlesbtn" title="Ehrentitel" @click="titlesOpen = true"><Award :size="16" /><span class="mlbl">Ehrentitel</span></button>
         <button class="tb mentorbtn" title="Mentoren" @click="mentorOpen = true"><GraduationCap :size="16" /><span class="mlbl">Mentoren</span></button>
         <button :class="['tb', { on: notifyOn }]" :title="notifyOn ? 'Benachrichtigungen aus' : 'Benachrichtigungen an'" @click="toggleNotify"><Bell v-if="notifyOn" :size="16" /><BellOff v-else :size="16" /><span class="mlbl">Benachrichtigungen {{ notifyOn ? 'an' : 'aus' }}</span></button>
@@ -423,6 +429,7 @@ onBeforeUnmount(() => { stopAuth(); stopListeners(); unsubHerd(); unsubRaids(); 
   <BattleReplay v-if="replay" :key="replay.id" :report="replay" @close="replay = null" />
   <CommunityModal v-if="community && user" :my-id="user.uid" @close="community = false" />
   <MentorModal v-if="mentorOpen && player && live" :my-name="player.name" :herz="live.buildings.nervenzentrum" :now="now" :joined-at="player.joinedAt" :mentor-name="player.mentorName" :mentees="player.mentees" @close="mentorOpen = false" />
+  <TowerModal v-if="towerOpen && live && player" v-show="!replay" :live="live" :tower="player.tower" :now="now" :my-name="player.name" @close="towerOpen = false" @replay="replay = $event" />
   <TitlesModal v-if="titlesOpen && questCtx" :ctx="questCtx" :current="player?.title" @close="titlesOpen = false" />
   <RankingModal v-if="ranking && user" :my-id="user.uid" :my-herd-id="myHerdId" @close="ranking = false" />
   <AdminModal v-if="adminOpen && isAdmin" @close="adminOpen = false" />
@@ -468,6 +475,9 @@ onBeforeUnmount(() => { stopAuth(); stopListeners(); unsubHerd(); unsubRaids(); 
 .gbadge { position: absolute; top: -5px; right: -5px; min-width: 15px; height: 15px; border-radius: 8px; font-size: 9.5px; display: grid; place-items: center; color: #06081a; background: linear-gradient(100deg, #7fe3ff, #ff9be6); font-weight: 700; }
 .morebtn { display: none !important; }
 .monly { display: none !important; }
+.tb.towerbtn { color: #d2bcff; border-color: rgba(180,140,255,0.5); position: relative; }
+@media (max-width: 379px) { .tb.towerbtn { display: none !important; } }
+@media (min-width: 380px) { .tbmore .towermenu { display: none !important; } }
 @media (max-width: 760px), (max-height: 520px) { .tb.community { display: none !important; } .tbmore .monly { display: inline-flex !important; } }
 .tbmore { display: contents; }
 .mlbl { display: none; }

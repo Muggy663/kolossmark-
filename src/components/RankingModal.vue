@@ -9,7 +9,7 @@ import { fmt } from '../format'
 const props = defineProps<{ myId: string; myHerdId: string | null }>()
 const emit = defineEmits<{ close: [] }>()
 
-const tab = ref<'players' | 'herds' | 'fame'>('players')
+const tab = ref<'players' | 'herds' | 'tower' | 'fame'>('players')
 // Ruhmeshalle: Erstleistungen
 const fame = ref<{ text: string; at: number }[]>([])
 const unsubFame = onSnapshot(doc(db, 'world', WORLD_ID, 'meta', 'fame'), (s) => { fame.value = Object.values((s.data()?.firsts ?? {}) as Record<string, { text: string; at: number }>).sort((a, b) => a.at - b.at) })
@@ -23,6 +23,7 @@ onBeforeUnmount(() => unsub())
 
 const medal = (i: number) => ['🥇', '🥈', '🥉'][i] ?? `${i + 1}.`
 const time = (t: number) => new Date(t).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })
+const towerList = () => (data.value?.players ?? []).filter((p) => (p.tower ?? 0) > 0).sort((a, b) => (b.tower ?? 0) - (a.tower ?? 0))
 const myRank = () => (data.value?.players.findIndex((p) => p.uid === props.myId) ?? -1) + 1
 </script>
 
@@ -34,6 +35,7 @@ const myRank = () => (data.value?.players.findIndex((p) => p.uid === props.myId)
       <nav class="tabs">
         <button :class="{ on: tab === 'players' }" @click="tab = 'players'">Kommandanten</button>
         <button :class="{ on: tab === 'herds' }" @click="tab = 'herds'">Herden</button>
+        <button :class="{ on: tab === 'tower' }" data-tab="tower" @click="tab = 'tower'">Leerenturm</button>
         <button :class="{ on: tab === 'fame' }" @click="tab = 'fame'">🏛 Ruhmeshalle</button>
       </nav>
       <section v-if="tab === 'fame'" class="fame">
@@ -59,6 +61,15 @@ const myRank = () => (data.value?.players.findIndex((p) => p.uid === props.myId)
               <td><span v-if="p.herdTag" class="tag">[{{ p.herdTag }}]</span> {{ p.name }}<small>{{ p.colossus }}</small></td>
               <td>{{ fmt(p.build) }}</td><td>{{ fmt(p.genes) }}</td><td>{{ fmt(p.army) }}</td><td>{{ p.raids }}</td>
               <td class="sc">{{ fmt(p.score) }}</td>
+            </tr>
+          </tbody>
+        </table>
+        <p v-if="tab === 'tower' && !towerList().length" class="empty">Noch hat niemand den Leerenturm bestiegen.</p>
+        <table v-else-if="tab === 'tower'">
+          <thead><tr><th>#</th><th>Kommandant</th><th>Höchste Etage</th></tr></thead>
+          <tbody>
+            <tr v-for="(p, i) in towerList()" :key="p.uid" :class="{ me: p.uid === myId, top: i < 3 }">
+              <td>{{ medal(i) }}</td><td><span v-if="p.herdTag" class="tag">[{{ p.herdTag }}]</span> {{ p.name }}</td><td class="sc">{{ p.tower }}</td>
             </tr>
           </tbody>
         </table>

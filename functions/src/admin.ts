@@ -34,14 +34,14 @@ export async function computeRankings(): Promise<Rankings> {
   const cols = new Map(colossi.docs.map((d) => [d.id, d.data() as Colossus]))
   const list: (RankPlayer & { herdId: string | null; active: boolean; herz: number })[] = []
   for (const p of players.docs) {
-    const doc = p.data() as PlayerDoc & { stats?: { raidsWon?: number } }
+    const doc = p.data() as PlayerDoc & { stats?: { raidsWon?: number; towerFloor?: number } }
     const col = cols.get(p.id)
     if (!col || !doc.buildings) continue
     const sc = playerScore(resolve(doc, col, belts, now))
     list.push({
       uid: p.id, name: doc.name, colossus: col.name, herdTag: col.herdTag ?? null, herdId: doc.herdId ?? null,
       active: (doc.lastUpdate ?? 0) > now - 3 * 24 * 3_600_000, herz: doc.buildings.nervenzentrum ?? 1,
-      score: sc.total, build: sc.build, genes: sc.genes, army: sc.army, raids: doc.stats?.raidsWon ?? 0,
+      score: sc.total, build: sc.build, genes: sc.genes, army: sc.army, raids: doc.stats?.raidsWon ?? 0, tower: doc.stats?.towerFloor ?? 0,
     })
   }
   list.sort((a, b) => b.score - a.score)

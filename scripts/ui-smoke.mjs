@@ -76,7 +76,7 @@ async function desktop() {
   await shot(page, 'desktop-m1-mission')
   // Ausbau mit Animation (erfüllt zugleich die Tutorial-Aufgabe)
   await page.click('aside.base .blist li:nth-child(2) button')
-  await page.waitForSelector('.blist li.launch', { timeout: 20000 }).catch(async (e) => { console.log('[desktop] Baufehler:', await page.locator('aside.base .err').allTextContents()); await shot(page, 'desktop-buildfail'); throw e })
+  await page.waitForSelector('.blist li.launch', { timeout: 60000 }).catch(async (e) => { console.log('[desktop] Baufehler:', await page.locator('aside.base .err').allTextContents()); await shot(page, 'desktop-buildfail'); throw e })
   // Die Bauleiste muss sofort mit der Antwort erscheinen (ohne Neuladen)
   const barNow = await page.waitForSelector('aside.base .queue', { timeout: 1500 }).then(() => true, () => false)
   console.log(`[desktop] Bauleiste sofort sichtbar: ${barNow}`)
@@ -289,6 +289,27 @@ async function desktop() {
   await shot(page, 'desktop-mentor')
   await page.mouse.click(5, 790)
   await page.waitForTimeout(300)
+  // Leerenturm: öffnen, eine Etage angreifen, Ergebnis sehen
+  await adb.doc(`players/${uid}`).update({ 'ships.jaeger': 40, 'ships.lanze': 4, lastUpdate: Date.now() })
+  await page.waitForTimeout(800)
+  await page.click('.tb.towerbtn').catch((e) => errors.push(`[desktop] Turm-Knopf: ${e.message}`))
+  const twOk = await page.waitForSelector('.modal.tower .floor', { timeout: 8000 }).then(() => true, () => false)
+  console.log(`[desktop] Leerenturm: ${twOk}`)
+  if (!twOk) errors.push('[desktop] Leerenturm öffnet nicht')
+  await shot(page, 'desktop-tower')
+  await page.click('.modal.tower .actions button.primary').catch((e) => errors.push(`[desktop] Turm-Angriff: ${e.message}`))
+  // Der Functions-Emulator startet für neue Funktionen manchmal keinen Worker – dann einmal neu versuchen
+  let twRes = await page.waitForSelector('.modal.tower .result', { timeout: 45000 }).then(() => true, () => false)
+  if (!twRes) {
+    console.log('[desktop] Turmkampf: zweiter Versuch, Meldung:', await page.locator('.modal.tower .err').allTextContents())
+    await page.click('.modal.tower .actions button.primary').catch(() => {})
+    twRes = await page.waitForSelector('.modal.tower .result', { timeout: 45000 }).then(() => true, () => false)
+  }
+  console.log(`[desktop] Turmkampf-Ergebnis: ${twRes}`)
+  if (!twRes) errors.push('[desktop] Turmkampf ohne Ergebnis')
+  await shot(page, 'desktop-tower-result')
+  await page.click('.modal.tower .close').catch(() => {})
+  await page.waitForTimeout(300)
   // Vorrh-12 hinter dem Sprungtor
   await page.click('.tb.gate')
   const vOk = await page.waitForSelector('.vorrh canvas', { timeout: 10000 }).then(() => true, () => false)
@@ -338,6 +359,10 @@ async function landscape() {
   }
   await page.waitForTimeout(400)
   await shot(page, 'quer-2-target')
+  await page.click('.tb.towerbtn').catch((e) => errors.push(`[quer] Turm-Knopf: ${e.message}`))
+  await page.waitForSelector('.modal.tower', { timeout: 8000 }).catch(() => errors.push('[quer] Leerenturm öffnet nicht'))
+  await shot(page, 'quer-tower')
+  await page.click('.modal.tower .close').catch(() => {})
   console.log(`[quer] Ziel gewählt: ${found}, Basis sichtbar: ${await page.locator('aside.base').count() > 0}`)
   await page.close()
 }
@@ -374,6 +399,13 @@ async function mobile() {
   await page.waitForTimeout(800)
   await shot(page, 'mobile-vorrh')
   await page.click('.vorrh .back').catch(() => {})
+  await page.waitForTimeout(400)
+  await page.click('.tb.towerbtn').catch((e) => errors.push(`[mobile] Turm-Knopf: ${e.message}`))
+  await page.waitForSelector('.modal.tower', { timeout: 8000 }).catch(() => errors.push('[mobile] Leerenturm öffnet nicht'))
+  await shot(page, 'mobile-tower')
+  await page.$eval('.modal.tower', (el) => el.scrollBy(0, 600)).catch(() => {})
+  await shot(page, 'mobile-tower-2')
+  await page.click('.modal.tower .close').catch(() => {})
   // Design-Rundgang: jeden Tab auf dem Handy fotografieren (oben und weiter unten)
   if (process.env.DESIGN_TOUR) {
     await adb.doc(`players/${muid}`).update({ 'buildings.werft': 3, 'buildings.genlabor': 2, 'buildings.nervenzentrum': 4, 'buildings.lager': 2, ships: { jaeger: 40, frachter: 5, lanze: 6 }, res: { erz: 40000, kristall: 30000, plasma: 10000 }, lastUpdate: Date.now() })

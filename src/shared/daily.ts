@@ -3,7 +3,7 @@
 import { hashSeed } from './combat'
 import type { PlayerState, Resources } from './economy'
 
-export type DailyKey = 'builds' | 'units' | 'research' | 'raids' | 'battles' | 'boss' | 'expeditions' | 'scouts' | 'trades'
+export type DailyKey = 'builds' | 'units' | 'research' | 'raids' | 'battles' | 'boss' | 'expeditions' | 'scouts' | 'trades' | 'tower'
 export type DailyCounts = Partial<Record<DailyKey, number>>
 export interface DailyState { day: string; counts: DailyCounts; claimed: string[]; rerolls?: number }
 
@@ -21,6 +21,7 @@ const POOL: DailyTemplate[] = [
   { key: 'boss', min: 1, max: 2, step: 1, weight: 0.4, title: ['Gigantenjagd', 'Herzschlag der Uralten'], desc: (n) => `Greife ${n}× einen Uralten an (Brutmutter geht auch allein).` },
   { key: 'expeditions', min: 1, max: 3, step: 1, weight: 0.9, title: ['Ins Unbekannte', 'Leerengänger', 'Sternenpfad'], desc: (n) => `Schicke ${n} Expedition${n > 1 ? 'en' : ''} in die Leere.` },
   { key: 'scouts', min: 1, max: 3, step: 1, weight: 0.8, title: ['Augen im Dunkel', 'Stille Späher'], desc: (n) => `Führe ${n} Spionageflug${n > 1 ? 'flüge' : ''} durch.` },
+  { key: 'tower', min: 1, max: 3, step: 1, weight: 0.8, title: ['Turmgänger', 'Echojagd', 'Leerenstufen'], desc: (n) => `Bezwinge ${n} Etage${n > 1 ? 'n' : ''} im Leerenturm.` },
   { key: 'trades', min: 1, max: 3, step: 1, weight: 0.8, title: ['Basartag', 'Feilschen'], desc: (n) => `Handle ${n}× mit den Nomaden.` },
 ]
 

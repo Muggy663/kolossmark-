@@ -110,6 +110,8 @@ export const api = {
   setMentor: fn<{ name: string }, { ok: true }>('setMentor'),
   claimMentor: fn<void, { ok: true; chronit: number; res: number }>('claimMentor'),
   setTitle: fn<{ id: string }, { ok: true }>('setTitle'),
+  towerFight: fn<{ count: number }, { ok: true; cleared: number[]; floor: number; won: boolean; battle: import('./shared/combat').BattleResult; best: number; reward: { erz: number; kristall: number; plasma: number; chronit: number } }>('towerFight'),
+  claimTowerSold: fn<void, { ok: true; erz: number; kristall: number; plasma: number; chronit: number }>('claimTowerSold'),
   claimRuf: fn<{ week: string }, { ok: true; tiers: string[] }>('claimRuf'),
   payTribute: fn<{ erz: number; kristall: number; plasma: number }, { ok: true; gained: number }>('payTribute'),
   replicate: fn<{ from: string; to: string; amount: number }, { ok: true }>('replicate'),

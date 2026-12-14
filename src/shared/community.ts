@@ -52,6 +52,15 @@ export interface ChangelogEntry { version: string; date: string; items: string[]
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.32.0', date: '2026-12-18',
+    items: [
+      '🗼 Neu: der Leerenturm (Knopf oben in der Leiste). Etage für Etage gegen immer stärkere Echo-Flotten – ohne Ende. Jede Etage hat eine eigene Regel (Schwarmflut, Kolossgrab, Bollwerk, Schildsturm …), jede 5. bewacht ein Wächter mit Chronit',
+      '🗼 Deine Schiffe kämpfen gegen Spiegelbilder und gehen nicht verloren. Siege kosten nichts, Niederlagen verbrauchen einen von 5 Tagesversuchen. „Sturmlauf“ kämpft bis zu 10 Etagen am Stück',
+      '🪙 Turmsold: einmal am Tag abholen – je höher du im Turm stehst, desto mehr. Dazu eine neue Tagesmission, eine Turm-Rangliste, Ruhmeshalle-Einträge für Etage 10/25/50/75/100 und die Titel „Turmstürmer“ und „Herr des Leerenturms“',
+      '🛸 Späherdrohnen fliegen jetzt 3000 statt 850 E/h – rund 3,5-mal so schnell. Ein Spionagebericht ist meist nach wenigen Minuten da',
+    ],
+  },
+  {
     version: '0.31.0', date: '2026-12-18',
     items: [
       '🧬 Koloss-Evolution: Dein Koloss verändert sein Aussehen auf der Sternkarte – je nachdem, welchen Genzweig du am weitesten erforschst. Vier Stufen bei 5, 15, 30 und 50 Genstufen',
