@@ -88,6 +88,9 @@ function frame() {
   }
   // Schilder nicht über den Rand laufen lassen
   for (const id in p) p[id] = { x: Math.max(4, Math.min(w - (id === 'seraph' ? 170 : w <= 760 ? 92 : 150), p[id].x)), y: p[id].y }
+  // Schilder, die ins Basisfenster ragen würden, ausblenden
+  const limit = w <= 760 ? y1 + 20 : h - 60
+  for (const id in p) if (p[id].y + 40 > limit) delete p[id]
   pos.value = p
 }
 onMounted(() => { raf = requestAnimationFrame(frame) })

@@ -86,14 +86,14 @@ const pickables: { obj: THREE.Object3D; b?: BuildingKey; lm?: Landmark }[] = []
 const anchors: { obj: THREE.Object3D; b?: BuildingKey; lm?: Landmark }[] = []
 const fogSprites: THREE.Sprite[] = []
 
-// ── Kamera: feste Schrägsicht, verschiebbar und zoombar ──
+// ── Kamera: Schrägsicht, verschiebbar, zoombar und drehbar ──
 const YAW = -0.62, PITCH = 0.92
-let tx = 0, tz = 0, gx = 0, gz = 0, dist = 30, gdist = 30, maxD = 60
+let tx = 0, tz = 0, gx = 0, gz = 0, dist = 30, gdist = 30, maxD = 60, yaw = YAW, gyaw = YAW
 const MIN_D = 7
 let baseSpace = -1
-function camAt(x: number, z: number, d: number) {
+function camAt(x: number, z: number, d: number, yw = yaw) {
   const y0 = topY(x, z)
-  camera.position.set(x + Math.sin(YAW) * Math.cos(PITCH) * d, y0 + Math.sin(PITCH) * d, z + Math.cos(YAW) * Math.cos(PITCH) * d)
+  camera.position.set(x + Math.sin(yw) * Math.cos(PITCH) * d, y0 + Math.sin(PITCH) * d, z + Math.cos(yw) * Math.cos(PITCH) * d)
   camera.lookAt(x, y0, z)
   camera.updateMatrixWorld()
 }
@@ -105,7 +105,7 @@ function fitDist(x0: number, x1: number, z0: number, z1: number, hTop = 3) {
   let lo = 3, hi = 200
   for (let i = 0; i < 26; i++) {
     const mid = (lo + hi) / 2
-    camAt(cx, cz, mid)
+    camAt(cx, cz, mid, YAW)
     const inside = pts.every((p) => { const v = p.clone().project(camera); return Math.abs(v.x) <= 1 && Math.abs(v.y) <= 1 && v.z < 1 })
     if (inside) hi = mid; else lo = mid
   }
@@ -126,9 +126,6 @@ function skinTextures(hue: number) {
     g.fillStyle = `hsla(${hue + (Math.random() * 20 - 10)},40%,${30 + Math.random() * 18}%,0.25)`
     g.beginPath(); g.ellipse(x, y, r * 1.6, r, 0, 0, Math.PI * 2); g.fill()
   }
-  g.globalAlpha = 0.06
-  for (let y = 0; y < H; y += 10) { g.strokeStyle = y % 20 ? '#000' : `hsl(${hue},60%,70%)`; g.beginPath(); for (let x = 0; x <= W; x += 16) g.lineTo(x, y + Math.sin(x / 40 + y) * 3); g.stroke() }
-  g.globalAlpha = 1
   const e = document.createElement('canvas'); e.width = W; e.height = H
   const eg = e.getContext('2d')!
   eg.fillStyle = '#000'; eg.fillRect(0, 0, W, H)
@@ -610,18 +607,21 @@ let defaults = { city: 30, near: 18 }
 function recenter() {
   if (!host.value) return
   const w = host.value.clientWidth, h = host.value.clientHeight
-  gx = 0; gz = 0
+  gx = 0; gz = 0; gyaw = YAW
   gdist = w <= 760 && h > 520 ? defaults.near : defaults.city
 }
 function zoom(dir: number) { gdist = Math.min(maxD, Math.max(MIN_D, gdist * (dir > 0 ? 0.75 : 1.33))) }
-defineExpose({ zoom, recenter })
+function rotate(dir: number) { gyaw += dir * Math.PI / 6 }
+/** War die letzte Berührung ein Ziehen/Zoomen statt ein Antippen? */
+const dragged = () => moved >= 6
+defineExpose({ zoom, recenter, rotate, dragged, pointerDown: (e: PointerEvent) => pointerDown(e, true), wheel: (e: WheelEvent) => onWheel(e) })
 
 function frame() {
   raf = requestAnimationFrame(frame)
   if (!renderer || document.hidden) return
   const t = performance.now()
   if (++tagFrame % 30 === 0 && readBaseSpace() !== baseSpace) resize()
-  tx += (gx - tx) * 0.16; tz += (gz - tz) * 0.16; dist += (gdist - dist) * 0.16
+  tx += (gx - tx) * 0.16; tz += (gz - tz) * 0.16; dist += (gdist - dist) * 0.16; yaw += (gyaw - yaw) * 0.2
   camAt(tx, tz, dist)
   for (const f of anim) f(t)
   for (const f of plotAnims) f(t)
@@ -630,35 +630,56 @@ function frame() {
   if (tagFrame % 7 === 0) emitTags()
 }
 
+// Gesten: ein Finger/Maus = verschieben, zwei Finger = zoomen, drehen und verschieben,
+// rechte Maustaste = drehen. Bewegungen laufen über window, damit auch Gesten auf Namensschildern greifen.
 const pointers = new Map<number, { x: number; y: number }>()
-let pinchStart = 0, distStart = 30, dragging = false, moved = 0, lastX = 0, lastY = 0
-const pinchLen = () => { const p = [...pointers.values()]; return p.length < 2 ? 0 : Math.hypot(p[0].x - p[1].x, p[0].y - p[1].y) }
-function pointerDown(e: PointerEvent) {
+let moved = 0, fromTag = false, twoPrev: { mx: number; my: number; len: number; ang: number } | null = null
+function twoState() {
+  const [p, q] = [...pointers.values()]
+  return { mx: (p.x + q.x) / 2, my: (p.y + q.y) / 2, len: Math.max(1, Math.hypot(q.x - p.x, q.y - p.y)), ang: Math.atan2(q.y - p.y, q.x - p.x) }
+}
+function panBy(dx: number, dy: number) {
+  if (!host.value) return
+  const k = (2 * dist * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2))) / host.value.clientHeight
+  // Bildschirm-Achsen auf den Boden: rechts = (cos, -sin), hinten = (-sin, -cos)
+  const rx = Math.cos(yaw), rz = -Math.sin(yaw), fx = -Math.sin(yaw), fz = -Math.cos(yaw)
+  gx -= (dx * rx - dy * fx / Math.sin(PITCH)) * k; gz -= (dx * rz - dy * fz / Math.sin(PITCH)) * k
+  gx = Math.min(A, Math.max(-A - 4, gx)); gz = Math.min(B, Math.max(-B, gz))
+}
+function pointerDown(e: PointerEvent, tag = false) {
+  if (!pointers.size) { moved = 0; fromTag = tag; window.addEventListener('pointermove', pointerMove); window.addEventListener('pointerup', pointerUp); window.addEventListener('pointercancel', pointerUp) }
   pointers.set(e.pointerId, { x: e.clientX, y: e.clientY })
-  if (pointers.size === 2) { pinchStart = pinchLen(); distStart = gdist; moved = 99 }
-  dragging = true; if (pointers.size === 1) moved = 0
-  lastX = e.clientX; lastY = e.clientY; (e.target as HTMLElement).setPointerCapture?.(e.pointerId)
+  if (pointers.size === 2) { twoPrev = twoState(); moved = 99 }
 }
 function pointerMove(e: PointerEvent) {
-  if (pointers.has(e.pointerId)) pointers.set(e.pointerId, { x: e.clientX, y: e.clientY })
-  if (pointers.size === 2) { const l = pinchLen(); if (pinchStart > 0 && l > 0) gdist = Math.min(maxD, Math.max(MIN_D, distStart * pinchStart / l)); return }
-  if (dragging && host.value) {
-    const dx = e.clientX - lastX, dy = e.clientY - lastY
-    moved += Math.abs(dx) + Math.abs(dy)
-    const k = (2 * dist * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2))) / host.value.clientHeight
-    // Bildschirm-Achsen auf den Boden: rechts = (cos, -sin), hinten = (-sin, -cos)
-    const rx = Math.cos(YAW), rz = -Math.sin(YAW), fx = -Math.sin(YAW), fz = -Math.cos(YAW)
-    gx -= (dx * rx - dy * fx / Math.sin(PITCH)) * k; gz -= (dx * rz - dy * fz / Math.sin(PITCH)) * k
-    gx = Math.min(A, Math.max(-A - 4, gx)); gz = Math.min(B, Math.max(-B, gz))
-    lastX = e.clientX; lastY = e.clientY
-  } else if (e.pointerType === 'mouse' && host.value) host.value.style.cursor = pickAt(e) ? 'pointer' : 'grab'
+  const prev = pointers.get(e.pointerId)
+  if (!prev) return
+  const cur = { x: e.clientX, y: e.clientY }
+  pointers.set(e.pointerId, cur)
+  if (pointers.size >= 2) {
+    if (!twoPrev) { twoPrev = twoState(); return }
+    const n = twoState()
+    gdist = Math.min(maxD, Math.max(MIN_D, gdist * twoPrev.len / n.len))
+    let da = n.ang - twoPrev.ang
+    if (da > Math.PI) da -= 2 * Math.PI; else if (da < -Math.PI) da += 2 * Math.PI
+    gyaw += da
+    panBy(n.mx - twoPrev.mx, n.my - twoPrev.my)
+    twoPrev = n
+    return
+  }
+  const dx = cur.x - prev.x, dy = cur.y - prev.y
+  moved += Math.abs(dx) + Math.abs(dy)
+  if (e.pointerType === 'mouse' && (e.buttons & 2)) gyaw += dx * 0.008
+  else panBy(dx, dy)
 }
 function pointerUp(e: PointerEvent) {
-  pointers.delete(e.pointerId)
+  if (!pointers.delete(e.pointerId)) return
+  twoPrev = pointers.size >= 2 ? twoState() : null
   if (pointers.size) return
-  dragging = false
-  if (moved < 6) { const p = pickAt(e); if (p?.b) emit('pick', p.b); else if (p?.lm) emit('landmark', p.lm) }
+  window.removeEventListener('pointermove', pointerMove); window.removeEventListener('pointerup', pointerUp); window.removeEventListener('pointercancel', pointerUp)
+  if (moved < 6 && !fromTag && e.type === 'pointerup') { const p = pickAt(e); if (p?.b) emit('pick', p.b); else if (p?.lm) emit('landmark', p.lm) }
 }
+function hover(e: PointerEvent) { if (e.pointerType === 'mouse' && !pointers.size && host.value) host.value.style.cursor = pickAt(e) ? 'pointer' : 'grab' }
 function onWheel(e: WheelEvent) { e.preventDefault(); gdist = Math.min(maxD, Math.max(MIN_D, gdist * (1 + Math.max(-0.5, Math.min(0.5, e.deltaY * 0.0012))))) }
 const ray = new THREE.Raycaster()
 function pickAt(e: PointerEvent): { b?: BuildingKey; lm?: Landmark } | null {
@@ -714,6 +735,7 @@ watch(() => [PLOTS.map((p) => p.b ? props.live.buildings[p.b] : 0).join(), props
 watch(() => Object.values(props.live.ships).reduce((a, b) => a + (b ?? 0), 0), () => { if (ready) rebuildPlots() })
 onBeforeUnmount(() => {
   cancelAnimationFrame(raf); ro?.disconnect()
+  window.removeEventListener('pointermove', pointerMove); window.removeEventListener('pointerup', pointerUp); window.removeEventListener('pointercancel', pointerUp)
   scene?.traverse((o) => { const m = o as THREE.Mesh; m.geometry?.dispose() })
   for (const m of tintCache.values()) m.dispose()
   renderer?.dispose(); renderer?.domElement.remove(); renderer = null
@@ -721,7 +743,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div ref="host" class="c3d iso" @pointerdown="pointerDown" @pointermove="pointerMove" @pointerup="pointerUp" @pointercancel="pointerUp" @wheel="onWheel" @contextmenu.prevent />
+  <div ref="host" class="c3d iso" @pointerdown="pointerDown($event)" @pointermove="hover" @wheel="onWheel" @contextmenu.prevent />
 </template>
 
 <style scoped>

@@ -95,6 +95,9 @@ const showBase = ref(true)
 const mapRef = ref<InstanceType<typeof StarMap> | null>(null)
 // Auf kleinen Bildschirmen ist immer nur ein großes Fenster offen
 const isSmall = () => window.innerWidth <= 760 || window.innerHeight <= 520
+/** Handy: Die Stadt hat eine eigene Ansicht, das Basisfenster zeigt sie nicht noch einmal. */
+const small = ref(isSmall())
+window.addEventListener('resize', () => { small.value = isSmall() })
 let baseBeforeSelect: boolean | null = null
 const vorrhOpen = ref(false)
 const fields = ref<MapField[]>([])
@@ -430,7 +433,7 @@ onBeforeUnmount(() => { stopAuth(); stopListeners(); unsubHerd(); unsubRaids(); 
     <CityView v-if="mainView === 'stadt' && live && myColossus" :live="live" :hue="myColossus.hue" :now="now" :tower-best="player.tower?.best ?? 0"
       :fleets-out="fleets.filter((f) => f.owner === user!.uid).length" @open="openFromCity" @landmark="towerOpen = true" @view="setView" />
     <GalaxyView v-else-if="mainView === 'galaxie'" :warpkern="live?.buildings.warpkern ?? 0" @system="setView('system')" @vorrh="vorrhOpen = true" />
-    <BasePanel v-if="showBase && myColossus && live" ref="baseRef" :hide-view="mainView === 'stadt'" :live="live" :now="now" :colossus="myColossus" :belts="belts"
+    <BasePanel v-if="showBase && myColossus && live" ref="baseRef" :hide-view="mainView === 'stadt' || small" :hide-res="mainView === 'stadt'" :live="live" :now="now" :colossus="myColossus" :belts="belts"
       :fleets="fleets" :reports="reports" :my-id="user.uid" :my-name="player.name"
       :herd="herd" :allies="allies" :all-colossi="colossi" :raids="herdRaids" :quests="player.quests ?? []" :in-herd="!!myHerdId" @replay="replay = $event" @protection="protOpen = true" />
     <TickerBar :class="{ incity: mainView !== 'system' }" :items="ticker" :now="now" />

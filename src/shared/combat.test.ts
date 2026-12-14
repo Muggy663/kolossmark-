@@ -21,10 +21,18 @@ describe('Kampf', () => {
     expect(simulate({ jaeger: 2 }, { plasmawerfer: 20 }, 1).winner).toBe('defender')
   })
 
-  it('dauert höchstens 4 Runden', () => {
+  it('dauert höchstens 4 Runden, ohne Unentschieden', () => {
     const r = simulate({ frachter: 100 }, { membran: 100 }, 7)
     expect(r.rounds.length).toBeLessThanOrEqual(MAX_ROUNDS)
-    expect(r.winner).toBe('draw')
+    expect(r.winner).toBe('defender')
+    expect(r.points).toBe(true)
+  })
+
+  it('zähe Kämpfe entscheidet die verbliebene Kampfkraft', () => {
+    for (let seed = 1; seed < 40; seed++) {
+      const r = simulate({ lanze: 30, jaeger: 200 }, { stachel: 60, membran: 20, plasmawerfer: 10 }, seed)
+      expect(r.winner).not.toBe('draw')
+    }
   })
 
   it('Verlorene Türme bauen sich zu etwa 70 % wieder auf, Schiffe nicht', () => {

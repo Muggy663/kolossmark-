@@ -13,21 +13,24 @@ export interface BattleResult {
   attackerEnd: Army
   defenderEnd: Army
   defenderRebuilt: Army          // wieder aufgebaute Verteidigung
+  /** 'draw' kommt nur noch in alten Berichten vor. */
   winner: 'attacker' | 'defender' | 'draw'
+  /** Nach 4 Runden ohne Vernichtung: Sieg nach Punkten (verbliebene Kampfkraft). */
+  points?: boolean
 }
 
 export const MAX_ROUNDS = 4
 /** Anteil zerstörter Verteidigungsanlagen, die sich nach dem Kampf regenerieren. */
 export const DEFENSE_REBUILD = 0.7
 
-interface Unit { key: UnitKey; hull: number; shield: number }
+interface Unit { key: UnitKey; hull: number; shield: number; max: number }
 function expand(a: Army, hullMult = 1, towerHull = 1): Unit[] {
   const out: Unit[] = []
   for (const [k, n] of Object.entries(a) as [UnitKey, number][]) {
     const d = UNITS[k]
     if (!d) continue
     const h = d.hull * hullMult * (d.kind === 'defense' ? towerHull : 1)
-    for (let i = 0; i < (n ?? 0); i++) out.push({ key: k, hull: h, shield: d.shield })
+    for (let i = 0; i < (n ?? 0); i++) out.push({ key: k, hull: h, shield: d.shield, max: h })
   }
   return out
 }
@@ -70,6 +73,9 @@ function membraneBonus(units: Unit[]) {
   const n = units.reduce((a, u) => a + (u.key === 'membran' ? 1 : 0), 0)
   return Math.min(MEMBRANE_MAX, n * MEMBRANE_BONUS)
 }
+const unitValue = (k: UnitKey) => { const c = UNITS[k].cost; return (c.erz ?? 0) + (c.kristall ?? 0) + (c.plasma ?? 0) }
+const value = (a: Army) => (Object.entries(a) as [UnitKey, number][]).reduce((s, [k, n]) => s + (UNITS[k] ? unitValue(k) * (n ?? 0) : 0), 0)
+const strength = (units: Unit[]) => units.reduce((s, u) => s + unitValue(u.key) * Math.max(0, u.hull) / u.max, 0)
 export function simulate(attacker: Army, defender: Army, seed: number, mods: BattleMods = {}): BattleResult {
   const r = rng(seed)
   let att = expand(attacker, mods.attackerHull ?? 1)
@@ -96,10 +102,18 @@ export function simulate(attacker: Army, defender: Army, seed: number, mods: Bat
     if (back) rebuilt[k] = back
   }
 
-  const winner = !def.length && att.length ? 'attacker' : !att.length && def.length ? 'defender' : !att.length && !def.length ? 'draw' : 'draw'
+  // Kein Unentschieden: Steht nach 4 Runden noch jemand, entscheidet der Anteil verbliebener Kampfkraft
+  // (Kosten der Einheiten × verbliebene Hülle). Gleichstand oder beide vernichtet: Der Verteidiger hält stand.
+  let winner: 'attacker' | 'defender', points = false
+  if (!def.length && att.length) winner = 'attacker'
+  else if (!att.length) winner = 'defender'
+  else {
+    points = true
+    winner = strength(att) / Math.max(1, value(attacker)) > strength(def) / Math.max(1, value(defender)) ? 'attacker' : 'defender'
+  }
   return {
     rounds, attackerStart: { ...attacker }, defenderStart: { ...defender },
-    attackerEnd: count(att), defenderEnd, defenderRebuilt: rebuilt, winner,
+    attackerEnd: count(att), defenderEnd, defenderRebuilt: rebuilt, winner, ...(points ? { points } : {}),
   }
 }
 

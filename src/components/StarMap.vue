@@ -105,6 +105,34 @@ const stars = Array.from({ length: 900 }, () => ({
   s: starRand() * 1.6 + 0.2, d: starRand() * 0.6 + 0.2, tw: starRand() * 6,
 }))
 
+// Milchstraßenband: einmal auf eine Leinwand gemalt, danach nur noch verschoben
+let milky: HTMLCanvasElement | null = null
+function milkyWay() {
+  if (milky) return milky
+  const S = 1024, c = document.createElement('canvas'); c.width = S; c.height = S
+  const g = c.getContext('2d')!, rr = rng(99)
+  g.translate(S / 2, S / 2); g.rotate(-0.5)
+  for (let i = 0; i < 26; i++) {
+    const x = (rr() - 0.5) * S * 1.3, y = (rr() - 0.5) * 140, rad = 80 + rr() * 160
+    const gr = g.createRadialGradient(x, y, 0, x, y, rad)
+    const col = rr() < 0.5 ? '150,120,255' : rr() < 0.5 ? '90,170,255' : '255,140,210'
+    gr.addColorStop(0, `rgba(${col},0.07)`); gr.addColorStop(1, `rgba(${col},0)`)
+    g.fillStyle = gr; g.beginPath(); g.arc(x, y, rad, 0, Math.PI * 2); g.fill()
+  }
+  for (let i = 0; i < 2600; i++) {
+    const x = (rr() - 0.5) * S * 1.4, y = (rr() + rr() + rr() - 1.5) * 90
+    g.fillStyle = `rgba(225,232,255,${0.15 + rr() * 0.5})`; g.fillRect(x, y, rr() < 0.92 ? 1 : 1.6, rr() < 0.92 ? 1 : 1.6)
+  }
+  // dunkle Staubfäden
+  g.globalCompositeOperation = 'destination-out'
+  for (let i = 0; i < 14; i++) { const x = (rr() - 0.5) * S * 1.2, y = (rr() - 0.5) * 50, rad = 30 + rr() * 60; const gr = g.createRadialGradient(x, y, 0, x, y, rad); gr.addColorStop(0, 'rgba(0,0,0,0.55)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.beginPath(); g.arc(x, y, rad, 0, Math.PI * 2); g.fill() }
+  milky = c
+  return c
+}
+let meteor: { x: number; y: number; vx: number; vy: number; t0: number } | null = null
+let nextMeteor = 0
+const dust = Array.from({ length: 40 }, () => ({ x: starRand(), y: starRand(), s: 0.6 + starRand() * 1.4, v: 0.3 + starRand() * 0.7 }))
+
 // Asteroiden in Gürteln
 const asteroidRand = rng(7)
 const asteroids = sys.belts.flatMap((b) =>
@@ -135,6 +163,20 @@ function toWorld(sx: number, sy: number, w: number, h: number): Vec {
   return { x: (sx - w / 2) / cam.zoom + cam.x, y: (sy - h / 2) / cam.zoom + cam.y }
 }
 
+/** Beschriftungen der Karte: wichtigere zuerst, überlappende werden weggelassen (kein Textsalat beim Scrollen). */
+type MapLabel = { x: number; y: number; w: number; h: number; draw: () => void }
+const pendingLabels: { pri: number; make: () => MapLabel }[] = []
+function queueLabel(pri: number, make: () => MapLabel) { pendingLabels.push({ pri, make }) }
+function flushLabels() {
+  pendingLabels.sort((a, b) => b.pri - a.pri)
+  const placed: MapLabel[] = []
+  for (const p of pendingLabels) {
+    const l = p.make()
+    if (p.pri < 90 && placed.some((q) => l.x < q.x + q.w + 4 && q.x < l.x + l.w + 4 && l.y < q.y + q.h + 2 && q.y < l.y + l.h + 2)) continue
+    l.draw(); placed.push(l)
+  }
+  pendingLabels.length = 0
+}
 function drawColossus(ctx: CanvasRenderingContext2D, c: Colossus, t: number, w: number, h: number) {
   const p = colossusPos(c, t)
   const ahead = colossusPos(c, t + HOUR * 0.5)
@@ -156,6 +198,20 @@ function drawColossus(ctx: CanvasRenderingContext2D, c: Colossus, t: number, w: 
   const wild = !c.owner && !isBoss
   const L = size * 2.4                                 // halbe Körperlänge
   const W = size * 0.75                                // halbe Körperbreite
+  // Kielspur: biolumineszente Funken hinter dem Schwanz
+  if (!threeOn) {
+    const rgb = isMe ? '255,215,106' : isBoss ? '255,120,60' : wild ? '150,200,255' : '125,255,200'
+    ctx.globalCompositeOperation = 'lighter'
+    for (let i = 1; i <= 9; i++) {
+      const d = L * (1 + i * 0.45), sway = Math.sin(tnow / 500 - i * 0.7 + seed) * W * 0.5 * (i / 9)
+      const x = s.x - Math.cos(ang) * d - Math.sin(ang) * sway, y = s.y - Math.sin(ang) * d + Math.cos(ang) * sway
+      const rad = Math.max(1, size * 0.5 * (1 - i / 11))
+      const gg = ctx.createRadialGradient(x, y, 0, x, y, rad * 2.2)
+      gg.addColorStop(0, `rgba(${rgb},${0.5 * (1 - i / 10)})`); gg.addColorStop(1, `rgba(${rgb},0)`)
+      ctx.fillStyle = gg; ctx.beginPath(); ctx.arc(x, y, rad * 2.2, 0, Math.PI * 2); ctx.fill()
+    }
+    ctx.globalCompositeOperation = 'source-over'
+  }
 
   ctx.save()
   ctx.translate(s.x, s.y)
@@ -272,7 +328,7 @@ function drawColossus(ctx: CanvasRenderingContext2D, c: Colossus, t: number, w: 
     ctx.beginPath(); ctx.arc(s.x, s.y, r, ph + Math.PI, ph + Math.PI + 0.7); ctx.stroke()
   }
   if (isCloaked(c)) drawFog(ctx, colossusPos(c, t), w, h, c.size)
-  if (cam.zoom > 0.45 || isMe || isSel) {
+  if (cam.zoom > 0.45 || isMe || isSel) queueLabel(isMe ? 100 : isSel ? 90 : isBoss || c.id === SWARM_ID ? 70 : ally ? 60 : c.owner ? 50 : props.tamed?.[c.id] ? 40 : 10, () => {
     ctx.fillStyle = isMe ? '#ffd76a' : ally ? '#7dffb0' : wild ? 'rgba(180,190,210,0.5)' : 'rgba(220,230,255,0.85)'
     ctx.font = '11px Inter, system-ui'
     ctx.textAlign = 'center'
@@ -284,10 +340,13 @@ function drawColossus(ctx: CanvasRenderingContext2D, c: Colossus, t: number, w: 
     if (tm) { ctx.fillStyle = tm.tamedBy === props.myId ? '#7dffb0' : '#c9b6ff' }
     const label = c.owner ? `${tag}${c.name} · ${c.owner}${c.title ? ` · ${c.title.slice(0, 22)}` : ''}${c.rebirths ? ` · 🔥${c.rebirths}` : ''}` : isBoss ? `🔥 ${c.name}` : isSwarm ? `☠ ${c.name}` : tm ? `🐋 ${c.name} · Kolonie von ${tm.tamedName}` : c.name
     const ly = s.y - L * 1.45 - 6
+    const tw = ctx.measureText(label).width + 14
+    const font = ctx.font, fill = ctx.fillStyle
+    return { x: s.x - tw / 2, y: ly - 13, w: tw, h: 18, draw: () => {
+    ctx.font = font; ctx.fillStyle = fill; ctx.textAlign = 'center'
     // Spieler-Kolosse bekommen eine Glas-Plakette
     if (c.owner || isBoss || isSwarm || tm) {
       const col = ctx.fillStyle as string
-      const tw = ctx.measureText(label).width + 14
       ctx.fillStyle = 'rgba(8,12,30,0.62)'
       ctx.beginPath(); ctx.moveTo(s.x - tw / 2 + 8, ly - 12); ctx.arcTo(s.x + tw / 2, ly - 12, s.x + tw / 2, ly + 4, 8); ctx.arcTo(s.x + tw / 2, ly + 4, s.x - tw / 2, ly + 4, 8)
       ctx.arcTo(s.x - tw / 2, ly + 4, s.x - tw / 2, ly - 12, 8); ctx.arcTo(s.x - tw / 2, ly - 12, s.x + tw / 2, ly - 12, 8); ctx.closePath(); ctx.fill()
@@ -295,7 +354,8 @@ function drawColossus(ctx: CanvasRenderingContext2D, c: Colossus, t: number, w: 
       ctx.fillStyle = col
     }
     ctx.fillText(label, s.x, ly)
-  }
+  } }
+  })
   if (isBoss && bst) {
     // Lebensbalken
     const bw = Math.max(60, L * 3), hp = bossHealth(bst)
@@ -533,6 +593,12 @@ function frame(now: number) {
     ctx.fillRect(0, 0, w, h)
   }
   ctx.globalCompositeOperation = 'source-over'
+  {
+    const mw = milkyWay(), ms = Math.max(w, h) * 1.6
+    ctx.globalAlpha = 0.9
+    ctx.drawImage(mw, w / 2 - ms / 2 - cam.x * 0.04, h / 2 - ms / 2 - cam.y * 0.04, ms, ms)
+    ctx.globalAlpha = 1
+  }
 
   // Sterne: runde Lichtpunkte in drei Tiefenebenen, die hellsten mit Glanz
   for (const st of stars) {
@@ -549,6 +615,21 @@ function frame(now: number) {
     }
   }
   ctx.globalAlpha = 1
+  if (now > nextMeteor) {
+    nextMeteor = now + 5000 + Math.random() * 9000
+    const a = 0.35 + Math.random() * 0.5
+    meteor = { x: Math.random() * w * 0.8, y: Math.random() * h * 0.4, vx: Math.cos(a) * 0.9, vy: Math.sin(a) * 0.9, t0: now }
+  }
+  if (meteor) {
+    const age = now - meteor.t0
+    if (age > 900) meteor = null
+    else {
+      const k = age / 900, x = meteor.x + meteor.vx * age, y = meteor.y + meteor.vy * age
+      const g = ctx.createLinearGradient(x, y, x - meteor.vx * 140, y - meteor.vy * 140)
+      g.addColorStop(0, `rgba(255,255,255,${0.9 * (1 - k)})`); g.addColorStop(1, 'rgba(160,200,255,0)')
+      ctx.strokeStyle = g; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x - meteor.vx * 140, y - meteor.vy * 140); ctx.stroke(); ctx.lineWidth = 1
+    }
+  }
 
   }
   // Sonne: Kern, Korona, langsam rotierende Strahlen
@@ -571,6 +652,35 @@ function frame(now: number) {
     ctx.beginPath(); ctx.moveTo(0, -sr * 0.08); ctx.lineTo(len, 0); ctx.lineTo(0, sr * 0.08); ctx.fill()
   }
   ctx.restore()
+  // Brodelnde Oberfläche: helle Flecken wandern über die Scheibe
+  ctx.save(); ctx.beginPath(); ctx.arc(sun.x, sun.y, sr * 0.62, 0, Math.PI * 2); ctx.clip()
+  for (let i = 0; i < 7; i++) {
+    const a = now / (5000 + i * 900) + i * 2.1, d = sr * 0.35 * Math.sin(now / 3000 + i)
+    const gx = sun.x + Math.cos(a) * d, gy = sun.y + Math.sin(a) * d
+    const gg = ctx.createRadialGradient(gx, gy, 0, gx, gy, sr * 0.3)
+    gg.addColorStop(0, 'rgba(255,255,230,0.35)'); gg.addColorStop(1, 'rgba(255,200,120,0)')
+    ctx.fillStyle = gg; ctx.fillRect(sun.x - sr, sun.y - sr, sr * 2, sr * 2)
+  }
+  ctx.restore()
+  // Protuberanzen: leuchtende Bögen am Rand
+  ctx.strokeStyle = 'rgba(255,150,70,0.5)'; ctx.lineWidth = Math.max(1, sr * 0.05)
+  for (let i = 0; i < 3; i++) {
+    const a = now / 20000 + i * 2.1, h0 = 0.25 + 0.15 * Math.sin(now / 1500 + i * 3)
+    ctx.beginPath(); ctx.arc(sun.x + Math.cos(a) * sr * 0.66, sun.y + Math.sin(a) * sr * 0.66, sr * h0, a - 1.6, a + 1.6); ctx.stroke()
+  }
+  // Linsenreflex: waagerechter Lichtstreif und Geisterkreise zur Bildmitte
+  if (sun.x > -sr * 4 && sun.x < w + sr * 4 && sun.y > -sr * 4 && sun.y < h + sr * 4) {
+    const fl = ctx.createLinearGradient(sun.x - w * 0.6, 0, sun.x + w * 0.6, 0)
+    fl.addColorStop(0, 'rgba(120,170,255,0)'); fl.addColorStop(0.5, 'rgba(200,220,255,0.28)'); fl.addColorStop(1, 'rgba(120,170,255,0)')
+    ctx.fillStyle = fl; ctx.fillRect(sun.x - w * 0.6, sun.y - Math.max(1, sr * 0.025), w * 1.2, Math.max(2, sr * 0.05))
+    const vx = w / 2 - sun.x, vy = h / 2 - sun.y
+    for (const [k, rad, col] of [[0.5, 0.25, '140,200,255'], [0.8, 0.12, '255,170,220'], [1.25, 0.4, '160,255,210']] as const) {
+      const gx = sun.x + vx * k, gy = sun.y + vy * k, rr2 = sr * rad * 2
+      const gg = ctx.createRadialGradient(gx, gy, rr2 * 0.6, gx, gy, rr2)
+      gg.addColorStop(0, `rgba(${col},0)`); gg.addColorStop(0.85, `rgba(${col},0.07)`); gg.addColorStop(1, `rgba(${col},0)`)
+      ctx.fillStyle = gg; ctx.beginPath(); ctx.arc(gx, gy, rr2, 0, Math.PI * 2); ctx.fill()
+    }
+  }
   ctx.globalCompositeOperation = 'source-over'
   }
 
@@ -581,6 +691,18 @@ function frame(now: number) {
     ctx.beginPath(); ctx.arc(sun.x, sun.y, p.orbitRadius * cam.zoom, 0, Math.PI * 2); ctx.stroke()
     const s = toScreen(planetPos(p, simTime), w, h)
     const pr = Math.max(3, p.size * cam.zoom * 1.4)
+    if (!threeOn) {
+      // Leuchtschweif auf der Bahn hinter dem Planeten
+      const pa = Math.atan2(s.y - sun.y, s.x - sun.x), rad = p.orbitRadius * cam.zoom
+      const pf = planetPos(p, simTime + HOUR * 6); let da = Math.atan2(pf.y, pf.x) - pa; if (da > Math.PI) da -= 2 * Math.PI; else if (da < -Math.PI) da += 2 * Math.PI; const dir = Math.sign(da) || 1
+      ctx.lineWidth = Math.max(1, pr * 0.35)
+      for (let i = 0; i < 10; i++) {
+        ctx.strokeStyle = p.color + Math.round((1 - i / 10) * 70).toString(16).padStart(2, '0')
+        const a0 = pa - dir * i * 0.07, a1 = pa - dir * (i + 1) * 0.07
+        ctx.beginPath(); ctx.arc(sun.x, sun.y, rad, Math.min(a0, a1), Math.max(a0, a1)); ctx.stroke()
+      }
+      ctx.lineWidth = 1
+    }
     if (threeOn) { const wp = planetPos(p, simTime); framePlanets.push({ id: p.id, x: wp.x, y: wp.y, r: pr / cam.zoom, color: p.color }) }
     else {
     const atm = ctx.createRadialGradient(s.x, s.y, pr * 0.8, s.x, s.y, pr * 2.2)
@@ -593,10 +715,21 @@ function frame(now: number) {
     pg.addColorStop(0, '#ffffff'); pg.addColorStop(0.3, p.color); pg.addColorStop(1, '#05060f')
     ctx.fillStyle = pg
     ctx.beginPath(); ctx.arc(s.x, s.y, pr, 0, Math.PI * 2); ctx.fill()
+    // Ringe um die großen Planeten
+    if (p.size >= 13) {
+      ctx.strokeStyle = p.color + '88'; ctx.lineWidth = Math.max(1, pr * 0.12)
+      ctx.beginPath(); ctx.ellipse(s.x, s.y, pr * 1.9, pr * 0.55, -0.35, 0, Math.PI * 2); ctx.stroke()
+      ctx.strokeStyle = 'rgba(255,255,255,0.18)'; ctx.lineWidth = Math.max(0.5, pr * 0.05)
+      ctx.beginPath(); ctx.ellipse(s.x, s.y, pr * 1.6, pr * 0.46, -0.35, 0, Math.PI * 2); ctx.stroke()
+      ctx.lineWidth = 1
+    }
     }
     if (cam.zoom > 0.35) {
-      ctx.fillStyle = 'rgba(200,210,240,0.55)'; ctx.font = '500 10px "Inter", system-ui'; ctx.textAlign = 'center'
-      ctx.fillText(p.name.toUpperCase(), s.x, s.y + pr + 13)
+      const nm = p.name.toUpperCase(), ny = s.y + pr + 13
+      queueLabel(5, () => ({ x: s.x - nm.length * 3.6, y: ny - 10, w: nm.length * 7.2, h: 13, draw: () => {
+        ctx.fillStyle = 'rgba(200,210,240,0.55)'; ctx.font = '500 10px "Inter", system-ui'; ctx.textAlign = 'center'
+        ctx.fillText(nm, s.x, ny)
+      } }))
     }
   }
 
@@ -624,8 +757,10 @@ function frame(now: number) {
     ctx.strokeRect(-8, -8, 16, 16)
     ctx.rotate(Math.PI / 4); ctx.strokeRect(-6, -6, 12, 12)
     ctx.restore()
-    ctx.fillStyle = '#7dffb0'; ctx.font = '11px Inter, system-ui'; ctx.textAlign = 'center'
-    ctx.fillText(st.name, s.x, s.y + 22)
+    queueLabel(20, () => ({ x: s.x - st.name.length * 3.4, y: s.y + 11, w: st.name.length * 6.8, h: 14, draw: () => {
+      ctx.fillStyle = '#7dffb0'; ctx.font = '11px Inter, system-ui'; ctx.textAlign = 'center'
+      ctx.fillText(st.name, s.x, s.y + 22)
+    } }))
   }
 
   // Routen
@@ -665,6 +800,7 @@ function frame(now: number) {
   drawFields(ctx, now, w, h)
   swarmActive.value = eventAt(simTime)?.key === 'piratenschwarm'
   for (const c of allColossi.value) drawColossus(ctx, c, simTime, w, h)
+  flushLabels()
   if (threeOn) map3d.value!.render({ w, h, camX: cam.x, camY: cam.y, zoom: cam.zoom, planets: framePlanets, bodies: frameBodies })
 
   // Flotten
@@ -716,6 +852,17 @@ function frame(now: number) {
     ctx.strokeStyle = '#ff5a5a'; ctx.lineWidth = 1.5
     ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke()
     ctx.beginPath(); ctx.arc(b.x, b.y, 8 + Math.sin(now / 200) * 2, 0, Math.PI * 2); ctx.stroke()
+  }
+  // Schwebender Staub im Vordergrund (starke Parallaxe = Tiefe)
+  if (!threeOn) {
+    ctx.fillStyle = 'rgba(200,215,255,0.35)'
+    for (const d of dust) {
+      const x = (((d.x * w * 1.2 - cam.x * cam.zoom * 1.4 * d.v + now * 0.004 * d.v) % (w * 1.2)) + w * 1.2) % (w * 1.2) - w * 0.1
+      const y = (((d.y * h * 1.2 - cam.y * cam.zoom * 1.4 * d.v) % (h * 1.2)) + h * 1.2) % (h * 1.2) - h * 0.1
+      ctx.globalAlpha = 0.25 + 0.25 * d.v
+      ctx.beginPath(); ctx.arc(x, y, d.s, 0, Math.PI * 2); ctx.fill()
+    }
+    ctx.globalAlpha = 1
   }
 
   raf = requestAnimationFrame(frame)

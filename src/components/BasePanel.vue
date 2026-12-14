@@ -50,6 +50,8 @@ const props = defineProps<{
   quests?: string[]; inHerd?: boolean
   /** Große Stadtansicht aktiv: kleine Ansicht im Fenster ausblenden */
   hideView?: boolean
+  /** Stadtansicht zeigt die Rohstoffe schon oben: Kacheln weglassen. */
+  hideRes?: boolean
 }>()
 defineEmits<{ replay: [r: Report]; protection: [] }>()
 const shieldOn = computed(() => (props.colossus.shieldUntil ?? 0) > props.now)
@@ -307,7 +309,7 @@ watch(() => UNIT_KEYS.map(unitCount), (now, old) => {
     </p>
 
     <div class="res">
-      <div class="tiles">
+      <div v-if="!hideRes" class="tiles">
         <div v-for="k in RESOURCE_KEYS" :key="k" :class="['r', k]">
           <span class="n">{{ labels[k] }}</span>
           <span class="v" :class="{ full: live.res[k] >= cap, over: live.res[k] > cap * 1.001 }">{{ fmt(live.res[k]) }}</span>
@@ -581,7 +583,8 @@ h2 { font-family: var(--display); font-weight: 700; background: linear-gradient(
 .fill { display: block; height: 3px; border-radius: 2px; background: rgba(255,255,255,0.08); margin-top: 4px; overflow: hidden; }
 .fill i { display: block; height: 100%; border-radius: 2px; background: var(--rc); transition: width .6s cubic-bezier(.2,.8,.3,1); }
 .cap { margin-top: 2px; display: flex; flex-wrap: wrap; align-items: center; gap: 2px; }
-.tabs { background: rgba(8,12,30,0.88); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); border-radius: 12px; padding: 4px; }
+.tabs { background: rgb(9,13,32); border-radius: 12px; padding: 4px; box-shadow: 0 10px 14px -6px rgb(9,13,32), 0 -14px 0 2px rgb(9,13,32); }
+@media (max-width: 760px), (max-height: 520px) { .tabs { top: -10px; } }
 /* Abdeckung über der klebenden Tableiste: gescrollter Text scheint sonst oberhalb durch */
 .tabs.stuck::before { content: ''; position: absolute; left: -14px; right: -14px; top: -16px; height: 16px; background: rgba(9,12,30,0.97); pointer-events: none; }
 .tabs button { border-radius: 10px; border-color: transparent; background: transparent; }

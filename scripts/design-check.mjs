@@ -43,6 +43,48 @@ async function join(page) {
   return uid
 }
 
+/** Sichtbare Texte, die sich gegenseitig überdecken (verschiedene schwebende Ebenen, beide oben sichtbar). */
+async function checkOverlap(page, tag) {
+  const hits = await page.evaluate(() => {
+    const vis = (el) => { const cs = getComputedStyle(el); return cs.visibility !== 'hidden' && cs.display !== 'none' && +cs.opacity > 0.15 }
+    const items = []
+    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
+    for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+      if (!n.textContent.trim() || n.textContent.trim().length < 2) continue
+      const el = n.parentElement
+      if (!el || !vis(el) || el.closest('.modal-bg, .overlay, [aria-hidden=true]')) continue
+      const range = document.createRange(); range.selectNodeContents(n)
+      // Sichtbarer Teil: an allen scrollenden/abschneidenden Vorfahren beschneiden
+      const clip = (r0) => { let r = { left: r0.left, top: r0.top, right: r0.right, bottom: r0.bottom }; for (let e = el; e; e = e.parentElement) { const cs = getComputedStyle(e); if (cs.overflow !== 'visible' || cs.overflowY !== 'visible') { const b = e.getBoundingClientRect(); r = { left: Math.max(r.left, b.left), top: Math.max(r.top, b.top), right: Math.min(r.right, b.right), bottom: Math.min(r.bottom, b.bottom) } } } return { ...r, width: r.right - r.left, height: r.bottom - r.top } }
+      for (const rc0 of range.getClientRects()) {
+        const rc = clip(rc0)
+        if (rc.width < 4 || rc.height < 4 || rc.bottom < 0 || rc.top > innerHeight || rc.right < 0 || rc.left > innerWidth) continue
+        items.push({ el, r: rc, t: n.textContent.trim().slice(0, 24) })
+      }
+    }
+    const name = (el) => { const p = []; for (let e = el; e && e !== document.body && p.length < 3; e = e.parentElement) p.unshift(e.className && typeof e.className === 'string' ? '.' + e.className.split(' ')[0] : e.tagName.toLowerCase()); return p.join(' ') }
+    const out = []
+    for (let i = 0; i < items.length; i++) for (let j = i + 1; j < items.length; j++) {
+      const a = items[i], b = items[j]
+      if (a.el === b.el || a.el.contains(b.el) || b.el.contains(a.el)) continue
+      const w = Math.min(a.r.right, b.r.right) - Math.max(a.r.left, b.r.left), h = Math.min(a.r.bottom, b.r.bottom) - Math.max(a.r.top, b.r.top)
+      if (!(w > 3 && h > 3 && w * h > 0.2 * Math.min(a.r.width * a.r.height, b.r.width * b.r.height))) continue
+      // Liegt an der Schnittstelle eines der beiden oben, sieht man die Überlappung (sonst deckt ein Fenster beide ab)
+      const top = document.elementFromPoint(Math.max(a.r.left, b.r.left) + w / 2, Math.max(a.r.top, b.r.top) + h / 2)
+      const own = (el) => top && (top === el || el.contains(top) || top.contains(el))
+      if (!own(a.el) && !own(b.el)) continue
+      // Deckt eine undurchsichtige Fläche über dem unteren Text ihn ab, ist nichts zu sehen
+      const upper = own(a.el) ? a.el : b.el, lower = upper === a.el ? b.el : a.el
+      let covered = false
+      for (let e = top; e && !e.contains(lower); e = e.parentElement) { const bg = getComputedStyle(e).backgroundColor.match(/[\d.]+/g); if (bg && (bg.length < 4 ? +bg[0] + +bg[1] + +bg[2] >= 0 && bg.length === 3 : +bg[3] >= 0.9)) { covered = true; break } }
+      if (covered) continue
+      out.push(`„${a.t}“ (${name(a.el)}) ↔ „${b.t}“ (${name(b.el)})`)
+    }
+    return [...new Set(out)].slice(0, 8)
+  })
+  for (const h of hits) problems.push(`[${tag}] Text überlappt: ${h}`)
+  return hits.length
+}
 /** Passt die obere Leiste? Kein Element darf rechts herausragen oder abgeschnitten sein. */
 async function checkTop(page, tag) {
   const r = await page.$eval('header.top', (h) => {
@@ -67,6 +109,7 @@ for (const [w, h] of DESKTOP) {
   const r = await checkTop(page, `pc ${w}`)
   console.log(`[pc ${w}x${h}] Leiste ${r.overflow ? 'ZU BREIT' : 'passt'} (${r.h}px)`)
   await shot(page, `pc-${w}`)
+  await checkOverlap(page, `pc ${w} Karte`)
 }
 await page.setViewportSize({ width: 1440, height: 900 })
 await page.waitForTimeout(400)
@@ -78,15 +121,21 @@ for (const t of ['bau', 'genom', 'werft', 'flotten', 'handel', 'herde']) {
   await page.click(`[data-tab=${t}]`).catch(() => {})
   await page.waitForTimeout(600)
   await shot(page, `pc-tab-${t}`)
+  await checkOverlap(page, `pc Tab ${t}`)
+  await page.$eval('aside.base', (el) => { el.scrollTop = el.scrollHeight / 2 }).catch(() => {})
+  await page.waitForTimeout(200)
+  await checkOverlap(page, `pc Tab ${t} gescrollt`)
 }
 await page.click('.viewswitch [data-view=stadt]').catch(() => {})
 await page.click('.cityview .cam .dim').catch(() => {})
 await page.waitForSelector('.cityview .tag', { timeout: 25000 }).catch(() => problems.push('[pc] Stadt ohne Namensschilder'))
 await page.waitForTimeout(1500)
 await shot(page, 'pc-city')
+await checkOverlap(page, 'pc Stadt 3D')
 await page.click('.viewswitch [data-view=galaxie]').catch(() => {})
 await page.waitForTimeout(900)
 await shot(page, 'pc-galaxy')
+await checkOverlap(page, 'pc Galaxie')
 await page.click('.viewswitch [data-view=system]').catch(() => {})
 await page.waitForTimeout(400)
 await page.click('.tb.towerbtn').catch(() => {})
@@ -104,6 +153,7 @@ for (const [w, h] of MOBILE) {
   const r = await checkTop(mp, `handy ${w}`)
   console.log(`[handy ${w}x${h}] Leiste ${r.overflow ? 'ZU BREIT' : 'passt'} (${r.h}px)`)
   await shot(mp, `handy-${w}`)
+  await checkOverlap(mp, `handy ${w} Karte`)
 }
 await mp.setViewportSize({ width: 390, height: 844 })
 await mp.click('.morebtn').catch(() => {})
@@ -114,19 +164,36 @@ for (const t of ['bau', 'werft', 'flotten', 'handel']) {
   await mp.click(`[data-tab=${t}]`).catch(() => {})
   await mp.waitForTimeout(600)
   await shot(mp, `handy-tab-${t}`)
+  await checkOverlap(mp, `handy Tab ${t}`)
+  await mp.$eval('aside.base', (el) => { el.scrollTop = el.scrollHeight / 2 }).catch(() => {})
+  await mp.waitForTimeout(200)
+  await checkOverlap(mp, `handy Tab ${t} gescrollt`)
 }
 await mp.click('.viewswitch [data-view=stadt]').catch(() => {})
 await mp.waitForTimeout(800)
 await shot(mp, 'handy-city')
+await checkOverlap(mp, 'handy Stadt 2D')
+await mp.$eval('.cityview .cam .dim', (el) => el.click()).catch(() => {})
+await mp.waitForSelector('.cityview .iso canvas', { timeout: 20000 }).catch(() => problems.push('[handy] 3D-Stadt startet nicht'))
+await mp.waitForTimeout(4000)
+await shot(mp, 'handy-city3d')
+await checkOverlap(mp, 'handy Stadt 3D')
+await mp.$eval('.cityview .cam .dim', (el) => el.click()).catch(() => {})
 await mp.click('.viewswitch [data-view=galaxie]').catch(() => {})
 await mp.waitForTimeout(800)
 await shot(mp, 'handy-galaxy')
+await checkOverlap(mp, 'handy Galaxie')
 await mp.click('.viewswitch [data-view=system]').catch(() => {})
 await mp.setViewportSize({ width: 844, height: 390 })
 await mp.waitForTimeout(600)
 const rq = await checkTop(mp, 'quer')
 console.log(`[quer 844x390] Leiste ${rq.overflow ? 'ZU BREIT' : 'passt'} (${rq.h}px)`)
 await shot(mp, 'quer')
+await checkOverlap(mp, 'quer Karte')
+await mp.$eval('aside.base', (el) => { el.scrollTop = 300 }).catch(() => {})
+await mp.waitForTimeout(200)
+await checkOverlap(mp, 'quer gescrollt')
+await shot(mp, 'quer-scroll')
 
 await browser.close()
 console.log(problems.length ? `\nDesign-Probleme:\n${problems.join('\n')}` : '\nDesign-Check ohne Befund')

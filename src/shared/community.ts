@@ -52,6 +52,19 @@ export interface ChangelogEntry { version: string; date: string; items: string[]
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.36.0', date: '2026-12-14',
+    items: [
+      '🎬 Neue Kampf-Wiedergabe wie im Actionfilm: Anflug mit Warpblitz, Kamerafahrten, Lebensbalken beider Seiten, Laser, Lanzenstrahlen, Plasmakugeln und Sporenbomben, Explosionen mit Druckwelle und Trümmern, Zeitlupe beim entscheidenden Treffer. Alle Schiffe und Türme haben jetzt ein eigenes Aussehen. Mit „Überspringen“ geht es direkt zum Ergebnis',
+      '⚔️ Keine Unentschieden mehr: Steht nach 4 Runden noch jemand, entscheidet die verbliebene Stärke nach Punkten. Bei Gleichstand hält der Verteidiger',
+      '🤏 3D-Stadt auf dem Handy: Mit zwei Fingern zoomen, drehen und verschieben. Gesten funktionieren jetzt auch, wenn der Finger auf einem Namensschild liegt. Am PC dreht die rechte Maustaste oder die Drehknöpfe',
+      '🧹 Weniger doppelt: In der Stadt stehen die Rohstoffe nur noch oben (rot, wenn das Lager voll ist). Auf dem Handy zeigt das Basisfenster im System keine zweite Stadtansicht mehr',
+      '✨ Schöneres Sonnensystem: Milchstraße, Sternschnuppen, brodelnde Sonne mit Protuberanzen und Lichtreflex, leuchtende Planetenbahnen, Ringe um große Planeten und eine Leuchtspur hinter jedem Koloss',
+      '🏷 Namensschilder in der Stadt und Beschriftungen auf der Karte überlappen nicht mehr. Weniger wichtige werden zur kleinen Plakette oder ausgeblendet',
+      '📜 Beim Scrollen im Basisfenster scheint kein Text mehr durch die Tab-Leiste',
+      '🐋 Die Haut des Kolosses in der 3D-Stadt hat keine Streifen mehr',
+    ],
+  },
+  {
     version: '0.35.0', date: '2026-12-14',
     items: [
       '🏙 Neue 3D-Stadt: Schrägsicht von oben auf den Rücken deines Kolosses. Gebäude stehen auf Bauplätzen an leuchtenden Straßen, deine Besatzung und Rover sind unterwegs, über der Stadt kreist deine Flotte',
