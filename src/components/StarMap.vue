@@ -8,6 +8,8 @@ import { GATE_SERAPH,
   type Colossus, type Vec, type Planet,
 } from '../shared/world'
 import { fleetPos } from '../shared/missions'
+import { cometAt, cometPos, COMET_POOL } from '../shared/fields'
+import type { MapField } from './HarvestPanel.vue'
 import { RESONANCE_RANGE } from '../shared/herds'
 import { SERAPH_BOSS_COLOSSI, isBossId, bossHealth, isBossAlive, type BossState, type BossId } from '../shared/boss'
 import { stormAt, nextStorm, STORM_INNER, STORM_OUTER, STORM_WIDTH } from '../shared/storm'
@@ -23,6 +25,8 @@ const props = defineProps<{
   players: Colossus[]; myId: string; fleets?: Fleet[]; myHerdId?: string | null; boss?: BossState | null; panelOpen?: boolean
   /** Karte verdeckt (z. B. Vorrh-12 offen): nicht zeichnen, spart Akku. */
   paused?: boolean
+  /** Trümmerfelder (aus Firestore). */
+  fields?: MapField[]
   tamed?: Record<string, { tamedBy: string; tamedName: string }>
   bosses?: Partial<Record<BossId, BossState>>
 }>()
@@ -36,6 +40,20 @@ const meRef = computed(() => props.players.find((c) => c.id === props.myId) ?? s
 
 const canvas = ref<HTMLCanvasElement | null>(null)
 const selected = ref<Colossus | null>(null)
+// Felder: Trümmer aus Kämpfen und der gerade durchziehende Komet
+const selField = ref<MapField | null>(null)
+const mapFields = computed<MapField[]>(() => {
+  const list = [...(props.fields ?? [])].filter((f) => f.until > simNow.value)
+  const c = cometAt(simNow.value)
+  if (c) {
+    const stored = list.find((f) => f.id === c.id)
+    const pos = cometPos(c, simNow.value)
+    if (stored) stored.pos = pos
+    else list.push({ id: c.id, kind: 'comet', name: c.name, pos, res: { ...COMET_POOL.res }, splitter: COMET_POOL.splitter, until: c.until })
+  }
+  return list
+})
+watch(selected, (s) => { if (s) selField.value = null })
 // 3D-Ebene unter der Karte (abschaltbar)
 const Map3D = defineAsyncComponent(() => import('./Map3D.vue'))
 const map3dOn = ref(localStorage.getItem('km-3dmap') !== '0' && webglOk())
@@ -287,6 +305,34 @@ function drawFog(ctx: CanvasRenderingContext2D, p: Vec, w: number, h: number, si
   }
 }
 
+/** Trümmerfelder glitzern, der Komet zieht einen Schweif von der Sonne weg. */
+function drawFields(ctx: CanvasRenderingContext2D, t: number, w: number, h: number) {
+  for (const fl of mapFields.value) {
+    const s = toScreen(fl.pos, w, h)
+    if (fl.kind === 'comet') {
+      const r = Math.max(5, 9 * Math.pow(cam.zoom, 0.6)), len = r * 9
+      const ang = Math.atan2(fl.pos.y, fl.pos.x)
+      const tx = s.x + Math.cos(ang) * len, ty = s.y + Math.sin(ang) * len
+      const g = ctx.createLinearGradient(s.x, s.y, tx, ty)
+      g.addColorStop(0, 'rgba(190,240,255,0.75)'); g.addColorStop(1, 'transparent')
+      ctx.strokeStyle = g; ctx.lineWidth = r * 1.4; ctx.lineCap = 'round'
+      ctx.beginPath(); ctx.moveTo(s.x, s.y); ctx.lineTo(tx, ty); ctx.stroke(); ctx.lineCap = 'butt'
+      const hg = ctx.createRadialGradient(s.x, s.y, 0, s.x, s.y, r * 2)
+      hg.addColorStop(0, '#ffffff'); hg.addColorStop(0.4, 'rgba(160,230,255,0.9)'); hg.addColorStop(1, 'transparent')
+      ctx.fillStyle = hg; ctx.beginPath(); ctx.arc(s.x, s.y, r * 2, 0, Math.PI * 2); ctx.fill()
+      ctx.fillStyle = '#bdf4ff'; ctx.font = '600 11px Inter, system-ui'; ctx.textAlign = 'center'; ctx.fillText(`☄ ${fl.name}`, s.x, s.y - r * 2 - 4)
+    } else {
+      const r = Math.max(6, 10 * Math.pow(cam.zoom, 0.6))
+      for (let i = 0; i < 14; i++) {
+        const a = i * 2.39996 + t / (3000 + i * 170), d = r * (0.3 + ((i * 37) % 10) / 12)
+        const glint = 0.35 + 0.65 * Math.max(0, Math.sin(t / 400 + i * 1.7))
+        ctx.fillStyle = `rgba(214,200,170,${glint})`
+        ctx.fillRect(s.x + Math.cos(a) * d, s.y + Math.sin(a) * d, 1.8, 1.8)
+      }
+      ctx.fillStyle = 'rgba(214,200,170,0.85)'; ctx.font = '600 10px Inter, system-ui'; ctx.textAlign = 'center'; ctx.fillText('♻ Trümmer', s.x, s.y - r - 5)
+    }
+  }
+}
 /** Sprungtor nach Vorrh-12: drei gegenläufige Lichtringe am Rand des Systems. */
 function drawGate(ctx: CanvasRenderingContext2D, t: number, w: number, h: number) {
   const s = toScreen(GATE_SERAPH, w, h)
@@ -554,6 +600,7 @@ function frame(now: number) {
 
   // Kolosse
   drawGate(ctx, now, w, h)
+  drawFields(ctx, now, w, h)
   for (const c of allColossi.value) drawColossus(ctx, c, simTime, w, h)
   if (threeOn) map3d.value!.render({ w, h, camX: cam.x, camY: cam.y, zoom: cam.zoom, planets: framePlanets, bodies: frameBodies })
 
@@ -644,6 +691,13 @@ function onUp(e: PointerEvent) {
       const d = Math.hypot(p.x - wp.x, p.y - wp.y)
       if (d < bestD) { best = c; bestD = d }
     }
+    // Kein Koloss getroffen: Feld antippen?
+    if (!best) {
+      let bf: MapField | null = null, bfd = 26 / cam.zoom
+      for (const fl of mapFields.value) { const d = Math.hypot(fl.pos.x - wp.x, fl.pos.y - wp.y); if (d < bfd) { bf = fl; bfd = d } }
+      if (bf) { drag = null; selected.value = null; selField.value = bf; return }
+    }
+    selField.value = null
     // Kein Koloss getroffen, aber das Sprungtor: Vorrh-12 öffnen
     if (!best && Math.hypot(GATE_SERAPH.x - wp.x, GATE_SERAPH.y - wp.y) < 30 / cam.zoom) { drag = null; selected.value = null; emit('gate'); return }
     selected.value = best
@@ -679,7 +733,7 @@ function focusMe() {
   cam.x = p.x - sx / cam.zoom
   cam.y = p.y - sy / cam.zoom
 }
-defineExpose({ focusMe, clearSelection: () => { selected.value = null } })
+defineExpose({ focusMe, clearSelection: () => { selected.value = null; selField.value = null } })
 watch(selected, (s) => emit('select', s))
 function resetTime() { timeScale.value = 1; previewOffset = 0; simTime = gameNow() }
 // Zurück auf Echtzeit = auch zurück zum Jetzt-Zeitpunkt
@@ -738,6 +792,11 @@ const fmtTime = (t: number) => new Date(t).toLocaleString('de-DE', { weekday: 's
       </template>
       <p class="orb">Wirkt, wenn dein Koloss näher als {{ PLANET_RANGE }} Einheiten vorbeizieht. Gerade: {{ planetNear }} Einheiten <b v-if="planetNear <= PLANET_RANGE" class="inr">· in Reichweite!</b></p>
       <p class="orb">Umlauf {{ Math.round(selPlanet.periodH) }} h · Bahn {{ Math.round(selPlanet.orbitRadius) }}. Tipp: Mit der Vorschau (Fernrohr) siehst du, wann du ihm nahe kommst.</p>
+    </div>
+    <div v-if="selField && !selected" class="hud panel">
+      <button class="close" @click="selField = null">×</button>
+      <h3>{{ selField.kind === 'comet' ? '☄' : '♻' }} {{ selField.name }}</h3>
+      <slot name="field" :field="selField" />
     </div>
     <div v-if="selected" class="hud panel">
       <button class="close" @click="selected = null">×</button>

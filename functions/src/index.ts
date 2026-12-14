@@ -64,6 +64,9 @@ export { registerPush } from './push'
 const JOINT_MAX = 5
 const JOINT_FALLBACK_MS = 10 * 60_000
 const raidRef = (herdId: string, id: string) => herdRef(herdId).collection('raids').doc(id)
+const fieldRef = (id: string) => worldRef.collection('fields').doc(id)
+/** Ereignis-Ticker: kurze Meldungen für alle (nach 48 h gelöscht). */
+const tickerAdd = (tx: Transaction, text: string, at: number) => tx.set(worldRef.collection('ticker').doc(), { text, at })
 const wildById = new Map([...system.colossi, ...VORRH_COLOSSI].map((c) => [c.id, c]))
 const wildRef = (id: string) => worldRef.collection('wild').doc(id)
 const bossRefOf = (id: BossId) => worldRef.collection('boss').doc(bossDocId(id))
@@ -77,7 +80,7 @@ interface FleetDoc {
   ownerName: string
   ownerHerd?: string | null
   target: string               // Spieler-UID, Wild-ID oder 'urkoloss'
-  targetKind: 'player' | 'wild' | 'boss' | 'void' | 'swarm'
+  targetKind: 'player' | 'wild' | 'boss' | 'void' | 'swarm' | 'field'
   targetName: string
   ships: Ships
   speed: number
@@ -108,6 +111,7 @@ interface FleetDoc {
 }
 
 import { COLONY_LAUNCH_LEVEL } from '../../src/shared/colonies'
+import { cometAt, cometPos, planToField, harvest, debrisOf, fieldValue, COMET_POOL, DEBRIS_MIN, DEBRIS_MS, type FieldDoc } from '../../src/shared/fields'
 import { REP, pirateCooldownMult, type Reputation } from '../../src/shared/factions'
 const NAME_RE = /^[A-Za-z0-9ÄÖÜäöüß _-]{3,20}$/
 
@@ -133,6 +137,7 @@ export const joinWorld = onCall(async (req) => {
     tx.set(nameRef, { uid })
     tx.set(colossusRef(uid), { ...colossus, protectedUntil })
     tx.set(playerRef(uid), { name, colossusId: uid, protectedUntil, joinedAt: now, ...newPlayerState(now) })
+    if (!/^testpilot[a-z0-9]{1,5}$/i.test(name)) tickerAdd(tx, `🐣 Ein neuer Koloss ist geschlüpft: ${colossusName} von ${name}`, now)
   })
   return { ok: true }
 })
@@ -328,8 +333,8 @@ function parseShips(raw: unknown): Ships {
   return ships
 }
 
-type Mission = 'attack' | 'scout' | 'expedition' | 'defend'
-const MISSIONS: Mission[] = ['attack', 'scout', 'expedition', 'defend']
+type Mission = 'attack' | 'scout' | 'expedition' | 'defend' | 'harvest'
+const MISSIONS: Mission[] = ['attack', 'scout', 'expedition', 'defend', 'harvest']
 
 /** Schickt eine Flotte los: Angriff oder Spionage (Abfangkurs) oder Expedition in die Leere. */
 export const launchFleet = onCall(async (req) => {
@@ -368,7 +373,9 @@ export const launchFleet = onCall(async (req) => {
     const isSwarm = targetId === SWARM_ID
     if (isSwarm && mission !== 'attack') throw new HttpsError('invalid-argument', 'Das Mutterschiff kann man nur angreifen.')
     if (isSwarm && eventAt(now)?.key !== 'piratenschwarm') throw new HttpsError('failed-precondition', 'Das Mutterschiff ist gerade nicht im System. Es kommt beim nächsten Piratenschwarm (montags).')
-    const isPlayer = mission !== 'expedition' && !wild && !isBoss && !isSwarm
+    const isPlayer = mission !== 'expedition' && mission !== 'harvest' && !wild && !isBoss && !isSwarm
+    // Einsammeln: Trümmerfeld oder Komet
+    const fieldSnap = mission === 'harvest' && targetId.startsWith('d-') ? await tx.get(fieldRef(targetId)) : null
     if (mission === 'defend' && !isPlayer) throw new HttpsError('invalid-argument', 'Verstärkung geht nur an Kolosse deiner Herde.')
     const targetCol = isPlayer ? await tx.get(colossusRef(targetId)) : null
     const bossSnap = isBoss ? await tx.get(bossRefOf(targetId as BossId)) : null
@@ -410,6 +417,19 @@ export const launchFleet = onCall(async (req) => {
       const arriveAt = now + Math.round((dist(colossusPos(colossus, now), point) / speed) * HOUR + hours * HOUR)
       fleet = { ...base, target: 'leere', targetKind: 'void', targetName: `Expedition in die Leere (${hours} h)`,
         speed, arriveAt, point, nextAt: arriveAt, hours }
+    } else if (mission === 'harvest') {
+      if (fromId) throw new HttpsError('invalid-argument', 'Zum Einsammeln starten Flotten am eigenen Koloss.')
+      if (fleetCargo(ships, 1) <= 0) throw new HttpsError('invalid-argument', 'Zum Einsammeln brauchst du Schiffe mit Laderaum, z. B. Frachtlarven.')
+      const comet = targetId.startsWith('komet-') ? cometAt(now) : null
+      const fd = fieldSnap?.data() as FieldDoc | undefined
+      if (!(comet && comet.id === targetId) && !(fd && fd.until > now)) throw new HttpsError('failed-precondition', 'Dieses Feld ist verschwunden.')
+      const speed = fleetSpeed(ships) * sMult
+      const posAt = comet && comet.id === targetId ? (t: number) => cometPos(comet, t) : () => fd!.pos
+      const hp = planToField(colossusPos(colossus, now), now, speed, posAt)
+      const until = comet && comet.id === targetId ? comet.until : fd!.until
+      if (!hp || hp.arriveAt > until) throw new HttpsError('failed-precondition', 'Das Feld ist verschwunden, bevor deine Flotte ankäme. Nimm schnellere Schiffe.')
+      fleet = { ...base, target: targetId, targetKind: 'field', targetName: comet && comet.id === targetId ? comet.name : fd!.name,
+        speed, arriveAt: hp.arriveAt, point: hp.point, nextAt: hp.arriveAt }
     } else {
       let target: Colossus
       if (isBoss) {
@@ -594,6 +614,31 @@ async function resolveScout(tx: Transaction, ref: FirebaseFirestore.DocumentRefe
   sendHome(tx, ref, f, home, emptyShips(), null, null, reportRef.id)
 }
 
+/** Einsammeln an einem Trümmerfeld oder Kometen. */
+async function resolveHarvest(tx: Transaction, ref: FirebaseFirestore.DocumentReference, f: FleetDoc, now: number, out: Push[]) {
+  const home = (await tx.get(colossusRef(f.owner))).data() as Colossus | undefined
+  const fSnap = await tx.get(fieldRef(f.target))
+  let field = fSnap.data() as FieldDoc | undefined
+  const comet = f.target.startsWith('komet-') ? cometAt(f.arriveAt) : null
+  if (!field && comet && comet.id === f.target) {
+    field = { kind: 'comet', name: comet.name, pos: f.point, res: { ...COMET_POOL.res }, splitter: COMET_POOL.splitter, createdAt: comet.start, until: comet.until }
+  }
+  const cargo = fleetCargo({ ...emptyShips(), ...f.ships }, f.cargoMult ?? 1)
+  const got = field && field.until > f.arriveAt - 60_000 ? harvest(field.res, cargo) : { erz: 0, kristall: 0, plasma: 0 }
+  let goods: Partial<Goods> | null = null
+  if (field && fieldValue(got) > 0) {
+    const share = fieldValue(got) / Math.max(1, fieldValue(field.res))
+    const spl = Math.floor((field.splitter ?? 0) * share)
+    if (spl > 0) goods = { splitter: spl }
+    const left: FieldDoc = { ...field, res: { erz: field.res.erz - got.erz, kristall: field.res.kristall - got.kristall, plasma: field.res.plasma - got.plasma }, splitter: Math.max(0, (field.splitter ?? 0) - spl) }
+    if (fieldValue(left.res) < 100) tx.delete(fieldRef(f.target)); else tx.set(fieldRef(f.target), left)
+  }
+  const reportRef = reports.doc()
+  tx.set(reportRef, { kind: 'harvest', participants: [f.owner], createdAt: f.arriveAt, attackerName: f.ownerName, defenderName: f.targetName, targetKind: 'field', loot: got, goods })
+  out.push({ uid: f.owner, title: '♻ Eingesammelt', body: `${f.targetName}: ${Math.round(fieldValue(got)).toLocaleString('de-DE')} Rohstoffe`, tag: 'report' })
+  sendHome(tx, ref, f, home, { ...emptyShips(), ...f.ships }, got, goods, reportRef.id)
+}
+
 /** Verstärkung kommt beim Verbündeten an und bleibt dort stationiert. */
 async function arriveDefend(tx: Transaction, ref: FirebaseFirestore.DocumentReference, f: FleetDoc, out: Push[]) {
   const [allySnap, ownerSnap, homeSnap] = await Promise.all([tx.get(playerRef(f.target)), tx.get(playerRef(f.owner)), tx.get(colossusRef(f.owner))])
@@ -759,6 +804,7 @@ async function processFleet(fleetId: string) {
     if (f.mission === 'defend') return arriveDefend(tx, fSnap.ref, f, mine)
     if (f.mission === 'scout') return resolveScout(tx, fSnap.ref, f, now, mine)
     if (f.mission === 'expedition') return resolveExpedition(tx, fSnap.ref, fleetId, f, now, mine)
+    if (f.mission === 'harvest') return resolveHarvest(tx, fSnap.ref, f, now, mine)
 
     // Ankunft: Kampf
     const npc = isNpc(f.owner)
@@ -836,6 +882,7 @@ async function processFleet(fleetId: string) {
             }, { merge: true })
           }
           if (f.ownerHerd) tx.update(herdRef(f.ownerHerd), { bossKills: FieldValue.increment(1) })
+          tickerAdd(tx, `🔥 ${bdef.colossus.name} ist gefallen! Letzter Schlag: ${f.ownerName}`, f.arriveAt)
           bossNote = { ...bossNote, killed: true, reward: pot, share: (damage[f.owner] ?? 0) / total }
         }
         tx.set(bossRefOf(bid), next)
@@ -995,6 +1042,17 @@ async function processFleet(fleetId: string) {
       tx.set(playerRef(f.target), { stats: { piratesRepelled: FieldValue.increment(1) }, rep: { piraten: FieldValue.increment(REP.pirateRepelled) } }, { merge: true })
     }
 
+    // Trümmerfeld: 30 % der zerstörten Schiffe treiben am Kampfort
+    if (f.system !== 'vorrh') {
+      const shipsOf = (a: Army) => { const s: Partial<Ships> = {}; for (const k of SHIP_KEYS) if (a[k]) s[k] = a[k]; return s }
+      const dA = debrisOf(atkShips, battle.attackerEnd as Partial<Ships>)
+      const dD = debrisOf(shipsOf(defenderArmy), shipsOf(battle.defenderEnd))
+      const deb = { erz: dA.erz + dD.erz, kristall: dA.kristall + dD.kristall, plasma: dA.plasma + dD.plasma }
+      if (fieldValue(deb) >= DEBRIS_MIN) {
+        tx.set(fieldRef(`d-${fleetId}`), { kind: 'debris', name: `Trümmer bei ${defenderName}`, pos: f.point, res: deb, createdAt: f.arriveAt, until: f.arriveAt + DEBRIS_MS } satisfies FieldDoc)
+        if (fieldValue(deb) >= 50_000) tickerAdd(tx, `♻ Großes Trümmerfeld bei ${defenderName}: ${Math.round(fieldValue(deb)).toLocaleString('de-DE')} Rohstoffe`, f.arriveAt)
+      }
+    }
     const reportRef = reports.doc()
     tx.set(reportRef, {
       kind: 'battle',

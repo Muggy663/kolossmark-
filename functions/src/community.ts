@@ -4,6 +4,7 @@ import { onCall, HttpsError } from 'firebase-functions/v2/https'
 import { db, playerRef, herdRef, requireAuth, type PlayerDoc } from './common'
 import { herdDailyChronit, type Herd } from '../../src/shared/herds'
 import { welcomeGift, type WelcomeGift } from '../../src/shared/welcome'
+import { weekId } from '../../src/shared/sternenruf'
 import {
   FEEDBACK_CATEGORIES, FEEDBACK_TITLE_MAX, FEEDBACK_TEXT_MAX, FEEDBACK_PER_DAY,
 } from '../../src/shared/community'
@@ -18,13 +19,26 @@ export const claimSession = onCall(async (req) => {
   const ref = playerRef(uid)
   let bonus: { streak: number; chronit: number; erz: number; herd: number } | null = null
   let welcome: WelcomeGift | null = null
+  let review: Record<string, number> | null = null
   await db.runTransaction(async (tx) => {
-    welcome = null; bonus = null   // bei Wiederholung der Transaktion neu bestimmen
+    welcome = null; bonus = null; review = null   // bei Wiederholung der Transaktion neu bestimmen
     const snap = await tx.get(ref)
     if (!snap.exists) throw new HttpsError('failed-precondition', 'Kein Spielstand vorhanden.')
     const d = snap.data() as PlayerDoc & { streak?: { day: string; count: number } }
     const herd = d.herdId ? (await tx.get(herdRef(d.herdId))).data() as Herd | undefined : undefined
     const update: { [k: string]: object | number | string } = { session: { id, at: Date.now(), device } }
+    // Wochenrückblick: beim ersten Besuch einer neuen Woche die Taten der Vorwoche zusammenfassen
+    const wk = weekId(Date.now())
+    const ws = (d as typeof d & { weekSnap?: { week: string; stats: Record<string, number> } }).weekSnap
+    const cur = ((d as typeof d & { stats?: Record<string, number> }).stats ?? {}) as Record<string, number>
+    if (!ws || ws.week !== wk) {
+      if (ws) {
+        const diff: Record<string, number> = {}
+        for (const k of Object.keys(cur)) { const v = (cur[k] ?? 0) - (ws.stats[k] ?? 0); if (v > 0) diff[k] = v }
+        review = Object.keys(diff).length ? diff : null
+      }
+      update.weekSnap = { week: wk, stats: { ...cur } }
+    }
     // Willkommen zurück nach längerer Pause (gemessen an der letzten Anmeldung)
     const gift = welcomeGift(Date.now() - (d.session?.at ?? Date.now()), d.buildings?.nervenzentrum ?? 1)
     if (gift) {
@@ -51,7 +65,7 @@ export const claimSession = onCall(async (req) => {
     }
     tx.update(ref, update)
   })
-  return { ok: true, now: Date.now(), bonus, welcome }
+  return { ok: true, now: Date.now(), bonus, welcome, review }
 })
 
 const feedback = db.collection('feedback')

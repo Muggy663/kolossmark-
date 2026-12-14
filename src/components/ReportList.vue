@@ -105,6 +105,12 @@ const levelHint = ['', 'Nur Rohstoffe sichtbar. Die Abwehr siehst du ab 3 Drohne
         </template>
 
         <!-- Marktverkauf -->
+        <template v-else-if="kind(r) === 'harvest'">
+          <div class="head"><span class="res mkt">♻ Eingesammelt</span><span class="time" :title="`Sternzeit ${stardate(r.createdAt)}`">{{ fmtClock(r.createdAt) }}</span></div>
+          <div>{{ r.defenderName }}</div>
+          <div class="loot">{{ fmt(r.loot.erz) }} / {{ fmt(r.loot.kristall) }} / {{ fmt(r.loot.plasma) }}</div>
+          <div v-if="goodsText(r.goods)" class="goods">{{ goodsText(r.goods) }}</div>
+        </template>
         <template v-else-if="kind(r) === 'market'">
           <div class="head"><span class="res mkt">⚖ {{ r.text ? 'Spielermarkt' : 'Verkauft auf dem Markt' }}</span><span class="time" :title="`Sternzeit ${stardate(r.createdAt)}`">{{ fmtClock(r.createdAt) }}</span></div>
           <div v-if="r.text">{{ r.text }}</div>

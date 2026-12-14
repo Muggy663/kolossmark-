@@ -647,6 +647,20 @@ ok(!jmAfter || jmAfter.status === 'returning', 'Angeschlossene Flotte kehrt mit 
 ok(!(await adb.doc(`herds/${jHerd}/raids/${jl.data.fleetId}`).get()).exists, 'Ankündigung nach dem Kampf entfernt')
 for (const d of (await adb.collection('fleets').where('owner', 'in', [uidA, uidB]).get()).docs) await d.ref.delete()
 
+// ───────── Trümmerfeld einsammeln ─────────
+await adb.doc('world/seraph7/fields/d-test').set({ kind: 'debris', name: 'Trümmer bei Test', pos: { x: 300, y: 0 }, res: { erz: 9000, kristall: 3000, plasma: 0 }, createdAt: Date.now(), until: Date.now() + 48 * 3600_000 })
+const shipsBeforeH = (await adb.doc(`players/${uidA}`).get()).data().ships
+await adb.doc(`players/${uidA}`).update({ 'ships.frachter': 2, 'ships.lanze': 0, 'ships.jaeger': 0, lastUpdate: Date.now() })
+await rejects(call('launchFleet', { target: 'd-gibtsnicht', ships: { frachter: 1 }, mission: 'harvest' }), 'verschwundenes Feld abgelehnt', 'verschwunden')
+const hv = await call('launchFleet', { target: 'd-test', ships: { frachter: 2 }, mission: 'harvest' })
+await adb.doc(`fleets/${hv.data.fleetId}`).update({ arriveAt: Date.now() - 1000, nextAt: Date.now() - 1000 })
+await call('sync')
+const hvF = (await adb.doc(`fleets/${hv.data.fleetId}`).get()).data()
+const field = (await adb.doc('world/seraph7/fields/d-test').get()).data()
+ok(hvF?.status === 'returning' && hvF.loot.erz > 0 && field.res.erz < 9000, `Trümmer eingesammelt: ${hvF?.loot?.erz} Erz, im Feld bleiben ${field?.res?.erz}`)
+await adb.doc(`fleets/${hv.data.fleetId}`).delete()
+await adb.doc(`players/${uidA}`).update({ ships: shipsBeforeH, lastUpdate: Date.now() })
+
 // Angriff unterwegs abbrechen
 const af = await call('launchFleet', { target: libWorld.generateSystem(libWorld.WORLD_SEED).colossi[0].id, ships: { jaeger: 3 } })
 await call('recallFleet', { fleetId: af.data.fleetId })

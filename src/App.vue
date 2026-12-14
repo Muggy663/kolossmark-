@@ -36,6 +36,8 @@ import { setAwayFrom, herdProjects } from './away'
 import { swarmWins, type SwarmProgress } from './shared/swarm'
 import StarMap from './components/StarMap.vue'
 import VorrhMap from './components/VorrhMap.vue'
+import HarvestPanel, { type MapField } from './components/HarvestPanel.vue'
+import TickerBar from './components/TickerBar.vue'
 import { isExpert, expertFlag, setExpert } from './onboarding'
 import type { HerdRaid } from './shared/raids'
 import LoginView from './components/LoginView.vue'
@@ -86,6 +88,8 @@ const mapRef = ref<InstanceType<typeof StarMap> | null>(null)
 const isSmall = () => window.innerWidth <= 760 || window.innerHeight <= 520
 let baseBeforeSelect: boolean | null = null
 const vorrhOpen = ref(false)
+const fields = ref<MapField[]>([])
+const ticker = ref<{ text: string; at: number }[]>([])
 const vorrhRef = ref<{ clearSelection: () => void } | null>(null)
 /** Zielfenster offen: Missionsleiste ausblenden, damit sie nicht unter dem Fenster hervorschaut. */
 const hasTarget = ref(false)
@@ -140,6 +144,13 @@ async function claim() {
     claimed.value = true
     const b = r.data.bonus
     const w = r.data.welcome
+    // Wochenrückblick
+    const rv = r.data.review
+    if (rv) {
+      const L: Record<string, string> = { raidsWon: 'Raubzüge', pvpWon: 'Siege über Kommandanten', bossHits: 'Angriffe auf Uralte', battles: 'Kämpfe', scouts: 'Spionageflüge', expeditions: 'Expeditionen', trades: 'Handel', piratesRepelled: 'abgewehrte Piraten', defends: 'Verstärkungen', swarmWins: 'Mutterschiff-Wellen', vorrhRaids: 'Siege in Vorrh-12', donated: 'gespendet' }
+      const parts = Object.entries(rv).filter(([k]) => L[k]).map(([k, v]) => `${Math.round(v).toLocaleString('de-DE')} ${L[k]}`)
+      if (parts.length) toast('📅 Deine Woche', parts.join(' · '), 'info', 10000)
+    }
     if (w) toast(`🐋 Willkommen zurück, Kommandant!`, `Du warst ${w.days} Tage weg. Die Herde hat an dich gedacht: +${w.chronit} Chronit · +${w.erz.toLocaleString('de-DE')} Erz · +${w.kristall.toLocaleString('de-DE')} Kristall · +${w.plasma.toLocaleString('de-DE')} Plasma`, 'epic', 9000)
     if (b) toast(`🔥 Tagesserie: ${b.streak} ${b.streak === 1 ? 'Tag' : 'Tage'}`, `Willkommen zurück! +${b.chronit} Chronit${b.herd ? ` (davon ${b.herd} vom Resonanzchor)` : ''} · +${b.erz.toLocaleString('de-DE')} Erz`, 'epic', 6000)
     api.adminStatus().then((r) => { isAdmin.value = r.data.admin; needsVerify.value = !!r.data.needsVerify }).catch(() => {})
@@ -214,6 +225,10 @@ function subscribe(u: User) {
     for (const d of s.docs) { const x = d.data() as { tamedBy?: string; tamedName?: string }; if (x.tamedBy) m[d.id] = { tamedBy: x.tamedBy, tamedName: x.tamedName ?? '?' } }
     tamed.value = m
   }, () => {}))
+  // Trümmerfelder und Kometen-Reste
+  unsubs.push(onSnapshot(collection(db, 'world', WORLD_ID, 'fields'), (s) => { fields.value = s.docs.map((d) => ({ ...(d.data() as Omit<MapField, 'id'>), id: d.id })) }, () => {}))
+  // Ereignis-Ticker
+  unsubs.push(onSnapshot(query(collection(db, 'world', WORLD_ID, 'ticker'), orderBy('at', 'desc'), limit(8)), (s) => { ticker.value = s.docs.map((d) => d.data() as { text: string; at: number }) }, () => {}))
   unsubs.push(onSnapshot(collection(db, 'world', WORLD_ID, 'boss'), (s) => {
     const prev = bossRaw.value
     const next: Partial<Record<BossId, BossState>> = {}
@@ -349,7 +364,7 @@ onBeforeUnmount(() => { stopAuth(); stopListeners(); unsubHerd(); unsubRaids(); 
   <div v-else-if="!playerLoaded" class="screen"><p class="loading">Lade Spielstand …</p></div>
   <JoinView v-else-if="!player" />
   <StarMap v-else :players="colossi" :my-id="user.uid" :fleets="fleets" :my-herd-id="myHerdId" :boss="boss" :bosses="bosses" :tamed="tamed"
-    ref="mapRef" :panel-open="showBase" :paused="vorrhOpen" @select="onSelect" @gate="vorrhOpen = true">
+    ref="mapRef" :panel-open="showBase" :paused="vorrhOpen" :fields="fields" @select="onSelect" @gate="vorrhOpen = true">
     <template #toolbar>
       <button :class="['tb', { on: showBase }]" title="Basis" @click="showBase = !showBase"><Building2 :size="16" /><span class="lbl">Basis</span></button>
       <button v-if="tutDone || isExpert(live)" class="tb game" :title="`Minispiel des Tages: ${todayGame.name} (noch ${gamesLeft} Runden heute)`" @click="miniOpen = true"><Sparkles :size="16" /><span class="lbl">{{ todayGame.name }}</span><span v-if="gamesLeft > 0" class="gbadge">{{ gamesLeft }}</span></button>
@@ -376,6 +391,9 @@ onBeforeUnmount(() => { stopAuth(); stopListeners(); unsubHerd(); unsubRaids(); 
         <button class="tb" title="Abmelden" @click="signOut(auth)"><LogOut :size="16" /><span class="mlbl">Abmelden</span></button>
       </div>
     </template>
+    <template #field="{ field }">
+      <HarvestPanel v-if="live && myColossus" :field="field" :home="myColossus" :live="live" :now="now" @launched="mapRef?.clearSelection()" />
+    </template>
     <template #target="{ target }">
       <DefendPanel v-if="myHerdId && target.herdId === myHerdId && live && myColossus" :target="target" :home="myColossus" :live="live" :now="now" @launched="mapRef?.clearSelection()" />
       <AttackPanel v-else-if="live && myColossus" :target="target" :home="myColossus" :live="live" :now="now"
@@ -385,6 +403,7 @@ onBeforeUnmount(() => { stopAuth(); stopListeners(); unsubHerd(); unsubRaids(); 
     <BasePanel v-if="showBase && myColossus && live" :live="live" :now="now" :colossus="myColossus" :belts="belts"
       :fleets="fleets" :reports="reports" :my-id="user.uid" :my-name="player.name"
       :herd="herd" :allies="allies" :all-colossi="colossi" :raids="herdRaids" :quests="player.quests ?? []" :in-herd="!!myHerdId" @replay="replay = $event" @protection="protOpen = true" />
+    <TickerBar :items="ticker" :now="now" />
     <MissionTracker v-if="questCtx && !hasTarget" :ctx="questCtx" :claimed="player.quests ?? []" :uid="user.uid" :daily="player.daily" :now="now" :ruf="player.ruf" />
   </StarMap>
   <VorrhMap v-if="vorrhOpen && player && user" ref="vorrhRef" :now="now" :my-id="user.uid" :fleets="fleets" :warpkern="live?.buildings.warpkern ?? 0" :tamed="tamed" :bosses="bosses" @close="vorrhOpen = false">

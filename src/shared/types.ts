@@ -10,7 +10,7 @@ export interface Fleet {
   owner: string
   ownerName: string
   target: string
-  targetKind: 'player' | 'wild' | 'boss' | 'void' | 'swarm'
+  targetKind: 'player' | 'wild' | 'boss' | 'void' | 'swarm' | 'field'
   targetName: string
   ships: Ships
   speed: number
@@ -33,7 +33,7 @@ export interface Fleet {
   goods?: Partial<Goods> | null
   nextAt: number
   reportId: string | null
-  mission?: 'attack' | 'scout' | 'expedition' | 'defend'
+  mission?: 'attack' | 'scout' | 'expedition' | 'defend' | 'harvest'
   /** Vom eigenen Sonar erfasster fremder Kontakt (ohne Schiffsdetails). */
   sonar?: boolean
   size?: number
@@ -42,7 +42,7 @@ export interface Fleet {
 
 export interface Report {
   id: string
-  kind?: 'battle' | 'scout' | 'scouted' | 'expedition' | 'market' | 'blocked'
+  kind?: 'battle' | 'scout' | 'scouted' | 'expedition' | 'market' | 'blocked' | 'harvest'
   participants: string[]
   createdAt: number
   attackerName: string

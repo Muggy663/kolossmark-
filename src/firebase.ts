@@ -58,7 +58,7 @@ function fn<Req extends object | void, Res>(name: string) {
 
 export const api = {
   joinWorld: fn<{ name: string; colossusName: string }, { ok: true }>('joinWorld'),
-  claimSession: fn<{ device: string }, { ok: true; now: number; bonus: { streak: number; chronit: number; erz: number; herd?: number } | null; welcome?: { days: number; chronit: number; erz: number; kristall: number; plasma: number } | null }>('claimSession'),
+  claimSession: fn<{ device: string }, { ok: true; now: number; bonus: { streak: number; chronit: number; erz: number; herd?: number } | null; welcome?: { days: number; chronit: number; erz: number; kristall: number; plasma: number } | null; review?: Record<string, number> | null }>('claimSession'),
   donateToHerd: fn<{ res: Record<string, number> }, { ok: true }>('donateToHerd'),
   buyHerdProject: fn<{ project: string }, { ok: true; level: number }>('buyHerdProject'),
   buildMothership: fn<void, { ok: true; level: number }>('buildMothership'),
@@ -93,7 +93,7 @@ export const api = {
   kickHerdMember: fn<{ uid: string }, { ok: true }>('kickHerdMember'),
   setHerdRole: fn<{ uid: string; role: string }, { ok: true }>('setHerdRole'),
   updateHerd: fn<{ open?: boolean; description?: string }, { ok: true }>('updateHerd'),
-  launchFleet: fn<{ target?: string; ships: Record<string, number>; mission?: 'attack' | 'scout' | 'expedition' | 'defend'; hours?: number; from?: string; joinFleet?: string }, { ok: true; fleetId: string }>('launchFleet'),
+  launchFleet: fn<{ target?: string; ships: Record<string, number>; mission?: 'attack' | 'scout' | 'expedition' | 'defend' | 'harvest'; hours?: number; from?: string; joinFleet?: string }, { ok: true; fleetId: string }>('launchFleet'),
   recallFleet: fn<{ fleetId: string }, { ok: true }>('recallFleet'),
   speedUpFleet: fn<{ fleetId: string }, { ok: true; paid: number }>('speedUpFleet'),
   deleteReports: fn<{ id?: string; all?: boolean }, { ok: true; removed: number }>('deleteReports'),

@@ -3,7 +3,7 @@ import { FieldValue } from 'firebase-admin/firestore'
 import { onCall, HttpsError } from 'firebase-functions/v2/https'
 import { onSchedule } from 'firebase-functions/v2/scheduler'
 import * as logger from 'firebase-functions/logger'
-import { db, requireAuth } from './common'
+import { worldRef, db, requireAuth } from './common'
 
 export const REPORT_TTL_MS = 48 * 3_600_000
 const reports = db.collection('reports')
@@ -35,6 +35,10 @@ export const deleteReports = onCall(async (req) => {
 
 /** Stündlich: Berichte älter als 48 Stunden entfernen. */
 export const reportsCleanup = onSchedule({ schedule: 'every 60 minutes', region: 'europe-west3' }, async () => {
+  // Verglühte Trümmerfelder und alte Ticker-Meldungen
+  const now = Date.now()
+  for (const d of (await worldRef.collection('fields').where('until', '<', now).limit(200).get()).docs) await d.ref.delete()
+  for (const d of (await worldRef.collection('ticker').where('at', '<', now - 48 * 3_600_000).limit(200).get()).docs) await d.ref.delete()
   const old = await reports.where('createdAt', '<', Date.now() - REPORT_TTL_MS).limit(450).get()
   if (old.empty) return
   const batch = db.batch()

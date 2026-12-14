@@ -80,6 +80,9 @@ async function desktop() {
   // Die Bauleiste muss sofort mit der Antwort erscheinen (ohne Neuladen)
   const barNow = await page.waitForSelector('aside.base .queue', { timeout: 1500 }).then(() => true, () => false)
   console.log(`[desktop] Bauleiste sofort sichtbar: ${barNow}`)
+  const tickOk = await page.locator('.ticker').count()
+  console.log(`[desktop] Ereignis-Ticker: ${tickOk > 0}`)
+  if (!tickOk) errors.push('[desktop] Ticker fehlt')
   // Ruhiger Start: Neulinge sehen zuerst nur wenige Bereiche
   const startTabs = await page.locator('nav.tabs button').count()
   console.log(`[desktop] Einsteiger-Tabs: ${startTabs}`)

@@ -52,6 +52,16 @@ export interface ChangelogEntry { version: string; date: string; items: string[]
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.28.0', date: '2026-12-17',
+    items: [
+      '♻ Trümmerfelder (wie in OGame): Nach Kämpfen treiben 30 % der zerstörten Schiffe 48 Stunden lang als Trümmer am Kampfort. Antippen und mit Frachtlarven einsammeln – wer zuerst kommt, sammelt zuerst',
+      '☄ Kometen: Alle 6 Tage zieht 2 Tage lang ein Komet quer durchs System – voll Kristall und Sternensplitter. Alle teilen sich seinen Vorrat',
+      '📰 Ereignis-Ticker oben auf der Karte: neue Kolosse, gefallene Uralte, große Trümmerfelder und der nächste Komet',
+      '📅 Wochenrückblick: Beim ersten Besuch einer neuen Woche siehst du, was du in der Vorwoche geschafft hast',
+      '⏱ Lange Zeiten jetzt in Tagen (z. B. „6 T 23 h“)',
+    ],
+  },
+  {
     version: '0.27.1', date: '2026-12-16',
     items: [
       '🛖 Neues Gebäude Schwarmhangar: Liegeplätze für deine Schiffe (ohne Hangar 300, jede Stufe +55 %). Jäger brauchen 1 Platz, große Schiffe mehr; Schiffe unterwegs und in der Zucht zählen mit. Türme brauchen keinen Platz. Die Belegung steht in der Werft',

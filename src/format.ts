@@ -5,6 +5,8 @@ export const fmt = (n: number) => Math.floor(n).toLocaleString('de-DE')
 export function fmtDur(ms: number) {
   const s = Math.max(0, Math.ceil(ms / 1000))
   const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), sec = s % 60
+  // Ab zwei Tagen in Tagen und Stunden (z. B. „6 T 23 h“)
+  if (h >= 48) return `${Math.floor(h / 24)} T ${h % 24} h`
   return h ? `${h}h ${m}m` : m ? `${m}m ${sec}s` : `${sec}s`
 }
 
