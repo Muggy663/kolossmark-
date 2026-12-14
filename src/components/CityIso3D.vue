@@ -158,6 +158,9 @@ function radialTexture(inner: string, outer = 'rgba(0,0,0,0)') {
   return new THREE.CanvasTexture(c)
 }
 let skinMat: THREE.MeshPhysicalMaterial
+/** Einfache Ersatzteile (Schwanz, Fluke, Flossen, Augen), bis das Blender-Modell geladen ist. */
+let fallbackParts: THREE.Group
+const eyeColor = () => new THREE.Color().setHSL(((props.hue + 40) % 360) / 360, 1, 0.72).getHex()
 function makeBody() {
   const geo = new THREE.SphereGeometry(1, 96, 48)
   const p = geo.attributes.position as THREE.BufferAttribute
@@ -176,24 +179,25 @@ function makeBody() {
   skinMat = new THREE.MeshPhysicalMaterial({ map, emissiveMap: em, emissive: 0xffffff, emissiveIntensity: 0.55, roughness: 0.55, clearcoat: 0.6, clearcoatRoughness: 0.4 })
   const body = new THREE.Mesh(geo, skinMat); body.receiveShadow = true
   world.add(body)
+  fallbackParts = new THREE.Group(); world.add(fallbackParts)
   // Schwanz und Fluke
-  const tail = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 3.2, 7, 24), skinMat); tail.rotation.z = Math.PI / 2; tail.scale.set(1, 1, 1.9); tail.position.set(-A - 2.6, -0.6, 0); tail.receiveShadow = true; world.add(tail)
+  const tail = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 3.2, 7, 24), skinMat); tail.rotation.z = Math.PI / 2; tail.scale.set(1, 1, 1.9); tail.position.set(-A - 2.6, -0.6, 0); tail.receiveShadow = true; fallbackParts.add(tail)
   const fl = new THREE.Shape()
   fl.moveTo(0, 0); fl.quadraticCurveTo(-1.5, 3.2, -4.8, 5.4); fl.quadraticCurveTo(-3.2, 2.2, -3.6, 0); fl.quadraticCurveTo(-3.2, -2.2, -4.8, -5.4); fl.quadraticCurveTo(-1.5, -3.2, 0, 0)
   const fluke = new THREE.Mesh(new THREE.ExtrudeGeometry(fl, { depth: 0.35, bevelEnabled: true, bevelSize: 0.15, bevelThickness: 0.1, bevelSegments: 3 }), skinMat)
   fluke.rotation.x = Math.PI / 2; fluke.castShadow = true
-  const flPivot = new THREE.Group(); flPivot.position.set(-A - 5.8, -0.5, 0); flPivot.add(fluke); world.add(flPivot)
+  const flPivot = new THREE.Group(); flPivot.position.set(-A - 5.8, -0.5, 0); flPivot.add(fluke); fallbackParts.add(flPivot)
   anim.push((t) => { flPivot.rotation.z = Math.sin(t / 1100) * 0.12 })
   // Brustflossen
   for (const s of [1, -1]) {
     const f = new THREE.Mesh(new THREE.ConeGeometry(1.6, 6, 4), skinMat); f.scale.set(1, 1, 0.22)
-    const pv = new THREE.Group(); pv.position.set(5, -1.4, s * (B - 0.8)); f.position.y = -2.6; pv.add(f); pv.rotation.set(s * 1.25, 0, 0.5); world.add(pv)
+    const pv = new THREE.Group(); pv.position.set(5, -1.4, s * (B - 0.8)); f.position.y = -2.6; pv.add(f); pv.rotation.set(s * 1.25, 0, 0.5); fallbackParts.add(pv)
     anim.push((t) => { pv.rotation.x = s * (1.25 + Math.sin(t / 1300) * 0.12) })
   }
   // Augen
-  const eyeCol = new THREE.Color().setHSL(((props.hue + 40) % 360) / 360, 1, 0.72).getHex()
+  const eyeCol = eyeColor()
   for (const s of [1, -1]) {
-    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.55, 20, 14), glow(eyeCol)); eye.scale.z = 0.5; eye.position.set(A * 0.86, 0.3, s * 4.2); world.add(eye)
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.55, 20, 14), glow(eyeCol)); eye.scale.z = 0.5; eye.position.set(A * 0.86, 0.3, s * 4.2); fallbackParts.add(eye)
   }
   // Leuchtband entlang der Flanke
   const dots = new THREE.InstancedMesh(new THREE.SphereGeometry(0.13, 8, 6), glow(eyeCol, 0.85), 120)
@@ -205,6 +209,36 @@ function makeBody() {
   }
   world.add(dots)
   anim.push((t) => { (dots.material as THREE.MeshBasicMaterial).opacity = 0.55 + 0.35 * Math.sin(t / 800) })
+}
+
+/** Koloss aus Blender: Kopf mit Augen, Schwanz mit Fluke, Brustflossen und Flankendetails um den Rücken. */
+function addOwnKoloss() {
+  const src = own.get('koloss')
+  if (!src) return
+  const o = src.clone(true)
+  const eyeCol = eyeColor()
+  const plate = new THREE.MeshStandardMaterial({ color: new THREE.Color().setHSL(props.hue / 360, 0.25, 0.14), metalness: 0.35, roughness: 0.42 })
+  const shine = glow(eyeCol)
+  const crystal = new THREE.MeshStandardMaterial({ color: new THREE.Color().setHSL(((props.hue + 180) % 360) / 360, 0.7, 0.7), emissive: new THREE.Color().setHSL(((props.hue + 180) % 360) / 360, 0.9, 0.55), emissiveIntensity: 0.7, roughness: 0.15, transparent: true, opacity: 0.85 })
+  const pick = (m: THREE.Material) => m.name === 'KO_Skin' ? skinMat : m.name === 'KO_Plate' ? plate : m.name === 'KO_Glow' || m.name === 'KO_Eye' ? shine : m.name === 'KO_Crystal' ? crystal : m
+  o.traverse((x) => {
+    const m = x as THREE.Mesh
+    if (!m.isMesh) return
+    // glTF-UVs stehen auf dem Kopf zur Canvas-Haut (flipY): umdrehen, damit Kopf und Schwanz wie der Rücken getönt sind
+    const uv = m.geometry.getAttribute('uv') as THREE.BufferAttribute | undefined
+    if (uv && !m.geometry.userData.uvFlipped) { for (let i = 0; i < uv.count; i++) uv.setY(i, 1 - uv.getY(i)); uv.needsUpdate = true; m.geometry.userData.uvFlipped = true }
+    m.material = Array.isArray(m.material) ? m.material.map(pick) : pick(m.material)
+    m.castShadow = m.material !== shine; m.receiveShadow = true
+  })
+  world.add(o)
+  fallbackParts.visible = false
+  const fluke = o.getObjectByName('KO_Fluke')
+  if (fluke) anim.push((t) => { fluke.rotation.z = Math.sin(t / 1100) * 0.12 })
+  for (const [n, s] of [['KO_FinL', 1], ['KO_FinR', -1]] as const) {
+    const fin = o.getObjectByName(n)
+    if (fin) anim.push((t) => { fin.rotation.x = s * Math.sin(t / 1300) * 0.12 })
+  }
+  anim.push((t) => { shine.opacity = 1; shine.color.setHex(eyeCol).multiplyScalar(0.85 + 0.15 * Math.sin(t / 800)) })
 }
 
 /** Leuchtende Wege als Bänder, die der Rückenwölbung folgen. */
@@ -755,7 +789,7 @@ async function loadModels() {
   const loader = new GLTFLoader()
   const base = import.meta.env.BASE_URL + 'models/kenney/'
   const ownBase = import.meta.env.BASE_URL + 'models/kolossmark/'
-  const ownJob = Promise.all(['kolossherz', 'ship_jaeger', 'ship_lanze', 'ship_leviathan'].map(async (n) => {
+  const ownJob = Promise.all(['kolossherz', 'koloss', 'ship_jaeger', 'ship_lanze', 'ship_leviathan'].map(async (n) => {
     try { const g = await loader.loadAsync(ownBase + n + '.glb'); g.scene.traverse((x) => { x.userData.shared = true
       // Leuchtfarben sättigen unter ACES sonst zu Weiß
       const m = (x as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined
@@ -796,6 +830,7 @@ onMounted(async () => {
   raf = requestAnimationFrame(frame)
   await loadModels()
   if (!renderer) return
+  addOwnKoloss()
   ready = true
   rebuildPlots()
 })

@@ -35,3 +35,6 @@ heart = [o.name for o in bpy.data.scenes['Kolossherz'].objects
 export('Kolossherz', heart, 'kolossherz.glb')
 for n in ('jaeger', 'lanze', 'leviathan'):
     export('Schiffe', ['SHIP_' + n], f'ship_{n}.glb', recenter=True)
+# Koloss: Kopf, Schwanz, Fluke, Flossen und Flankendetails um den Rücken aus CityIso3D (REF_Body ist nur Vorlage)
+koloss = [o.name for o in bpy.data.scenes['Koloss'].objects if o.type in ('MESH', 'CURVE') and o.name.startswith('KO_')]
+export('Koloss', koloss, 'koloss.glb')

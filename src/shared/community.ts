@@ -52,6 +52,13 @@ export interface ChangelogEntry { version: string; date: string; items: string[]
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.41.0', date: '2026-12-14',
+    items: [
+      '🐋 Dein Koloss hat einen neuen Körper aus Blender: mächtiger Kopf mit leuchtenden Schlitzaugen, Brauenwülsten und Maullinie, langer Schwanz mit Rückenzacken und einer großen Fluke',
+      '🌊 Die Brustflossen und die Fluke bewegen sich langsam, an den Flanken leuchten Organe und wachsen Kristalle. Alles in der Farbe deines Kolosses',
+    ],
+  },
+  {
     version: '0.40.0', date: '2026-12-14',
     items: [
       '📊 Rohstoffleiste jetzt auch in der Galaxie: Erz, Kristall, Plasma und Chronit stehen in der Galaxie-Ansicht jetzt genauso oben wie in der Stadt',
