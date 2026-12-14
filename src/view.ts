@@ -20,4 +20,10 @@ export interface CityTag {
   level: number
   /** Ausbau läuft (0..1 Fortschritt) */
   progress?: number
+  /** Raum noch verschlossen: nötige Kolossherz-Stufe */
+  locked?: number
+  /** Ausbau jetzt möglich (genug Rohstoffe, Bauplatz frei) */
+  up?: boolean
+  /** Weit herausgezoomt: nur Stufen-Plakette */
+  mini?: boolean
 }

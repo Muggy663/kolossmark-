@@ -2,19 +2,19 @@
 // Stadtansicht im Vollbild: der Rücken des eigenen Kolosses mit Namensschildern.
 // Antippen eines Gebäudes oder Bauwerks öffnet eine kleine Karte mit den passenden Aktionen.
 import { computed, defineAsyncComponent, ref } from 'vue'
-import { RotateCcw, RotateCw, LocateFixed, Hammer, Rocket, Dna, Scale, Castle, Sun, Orbit, X, Navigation } from 'lucide-vue-next'
+import { ZoomIn, ZoomOut, LocateFixed, Hammer, Rocket, Dna, Scale, Castle, Sun, Orbit, X, Navigation, Lock, ArrowUp } from 'lucide-vue-next'
 import ColossusView from './ColossusView.vue'
-import { BUILDINGS, RESOURCE_KEYS, type BuildingKey, type PlayerState } from '../shared/economy'
+import { BUILDING_UNLOCK, BUILDINGS, RESOURCE_KEYS, type BuildingKey, type PlayerState } from '../shared/economy'
 import { RES_LABEL, fmt, fmtDur } from '../format'
 import { webglOk, notify3dFailed } from '../webgl'
 import type { CityTag, Landmark, MainView } from '../view'
-const Colossus3D = defineAsyncComponent(() => import('./Colossus3D.vue'))
+const CitySection3D = defineAsyncComponent(() => import('./CitySection3D.vue'))
 
 const props = defineProps<{ live: PlayerState; hue: number; now: number; storm?: boolean; towerBest?: number; fleetsOut?: number }>()
 const emit = defineEmits<{ open: [b: BuildingKey | null, tab: string]; landmark: [id: Landmark]; view: [v: MainView] }>()
 
 const use3D = ref(localStorage.getItem('km-3d') !== '0' && webglOk())
-const view3d = ref<{ rotate: (d: number) => void; recenter: () => void } | null>(null)
+const view3d = ref<{ zoom: (d: number) => void; recenter: () => void } | null>(null)
 const tags = ref<CityTag[]>([])
 const sel = ref<CityTag | null>(null)
 const selPos = ref({ x: 0, y: 0 })
@@ -49,7 +49,8 @@ const selQueue = computed(() => {
   if (!b) return null
   return props.live.queue?.building === b ? props.live.queue : props.live.queue2?.building === b ? props.live.queue2 : null
 })
-function act(kind: 'bau' | 'extra' | 'lm') {
+const selLock = computed(() => { const b = sel.value?.b; const u = b ? BUILDING_UNLOCK[b] : 0; return u && props.live.buildings.nervenzentrum < u ? u : 0 })
+function act(kind: 'bau' | 'extra' | 'lm' | 'herz') {
   const t = sel.value
   if (!t) return
   sel.value = null
@@ -59,6 +60,7 @@ function act(kind: 'bau' | 'extra' | 'lm') {
     return
   }
   if (!t.b) return
+  if (kind === 'herz') return emit('open', 'nervenzentrum', 'bau')
   if (kind === 'bau') return emit('open', t.b, 'bau')
   const a = ACTION[t.b]
   if (a?.view) emit('view', a.view)
@@ -80,16 +82,17 @@ const prodRes = RESOURCE_KEYS
 
 <template>
   <div class="cityview" @pointerdown.self="sel = null">
-    <Colossus3D v-if="use3D" ref="view3d" full :live="live" :hue="hue" :now="now" :storm="storm"
+    <CitySection3D v-if="use3D" ref="view3d" :live="live" :hue="hue" :now="now" :storm="storm"
       @pick="onPick3d" @landmark="onLandmark" @tags="tags = $event" @failed="use3D = false; notify3dFailed()" />
     <div v-else class="flat"><ColossusView :live="live" :hue="hue" :now="now" :storm="storm" @pick="onPick2d" /></div>
 
     <!-- Namensschilder -->
     <div v-if="use3D" class="tags">
-      <button v-for="t in tags" :key="t.id" :class="['tag', { lm: !!t.lm, busy: t.progress !== undefined, on: sel?.id === t.id }]" :data-tag="t.id"
-        :style="{ transform: `translate(${t.x}px, ${t.y}px) translate(-50%, -100%)` }" @click.stop="pick(t.id)">
-        <span class="nm">{{ tagName(t) }}</span>
-        <span v-if="t.b" class="lv">{{ t.level }}</span>
+      <button v-for="t in tags" :key="t.id" :class="['tag', { lm: !!t.lm, busy: t.progress !== undefined, on: sel?.id === t.id, locked: !!t.locked, empty: !!t.b && !t.level && !t.locked && t.progress === undefined, room: !!t.b && !t.mini, mini: !!t.mini }]" :data-tag="t.id"
+        :style="{ transform: `translate(${t.x}px, ${t.y}px) ${t.mini ? 'translate(-50%, -50%)' : t.b ? '' : 'translate(-50%, -100%)'}` }" @click.stop="pick(t.id)">
+        <span v-if="!t.mini" class="nm">{{ tagName(t) }}</span>
+        <span v-if="t.locked" class="lk"><Lock :size="10" /> {{ t.locked }}</span>
+        <span v-else-if="t.b" :class="['lv', { up: t.up }]"><ArrowUp v-if="t.up" :size="10" :stroke-width="3" />{{ t.level }}</span>
         <i v-if="t.progress !== undefined" class="pg"><b :style="{ width: Math.round(t.progress * 100) + '%' }" /></i>
       </button>
     </div>
@@ -101,9 +104,10 @@ const prodRes = RESOURCE_KEYS
         <template v-if="sel.b">
           <h3>{{ BUILDINGS[sel.b].name }} <small>Stufe {{ live.buildings[sel.b] ?? 0 }}</small></h3>
           <p>{{ BUILDINGS[sel.b].desc }}</p>
+          <p v-if="selLock" class="busy">🔒 Dieser Raum wird mit Kolossherz Stufe {{ selLock }} freigelegt.</p>
           <p v-if="selQueue" class="busy">Ausbau auf Stufe {{ selQueue.level }} · noch {{ fmtDur(selQueue.finishAt - now) }}</p>
           <div class="acts">
-            <button class="primary" @click="act('bau')"><Hammer :size="15" /> {{ selQueue ? 'Bauplatz ansehen' : 'Ausbauen' }}</button>
+            <button class="primary" @click="act(selLock ? 'herz' : 'bau')"><Hammer :size="15" /> {{ selLock ? 'Zum Kolossherz' : selQueue ? 'Bauplatz ansehen' : (live.buildings[sel.b] ?? 0) ? 'Ausbauen' : 'Bauen' }}</button>
             <button v-if="ACTION[sel.b]" @click="act('extra')"><component :is="ACTION[sel.b]!.icon" :size="15" /> {{ ACTION[sel.b]!.label }}</button>
           </div>
         </template>
@@ -124,13 +128,13 @@ const prodRes = RESOURCE_KEYS
     <!-- Kamera -->
     <div class="cam">
       <template v-if="use3D">
-        <button title="Nach links drehen" @click="view3d?.rotate(-1)"><RotateCcw :size="16" /></button>
+        <button title="Herauszoomen" @click="view3d?.zoom(-1)"><ZoomOut :size="16" /></button>
         <button title="Zur Mitte" @click="view3d?.recenter()"><LocateFixed :size="16" /></button>
-        <button title="Nach rechts drehen" @click="view3d?.rotate(1)"><RotateCw :size="16" /></button>
+        <button title="Hineinzoomen" @click="view3d?.zoom(1)"><ZoomIn :size="16" /></button>
       </template>
       <button class="dim" :title="use3D ? 'Zur 2D-Ansicht (spart Akku)' : 'Zur 3D-Ansicht'" @click="toggle3D">{{ use3D ? '2D' : '3D' }}</button>
     </div>
-    <p v-if="use3D" class="hint">Ziehen = über den Rücken · Mausrad/zwei Finger = Zoom · Gebäude antippen</p>
+    <p v-if="use3D" class="hint">Ziehen = verschieben · Mausrad/zwei Finger = Zoom · Raum antippen</p>
   </div>
 </template>
 
@@ -154,6 +158,13 @@ const prodRes = RESOURCE_KEYS
 .tag.busy { border-color: rgba(127,227,255,0.7) !important; }
 .tag .pg { position: absolute; left: 9px; right: 9px; bottom: 2px; height: 2px; border-radius: 1px; background: rgba(255,255,255,0.12); overflow: hidden; }
 .tag .pg b { display: block; height: 100%; background: var(--cyan); }
+.tag .lv.up { display: inline-flex; gap: 1px; padding: 0 4px; background: linear-gradient(135deg, #7dffb0, #3fd98a); }
+.tag .lk { display: inline-flex; align-items: center; gap: 2px; font-size: 10px; color: #b8c2e6; padding-right: 3px; }
+.tag.locked { opacity: 0.7; } .tag.empty { opacity: 0.8; border-style: dashed !important; }
+.tag.room::after, .tag.mini::after { display: none; }
+.tag.room { font-size: 10.5px; }
+.tag.mini { padding: 2px !important; gap: 0; }
+.tag.mini .lk { padding: 0 3px; }
 .tag.on { border-color: var(--gold) !important; box-shadow: 0 0 16px rgba(255,215,106,0.4) !important; }
 .card { position: absolute; z-index: 3; padding: 12px 14px; border-radius: 18px;
   background: linear-gradient(160deg, rgba(22,28,64,0.92), rgba(8,11,28,0.95)); border: 1px solid var(--line-strong);

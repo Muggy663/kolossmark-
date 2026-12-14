@@ -52,6 +52,15 @@ export interface ChangelogEntry { version: string; date: string; items: string[]
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.34.0', date: '2026-12-14',
+    items: [
+      '🐋 Die 3D-Stadt ist neu: Dein Koloss ist jetzt seitlich aufgeschnitten. Jedes Gebäude ist ein Raum auf einem von vier Decks, deine Besatzung läuft darin herum, ein Aufzug fährt zwischen den Decks',
+      '🔍 Zoom: mit Mausrad, zwei Fingern oder den Lupen-Knöpfen bis ganz heraus – auch auf dem Handy siehst du jetzt den ganzen Koloss mit Leerenturm, Raumdock und Basar',
+      '⬆️ Grüner Pfeil am Raumschild: Dieser Raum lässt sich jetzt ausbauen. Verschlossene Räume zeigen ein Schloss mit der nötigen Kolossherz-Stufe, leere Räume ein Bau-Hologramm',
+      '🏗 Laufender Ausbau: Gerüst, Hologramm der nächsten Stufe, Fortschrittsbalken und zwei Arbeiter im Raum',
+    ],
+  },
+  {
     version: '0.33.0', date: '2026-12-14',
     items: [
       '🏙 Neu: Deine Stadt ist jetzt die Startansicht. Ziehe über den Rücken deines Kolosses, zoome mit Mausrad oder zwei Fingern und drehe die Kamera. Jedes Gebäude trägt ein Namensschild mit Stufe und Baufortschritt – antippen öffnet eine Karte mit „Ausbauen“ und passenden Aktionen',
