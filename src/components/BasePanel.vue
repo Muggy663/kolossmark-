@@ -24,7 +24,7 @@ import { productionFactors } from '../shared/economy'
 import { productionMult, rangeBonus, stormResist, resGeneMult, GENES, GENE_KEYS } from '../shared/genome'
 import GenomeTab from './GenomeTab.vue'
 import QueueActions from './QueueActions.vue'
-import { Shield, CloudFog, Hammer, Dna, Rocket, Navigation, ScrollText, Scale, Users, Pickaxe, Gem, Droplets, Warehouse, Heart, FlaskConical, HeartPulse, Egg, Container, Radar, Boxes, Magnet, Atom, RadioTower, ShieldHalf, Grid3x3 } from 'lucide-vue-next'
+import { Shield, CloudFog, Hammer, Dna, Rocket, Navigation, ScrollText, Scale, Users, Pickaxe, Gem, Droplets, Warehouse, Heart, FlaskConical, HeartPulse, Egg, Container, Radar, Maximize2, Minimize2, Boxes, Magnet, Atom, RadioTower, ShieldHalf, Grid3x3 } from 'lucide-vue-next'
 import { speedCost, refundShare, isOverloaded, OVERLOAD_DECAY, hasSlot2, SLOT2_COST, SLOT2_HOURS, BUILD_QUEUE_MAX, plannedLevel, queuedCost, buildingRequirements, missingRequirement } from '../shared/economy'
 import TradeTab from './TradeTab.vue'
 import { tabVisible, buildingVisible, newlyVisible, isExpert, TAB_INFO } from '../onboarding'
@@ -52,7 +52,10 @@ const shieldOn = computed(() => (props.colossus.shieldUntil ?? 0) > props.now)
 
 type Tab = 'bau' | 'genom' | 'werft' | 'flotten' | 'berichte' | 'handel' | 'herde'
 const compact = ref(localStorage.getItem('km-compact') === '1')
-function toggleCompact() { compact.value = !compact.value; localStorage.setItem('km-compact', compact.value ? '1' : '0') }
+function toggleCompact() { compact.value = !compact.value; if (compact.value) tall.value = false; localStorage.setItem('km-compact', compact.value ? '1' : '0') }
+/** Handy: Fenster groß ziehen (Karte rückt nach oben weg). */
+const tall = ref(localStorage.getItem('km-tall') === '1')
+function toggleTall() { tall.value = !tall.value; if (tall.value) compact.value = false; localStorage.setItem('km-tall', tall.value ? '1' : '0') }
 const tier = computed(() => kolossTier(props.live.buildings.nervenzentrum))
 const tierProgress = computed(() => {
   const t = tier.value
@@ -75,7 +78,7 @@ type BCat = 'rohstoffe' | 'kern' | 'flotte' | 'technik'
 const B_CATS: { key: BCat; name: string; list: BuildingKey[] }[] = [
   { key: 'rohstoffe', name: '⛏ Rohstoffe', list: ['erzbohrer', 'kristallsieb', 'plasmazapfer', 'lager'] },
   { key: 'flotte', name: '🚀 Flotte', list: ['werft', 'hangar', 'heilnest'] },
-  { key: 'kern', name: '🧬 Forschung & Sinne', list: ['genlabor', 'sonar'] },
+  { key: 'kern', name: '🧬 Forschung', list: ['genlabor', 'sonar'] },
   { key: 'technik', name: '🖖 Technik', list: ['replikator', 'traktor', 'warpkern', 'subraum', 'deflektor', 'holokammer'] },
 ]
 const bcat = ref<BCat>((localStorage.getItem('km-bcat') as BCat) || 'rohstoffe')
@@ -249,7 +252,7 @@ watch(() => UNIT_KEYS.map(unitCount), (now, old) => {
 </script>
 
 <template>
-  <aside ref="rootEl" :class="['base', { compact }]" @scroll.passive="onScroll">
+  <aside ref="rootEl" :class="['base', { compact, tall }]" @scroll.passive="onScroll">
     <div class="titlebar">
       <div>
         <h2>{{ colossus.name }}</h2>
@@ -261,6 +264,7 @@ watch(() => UNIT_KEYS.map(unitCount), (now, old) => {
       <button :class="['protbtn', { on: shieldOn || live.cloakedSince }]" title="Schutz: Schildkuppel und Tarnnebel" @click="$emit('protection')">
         <Shield v-if="!live.cloakedSince" :size="15" /><CloudFog v-else :size="15" />
       </button>
+      <button class="grow-btn" :title="tall ? 'Fenster verkleinern' : 'Fenster vergrößern'" @click="toggleTall"><Minimize2 v-if="tall" :size="15" /><Maximize2 v-else :size="15" /></button>
       <button class="fold" :title="compact ? 'Ansicht ausklappen' : 'Ansicht einklappen'" @click="toggleCompact">{{ compact ? '▴' : '▾' }}</button>
     </div>
     <div v-show="!compact" class="viewwrap">
@@ -586,7 +590,15 @@ h2 { font-family: var(--display); font-weight: 700; background: linear-gradient(
 @media (max-width: 760px) { .tiles .v { font-size: 14px; } }@media (max-width: 760px) {
   .base { top: auto; left: 6px; right: 6px; width: auto; height: 46vh; bottom: 6px; transition: height .3s; padding: 10px; }
   .base.compact { height: 32vh; }
+  .base.tall { height: calc(100vh - 64px); height: calc(100dvh - 64px); }
+  /* Kompakte Karten: Beschreibungen zweizeilig, weniger Innenabstand */
+  .blist li { padding: 9px 10px; }
+  .blist .desc { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-size: 12px; margin: 2px 0 4px; }
+  .bcats { grid-template-columns: repeat(4, 1fr); }
+  .bcats button { font-size: 11px; padding: 6px 2px !important; }
 }
+.grow-btn { display: none; }
+@media (max-width: 760px) { .grow-btn { display: grid; place-items: center; padding: 4px 8px !important; } }
 @media (max-height: 520px) {
   .base { top: 46px; bottom: 6px; left: 6px; right: auto; width: 46vw; height: auto; padding: 10px; }
   .base.compact { height: auto; }

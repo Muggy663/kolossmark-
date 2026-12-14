@@ -345,7 +345,7 @@ async function landscape() {
 async function mobile() {
   const page = await browser.newPage({ viewport: { width: 390, height: 844 } })
   await page.addInitScript(() => { localStorage.setItem('km-3d', '0'); localStorage.setItem('km-3dmap', '0'); localStorage.setItem('km-expert', '1') })
-  await joinGame(page, 'mobile')
+  const muid = await joinGame(page, 'mobile')
   await page.waitForTimeout(1200)
   await shot(page, 'mobile-1-game')
   // Obere Leiste darf auf schmalen Handys nicht überlaufen
@@ -374,6 +374,25 @@ async function mobile() {
   await page.waitForTimeout(800)
   await shot(page, 'mobile-vorrh')
   await page.click('.vorrh .back').catch(() => {})
+  // Design-Rundgang: jeden Tab auf dem Handy fotografieren (oben und weiter unten)
+  if (process.env.DESIGN_TOUR) {
+    await adb.doc(`players/${muid}`).update({ 'buildings.werft': 3, 'buildings.genlabor': 2, 'buildings.nervenzentrum': 4, 'buildings.lager': 2, ships: { jaeger: 40, frachter: 5, lanze: 6 }, res: { erz: 40000, kristall: 30000, plasma: 10000 }, lastUpdate: Date.now() })
+    await page.waitForTimeout(1200)
+    for (const tab of ['bau', 'genom', 'werft', 'flotten', 'berichte', 'handel', 'herde']) {
+      await page.click(`[data-tab=${tab}]`).catch(() => {})
+      await page.waitForTimeout(900)
+      await shot(page, `tour-m-${tab}`)
+      await page.$eval('aside.base', (el) => el.scrollBy(0, 520)).catch(() => {})
+      await page.waitForTimeout(400)
+      await shot(page, `tour-m-${tab}-2`)
+    }
+    await page.setViewportSize({ width: 844, height: 390 })
+    for (const tab of ['bau', 'werft', 'handel']) {
+      await page.click(`[data-tab=${tab}]`).catch(() => {})
+      await page.waitForTimeout(800)
+      await shot(page, `tour-q-${tab}`)
+    }
+  }
   await page.close()
 }
 

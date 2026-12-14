@@ -160,4 +160,5 @@ h4 { font-family: var(--display); }
 .queue .slot { font-size: 10px; letter-spacing: 0.5px; text-transform: uppercase; color: #ffb8ee; margin-right: 4px; }
 .slot2 { display: flex; align-items: center; gap: 8px; font-size: 11.5px; color: #bdf4ff; margin: 6px 0 8px; padding: 6px 8px; border-radius: 12px; border: 1px dashed rgba(127,227,255,0.35); }
 .slot2 span { flex: 1; } .slot2 button { white-space: nowrap; border-radius: 9px; padding: 5px 8px; font-size: 11.5px; }
+@media (max-width: 760px) { .glist .desc { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-size: 12px; } .blead { font-size: 11.5px; } }
 </style>

@@ -52,6 +52,14 @@ export interface ChangelogEntry { version: string; date: string; items: string[]
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.29.0', date: '2026-12-17',
+    items: [
+      '📱 Handy: Neuer Knopf ⤢ im Basisfenster zieht es fast bildschirmhoch – ideal für lange Listen. Noch einmal tippen macht es wieder klein',
+      '🔔 Hinweise auf dem Handy: höchstens zwei gleichzeitig, kompakter und im Glas-Look – die Karte bleibt frei',
+      '🗂 Kompaktere Karten in Bauen, Genom und Werft: Beschreibungen zweizeilig, Unterpunkte passen in eine Zeile',
+    ],
+  },
+  {
     version: '0.28.1', date: '2026-12-17',
     items: [
       '🗂 Bauen in Unterpunkten wie beim Genom: Rohstoffe, Flotte, Forschung & Sinne, Technik. Das Kolossherz steht immer oben, ein Punkt zeigt, wo gerade gebaut wird. Antippen eines Gebäudes in der Stadt springt in den passenden Unterpunkt',

@@ -1,11 +1,15 @@
 <script setup lang="ts">
+import { computed } from 'vue'
 import { toasts } from '../toast'
+// Auf kleinen Bildschirmen nur die zwei neuesten Hinweise – sonst verdecken sie die Karte
+const small = window.innerWidth <= 760 || window.innerHeight <= 520
+const shown = computed(() => small ? toasts.slice(-2) : toasts)
 </script>
 
 <template>
   <div class="toasts">
     <TransitionGroup name="t">
-      <div v-for="t in toasts" :key="t.id" :class="['toast', t.kind]">
+      <div v-for="t in shown" :key="t.id" :class="['toast', t.kind]">
         <div class="shine" />
         <strong>{{ t.title }}</strong>
         <span v-if="t.text">{{ t.text }}</span>
@@ -16,8 +20,9 @@ import { toasts } from '../toast'
 
 <style scoped>
 .toasts { position: fixed; top: 70px; left: 50%; transform: translateX(-50%); z-index: 30; display: grid; gap: 8px; pointer-events: none; width: min(380px, 92vw); }
-.toast { position: relative; overflow: hidden; padding: 10px 14px; border-radius: 10px; font: 13px var(--font); color: #fff;
-  background: rgba(12,18,40,0.92); border: 1px solid #3a4a8a; box-shadow: 0 6px 30px rgba(0,0,0,0.5); display: grid; gap: 2px; backdrop-filter: blur(6px); }
+.toast { position: relative; overflow: hidden; padding: 10px 14px; border-radius: 16px; font: 13px var(--font); color: #fff;
+  background: linear-gradient(160deg, rgba(20,26,60,0.82), rgba(8,11,28,0.9)); border: 1px solid rgba(150,180,255,0.28); box-shadow: 0 18px 50px rgba(0,0,0,0.45); display: grid; gap: 2px;
+  backdrop-filter: blur(18px) saturate(1.5); -webkit-backdrop-filter: blur(18px) saturate(1.5); }
 .toast strong { font-size: 14px; }
 .toast span { opacity: 0.8; }
 .success { border-color: #7dffb0; box-shadow: 0 0 24px rgba(125,255,176,0.3); }
@@ -32,5 +37,11 @@ import { toasts } from '../toast'
 .t-enter-active { animation: pop 0.45s cubic-bezier(.2,1.4,.4,1); }
 .t-leave-active { transition: all 0.35s; }
 .t-leave-to { opacity: 0; transform: translateY(-10px); }
+@media (max-width: 760px), (max-height: 520px) {
+  .toasts { top: 58px; gap: 6px; }
+  .toast { padding: 7px 11px; font-size: 12px; border-radius: 14px; }
+  .toast strong { font-size: 13px; } .epic strong { font-size: 14px; letter-spacing: 0.5px; }
+  .toast span { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+}
 @keyframes pop { from { opacity: 0; transform: translateY(-16px) scale(0.85); } }
 </style>
