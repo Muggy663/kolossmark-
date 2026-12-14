@@ -52,6 +52,13 @@ export interface ChangelogEntry { version: string; date: string; items: string[]
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.38.0', date: '2026-12-14',
+    items: [
+      '❤️ Neues Kolossherz in der 3D-Stadt, eigens in Blender modelliert: ein lebendes, pochendes Herz mit Leuchtadern in einem Käfig aus Metallrippen',
+      '📈 Das Herz wächst mit jeder Stufe. Ab Stufe 5 kommen Kapseln dazu, ab 10 Kristallpylone, ab 15 schwebende Goldringe, ab 20 Strebebögen und ab 25 eine Kristallkrone',
+    ],
+  },
+  {
     version: '0.37.0', date: '2026-12-14',
     items: [
       '⚔️ Längere, echtere Kämpfe: bis zu 8 Runden statt 4',

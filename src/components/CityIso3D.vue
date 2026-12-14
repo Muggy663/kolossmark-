@@ -47,6 +47,16 @@ const FILES = ['hangar_largeA', 'hangar_largeB', 'hangar_roundA', 'hangar_roundG
   'supports_high', 'pipe_straight', 'meteor_detailed'] as const
 type ModelName = (typeof FILES)[number]
 const lib = new Map<ModelName, THREE.Group>()
+/** Eigene Modelle aus Blender (assets-src/kolossmark-modelle.blend). */
+const own = new Map<string, THREE.Group>()
+/** Ausbauteile im Kolossherz-Modell: Präfix S<n>_ erscheint ab Stufe n. */
+function stageVisible(root: THREE.Object3D, lv: number) {
+  root.traverse((o) => {
+    const m = /^S(\d+)_/.exec(o.name)
+    if (m) o.visible = lv >= +m[1]
+    if (o.name === 'KH_CrystalSmall') o.visible = lv < 25
+  })
+}
 const tintCache = new Map<string, THREE.Material>()
 /** Orangefarbene Akzente der Modelle in der Gebäudefarbe, Gestein passend zum Koloss. */
 function tinted(mat: THREE.Material, accent: number) {
@@ -232,6 +242,24 @@ function makeBuilding(b: BuildingKey, lv: number, A_: ((t: number) => void)[]): 
   const ring = (y: number, r: number) => { const m = new THREE.Mesh(new THREE.TorusGeometry(r, 0.05, 8, 40), glow(c)); m.rotation.x = Math.PI / 2; m.position.y = y; g.add(m); return m }
   switch (b) {
     case 'nervenzentrum': {
+      const src = own.get('kolossherz')
+      if (src) {
+        // Kolossherz aus Blender: Herz wächst mit der Stufe, ab 5/10/15/20/25 kommen Ausbauteile dazu
+        const o = src.clone(true)
+        o.traverse((x) => { const m = x as THREE.Mesh; if (m.isMesh) { m.castShadow = true; m.receiveShadow = true } })
+        stageVisible(o, lv)
+        const box = new THREE.Box3().setFromObject(o).getSize(new THREE.Vector3())
+        o.scale.setScalar(3.2 / Math.max(box.x, box.z, 0.01)); o.position.y = 0.06; g.add(o)
+        const heart = o.getObjectByName('KH_Heart'), base = 0.72 + Math.min(30, lv) / 30 * 0.55
+        const halos = [o.getObjectByName('S15_Halo0'), o.getObjectByName('S15_Halo1')].filter(Boolean) as THREE.Object3D[]
+        const light = new THREE.PointLight(0xff5a8a, 2 + lv / 10, 6 + lv / 5); light.position.y = 1.6; g.add(light)
+        A_.push((t) => {
+          const ph = (t % 1300) / 1300, beat = Math.exp(-(((ph - 0.1) / 0.05) ** 2)) + 0.7 * Math.exp(-(((ph - 0.28) / 0.05) ** 2))
+          heart?.scale.setScalar(base * (1 + beat * 0.08)); light.intensity = (2 + lv / 10) * (0.8 + beat * 0.6)
+          halos.forEach((h, i) => { h.rotation.z = t / (i ? -1700 : 2300) })
+        })
+        break
+      }
       add('hangar_roundGlass', 0, 0.1, 0, 3.4)
       const heart = new THREE.Mesh(new THREE.SphereGeometry(0.55, 24, 16), std(0xffe0a0, 0xffb060, 1.6)); heart.position.y = 0.95; g.add(heart)
       const light = new THREE.PointLight(0xffc070, 3, 7); light.position.y = 1.6; g.add(light)
@@ -694,12 +722,20 @@ function pickAt(e: PointerEvent): { b?: BuildingKey; lm?: Landmark } | null {
 async function loadModels() {
   const loader = new GLTFLoader()
   const base = import.meta.env.BASE_URL + 'models/kenney/'
+  const ownBase = import.meta.env.BASE_URL + 'models/kolossmark/'
+  const ownJob = Promise.all(['kolossherz'].map(async (n) => {
+    try { const g = await loader.loadAsync(ownBase + n + '.glb'); g.scene.traverse((x) => { x.userData.shared = true
+      // Leuchtfarben sättigen unter ACES sonst zu Weiß
+      const m = (x as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined
+      if (m?.emissive && m.emissiveIntensity > 0.9) m.emissiveIntensity = 0.9 }); own.set(n, g.scene) } catch { /* Ersatz: Bausatz-Modell */ }
+  }))
   await Promise.all(FILES.map(async (n) => {
     try { const g = await loader.loadAsync(base + n + '.glb'); g.scene.traverse((x) => { x.userData.shared = true })
       // Kenney-Modelle liegen um (2, 0, 1.5) verschoben: auf den Ursprung setzen
       for (const ch of g.scene.children) { ch.position.x = 0; ch.position.z = 0 }
       lib.set(n, g.scene) } catch { /* fehlendes Modell: Platz bleibt leer */ }
   }))
+  await ownJob
 }
 
 let ro: ResizeObserver | null = null
