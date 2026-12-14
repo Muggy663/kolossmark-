@@ -118,7 +118,7 @@ function choose(s: Sys) {
 .galaxy { position: absolute; inset: 0; overflow: hidden;
   background: radial-gradient(ellipse at 50% 55%, rgba(70,40,140,0.45), transparent 65%), radial-gradient(ellipse at 20% 15%, rgba(20,70,150,0.3), transparent 60%), #03040b; }
 canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
-.title { position: absolute; top: 70px; left: 50%; transform: translateX(-50%); text-align: center; pointer-events: none; }
+.title { position: absolute; top: 116px; left: 50%; transform: translateX(-50%); text-align: center; pointer-events: none; }
 .title h2 { margin: 0; font-size: 20px; letter-spacing: 4px; text-transform: uppercase; background: linear-gradient(90deg, #fff, #c9b6ff, #7fe3ff); -webkit-background-clip: text; background-clip: text; color: transparent; }
 .title p { margin: 2px 0 0; font-size: 12px; color: var(--muted); }
 .sys { position: absolute; left: 0; top: 0; display: grid; justify-items: start; gap: 1px; margin: 14px 0 0 14px; padding: 5px 10px !important; border-radius: 12px !important; text-align: left;
@@ -133,5 +133,6 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block
 .sys.unknown:disabled { opacity: 0.45; }
 @media (min-width: 761px) and (min-height: 521px) { .title { left: calc(50% + 170px); } }
 @media (max-width: 760px) { .sys { margin: 10px 0 0 10px; padding: 3px 8px !important; } .sys .nm { font-size: 12px; } .sys small { display: none; } .sys.home small { display: block; font-size: 9.5px; } .title { top: 150px; } .title h2 { font-size: 15px; } .title p { display: none; } }
+@media (min-width: 761px) and (min-height: 521px) { .title { top: 156px; } }
 @media (max-height: 520px) { .title { top: 50px; left: 74vw; } .title p { display: none; } }
 </style>

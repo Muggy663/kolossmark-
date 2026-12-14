@@ -50,6 +50,7 @@ import MiniGame from './components/MiniGame.vue'
 import { playsLeft, gameOfDay, type MinigameState } from './shared/minigame'
 import { dayOf } from './shared/daily'
 import BattleReplay from './components/BattleReplay.vue'
+import ResourceHud from './components/ResourceHud.vue'
 import TowerModal from './components/TowerModal.vue'
 import CityView from './components/CityView.vue'
 import GalaxyView from './components/GalaxyView.vue'
@@ -433,7 +434,8 @@ onBeforeUnmount(() => { stopAuth(); stopListeners(); unsubHerd(); unsubRaids(); 
     <CityView v-if="mainView === 'stadt' && live && myColossus" :live="live" :hue="myColossus.hue" :now="now" :tower-best="player.tower?.best ?? 0"
       :fleets-out="fleets.filter((f) => f.owner === user!.uid).length" @open="openFromCity" @landmark="towerOpen = true" @view="setView" />
     <GalaxyView v-else-if="mainView === 'galaxie'" :warpkern="live?.buildings.warpkern ?? 0" @system="setView('system')" @vorrh="vorrhOpen = true" />
-    <BasePanel v-if="showBase && myColossus && live" ref="baseRef" :hide-view="mainView === 'stadt' || small" :hide-res="mainView === 'stadt'" :live="live" :now="now" :colossus="myColossus" :belts="belts"
+    <ResourceHud v-if="mainView !== 'system' && live" :live="live" />
+    <BasePanel v-if="showBase && myColossus && live" ref="baseRef" :hide-view="mainView === 'stadt' || small" :hide-res="mainView !== 'system'" :live="live" :now="now" :colossus="myColossus" :belts="belts"
       :fleets="fleets" :reports="reports" :my-id="user.uid" :my-name="player.name"
       :herd="herd" :allies="allies" :all-colossi="colossi" :raids="herdRaids" :quests="player.quests ?? []" :in-herd="!!myHerdId" @replay="replay = $event" @protection="protOpen = true" />
     <TickerBar :class="{ incity: mainView !== 'system' }" :items="ticker" :now="now" />

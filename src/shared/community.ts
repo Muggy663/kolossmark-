@@ -52,6 +52,13 @@ export interface ChangelogEntry { version: string; date: string; items: string[]
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.40.0', date: '2026-12-14',
+    items: [
+      '📊 Rohstoffleiste jetzt auch in der Galaxie: Erz, Kristall, Plasma und Chronit stehen in der Galaxie-Ansicht jetzt genauso oben wie in der Stadt',
+      'Volle Lager leuchten dort ebenfalls rot, damit du nichts verschwendest',
+    ],
+  },
+  {
     version: '0.39.0', date: '2026-12-14',
     items: [
       '🚀 Neue Schiffsmodelle aus Blender: Schwarmjäger, Lanzenkreuzer mit Plasmalanze und der gepanzerte Leviathan-Brecher mit Goldramme',

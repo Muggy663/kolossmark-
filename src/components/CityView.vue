@@ -4,8 +4,8 @@
 import { computed, defineAsyncComponent, ref } from 'vue'
 import { ZoomIn, ZoomOut, LocateFixed, RotateCcw, RotateCw, Hammer, Rocket, Dna, Scale, Castle, Sun, Orbit, X, Navigation, Lock, ArrowUp } from 'lucide-vue-next'
 import ColossusView from './ColossusView.vue'
-import { BUILDING_UNLOCK, BUILDINGS, RESOURCE_KEYS, capacity, type BuildingKey, type PlayerState } from '../shared/economy'
-import { RES_LABEL, fmt, fmtDur } from '../format'
+import { BUILDING_UNLOCK, BUILDINGS, type BuildingKey, type PlayerState } from '../shared/economy'
+import { fmtDur } from '../format'
 import { webglOk, notify3dFailed } from '../webgl'
 import type { CityTag, Landmark, MainView } from '../view'
 const CityIso3D = defineAsyncComponent(() => import('./CityIso3D.vue'))
@@ -106,7 +106,6 @@ function toggle3D() {
   if (!use3D.value && !webglOk()) { notify3dFailed(); return }
   use3D.value = !use3D.value; localStorage.setItem('km-3d', use3D.value ? '1' : '0'); tags.value = []
 }
-const prodRes = RESOURCE_KEYS
 </script>
 
 <template>
@@ -148,11 +147,6 @@ const prodRes = RESOURCE_KEYS
       </div>
     </transition>
 
-    <!-- Rohstoffe -->
-    <div class="hudres">
-      <span v-for="k in prodRes" :key="k" :class="['rp', k, { full: live.res[k] >= capacity(live.buildings.lager) }]"><b>{{ fmt(live.res[k]) }}</b><small>{{ RES_LABEL[k] }}</small></span>
-      <span class="rp chronit"><b>⧗ {{ live.chronit }}</b><small>Chronit</small></span>
-    </div>
 
     <!-- Kamera -->
     <div class="cam">
@@ -209,23 +203,16 @@ const prodRes = RESOURCE_KEYS
 .acts button { display: inline-flex; align-items: center; gap: 6px; padding: 7px 12px !important; font-size: 12.5px; }
 .pop-enter-active, .pop-leave-active { transition: opacity .22s cubic-bezier(.2,.8,.3,1), scale .22s cubic-bezier(.2,.8,.3,1); }
 .pop-enter-from, .pop-leave-to { opacity: 0; scale: 0.96; }
-.hudres { position: absolute; top: 66px; left: 50%; transform: translateX(-50%); display: flex; gap: 6px; z-index: 2; pointer-events: none; }
-.rp { display: grid; justify-items: center; line-height: 1.1; padding: 5px 11px; border-radius: 14px; min-width: 64px;
-  background: linear-gradient(160deg, rgba(20,26,60,0.62), rgba(8,11,28,0.72)); border: 1px solid var(--line); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); }
-.rp b { font-size: 13px; } .rp small { font-size: 9.5px; color: var(--muted); letter-spacing: 0.6px; text-transform: uppercase; }
-.rp.erz b { color: #ffc58a; } .rp.kristall b { color: #9fe8ff; } .rp.plasma b { color: #ffa8e8; } .rp.chronit b { color: #c9b6ff; }
-.rp.full { border-color: rgba(255,107,129,0.55); } .rp.full b { color: #ff6b81; }
 .cam { position: absolute; right: 14px; bottom: 16px; display: flex; gap: 6px; z-index: 2; }
 .cam button { width: 38px; height: 36px; display: grid; place-items: center; padding: 0 !important; border-radius: 12px !important; background: rgba(8,12,30,0.72) !important; }
 .cam .dim { font-weight: 700; font-size: 12px; }
 .hint { position: absolute; left: 50%; bottom: 74px; transform: translateX(-50%); margin: 0; font-size: 11px; color: rgba(200,210,255,0.55); pointer-events: none; white-space: nowrap; }
 /* Desktop: Basisfenster links lässt Platz */
-@media (min-width: 761px) and (min-height: 521px) { .hudres { left: calc(50% + 170px); } .hint { left: calc(50% + 170px); } }
+@media (min-width: 761px) and (min-height: 521px) { .hint { left: calc(50% + 170px); } }
 @media (max-width: 760px) {
-  .hudres { top: 58px; gap: 4px; } .rp { min-width: 0; padding: 4px 8px; } .rp b { font-size: 12px; }
   .cam { bottom: calc(var(--base-space, 0px) + 70px); right: 10px; flex-direction: column; }
   .cam .rot { display: none; }
   .hint { display: none; }
 }
-@media (max-height: 520px) { .hudres { top: 48px; left: auto; right: 12px; transform: none; } .hint { display: none; } .cam { bottom: 10px; } }
+@media (max-height: 520px) { .hint { display: none; } .cam { bottom: 10px; } }
 </style>
