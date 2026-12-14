@@ -52,6 +52,15 @@ export interface ChangelogEntry { version: string; date: string; items: string[]
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.42.0', date: '2026-12-14',
+    items: [
+      '🏗 Alle Gebäude neu aus Blender: vom Erzbohrer mit drehendem Bohrkopf über das Kristallsieb mit schwebendem Kern bis zum Warpkern mit pulsierender Energiesäule',
+      '📈 Jedes Gebäude wächst sichtbar mit: Ab bestimmten Stufen kommen Förderbänder, Pylone, Türme, Kräne, Kristalle oder Ringe dazu',
+      '🗼 Leerenturm, Nomaden-Basar und Raumdock haben ebenfalls neue Modelle',
+      '⚡ Alle 3D-Modelle sind jetzt stark komprimiert und laden auf dem Handy deutlich schneller',
+    ],
+  },
+  {
     version: '0.41.0', date: '2026-12-14',
     items: [
       '🐋 Dein Koloss hat einen neuen Körper aus Blender: mächtiger Kopf mit leuchtenden Schlitzaugen, Brauenwülsten und Maullinie, langer Schwanz mit Rückenzacken und einer großen Fluke',

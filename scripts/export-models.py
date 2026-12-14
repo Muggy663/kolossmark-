@@ -24,7 +24,11 @@ def export(scene_name, names, file, recenter=False):
             o.location = (0, 0, 0)
     path = os.path.join(OUT, file)
     bpy.ops.export_scene.gltf(filepath=path, export_format='GLB', use_selection=True, use_active_scene=True, export_apply=True,
-                              export_lights=False, export_cameras=False)
+                              export_lights=False, export_cameras=False,
+                              # Draco: Dateien 5-8x kleiner, Decoder liegt in public/draco/
+                              export_draco_mesh_compression_enable=True, export_draco_mesh_compression_level=6,
+                              export_draco_position_quantization=14, export_draco_normal_quantization=10,
+                              export_draco_texcoord_quantization=12)
     for o, loc in moved:
         o.location = loc
     print('EXPORT', file, os.path.getsize(path) // 1024, 'KB')
@@ -38,3 +42,13 @@ for n in ('jaeger', 'lanze', 'leviathan'):
 # Koloss: Kopf, Schwanz, Fluke, Flossen und Flankendetails um den Rücken aus CityIso3D (REF_Body ist nur Vorlage)
 koloss = [o.name for o in bpy.data.scenes['Koloss'].objects if o.type in ('MESH', 'CURVE') and o.name.startswith('KO_')]
 export('Koloss', koloss, 'koloss.glb')
+# Gebäude: jedes B_<name> ist ein Empty mit Teilen; S<n>_-Teile erscheinen ab Stufe n. Alle Wurzeln liegen beim Export im Ursprung.
+geb = bpy.data.scenes['Gebaeude']
+roots = [o for o in geb.objects if o.type == 'EMPTY' and o.name.startswith('B_')]
+parts = [c.name for r in roots for c in r.children_recursive if c.type in ('MESH', 'CURVE')]
+saved = [(r, r.location.copy()) for r in roots]
+for r in roots:
+    r.location = (0, 0, 0)
+export('Gebaeude', [r.name for r in roots] + parts, 'gebaeude.glb')
+for r, loc in saved:
+    r.location = loc

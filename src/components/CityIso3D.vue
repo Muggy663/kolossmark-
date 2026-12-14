@@ -6,6 +6,7 @@
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import * as THREE from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
+import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js'
 import { BUILDING_UNLOCK, buildTime, buildingCap, cost, missingRequirement, RESOURCE_KEYS, type BuildingKey, type PlayerState } from '../shared/economy'
 import type { CityTag, Landmark } from '../view'
 import { ACCENT, glow, std } from '../city3d/models'
@@ -269,8 +270,140 @@ function makeRoads() {
   }
 }
 
+// ── Eigene Gebäude aus Blender (gebaeude.glb): B_<name> mit Teilen, S<n>_-Teile ab Stufe n ──
+const ownMatCache = new Map<string, THREE.Material>()
+/** Blender-Materialien durch getönte Spielmaterialien ersetzen: Akzent, Leuchten, Glas und Kristall in der Gebäudefarbe. */
+function ownMat(name: string, accent: number): THREE.Material | null {
+  const key = name + ':' + accent
+  const hit = ownMatCache.get(key)
+  if (hit) return hit
+  const col = new THREE.Color(accent)
+  let m: THREE.Material | null = null
+  switch (name) {
+    case 'B_Hull': m = new THREE.MeshStandardMaterial({ color: 0x48557c, metalness: 0.3, roughness: 0.48 }); break
+    case 'B_Panel': m = new THREE.MeshStandardMaterial({ color: 0xc3cadf, metalness: 0.25, roughness: 0.4 }); break
+    case 'B_Accent': m = new THREE.MeshStandardMaterial({ color: col, emissive: col, emissiveIntensity: 0.14, metalness: 0.4, roughness: 0.34 }); break
+    case 'B_Glow': m = glow(accent); break
+    case 'B_Glass': m = new THREE.MeshStandardMaterial({ color: col.clone().lerp(new THREE.Color(0xffffff), 0.45), emissive: col, emissiveIntensity: 0.28, transparent: true, opacity: 0.38, roughness: 0.08, depthWrite: false }); break
+    case 'B_Gold': m = new THREE.MeshStandardMaterial({ color: 0xffc766, metalness: 0.95, roughness: 0.28, emissive: 0x3a2400, emissiveIntensity: 0.4 }); break
+    case 'B_Rock': m = new THREE.MeshStandardMaterial({ color: new THREE.Color().setHSL(props.hue / 360, 0.12, 0.2), roughness: 0.9 }); break
+    case 'B_Crystal': m = new THREE.MeshStandardMaterial({ color: col.clone().lerp(new THREE.Color(0xffffff), 0.3), emissive: col, emissiveIntensity: 0.75, transparent: true, opacity: 0.86, roughness: 0.12 }); break
+    case 'B_Dark': m = new THREE.MeshStandardMaterial({ color: 0x07080f, roughness: 0.7 }); break
+  }
+  if (m) ownMatCache.set(key, m)
+  return m
+}
+/** Eigenes Modell B_<name> aus gebaeude.glb, getönt, mit Ausbaustufen. Ohne Datei: null (Ersatz aus dem Bausatz). */
+function ownPart(name: string, accent: number, lv: number): THREE.Object3D | null {
+  const src = own.get('gebaeude')?.getObjectByName('B_' + name)
+  if (!src) return null
+  const o = src.clone(true)
+  o.position.set(0, 0, 0)
+  o.traverse((x) => {
+    const m = x as THREE.Mesh
+    if (!m.isMesh) return
+    const pick = (mt: THREE.Material) => ownMat(mt.name, accent) ?? mt
+    m.material = Array.isArray(m.material) ? m.material.map(pick) : pick(m.material)
+    const mats = Array.isArray(m.material) ? m.material : [m.material]
+    m.castShadow = mats.some((mt) => !mt.transparent && !(mt as THREE.MeshBasicMaterial).isMeshBasicMaterial); m.receiveShadow = true
+  })
+  stageVisible(o, lv)
+  return o
+}
+/** Eigenes Material für ein einzelnes Teil, damit seine Animation (Deckkraft) die anderen Gebäude nicht mitzieht. */
+function ownMatFor(o: THREE.Object3D | undefined) {
+  const m = o as THREE.Mesh | undefined
+  if (!m?.isMesh) return null
+  const c = (Array.isArray(m.material) ? m.material[0] : m.material).clone() as THREE.MeshStandardMaterial
+  m.material = c
+  return c
+}
+/** Gebäude aus Blender mit Animationen. Gibt null zurück, wenn das Modell fehlt. */
+function makeOwnBuilding(b: BuildingKey, lv: number, A_: ((t: number) => void)[]): THREE.Group | null {
+  const c = ACCENT[b]
+  const o = ownPart(b, c, lv)
+  if (!o) return null
+  const g = new THREE.Group(); g.add(o)
+  const part = (n: string) => o.getObjectByName(b + '_' + n)
+  switch (b) {
+    case 'erzbohrer': {
+      const d = part('Drill'), y0 = d?.position.y ?? 0
+      A_.push((t) => { if (d) { d.rotation.y = t / 160; d.position.y = y0 + Math.abs(Math.sin(t / 500)) * 0.18 } })
+      break
+    }
+    case 'kristallsieb': {
+      const r = part('Ring'), k = part('Core'), r2 = o.getObjectByName('S10_kristallsieb_Ring2'), ky = k?.position.y ?? 0
+      A_.push((t) => { if (r) r.rotation.y = t / 1400; if (r2) r2.rotation.y = -t / 900; if (k) { k.rotation.y = t / 600; k.position.y = ky + Math.sin(t / 700) * 0.08 } })
+      break
+    }
+    case 'plasmazapfer': {
+      const pl = part('Plasma'), co = part('Coil')
+      A_.push((t) => { if (pl) pl.scale.y = 0.75 + 0.25 * (0.5 + 0.5 * Math.sin(t / 500)); if (co) co.rotation.y = t / 400 })
+      break
+    }
+    case 'genlabor': {
+      const h = part('Helix')
+      A_.push((t) => { if (h) h.rotation.y = t / (props.live.research ? 250 : 900) })
+      break
+    }
+    case 'heilnest': {
+      const orb = part('Orb'), y0 = orb?.position.y ?? 0
+      A_.push((t) => { if (orb) { orb.rotation.y = t / 1100; orb.position.y = y0 + Math.sin(t / 800) * 0.07; orb.scale.setScalar(1 + 0.08 * Math.sin(t / 400)) } })
+      break
+    }
+    case 'werft': {
+      const k = part('Kran')
+      A_.push((t) => { if (k) k.position.x = Math.sin(t / 2600) * 0.45 })
+      break
+    }
+    case 'sonar': {
+      const d = part('Dish')
+      const ping = new THREE.Mesh(new THREE.TorusGeometry(0.5, 0.03, 6, 40), glow(c, 0.8)); ping.rotation.x = Math.PI / 2; ping.position.y = 0.5; g.add(ping)
+      A_.push((t) => { if (d) d.rotation.y = t / 3000; const k = (t / 1800) % 1; ping.scale.setScalar(1 + k * 4); (ping.material as THREE.MeshBasicMaterial).opacity = 0.8 * (1 - k) })
+      break
+    }
+    case 'replikator': {
+      const it = part('Item'), bm = ownMatFor(part('Beam')), y0 = it?.position.y ?? 0
+      A_.push((t) => { if (it) { it.rotation.y = t / 500; it.position.y = y0 + Math.sin(t / 600) * 0.05 } if (bm) bm.opacity = 0.2 + 0.25 * (0.5 + 0.5 * Math.sin(t / 300)) })
+      break
+    }
+    case 'traktor': {
+      const h = part('Head'), fang = o.getObjectByName('S12_traktor_Fang'), fy = fang?.position.y ?? 0
+      const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 0.3, 2.4, 24, 1, true), new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: 0.16, side: THREE.DoubleSide, depthWrite: false }))
+      beam.position.y = 2.4; g.add(beam)
+      A_.push((t) => { if (h) h.rotation.y = t / 2500; if (fang) { fang.rotation.y = t / 1700; fang.rotation.x = t / 2300; fang.position.y = fy + Math.sin(t / 900) * 0.1 } (beam.material as THREE.MeshBasicMaterial).opacity = 0.1 + 0.08 * Math.sin(t / 400) })
+      break
+    }
+    case 'warpkern': {
+      const core = part('Core'), rings = part('Rings')
+      const l = new THREE.PointLight(0x5ab8ff, 2, 5); l.position.y = 1.0; g.add(l)
+      A_.push((t) => { const k = 0.5 + 0.5 * Math.sin(t / 170); if (core) core.scale.set(0.85 + 0.25 * k, 1, 0.85 + 0.25 * k); if (rings) { rings.rotation.y = t / 600; rings.position.y = 0.6 + ((t / 1600) % 1) * 0.12 } l.intensity = 1.5 + k * 0.8 })
+      break
+    }
+    case 'subraum': {
+      const r = part('Rings')
+      A_.push((t) => { if (r) { r.rotation.y = t / 700; r.rotation.x = Math.sin(t / 900) * 0.35 } })
+      break
+    }
+    case 'deflektor': {
+      const e = part('Emit'), dm = ownMatFor(part('Dome'))
+      A_.push((t) => { if (e) e.rotation.y = t / 1200; if (dm) dm.opacity = 0.16 + 0.1 * Math.sin(t / 800) })
+      break
+    }
+    case 'holokammer': {
+      const h = part('Holo'), hm = ownMatFor(h), y0 = h?.position.y ?? 0
+      A_.push((t) => { if (h) { h.rotation.y = t / 1800; h.position.y = y0 + Math.sin(t / 900) * 0.05 } if (hm) hm.opacity = 0.3 + 0.2 * Math.abs(Math.sin(t / 130) * Math.sin(t / 1900)) })
+      break
+    }
+  }
+  const sc = 1.25 + Math.min(lv, 30) / 30 * 0.35
+  g.scale.setScalar(sc)
+  return g
+}
+
 /** Gebäude aus Bausatz-Teilen, in der Akzentfarbe getönt. Höhere Stufen bekommen Anbauten. */
 function makeBuilding(b: BuildingKey, lv: number, A_: ((t: number) => void)[]): THREE.Group {
+  if (b !== 'nervenzentrum') { const mine = makeOwnBuilding(b, lv, A_); if (mine) return mine }
   const g = new THREE.Group(), c = ACCENT[b]
   const add = (name: ModelName, x: number, y: number, z: number, size: number, ry = 0) => { const o = model(name, c, size); at(o, x, y, z, ry); g.add(o); return o }
   const ring = (y: number, r: number) => { const m = new THREE.Mesh(new THREE.TorusGeometry(r, 0.05, 8, 40), glow(c)); m.rotation.x = Math.PI / 2; m.position.y = y; g.add(m); return m }
@@ -525,6 +658,32 @@ function rebuildPlots() {
 
 /** Leerenturm, Nomaden-Basar und Raumdock. Gibt die Höhe zurück. */
 function makeLandmark(lm: Landmark, slot: THREE.Group): number {
+  const accent = lm === 'turm' ? 0xb48cff : lm === 'dock' ? 0x7fe3ff : 0xffb36a
+  const mine = ownPart(lm, accent, 1)
+  if (mine) {
+    const g = new THREE.Group(); g.add(mine); g.scale.setScalar(lm === 'turm' ? 1.15 : 1.25); slot.add(g)
+    if (lm === 'turm') {
+      const crown = mine.getObjectByName('turm_Crown'), halo = mine.getObjectByName('turm_Halo'), cy = crown?.position.y ?? 0
+      const l = new THREE.PointLight(0x9a6cff, 3, 8); l.position.y = 4.6; slot.add(l)
+      plotAnims.push((t) => { if (crown) { crown.rotation.y = t / 700; crown.position.y = cy + Math.sin(t / 900) * 0.12 } if (halo) { halo.rotation.x = Math.sin(t / 1600) * 0.35; halo.rotation.y = t / 2200 } })
+      return 5.6
+    }
+    if (lm === 'basar') {
+      const ship = mine.getObjectByName('basar_Ship'), sy = ship?.position.y ?? 0
+      plotAnims.push((t) => { if (ship) { ship.position.y = sy + Math.sin(t / 1300) * 0.12; ship.rotation.y = Math.sin(t / 4000) * 0.4 } })
+      return 2.1
+    }
+    // Raumdock: startendes und landendes Schiff
+    const src = own.get('ship_jaeger')
+    const flyer = src ? ownShip(src, 1.1) : model('craft_speederA', 0xffb08a, 1.1)
+    slot.add(flyer)
+    plotAnims.push((t) => {
+      const k = (t % 9000) / 9000
+      const up = k < 0.5 ? k / 0.5 : 1 - (k - 0.5) / 0.5
+      flyer.position.set(0.25 + up * 3, 0.45 + up * up * 6, 0.2 - up * 2); flyer.rotation.y = k < 0.5 ? -0.9 : 2.2
+    })
+    return 2.0
+  }
   if (lm === 'turm') {
     const vio = new THREE.MeshStandardMaterial({ color: 0x8a5cff, emissive: 0x6a3cff, emissiveIntensity: 0.6, roughness: 0.15, metalness: 0.3 })
     for (let i = 0; i < 7; i++) {
@@ -787,9 +946,12 @@ function pickAt(e: PointerEvent): { b?: BuildingKey; lm?: Landmark } | null {
 
 async function loadModels() {
   const loader = new GLTFLoader()
+  // Eigene Modelle sind Draco-komprimiert; der Decoder (WASM) wird nur bei Bedarf geladen
+  const draco = new DRACOLoader(); draco.setDecoderPath(import.meta.env.BASE_URL + 'draco/'); draco.setDecoderConfig({ type: 'wasm' })
+  loader.setDRACOLoader(draco)
   const base = import.meta.env.BASE_URL + 'models/kenney/'
   const ownBase = import.meta.env.BASE_URL + 'models/kolossmark/'
-  const ownJob = Promise.all(['kolossherz', 'koloss', 'ship_jaeger', 'ship_lanze', 'ship_leviathan'].map(async (n) => {
+  const ownJob = Promise.all(['kolossherz', 'koloss', 'gebaeude', 'ship_jaeger', 'ship_lanze', 'ship_leviathan'].map(async (n) => {
     try { const g = await loader.loadAsync(ownBase + n + '.glb'); g.scene.traverse((x) => { x.userData.shared = true
       // Leuchtfarben sättigen unter ACES sonst zu Weiß
       const m = (x as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined
