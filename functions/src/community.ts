@@ -8,7 +8,7 @@ import { weekId } from '../../src/shared/sternenruf'
 import {
   FEEDBACK_CATEGORIES, FEEDBACK_TITLE_MAX, FEEDBACK_TEXT_MAX, FEEDBACK_PER_DAY,
 } from '../../src/shared/community'
-import { dayOf } from '../../src/shared/daily'
+import { dayOf, loginStreakBonus } from '../../src/shared/daily'
 
 /** Macht dieses Gerät zum aktiven Gerät. Andere Geräte werden dadurch abgemeldet. */
 export const claimSession = onCall(async (req) => {
@@ -56,8 +56,9 @@ export const claimSession = onCall(async (req) => {
       const yesterday = dayOf(Date.now() - 24 * 3_600_000)
       const count = !prev ? 1 : prev.day === yesterday ? prev.count + 1 : Math.max(1, Math.floor(prev.count / 2))
       const herdChronit = herdDailyChronit(herd?.projects)
-      const chronit = Math.min(10, 1 + count) + herdChronit
-      const erz = Math.min(5000, 300 * count)
+      const base = loginStreakBonus(count)
+      const chronit = base.chronit + herdChronit
+      const erz = base.erz
       update.streak = { day: today, count }
       update.chronit = FieldValue.increment(chronit + (welcome?.chronit ?? 0))
       update['res.erz'] = FieldValue.increment(erz + (welcome?.erz ?? 0))

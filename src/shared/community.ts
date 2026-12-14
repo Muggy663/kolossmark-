@@ -52,6 +52,18 @@ export interface ChangelogEntry { version: string; date: string; items: string[]
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.35.0', date: '2026-12-14',
+    items: [
+      '🏙 Neue 3D-Stadt: Schrägsicht von oben auf den Rücken deines Kolosses. Gebäude stehen auf Bauplätzen an leuchtenden Straßen, deine Besatzung und Rover sind unterwegs, über der Stadt kreist deine Flotte',
+      '🌫 Noch gesperrte Bauplätze liegen unter Nebel und Geröll – mit jeder Kolossherz-Stufe wird mehr Fläche frei. Leere Plätze zeigen ein Bau-Hologramm, Baustellen Gerüst, Kran und Arbeiter',
+      '🏗 Gebäude wachsen sichtbar mit: Ab bestimmten Stufen kommen Anbauten dazu',
+      '🔍 Weit herauszoomen geht jetzt überall, auch auf dem Handy',
+      '📅 Neu: Wochenaufträge. Drei größere Aufgaben pro Woche (Montag bis Sonntag) mit je 12 Chronit und einer Wochentruhe mit 40 Chronit. Sie zählen automatisch mit deinen Tagesmissionen mit',
+      '🔥 Deine Tagesserie steht jetzt im Missionsfenster, inklusive Bonus für morgen',
+      '🙏 3D-Modelle: Kenney Space Kit (CC0)',
+    ],
+  },
+  {
     version: '0.34.0', date: '2026-12-14',
     items: [
       '🐋 Die 3D-Stadt ist neu: Dein Koloss ist jetzt seitlich aufgeschnitten. Jedes Gebäude ist ein Raum auf einem von vier Decks, deine Besatzung läuft darin herum, ein Aufzug fährt zwischen den Decks',

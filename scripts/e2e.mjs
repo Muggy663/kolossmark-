@@ -394,6 +394,16 @@ ok(pd2.daily.claimed.length === 3 && pd2.res.erz > erzD, 'drei Tagesmissionen ei
 await rejects(call('claimDaily', { id: mine[0].id }), 'Tagesmission doppelt abgelehnt', 'bereits')
 await call('claimDaily', { id: 'd_bonus' })
 ok((await getDoc(doc(db, 'players', uidA))).data().daily.claimed.includes('d_bonus'), 'Tagestruhe geöffnet')
+// Wochenaufträge: erst bei erfülltem Ziel, Truhe nach allen dreien
+const week = libDaily.weekOf(Date.now())
+const wq = libDaily.weeklyFor(uidA, week)
+await rejects(call('claimDaily', { id: wq[0].id }), 'Wochenauftrag vor dem Ziel abgelehnt', 'nicht erfüllt')
+await adb.doc(`players/${uidA}`).update({ 'daily.week': week, 'daily.wcounts': Object.fromEntries(wq.map((q) => [q.key, q.goal])), 'daily.wclaimed': [] })
+const chrW = (await getDoc(doc(db, 'players', uidA))).data().chronit
+for (const q of wq) await call('claimDaily', { id: q.id })
+await call('claimDaily', { id: 'w_bonus' })
+const pd4 = (await getDoc(doc(db, 'players', uidA))).data()
+ok(pd4.daily.wclaimed.length === 4 && pd4.chronit === chrW + 3 * 12 + 40, `Wochenaufträge und Wochentruhe eingelöst (+${pd4.chronit - chrW} Chronit)`)
 
 // ───────────── Admin & Ranglisten ─────────────
 ok((await call('adminStatus')).data.admin === false, 'normaler Spieler ist kein Admin')

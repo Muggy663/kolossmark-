@@ -22,7 +22,7 @@ import TitlesModal from './components/TitlesModal.vue'
 import MentorModal from './components/MentorModal.vue'
 import AdminModal from './components/AdminModal.vue'
 import ProtectionModal from './components/ProtectionModal.vue'
-import type { DailyState } from './shared/daily'
+import type { DailyState, LoginStreak } from './shared/daily'
 import { emptyStats, type PlayerStats, type QuestContext } from './shared/quests'
 import { tutorial, startTutorial } from './tutorial'
 import { effectiveBoss, BOSS_IDS, BOSSES, bossDocId, type BossState, type BossId } from './shared/boss'
@@ -66,6 +66,7 @@ type PlayerDoc = PlayerState & {
   quests?: string[]
   stats?: Partial<PlayerStats>
   daily?: DailyState | null
+  streak?: LoginStreak | null
   shieldCooldownUntil?: number
   /** Sternenruf: höchste abgeholte Stufe je Woche. */
   ruf?: Record<string, number>
@@ -438,7 +439,7 @@ onBeforeUnmount(() => { stopAuth(); stopListeners(); unsubHerd(); unsubRaids(); 
       <button :class="{ on: mainView === 'system' }" data-view="system" @click="setView('system')"><Sun :size="17" /><span>System</span></button>
       <button :class="{ on: mainView === 'galaxie' }" data-view="galaxie" @click="setView('galaxie')"><Orbit :size="17" /><span>Galaxie</span></button>
     </nav>
-    <MissionTracker v-if="questCtx && !hasTarget" :ctx="questCtx" :claimed="player.quests ?? []" :uid="user.uid" :daily="player.daily" :now="now" :ruf="player.ruf" />
+    <MissionTracker v-if="questCtx && !hasTarget" :ctx="questCtx" :claimed="player.quests ?? []" :uid="user.uid" :daily="player.daily" :streak="player.streak" :now="now" :ruf="player.ruf" />
   </StarMap>
   <VorrhMap v-if="vorrhOpen && player && user" ref="vorrhRef" :now="now" :my-id="user.uid" :fleets="fleets" :warpkern="live?.buildings.warpkern ?? 0" :tamed="tamed" :bosses="bosses" @close="vorrhOpen = false">
     <template #target="{ target }">

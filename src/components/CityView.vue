@@ -8,7 +8,7 @@ import { BUILDING_UNLOCK, BUILDINGS, RESOURCE_KEYS, type BuildingKey, type Playe
 import { RES_LABEL, fmt, fmtDur } from '../format'
 import { webglOk, notify3dFailed } from '../webgl'
 import type { CityTag, Landmark, MainView } from '../view'
-const CitySection3D = defineAsyncComponent(() => import('./CitySection3D.vue'))
+const CityIso3D = defineAsyncComponent(() => import('./CityIso3D.vue'))
 
 const props = defineProps<{ live: PlayerState; hue: number; now: number; storm?: boolean; towerBest?: number; fleetsOut?: number }>()
 const emit = defineEmits<{ open: [b: BuildingKey | null, tab: string]; landmark: [id: Landmark]; view: [v: MainView] }>()
@@ -82,7 +82,7 @@ const prodRes = RESOURCE_KEYS
 
 <template>
   <div class="cityview" @pointerdown.self="sel = null">
-    <CitySection3D v-if="use3D" ref="view3d" :live="live" :hue="hue" :now="now" :storm="storm"
+    <CityIso3D v-if="use3D" ref="view3d" :live="live" :hue="hue" :now="now" :storm="storm"
       @pick="onPick3d" @landmark="onLandmark" @tags="tags = $event" @failed="use3D = false; notify3dFailed()" />
     <div v-else class="flat"><ColossusView :live="live" :hue="hue" :now="now" :storm="storm" @pick="onPick2d" /></div>
 
@@ -134,7 +134,7 @@ const prodRes = RESOURCE_KEYS
       </template>
       <button class="dim" :title="use3D ? 'Zur 2D-Ansicht (spart Akku)' : 'Zur 3D-Ansicht'" @click="toggle3D">{{ use3D ? '2D' : '3D' }}</button>
     </div>
-    <p v-if="use3D" class="hint">Ziehen = verschieben · Mausrad/zwei Finger = Zoom · Raum antippen</p>
+    <p v-if="use3D" class="hint">Ziehen = verschieben · Mausrad/zwei Finger = Zoom · Gebäude antippen</p>
   </div>
 </template>
 

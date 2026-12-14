@@ -345,6 +345,8 @@ async function desktop() {
   await shot(page, 'desktop-map3d')
   await page.click('.mapmode').catch(() => {})
   // Stadt als Hauptansicht (3D): Namensschilder, Gebäude-Karte, Leerenturm im Stadtbild
+  await page.click('text=Hier weiterspielen', { timeout: 1500 }).catch(() => {})
+  await ctx2.close().catch(() => {})
   await page.click('.viewswitch [data-view=stadt]')
   const cityOk = await page.waitForSelector('.cityview', { timeout: 8000 }).then(() => true, () => false)
   if (!cityOk) errors.push('[desktop] Stadtansicht fehlt')
@@ -387,7 +389,7 @@ async function desktop() {
   await page.$eval('.galaxy [data-sys=seraph]', (el) => el.click()).catch(() => {})
   const backSys = await page.waitForSelector('.wrap:not(.offmap)', { timeout: 5000 }).then(() => true, () => false)
   if (!backSys) errors.push('[desktop] Galaxie → Seraph-7 öffnet die Karte nicht')
-  await ctx2.close()
+  await ctx2.close().catch(() => {})
   await page.close()
 }
 
@@ -459,7 +461,7 @@ async function mobile() {
   await shot(page, 'mobile-city')
   // Querschnitt in 3D auf dem Handy: Start und ganz herausgezoomt
   await page.$eval('.cityview .cam .dim', (el) => el.click()).catch(() => {})
-  if (await page.waitForSelector('.cityview .sect canvas', { timeout: 20000 }).then(() => true, () => false)) {
+  if (await page.waitForSelector('.cityview .iso canvas', { timeout: 20000 }).then(() => true, () => false)) {
     await page.waitForTimeout(3500)
     await shot(page, 'mobile-city3d')
     for (let i = 0; i < 6; i++) await page.$eval('.cityview .cam button[title=Herauszoomen]', (el) => el.click()).catch(() => {})

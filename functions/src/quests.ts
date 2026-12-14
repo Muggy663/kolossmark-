@@ -4,7 +4,7 @@ import { onCall, HttpsError } from 'firebase-functions/v2/https'
 import { RESOURCE_KEYS } from '../../src/shared/economy'
 import { SHIP_KEYS } from '../../src/shared/units'
 import { QUEST_BY_ID, canClaim, currentTutorial, emptyStats, type PlayerStats } from '../../src/shared/quests'
-import { DAILY_BONUS, canClaimDaily, canReroll, dailyReward, dailyChronit, dailyState } from '../../src/shared/daily'
+import { DAILY_BONUS, WEEKLY_BONUS, canClaimDaily, canClaimWeekly, canReroll, dailyReward, dailyChronit, dailyState, isWeeklyId, weeklyChronit, weeklyReward } from '../../src/shared/daily'
 import { db, playerRef, colossusRef, requireAuth, stateFields, loadPlayer } from './common'
 import { TITLE_BY_ID, titleEarned } from '../../src/shared/titles'
 
@@ -47,21 +47,23 @@ export const rerollDaily = onCall(async (req) => {
   return { ok: true }
 })
 
-/** Tagesmission oder Tagestruhe einlösen. Erst nach der Einweisung verfügbar. */
+/** Tagesmission, Wochenauftrag oder eine der Truhen einlösen. Erst nach der Einweisung verfügbar.
+ */
 export const claimDaily = onCall(async (req) => {
   const uid = requireAuth(req)
   const id = String(req.data?.id ?? '')
+  const weekly = isWeeklyId(id)
   await db.runTransaction(async (tx) => {
     const now = Date.now()
     const { doc, state } = await loadPlayer(tx, uid, now, req)
     if (currentTutorial(doc.quests ?? [])) throw new HttpsError('failed-precondition', 'Tagesmissionen gibt es nach der Einweisung.')
     const daily = dailyState(doc.daily, now)
-    const err = canClaimDaily(uid, daily, id)
+    const err = weekly ? canClaimWeekly(uid, daily, id) : canClaimDaily(uid, daily, id)
     if (err) throw new HttpsError('failed-precondition', ERR[err])
-    const r = dailyReward(state, id === DAILY_BONUS)
+    const r = weekly ? weeklyReward(state, id === WEEKLY_BONUS) : dailyReward(state, id === DAILY_BONUS)
     for (const k of RESOURCE_KEYS) state.res[k] += r[k]
-    state.chronit += dailyChronit(id === DAILY_BONUS)
-    daily.claimed.push(id)
+    state.chronit += weekly ? weeklyChronit(id === WEEKLY_BONUS) : dailyChronit(id === DAILY_BONUS)
+    if (weekly) daily.wclaimed!.push(id); else daily.claimed.push(id)
     tx.update(playerRef(uid), { ...stateFields(state), daily })
   })
   return { ok: true }

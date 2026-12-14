@@ -5,13 +5,14 @@ import {
 } from '../shared/quests'
 import {
   dailyList, dailyState, dailyReward, dailyChronit, nextReset, canReroll, DAILY_BONUS, type DailyDef, type DailyState,
+  weeklyFor, weeklyReward, weeklyChronit, nextWeek, WEEKLY_BONUS, loginStreakBonus, nextLoginStreak, dayOf, type LoginStreak,
 } from '../shared/daily'
 import { api, errMsg } from '../firebase'
 import { toast } from '../toast'
 import { fmtDur } from '../format'
 import SternenrufCard from './SternenrufCard.vue'
 
-const props = defineProps<{ ctx: QuestContext; claimed: string[]; uid: string; daily: DailyState | null | undefined; now: number; ruf?: Record<string, number> }>()
+const props = defineProps<{ ctx: QuestContext; claimed: string[]; uid: string; daily: DailyState | null | undefined; streak?: LoginStreak | null; now: number; ruf?: Record<string, number> }>()
 
 const open = ref(false)
 // Auf dem Handy startet der Tracker als schmale Leiste
@@ -43,12 +44,24 @@ const dailies = computed(() => dailyList(props.uid, today.value))
 const dCount = (d: DailyDef) => Math.min(today.value.counts[d.key] ?? 0, d.goal)
 const dDone = (d: DailyDef) => dCount(d) >= d.goal
 const dClaimed = (id: string) => today.value.claimed.includes(id)
+// Wochenaufträge (gleiche Zähler, ganze Woche)
+const weeklies = computed(() => weeklyFor(props.uid, today.value.week ?? ''))
+const wGot = computed(() => [...new Set([...(today.value.wclaimed ?? []), ...localDaily.value.filter((x) => x.startsWith('W' + today.value.week + ':')).map((x) => x.split(':')[1])])])
+const wCount = (d: DailyDef) => Math.min((today.value.wcounts ?? {})[d.key] ?? 0, d.goal)
+const wDone = (d: DailyDef) => wCount(d) >= d.goal
+const wClaimed = (id: string) => wGot.value.includes(id)
+const wBonusReady = computed(() => weeklies.value.every((d) => wClaimed(d.id)) && !wClaimed(WEEKLY_BONUS))
+const weeklyReady = computed(() => weeklies.value.filter((d) => wDone(d) && !wClaimed(d.id)).length + (wBonusReady.value ? 1 : 0))
+// Tagesserie (Anmeldebonus): heute gezählt, Bonus morgen
+const streakDays = computed(() => props.streak?.day === dayOf(props.now) || props.streak?.day === dayOf(props.now - 86400000) ? props.streak!.count : 0)
+const streakTomorrow = computed(() => loginStreakBonus(nextLoginStreak(props.streak, props.now)))
+const streakPips = computed(() => Math.min(9, streakDays.value))
 const bonusReady = computed(() => dailies.value.every((d) => dClaimed(d.id)) && !dClaimed(DAILY_BONUS))
 const dailyReady = computed(() => dailies.value.filter((d) => dDone(d) && !dClaimed(d.id)).length + (bonusReady.value ? 1 : 0))
 
 const readyCount = computed(() => tut.value
   ? (isDone(tut.value, props.ctx) ? 1 : 0)
-  : free.value.filter((q) => isDone(q, props.ctx)).length + dailyReady.value + (story.value && isDone(story.value, props.ctx) ? 1 : 0))
+  : free.value.filter((q) => isDone(q, props.ctx)).length + dailyReady.value + weeklyReady.value + (story.value && isDone(story.value, props.ctx) ? 1 : 0))
 
 const pct = (q: Quest) => { const [c, m] = q.progress(props.ctx); return Math.min(100, (c / m) * 100) }
 const prog = (q: Quest) => { const [c, m] = q.progress(props.ctx); return `${c} / ${m}` }
@@ -68,14 +81,17 @@ async function claim(q: Quest) {
 }
 async function claimD(id: string, title: string) {
   busy.value = id; error.value = ''
+  const weekly = id.startsWith('w_')
+  const mark = weekly ? `W${today.value.week}:${id}` : `${today.value.day}:${id}`
   try {
     await api.claimDaily({ id })
-    localDaily.value.push(`${today.value.day}:${id}`)
-    toast(id === DAILY_BONUS ? '🧰 Tagestruhe geöffnet!' : `☀️ Tagesmission: ${title}`, rewardText(dailyReward(props.ctx.s, id === DAILY_BONUS)), 'epic', 5000)
+    localDaily.value.push(mark)
+    const reward = weekly ? { ...weeklyReward(props.ctx.s, id === WEEKLY_BONUS), chronit: weeklyChronit(id === WEEKLY_BONUS) } : dailyReward(props.ctx.s, id === DAILY_BONUS)
+    toast(id === DAILY_BONUS ? '🧰 Tagestruhe geöffnet!' : id === WEEKLY_BONUS ? '💎 Wochentruhe geöffnet!' : weekly ? `📅 Wochenauftrag: ${title}` : `☀️ Tagesmission: ${title}`, rewardText(reward), 'epic', 5000)
     burst.value++
   } catch (e) {
     const m = errMsg(e)
-    if (m.includes('bereits')) localDaily.value.push(`${today.value.day}:${id}`)
+    if (m.includes('bereits')) localDaily.value.push(mark)
     else error.value = m
   } finally { busy.value = '' }
 }
@@ -170,7 +186,31 @@ watch(() => tut.value && isDone(tut.value, props.ctx), (d, old) => {
             <button v-if="bonusReady" class="claim sm" :disabled="!!busy" @click="claimD(DAILY_BONUS, 'Truhe')">Öffnen</button>
             <span v-else-if="dClaimed(DAILY_BONUS)" class="got">✓</span>
           </div>
+          <!-- Tagesserie: jeder Besuch zählt, der Bonus wächst bis Tag 9 -->
+          <div class="streak lit" title="Komm jeden Tag vorbei: Der Bonus wächst mit jedem Tag in Folge. Ein verpasster Tag halbiert die Serie nur.">
+            <div class="row"><strong>🔥 Tagesserie: {{ streakDays }} {{ streakDays === 1 ? 'Tag' : 'Tage' }}</strong><span class="sub">morgen +{{ streakTomorrow.chronit }} ⧗ · {{ streakTomorrow.erz }} Erz</span></div>
+            <div class="pips"><i v-for="n in 9" :key="n" :class="{ on: n <= streakPips, big: n === 9 }">{{ Math.min(10, 1 + n) }}</i></div>
+          </div>
           <button v-if="canReroll(today)" class="dice" :disabled="!!busy" @click="reroll">🎲 Tagesmissionen neu würfeln (1× pro Tag)</button>
+        </div>
+
+        <div class="daily">
+          <div class="dh week">📅 Wochenaufträge <span>neu in {{ fmtDur(nextWeek(now) - now) }}</span></div>
+          <div v-for="d in weeklies" :key="d.id" :class="['dq', 'wq', { done: wDone(d), got: wClaimed(d.id) }]">
+            <div class="row"><strong>{{ d.title }}</strong><span class="pg">{{ wCount(d) }} / {{ d.goal }}</span></div>
+            <p class="desc">{{ d.desc }}</p>
+            <div class="bar"><div :style="{ width: wCount(d) / d.goal * 100 + '%' }" /></div>
+            <div class="row">
+              <span class="rw">🎁 {{ rewardText({ ...weeklyReward(ctx.s), chronit: weeklyChronit() }) }}</span>
+              <span v-if="wClaimed(d.id)" class="got">✓</span>
+              <button v-else-if="wDone(d)" class="claim sm" :disabled="!!busy" @click="claimD(d.id, d.title)">Abholen</button>
+            </div>
+          </div>
+          <div :class="['chest', 'wchest', { ready: wBonusReady, got: wClaimed(WEEKLY_BONUS) }]">
+            💎 Wochentruhe ({{ weeklies.filter((d) => wClaimed(d.id)).length }}/3): {{ rewardText({ ...weeklyReward(ctx.s, true), chronit: weeklyChronit(true) }) }}
+            <button v-if="wBonusReady" class="claim sm" :disabled="!!busy" @click="claimD(WEEKLY_BONUS, 'Truhe')">Öffnen</button>
+            <span v-else-if="wClaimed(WEEKLY_BONUS)" class="got">✓</span>
+          </div>
         </div>
 
         <div class="dh free">🎯 Freie Missionen <span>{{ doneFree }}/{{ totalFree }}</span></div>
@@ -241,6 +281,16 @@ button { background: linear-gradient(180deg, rgba(40,52,110,0.85), rgba(22,30,70
   border: 1px dashed rgba(255,215,106,0.5); border-radius: 6px; padding: 6px 8px; }
 .chest.ready { border-style: solid; border-color: #7dffb0; animation: glow 1s infinite alternate; }
 .chest.got { opacity: 0.5; }
+.dh.week { color: #9fe8ff; }
+.wq { background: rgba(20,60,90,0.35); }
+.wchest { background: rgba(127,227,255,0.08); border-color: rgba(127,227,255,0.5); }
+.streak { padding: 7px 8px; border-radius: 8px; background: linear-gradient(135deg, rgba(255,120,60,0.16), rgba(255,215,106,0.08)); border: 1px solid rgba(255,150,90,0.4); }
+.streak.lit { border-color: rgba(255,170,90,0.8); box-shadow: 0 0 14px rgba(255,140,60,0.25); }
+.streak .sub { font-size: 11px; color: #ffcf9a; }
+.pips { display: grid; grid-template-columns: repeat(9, 1fr); gap: 3px; margin-top: 5px; }
+.pips i { font-style: normal; text-align: center; font-size: 10px; padding: 2px 0; border-radius: 5px; background: rgba(0,0,0,0.35); color: #b8a890; }
+.pips i.on { background: linear-gradient(135deg, #ff9a5a, #ffd76a); color: #2a1404; font-weight: 700; }
+.pips i.big { outline: 1px solid rgba(255,215,106,0.6); }
 .dice { border-color: #c9b6ff; color: #e0d4ff; font-size: 12px; }
 .minbtn { position: absolute; top: 4px; right: 6px; width: 22px !important; height: 22px; padding: 0 !important; line-height: 1; border-radius: 6px; z-index: 2; }
 .mt.mini { padding: 6px 10px; cursor: pointer; }
