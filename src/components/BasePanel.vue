@@ -318,7 +318,7 @@ watch(() => UNIT_KEYS.map(unitCount), (now, old) => {
         </div>
       </div>
       <div v-if="overloaded" class="overwarn">⚠ Überladen! Der Überschuss verdunstet ({{ OVERLOAD_DECAY * 100 }} %/h) und lockt Piraten an. Ausgeben, handeln oder Frachtgewölbe ausbauen.</div>
-      <div class="cap">Lager: {{ fmt(cap) }} <span class="chronit" title="Chronit: Zeitwährung zum Beschleunigen. Gibt es für Missionen.">⧗ {{ live.chronit }}</span>
+      <div class="cap">Lager: {{ fmt(cap) }} <span v-if="!hideRes" class="chronit" title="Chronit: Zeitwährung zum Beschleunigen. Gibt es für Missionen.">⧗ {{ live.chronit }}</span>
         <span v-for="g in GOOD_KEYS" v-show="live.goods[g]" :key="g" class="goodpill" :title="GOODS[g].name">{{ GOODS[g].icon }} {{ live.goods[g] }}</span>
       </div>
     </div>
@@ -583,7 +583,9 @@ h2 { font-family: var(--display); font-weight: 700; background: linear-gradient(
 .fill { display: block; height: 3px; border-radius: 2px; background: rgba(255,255,255,0.08); margin-top: 4px; overflow: hidden; }
 .fill i { display: block; height: 100%; border-radius: 2px; background: var(--rc); transition: width .6s cubic-bezier(.2,.8,.3,1); }
 .cap { margin-top: 2px; display: flex; flex-wrap: wrap; align-items: center; gap: 2px; }
-.tabs { background: rgb(9,13,32); border-radius: 12px; padding: 4px; box-shadow: 0 10px 14px -6px rgb(9,13,32), 0 -14px 0 2px rgb(9,13,32); }
+.tabs { background: rgb(9,13,32); border-radius: 12px; padding: 4px; }
+/* Erst beim Festkleben deckt die Leiste den Text darüber und darunter ab – sonst verdeckt sie die Lagerzeile */
+.tabs.stuck { box-shadow: 0 10px 14px -6px rgb(9,13,32), 0 -14px 0 2px rgb(9,13,32); }
 @media (max-width: 760px), (max-height: 520px) { .tabs { top: -10px; } }
 /* Abdeckung über der klebenden Tableiste: gescrollter Text scheint sonst oberhalb durch */
 .tabs.stuck::before { content: ''; position: absolute; left: -14px; right: -14px; top: -16px; height: 16px; background: rgba(9,12,30,0.97); pointer-events: none; }

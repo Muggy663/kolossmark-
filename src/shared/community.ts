@@ -52,6 +52,13 @@ export interface ChangelogEntry { version: string; date: string; items: string[]
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.36.1', date: '2026-12-14',
+    items: [
+      '🩹 Die Tab-Leiste (Bauen, Genom …) verdeckt die Zeile mit Lager und Chronit nicht mehr',
+      '🧹 Chronit steht in der Stadt nur noch einmal oben',
+    ],
+  },
+  {
     version: '0.36.0', date: '2026-12-14',
     items: [
       '🎬 Neue Kampf-Wiedergabe wie im Actionfilm: Anflug mit Warpblitz, Kamerafahrten, Lebensbalken beider Seiten, Laser, Lanzenstrahlen, Plasmakugeln und Sporenbomben, Explosionen mit Druckwelle und Trümmern, Zeitlupe beim entscheidenden Treffer. Alle Schiffe und Türme haben jetzt ein eigenes Aussehen. Mit „Überspringen“ geht es direkt zum Ergebnis',

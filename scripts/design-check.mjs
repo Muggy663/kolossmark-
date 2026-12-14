@@ -85,6 +85,38 @@ async function checkOverlap(page, tag) {
   for (const h of hits) problems.push(`[${tag}] Text überlappt: ${h}`)
   return hits.length
 }
+/** Verdeckt ein anderes Element Text im Basisfenster? Nur ungescrollt prüfen (beim Scrollen deckt die Tab-Leiste bewusst ab). */
+async function checkCovered(page, tag) {
+  const hits = await page.evaluate(() => {
+    const base = document.querySelector('aside.base')
+    if (!base || base.scrollTop > 2) return []
+    const out = []
+    const walker = document.createTreeWalker(base, NodeFilter.SHOW_TEXT)
+    const br = base.getBoundingClientRect()
+    for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+      const t = n.textContent.trim(), el = n.parentElement
+      if (t.length < 2 || !el) continue
+      const cs = getComputedStyle(el)
+      if (cs.visibility === 'hidden' || +cs.opacity < 0.15) continue
+      const range = document.createRange(); range.selectNodeContents(n)
+      for (const rc of range.getClientRects()) {
+        // abgeschnittene Zeilen (line-clamp, overflow) zählen nicht
+        let hid = false
+        for (let e = el; e && e !== base; e = e.parentElement) { const c2 = getComputedStyle(e); if (c2.overflow !== 'visible' || c2.overflowY !== 'visible') { const q = e.getBoundingClientRect(); if (rc.top + rc.height / 2 > q.bottom || rc.top + rc.height / 2 < q.top) { hid = true; break } } }
+        if (hid) continue
+        if (rc.width < 6 || rc.height < 6 || rc.top < br.top + 2 || rc.bottom > Math.min(innerHeight, br.bottom) - 2) continue
+        for (const fy of [0.3, 0.7]) {
+          const x = rc.left + rc.width / 2, y = rc.top + rc.height * fy
+          const top = document.elementFromPoint(x, y)
+          if (!top || top === el || el.contains(top) || top.contains(el) || top.closest('.toasts, .modal, .overlay')) continue
+          out.push(`„${t.slice(0, 24)}“ (${el.className || el.tagName}) unter ${top.className || top.tagName}`); break
+        }
+      }
+    }
+    return [...new Set(out)].slice(0, 6)
+  })
+  for (const h of hits) problems.push(`[${tag}] Text verdeckt: ${h}`)
+}
 /** Passt die obere Leiste? Kein Element darf rechts herausragen oder abgeschnitten sein. */
 async function checkTop(page, tag) {
   const r = await page.$eval('header.top', (h) => {
@@ -109,7 +141,7 @@ for (const [w, h] of DESKTOP) {
   const r = await checkTop(page, `pc ${w}`)
   console.log(`[pc ${w}x${h}] Leiste ${r.overflow ? 'ZU BREIT' : 'passt'} (${r.h}px)`)
   await shot(page, `pc-${w}`)
-  await checkOverlap(page, `pc ${w} Karte`)
+  await checkOverlap(page, `pc ${w} Karte`); await checkCovered(page, `pc ${w} Karte`)
 }
 await page.setViewportSize({ width: 1440, height: 900 })
 await page.waitForTimeout(400)
@@ -121,21 +153,21 @@ for (const t of ['bau', 'genom', 'werft', 'flotten', 'handel', 'herde']) {
   await page.click(`[data-tab=${t}]`).catch(() => {})
   await page.waitForTimeout(600)
   await shot(page, `pc-tab-${t}`)
-  await checkOverlap(page, `pc Tab ${t}`)
+  await checkOverlap(page, `pc Tab ${t}`); await checkCovered(page, `pc Tab ${t}`)
   await page.$eval('aside.base', (el) => { el.scrollTop = el.scrollHeight / 2 }).catch(() => {})
   await page.waitForTimeout(200)
-  await checkOverlap(page, `pc Tab ${t} gescrollt`)
+  await checkOverlap(page, `pc Tab ${t} gescrollt`); await checkCovered(page, `pc Tab ${t} gescrollt`)
 }
 await page.click('.viewswitch [data-view=stadt]').catch(() => {})
 await page.click('.cityview .cam .dim').catch(() => {})
 await page.waitForSelector('.cityview .tag', { timeout: 25000 }).catch(() => problems.push('[pc] Stadt ohne Namensschilder'))
 await page.waitForTimeout(1500)
 await shot(page, 'pc-city')
-await checkOverlap(page, 'pc Stadt 3D')
+await checkOverlap(page, 'pc Stadt 3D'); await checkCovered(page, 'pc Stadt 3D')
 await page.click('.viewswitch [data-view=galaxie]').catch(() => {})
 await page.waitForTimeout(900)
 await shot(page, 'pc-galaxy')
-await checkOverlap(page, 'pc Galaxie')
+await checkOverlap(page, 'pc Galaxie'); await checkCovered(page, 'pc Galaxie')
 await page.click('.viewswitch [data-view=system]').catch(() => {})
 await page.waitForTimeout(400)
 await page.click('.tb.towerbtn').catch(() => {})
