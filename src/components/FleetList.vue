@@ -8,7 +8,7 @@ import { EXPEDITION_HOURS, GOODS, GOOD_KEYS, expeditionLegMs } from '../shared/f
 import { SHIP_KEYS as SK, fleetSpeed } from '../shared/units'
 import { fleetSpeedMult } from '../shared/genome'
 import { herdSpeedMult } from '../shared/herds'
-import { herdProjects } from '../away'
+import { shareOfTotal, herdProjects } from '../away'
 import { fmtClock } from '../format'
 import { warpSpeed, chronitCost } from '../shared/economy'
 import { api, errMsg } from '../firebase'
@@ -147,7 +147,7 @@ async function launchExp() {
           <input v-model.number="pick[k]" type="number" min="0" :max="live.ships[k]" inputmode="numeric" />
           <span class="avail">/ {{ live.ships[k] }} <small>{{ totalHint(live.ships[k], k) }}</small></span>
         </div>
-        <ShipPercent all-label="Alle Schiffe" @pick="(p) => { for (const k of SHIP_KEYS) pick[k] = Math.floor(live.ships[k] * p) }" />
+        <ShipPercent all-label="Alle Schiffe" @pick="(p) => { for (const k of SHIP_KEYS) pick[k] = shareOfTotal(live.ships[k], k, p) }" />
         <div class="hours">
           <button v-for="h in EXPEDITION_HOURS" :key="h" :class="{ on: hours === h }" @click="hours = h">{{ h }} h</button>
         </div>

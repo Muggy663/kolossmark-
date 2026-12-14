@@ -22,7 +22,7 @@ export type Resources = Record<ResourceKey, number>
 export const RESOURCE_KEYS: ResourceKey[] = ['erz', 'kristall', 'plasma']
 
 export type BuildingKey = 'erzbohrer' | 'kristallsieb' | 'plasmazapfer' | 'lager' | 'nervenzentrum' | 'werft' | 'genlabor' | 'heilnest' | 'sonar'
-  | 'replikator' | 'traktor' | 'warpkern' | 'subraum' | 'deflektor' | 'holokammer'
+  | 'replikator' | 'traktor' | 'warpkern' | 'subraum' | 'deflektor' | 'holokammer' | 'hangar'
 
 export interface BuildingDef {
   name: string
@@ -74,6 +74,10 @@ export const BUILDINGS: Record<BuildingKey, BuildingDef> = {
   sonar: {
     name: 'Sonar', desc: 'Ein Echoorgan im Schädel des Kolosses. Zeigt fremde Flotten in der Umgebung auf der Karte – auch, wenn sie gar nicht zu dir wollen. Jede Stufe vergrößert die Reichweite.',
     baseCost: { erz: 500, kristall: 800, plasma: 200 }, costFactor: 1.7,
+  },
+  hangar: {
+    name: 'Schwarmhangar', desc: 'Höhlen im Leib des Kolosses, in denen deine Schiffe ruhen. Jede Stufe schafft mehr Liegeplätze – große Schiffe brauchen mehr Platz als kleine. Türme brauchen keinen.',
+    baseCost: { erz: 250, kristall: 200, plasma: 40 }, costFactor: 1.6,
   },
   // ── Sternenfahrer-Technik: aus dem Wrack eines verschollenen Forschungsschiffs geborgen ──
   replikator: {
@@ -147,7 +151,7 @@ export interface PlayerState {
 export function newPlayerState(now: number): PlayerState {
   return {
     res: { erz: 500, kristall: 300, plasma: 100 },
-    buildings: { erzbohrer: 1, kristallsieb: 1, plasmazapfer: 0, lager: 0, nervenzentrum: 1, werft: 0, genlabor: 0, heilnest: 0, sonar: 0, replikator: 0, traktor: 0, warpkern: 0, subraum: 0, deflektor: 0, holokammer: 0 },
+    buildings: { erzbohrer: 1, kristallsieb: 1, plasmazapfer: 0, lager: 0, nervenzentrum: 1, werft: 0, genlabor: 0, heilnest: 0, sonar: 0, replikator: 0, traktor: 0, warpkern: 0, subraum: 0, deflektor: 0, holokammer: 0, hangar: 0 },
     queue: null,
     ships: emptyShips(),
     defense: emptyDefense(),
@@ -233,6 +237,7 @@ export function buildingEffect(b: BuildingKey, level: number): string {
     case 'genlabor': return level ? `Gene bis Stufe ${level * 2}` : 'keine Forschung'
     case 'sonar': return level ? `Reichweite ${sonarRange(level)}` : 'kein Sonar'
     case 'heilnest': return level ? `repariert ${Math.round(Math.min(0.6, 0.08 * level) * 100)} % der Schiffsverluste` : 'keine Reparatur'
+    case 'hangar': return `${n(hangarCapacity(level))} Liegeplätze`
     case 'replikator': return level ? `Kurs ${Math.round(replicatorRate(level) * 100)} %` : 'kein Replikator'
     case 'traktor': return `+${level * 6} % Ladung`
     case 'warpkern': return `+${level * 5} % Flottentempo`
@@ -420,6 +425,7 @@ export function buildingRequirements(b: BuildingKey, level: number): { building:
     case 'erzbohrer': if (level >= 8) add('lager', 3); if (level >= 12) add('lager', 5); break
     case 'kristallsieb': if (level >= 8) add('lager', 3); if (level >= 12) add('lager', 5); break
     case 'lager': if (level >= 4) add('erzbohrer', 6); break
+    case 'hangar': add('werft', 1); if (level >= 6) add('lager', 3); if (level >= 10) add('werft', 5); break
     case 'replikator': add('kristallsieb', 5); add('genlabor', 2); if (level >= 5) add('plasmazapfer', 6); break
     case 'traktor': add('lager', 3); add('werft', 3); if (level >= 5) add('replikator', 3); break
     case 'warpkern': add('plasmazapfer', 5); add('werft', 3); if (level >= 5) add('subraum', 3); break
@@ -705,19 +711,32 @@ export function speedUp(s: PlayerState, kind: SpeedKind, now: number): PlayerSta
   return n
 }
 
-export type UnitError = 'unknown' | 'count' | 'werft' | 'gene' | 'resources' | 'queue'
+// ───────── Schwarmhangar: Liegeplätze für Schiffe ─────────
+/** Platzbedarf eines Schiffs (nach Größe, Jäger = 1). */
+export const shipSpace = (k: ShipKey) => { const c = UNITS[k].cost; return Math.max(1, Math.round((c.erz + c.kristall + c.plasma) / 400)) }
+/** Liegeplätze bei Hangarstufe `lv` (ohne Hangar 300). */
+export const hangarCapacity = (lv = 0) => Math.round(300 * Math.pow(1.55, lv || 0))
+/** Belegte Plätze: daheim, unterwegs und in der Zucht. */
+export function hangarUsed(s: Pick<PlayerState, 'ships' | 'unitQueue'>, away?: Partial<Ships>) {
+  let used = 0
+  for (const k of SHIP_KEYS) used += ((s.ships[k] ?? 0) + (away?.[k] ?? 0)) * shipSpace(k)
+  for (const o of s.unitQueue) if (UNITS[o.key].kind === 'ship') used += o.count * shipSpace(o.key as ShipKey)
+  return used
+}
+export type UnitError = 'unknown' | 'count' | 'werft' | 'gene' | 'resources' | 'queue' | 'hangar'
 
 /**
  * Gibt einen Zuchtauftrag in Auftrag. Erwartet einen bereits auf `now` aufgelösten Zustand.
  * `herdMult`: Zuchtzeit-Faktor aus Herdenprojekten (1 = keiner).
  */
-export function orderUnits(s: PlayerState, key: UnitKey, count: number, now: number, herdMult = 1): PlayerState | UnitError {
+export function orderUnits(s: PlayerState, key: UnitKey, count: number, now: number, herdMult = 1, away?: Partial<Ships>): PlayerState | UnitError {
   const d = UNITS[key]
   if (!d) return 'unknown'
   if (!Number.isInteger(count) || count < 1 || count > MAX_ORDER) return 'count'
   if (s.buildings.werft < d.werft) return 'werft'
   if (d.gene && (s.genes[d.gene.key as GeneKey] ?? 0) < d.gene.level) return 'gene'
   if (s.unitQueue.length >= MAX_ORDERS) return 'queue'
+  if (d.kind === 'ship' && hangarUsed(s, away) + count * shipSpace(key as ShipKey) > hangarCapacity(s.buildings.hangar)) return 'hangar'
   if (RESOURCE_KEYS.some((k) => s.res[k] < d.cost[k] * count)) return 'resources'
   const n = cloneState(s)
   for (const k of RESOURCE_KEYS) n.res[k] -= d.cost[k] * count

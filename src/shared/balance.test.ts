@@ -75,3 +75,19 @@ describe('Sternenfahrer-Technik', () => {
     expect(cargoMult({ traktorfokus: 5 })).toBeCloseTo(1.4)
   })
 })
+
+describe('Schwarmhangar', () => {
+  it('begrenzt die Zucht von Schiffen, nicht von Türmen', async () => {
+    const { orderUnits, hangarCapacity, hangarUsed, shipSpace } = await import('./economy')
+    const s = newPlayerState(0)
+    s.buildings.werft = 3; s.res = { erz: 1e8, kristall: 1e8, plasma: 1e8 }
+    s.ships.jaeger = hangarCapacity(0) - 2
+    expect(orderUnits(s, 'jaeger', 2, 0)).not.toBe('hangar')
+    expect(orderUnits(s, 'jaeger', 3, 0)).toBe('hangar')
+    expect(orderUnits(s, 'jaeger', 1, 0, 1, { jaeger: 5 })).toBe('hangar')   // unterwegs zählt mit
+    expect(typeof orderUnits(s, 'stachel', 50, 0)).toBe('object')            // Türme brauchen keinen Platz
+    expect(typeof orderUnits({ ...s, buildings: { ...s.buildings, hangar: 2 } }, 'jaeger', 100, 0)).toBe('object')
+    expect(shipSpace('leviathan')).toBeGreaterThan(shipSpace('lanze'))
+    expect(hangarUsed({ ships: { ...s.ships }, unitQueue: [] })).toBe(hangarCapacity(0) - 2)
+  })
+})

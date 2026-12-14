@@ -1,12 +1,12 @@
 <script setup lang="ts">
-// Schnellauswahl: Anteil aller verfügbaren Schiffe übernehmen (abgerundet).
+// Schnellauswahl: Anteil vom Gesamtbestand (daheim + unterwegs), höchstens was daheim ist.
 const props = defineProps<{ allLabel?: string }>()
 const emit = defineEmits<{ pick: [share: number] }>()
 const SHARES = [0.2, 0.4, 0.6, 0.8]
 </script>
 
 <template>
-  <div class="pct">
+  <div class="pct" title="Anteil deiner gesamten Flotte – Schiffe unterwegs zählen mit, gewählt werden höchstens die daheim">
     <button v-for="s in SHARES" :key="s" type="button" @click="emit('pick', s)">{{ s * 100 }} %</button>
     <button type="button" class="all" @click="emit('pick', 1)">{{ props.allLabel ?? 'Alle' }}</button>
     <button type="button" class="none" title="Auswahl leeren" @click="emit('pick', 0)">0</button>

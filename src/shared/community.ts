@@ -52,6 +52,13 @@ export interface ChangelogEntry { version: string; date: string; items: string[]
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.27.1', date: '2026-12-16',
+    items: [
+      '🛖 Neues Gebäude Schwarmhangar: Liegeplätze für deine Schiffe (ohne Hangar 300, jede Stufe +55 %). Jäger brauchen 1 Platz, große Schiffe mehr; Schiffe unterwegs und in der Zucht zählen mit. Türme brauchen keinen Platz. Die Belegung steht in der Werft',
+      '🚀 Schnellauswahl rechnet jetzt vom Gesamtbestand (daheim + unterwegs): 20 % heißt 20 % deiner ganzen Flotte – gewählt werden höchstens die Schiffe, die daheim sind',
+    ],
+  },
+  {
     version: '0.27.0', date: '2026-12-16',
     items: [
       '🌱 Ruhiger Start für neue Kommandanten: Zuerst gibt es nur „Bauen“. Werft, Flotten, Berichte, Genom, Herde und Handel erscheinen nach und nach mit der Einweisung – jeweils mit kurzer Erklärung',

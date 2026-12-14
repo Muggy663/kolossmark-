@@ -26,15 +26,15 @@ const picked = { b: null as BuildingKey | null, t: 0 }
 const SLOTS: Record<BuildingKey, number> = {
   lager: 0.09, erzbohrer: 0.185, kristallsieb: 0.28, genlabor: 0.375, nervenzentrum: 0.47, heilnest: 0.565, plasmazapfer: 0.66, werft: 0.755, sonar: 0.85,
   // Sternenfahrer-Technik: hintere Reihe zwischen den Bauplätzen, erscheint erst nach dem Bau
-  traktor: 0.1375, replikator: 0.2325, deflektor: 0.3275, subraum: 0.4225, warpkern: 0.6125, holokammer: 0.7075,
+  traktor: 0.1375, replikator: 0.2325, deflektor: 0.3275, subraum: 0.4225, warpkern: 0.6125, holokammer: 0.7075, hangar: 0.8025,
 }
-const isTech = (b: BuildingKey) => TECH_BUILDINGS.includes(b)
+const isTech = (b: BuildingKey) => TECH_BUILDINGS.includes(b) || b === 'hangar'
 /** Sichtbare Bauplätze: alle Grundgebäude, Technik nur wenn gebaut oder im Bau. */
 const visibleSlots = (): BuildingKey[] => (Object.keys(SLOTS) as BuildingKey[]).filter((b) => !isTech(b) || (props.live.buildings[b] ?? 0) > 0 || props.live.queue?.building === b || props.live.queue2?.building === b)
 const TECH_LIFT = 9, TECH_SCALE = 0.8
 const ACCENT: Record<BuildingKey, string> = {
   erzbohrer: '#ffb36a', kristallsieb: '#7fe3ff', plasmazapfer: '#ff8ae0', lager: '#9fb4ff',
-  nervenzentrum: '#ffd76a', genlabor: '#7dffb0', heilnest: '#8dffcf', werft: '#a6f0ff', sonar: '#ffe39a',
+  nervenzentrum: '#ffd76a', genlabor: '#7dffb0', heilnest: '#8dffcf', werft: '#a6f0ff', sonar: '#ffe39a', hangar: '#d6b48a',
   replikator: '#b9a8ff', traktor: '#6affd8', warpkern: '#5ab8ff', subraum: '#c6ff7a', deflektor: '#8f9bff', holokammer: '#ffcf5a',
 }
 
@@ -197,6 +197,19 @@ function drawModule(ctx: CanvasRenderingContext2D, b: BuildingKey, level: number
           ctx.strokeStyle = `rgba(255,227,154,${0.6 * (1 - k)})`
           ctx.beginPath(); ctx.arc(0, -14, 4 + k * 18, -Math.PI * 0.85, -Math.PI * 0.15); ctx.stroke()
         }
+      }
+      break
+    }
+    case 'hangar': {
+      // Gewölbte Höhle mit leuchtender Öffnung, darin ruhende Schiffe
+      ctx.fillStyle = holo ? 'rgba(127,227,255,0.12)' : glass(ctx, c, -18, 0)
+      ctx.beginPath(); ctx.moveTo(-14, 0); ctx.quadraticCurveTo(-14, -18, 0, -18); ctx.quadraticCurveTo(14, -18, 14, 0); ctx.closePath(); ctx.fill(); ctx.stroke()
+      if (!holo) {
+        const p = 0.5 + 0.5 * Math.sin(t / 900)
+        ctx.fillStyle = `rgba(20,14,6,0.9)`; ctx.beginPath(); ctx.moveTo(-8, 0); ctx.quadraticCurveTo(-8, -10, 0, -10); ctx.quadraticCurveTo(8, -10, 8, 0); ctx.closePath(); ctx.fill()
+        ctx.strokeStyle = `rgba(255,215,160,${0.4 + p * 0.4})`; ctx.stroke()
+        const n = Math.min(4, Math.max(1, Math.ceil(level / 3)))
+        for (let i = 0; i < n; i++) { ctx.fillStyle = '#9fe8ff'; ctx.fillRect(-6 + i * 3.6, -3 - (i % 2) * 2, 2.2, 1.2) }
       }
       break
     }

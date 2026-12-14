@@ -14,7 +14,7 @@ import { api, errMsg } from '../firebase'
 import { sfx } from '../sound'
 import { toast } from '../toast'
 import { fmtDur, fmtClock } from '../format'
-import { totalHint, herdProjects } from '../away'
+import { shareOfTotal, totalHint, herdProjects } from '../away'
 import { ShieldPlus } from 'lucide-vue-next'
 
 const props = defineProps<{ target: Colossus; home: Colossus; live: PlayerState; now: number }>()
@@ -34,7 +34,7 @@ const total = computed(() => rows.reduce((s, k) => s + sel.value[k], 0))
 const sMult = computed(() => fleetSpeedMult(props.live.genes, false) * herdSpeedMult(herdProjects.value) * relicSpeed(props.live.relics) * equipSpeed(props.live.equipment) * warpSpeed(props.live.buildings.warpkern))
 const speed = computed(() => Math.round(fleetSpeed(sel.value) * sMult.value))
 const plan = computed(() => total.value ? planFlight(props.home, props.target, sel.value, props.now, sMult.value) : null)
-function share(p: number) { for (const k of rows) pick[k] = Math.floor(props.live.ships[k] * p) }
+function share(p: number) { for (const k of rows) pick[k] = shareOfTotal(props.live.ships[k], k, p) }
 
 async function send() {
   error.value = ''; busy.value = true

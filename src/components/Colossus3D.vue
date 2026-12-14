@@ -13,13 +13,13 @@ const label = ref('')
 const ORDER: BuildingKey[] = ['lager', 'erzbohrer', 'kristallsieb', 'genlabor', 'nervenzentrum', 'heilnest', 'plasmazapfer', 'werft', 'sonar']
 const ACCENT: Record<BuildingKey, number> = {
   erzbohrer: 0xffb36a, kristallsieb: 0x7fe3ff, plasmazapfer: 0xff8ae0, lager: 0x9fb4ff, nervenzentrum: 0xffd76a,
-  genlabor: 0x7dffb0, heilnest: 0x8dffcf, werft: 0xa6f0ff, sonar: 0xffe39a,
+  genlabor: 0x7dffb0, heilnest: 0x8dffcf, werft: 0xa6f0ff, sonar: 0xffe39a, hangar: 0xd6b48a,
   replikator: 0xb9a8ff, traktor: 0x6affd8, warpkern: 0x5ab8ff, subraum: 0xc6ff7a, deflektor: 0x8f9bff, holokammer: 0xffcf5a,
 }
 const BODY_LEN = 3.4
 const slotX = (i: number) => -2.5 + (i * 5.0) / (ORDER.length - 1)
 // Sternenfahrer-Technik: zweite Reihe auf der Flanke, zwischen den Bauplätzen
-const TECH_X: Partial<Record<BuildingKey, number>> = { traktor: -2.1875, replikator: -1.5625, deflektor: -0.9375, subraum: -0.3125, warpkern: 0.9375, holokammer: 1.5625 }
+const TECH_X: Partial<Record<BuildingKey, number>> = { traktor: -2.1875, replikator: -1.5625, deflektor: -0.9375, subraum: -0.3125, warpkern: 0.9375, holokammer: 1.5625, hangar: 2.1875 }
 const TECH_Z = -0.42
 /** Oberfläche bei (x, z) – der Rücken ist im Querschnitt eine Ellipse. */
 const yAt = (x: number, z: number) => { const rz = 1.05 * taper(x) * Math.sqrt(Math.max(0, 1 - (x / BODY_LEN) ** 2)); return topAt(x) * Math.sqrt(Math.max(0, 1 - (z / Math.max(0.01, rz)) ** 2)) }
@@ -215,6 +215,13 @@ function makeBuilding(b: BuildingKey, level: number, holo = false): THREE.Group 
       anim.push((t) => { egg.visible = holo || props.live.unitQueue.length > 0; egg.scale.setScalar(1 + Math.sin(t / 250) * 0.08); egg.scale.y = 1.3 })
       break
     }
+    case 'hangar': {
+      const vault = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.34, 20, 1, false, 0, Math.PI), mat)
+      vault.rotation.z = Math.PI / 2; vault.rotation.y = Math.PI / 2; vault.position.y = 0.0; g.add(vault)
+      const mouth = new THREE.Mesh(new THREE.CircleGeometry(0.13, 20, 0, Math.PI), bright); mouth.position.set(0, 0.0, 0.171); g.add(mouth)
+      anim.push((t) => { (mouth.material as THREE.MeshBasicMaterial).transparent = true; (mouth.material as THREE.MeshBasicMaterial).opacity = holo ? 0.5 : 0.5 + 0.3 * Math.sin(t / 900) })
+      break
+    }
     case 'replikator': {
       const box = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.3, 0.22), glass); box.position.y = 0.15; g.add(box)
       const pad = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.015, 0.14), bright); pad.position.y = 0.06; g.add(pad)
@@ -282,7 +289,7 @@ function rebuildBuildings() {
   buildingsGroup = new THREE.Group(); root.add(buildingsGroup)
   anim.length = baseAnims; pickables.length = 0
   const s = props.live
-  const slots: BuildingKey[] = [...ORDER, ...TECH_BUILDINGS.filter(techVisible)]
+  const slots: BuildingKey[] = [...ORDER, ...[...TECH_BUILDINGS, 'hangar' as BuildingKey].filter(techVisible)]
   slots.forEach((b) => {
     const [x, z] = slotPos(b)!, y = yAt(x, z)
     const lv = s.buildings[b] ?? 0
@@ -437,7 +444,7 @@ onMounted(() => {
   raf = requestAnimationFrame(frame)
 })
 // Neu aufbauen, wenn sich Stufen, Bauaufträge oder Schiffe ändern
-watch(() => [[...ORDER, ...TECH_BUILDINGS].map((b) => props.live.buildings[b]).join(), props.live.queue?.building, props.live.queue2?.building, props.live.queue?.finishAt, props.live.queue2?.finishAt].join('|'), () => { rebuildBuildings(); rebuildShips() })
+watch(() => [[...ORDER, ...TECH_BUILDINGS, 'hangar' as BuildingKey].map((b) => props.live.buildings[b]).join(), props.live.queue?.building, props.live.queue2?.building, props.live.queue?.finishAt, props.live.queue2?.finishAt].join('|'), () => { rebuildBuildings(); rebuildShips() })
 watch(() => Object.values(props.live.ships).reduce((a, b) => a + b, 0), () => { const a = anim.length; void a; rebuildBuildings(); rebuildShips() })
 onBeforeUnmount(() => {
   cancelAnimationFrame(raf); ro?.disconnect()

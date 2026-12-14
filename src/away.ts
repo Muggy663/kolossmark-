@@ -15,6 +15,11 @@ export function setAwayFrom(fleets: Fleet[]) {
   shipsAway.value = s
 }
 
+/** Anteil `p` vom Gesamtbestand eines Schiffstyps, höchstens so viele, wie daheim sind. */
+export function shareOfTotal(home: number, k: keyof Ships, p: number) {
+  if (p >= 1) return home
+  return Math.min(home, Math.floor((home + (shipsAway.value[k] ?? 0)) * p))
+}
 /** Text „(gesamt X)“, wenn Schiffe unterwegs sind, sonst leer. */
 export function totalHint(home: number, k: keyof Ships) {
   const a = shipsAway.value[k] ?? 0

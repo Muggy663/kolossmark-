@@ -24,7 +24,7 @@ import { productionFactors } from '../shared/economy'
 import { productionMult, rangeBonus, stormResist, resGeneMult, GENES, GENE_KEYS } from '../shared/genome'
 import GenomeTab from './GenomeTab.vue'
 import QueueActions from './QueueActions.vue'
-import { Shield, CloudFog, Hammer, Dna, Rocket, Navigation, ScrollText, Scale, Users, Pickaxe, Gem, Droplets, Warehouse, Heart, FlaskConical, HeartPulse, Egg, Radar, Boxes, Magnet, Atom, RadioTower, ShieldHalf, Grid3x3 } from 'lucide-vue-next'
+import { Shield, CloudFog, Hammer, Dna, Rocket, Navigation, ScrollText, Scale, Users, Pickaxe, Gem, Droplets, Warehouse, Heart, FlaskConical, HeartPulse, Egg, Container, Radar, Boxes, Magnet, Atom, RadioTower, ShieldHalf, Grid3x3 } from 'lucide-vue-next'
 import { speedCost, refundShare, isOverloaded, OVERLOAD_DECAY, hasSlot2, SLOT2_COST, SLOT2_HOURS, BUILD_QUEUE_MAX, plannedLevel, queuedCost, buildingRequirements, missingRequirement } from '../shared/economy'
 import TradeTab from './TradeTab.vue'
 import { tabVisible, buildingVisible, newlyVisible, isExpert, TAB_INFO } from '../onboarding'
@@ -36,9 +36,9 @@ import { TAME_WINS, COLONY_MAX_LEVEL, colonySlots, colonyOutput, colonyTotal, co
 import { GOODS, GOOD_KEYS } from '../shared/frontier'
 import { kolossTier, buildingCap, BUILDING_UNLOCK, NEWBIE_BOOST } from '../shared/economy'
 // Hauptgebäude zuerst
-const BUILDING_ORDER = ['nervenzentrum', 'erzbohrer', 'kristallsieb', 'plasmazapfer', 'lager', 'werft', 'genlabor', 'heilnest', 'sonar', 'replikator', 'traktor', 'warpkern', 'subraum', 'deflektor', 'holokammer'] as const
-const B_ICON = { erzbohrer: Pickaxe, kristallsieb: Gem, plasmazapfer: Droplets, lager: Warehouse, nervenzentrum: Heart, genlabor: FlaskConical, heilnest: HeartPulse, werft: Egg, sonar: Radar, replikator: Boxes, traktor: Magnet, warpkern: Atom, subraum: RadioTower, deflektor: ShieldHalf, holokammer: Grid3x3 } as const
-const B_ACCENT: Record<BuildingKey, string> = { erzbohrer: '#ffb36a', kristallsieb: '#7fe3ff', plasmazapfer: '#ff8ae0', lager: '#9fb4ff', nervenzentrum: '#ffd76a', genlabor: '#7dffb0', heilnest: '#8dffcf', werft: '#a6f0ff', sonar: '#ffe39a', replikator: '#b9a8ff', traktor: '#6affd8', warpkern: '#5ab8ff', subraum: '#c6ff7a', deflektor: '#8f9bff', holokammer: '#ffcf5a' }
+const BUILDING_ORDER = ['nervenzentrum', 'erzbohrer', 'kristallsieb', 'plasmazapfer', 'lager', 'werft', 'hangar', 'genlabor', 'heilnest', 'sonar', 'replikator', 'traktor', 'warpkern', 'subraum', 'deflektor', 'holokammer'] as const
+const B_ICON = { erzbohrer: Pickaxe, kristallsieb: Gem, plasmazapfer: Droplets, lager: Warehouse, nervenzentrum: Heart, genlabor: FlaskConical, heilnest: HeartPulse, werft: Egg, hangar: Container, sonar: Radar, replikator: Boxes, traktor: Magnet, warpkern: Atom, subraum: RadioTower, deflektor: ShieldHalf, holokammer: Grid3x3 } as const
+const B_ACCENT: Record<BuildingKey, string> = { erzbohrer: '#ffb36a', kristallsieb: '#7fe3ff', plasmazapfer: '#ff8ae0', lager: '#9fb4ff', nervenzentrum: '#ffd76a', genlabor: '#7dffb0', heilnest: '#8dffcf', werft: '#a6f0ff', hangar: '#d6b48a', sonar: '#ffe39a', replikator: '#b9a8ff', traktor: '#6affd8', warpkern: '#5ab8ff', subraum: '#c6ff7a', deflektor: '#8f9bff', holokammer: '#ffcf5a' }
 
 const props = defineProps<{
   live: PlayerState; now: number; colossus: Colossus; belts: Belt[]

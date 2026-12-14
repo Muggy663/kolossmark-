@@ -13,7 +13,7 @@ import { api, errMsg } from '../firebase'
 import { sfx } from '../sound'
 import { toast } from '../toast'
 import { fmt, fmtDur, fmtClock } from '../format'
-import { totalHint, herdProjects } from '../away'
+import { totalHint, herdProjects, shareOfTotal } from '../away'
 import { SWARM_ID, SWARM_MAX_WAVES, swarmArmy, swarmReward } from '../shared/swarm'
 import { TAME_WINS, TAME_COST, colonySlots, launchColonies, COLONY_LAUNCH_LEVEL } from '../shared/colonies'
 import { herdSpeedMult } from '../shared/herds'
@@ -120,7 +120,7 @@ async function tame() {
 }
 
 /** Anteil der verfügbaren Schiffe übernehmen (0 … 1). */
-function share(p: number) { for (const k of rows.value) pick[k] = Math.floor(props.live.ships[k] * p) }
+function share(p: number) { for (const k of rows.value) pick[k] = shareOfTotal(props.live.ships[k], k, p) }
 
 // Eigener Neulingsschutz endet nur bei Angriffen auf echte Spieler
 const myProtected = computed(() => (props.home.protectedUntil ?? 0) > props.now)

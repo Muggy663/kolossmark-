@@ -168,6 +168,7 @@ const UNIT_ERRORS: Record<string, string> = {
   gene: 'Dafür fehlt noch eine Genstufe (siehe Voraussetzung).',
   resources: 'Nicht genug Rohstoffe.',
   queue: 'Die Zuchtschleife ist voll (max. 5 Aufträge).',
+  hangar: 'Der Schwarmhangar ist voll – baue ihn aus (Schiffe unterwegs und in der Zucht zählen mit).',
 }
 
 /** Gibt Schiffe oder Türme in der Brutwerft in Auftrag. */
@@ -176,11 +177,14 @@ export const buildUnits = onCall(async (req) => {
   const key = String(req.data?.unit ?? '') as UnitKey
   const count = Number(req.data?.count)
   if (!UNIT_KEYS.includes(key)) throw new HttpsError('invalid-argument', UNIT_ERRORS.unknown)
+  // Schiffe unterwegs belegen ihren Hangarplatz weiter
+  const away = emptyShips()
+  for (const d of (await fleets.where('owner', '==', uid).get()).docs) for (const k of SHIP_KEYS) away[k] += (d.data() as FleetDoc).ships[k] ?? 0
   let written: ReturnType<typeof stateFields> | null = null
   await db.runTransaction(async (tx) => {
     const now = Date.now()
     const { state, doc, herd } = await loadPlayer(tx, uid, now, req)
-    const r = orderUnits(state, key, count, now, herdBreedMult(herd?.projects) * eventBreedMult(now))
+    const r = orderUnits(state, key, count, now, herdBreedMult(herd?.projects) * eventBreedMult(now), away)
     if (typeof r === 'string') throw new HttpsError('failed-precondition', UNIT_ERRORS[r])
     tx.update(playerRef(uid), { ...(written = stateFields(r)), daily: bumpDaily(doc.daily, now, 'units', count) })
     rufBump(tx, uid, doc.name, 'units', count, now)

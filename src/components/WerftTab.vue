@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, reactive, ref } from 'vue'
 import { UNITS, SHIP_KEYS, DEFENSE_KEYS, MAX_ORDER, unitTime, CLASS_NAME, type UnitKey, type ShipKey, type UnitClass } from '../shared/units'
-import { tractorCargo, holoBreed, RESOURCE_KEYS, WORLD_SPEED, speedCost, refundShare, type PlayerState } from '../shared/economy'
+import { tractorCargo, holoBreed, hangarUsed, hangarCapacity, shipSpace, RESOURCE_KEYS, WORLD_SPEED, speedCost, refundShare, type PlayerState } from '../shared/economy'
 import QueueActions from './QueueActions.vue'
 import TipBox from './TipBox.vue'
 import { toast } from '../toast'
@@ -10,7 +10,7 @@ import { Rocket, Shield, Wrench } from 'lucide-vue-next'
 import { MODULES, MODULE_KEYS, MODULE_MAX, moduleCost, moduleWerft, equipAttack, equipHull, equipCargo, type ModuleKey } from '../shared/equipment'
 import { api, errMsg } from '../firebase'
 import { RES_LABEL, fmt, fmtDur } from '../format'
-import { totalHint, herdProjects } from '../away'
+import { totalHint, herdProjects, shipsAway } from '../away'
 import { herdBreedMult } from '../shared/herds'
 import { eventBreedMult } from '../shared/events'
 import { relicBreed, relicHull } from '../shared/relics'
@@ -68,6 +68,9 @@ function vsText(k: UnitKey) {
   const weak = Object.entries(v).filter(([, f]) => f < 1).map(([c, f]) => `${CLASS_NAME[c as UnitClass]} ×${f}`)
   return [strong.length ? `Stark gegen ${strong.join(', ')}` : '', weak.length ? `schwach gegen ${weak.join(', ')}` : ''].filter(Boolean).join(' · ')
 }
+// Schwarmhangar: belegte Liegeplätze (daheim, unterwegs, in der Zucht)
+const hUsed = computed(() => hangarUsed(props.live, shipsAway.value))
+const hCap = computed(() => hangarCapacity(props.live.buildings.hangar))
 </script>
 
 <template>
@@ -108,6 +111,11 @@ function vsText(k: UnitKey) {
       </ul>
     </template>
     <template v-else>
+    <div v-if="view === 'ships'" :class="['hangar', { full: hUsed >= hCap }]" title="Jäger brauchen 1 Platz, große Schiffe mehr. Schiffe unterwegs und in der Zucht zählen mit.">
+      <span>🛖 Schwarmhangar {{ live.buildings.hangar ? `Stufe ${live.buildings.hangar}` : '(nicht gebaut)' }}</span>
+      <b>{{ fmt(hUsed) }} / {{ fmt(hCap) }} Plätze</b>
+      <i><i :style="{ width: Math.min(100, hUsed / hCap * 100) + '%' }" /></i>
+    </div>
     <p class="lead">{{ view === 'ships' ? 'Schiffe fliegen Angriffe, Expeditionen und Verstärkungen und verteidigen daheim mit.' : 'Türme bleiben auf deinem Koloss. 70 % der zerstörten Türme wachsen nach einem Kampf nach.' }}</p>
     <ul class="ulist">
       <li v-for="k in (view === 'ships' ? SHIP_KEYS : DEFENSE_KEYS)" :key="k" :class="{ locked: !available(k) }" :style="{ '--acc': CLASS_COLOR[UNITS[k].cls] }">
@@ -166,6 +174,10 @@ h4 { margin: 12px 0 6px; color: #9fb4ff; font-weight: 600; letter-spacing: 1px; 
 .note { background: rgba(120,160,255,0.1); border-radius: 6px; padding: 8px; }
 .queue { background: rgba(255,215,106,0.12); border: 1px solid rgba(255,215,106,0.4); border-radius: 8px; padding: 6px 8px; display: grid; gap: 6px; }
 .qrow { display: grid; } .qrow .qa { margin-top: 2px; }
+.hangar { display: grid; grid-template-columns: 1fr auto; gap: 3px 8px; font-size: 12px; padding: 7px 9px; border-radius: 10px; border: 1px solid rgba(214,180,138,0.4); background: rgba(60,40,20,0.25); margin-bottom: 6px; }
+.hangar > i { grid-column: 1 / -1; display: block; height: 4px; border-radius: 2px; background: rgba(255,255,255,0.08); overflow: hidden; }
+.hangar > i > i { display: block; height: 100%; background: linear-gradient(90deg, #d6b48a, #ffd76a); }
+.hangar.full { border-color: rgba(255,106,106,0.6); } .hangar.full b { color: #ffb0b0; }
 .ulist { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; }
 .ulist li { background: rgba(30,40,80,0.45); border-radius: 6px; padding: 8px; }
 .ulist li.locked { opacity: 0.55; }
