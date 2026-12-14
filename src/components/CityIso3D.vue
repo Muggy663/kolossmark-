@@ -551,14 +551,46 @@ function makeLife() {
       rv.position.set(x, topY(x, z) + 0.05, z); rv.rotation.y = -ang + (k < 1 ? Math.PI / 2 : -Math.PI / 2)
     })
   }
-  // Eigene Flotte über der Stadt
-  const total = Object.values(props.live.ships).reduce((a, b) => a + (b ?? 0), 0)
+  // Eigene Flotte über der Stadt: Modelle nach der echten Zusammensetzung (klein, Kreuzer, Großschiff)
+  const ships = props.live.ships as Partial<Record<string, number>>
+  const cnt = (keys: string[]) => keys.reduce((a, k) => a + (ships[k] ?? 0), 0)
+  const kinds: [string, number][] = [['ship_leviathan', cnt(['leviathan', 'tragwal'])], ['ship_lanze', cnt(['lanze', 'rochen'])], ['ship_jaeger', cnt(['jaeger', 'wespe', 'frachter'])]]
+  const total = kinds.reduce((a, k) => a + k[1], 0)
   const n = Math.min(8, Math.ceil(Math.sqrt(total)))
-  for (let i = 0; i < n; i++) {
-    const sh = model(i % 3 ? 'craft_speederA' : 'craft_racer', i % 2 ? 0x7fe3ff : 0xffb08a, 1.2); lifeGroup.add(sh)
+  const pick: string[] = []
+  for (const [k, c] of kinds) if (c > 0) pick.push(k)                       // jede vorhandene Klasse mindestens einmal
+  while (pick.length < n) { const k = kinds.filter((x) => x[1] > 0).sort((a, b) => b[1] / (1 + pick.filter((p) => p === b[0]).length) - a[1] / (1 + pick.filter((p) => p === a[0]).length))[0]; if (!k) break; pick.push(k[0]) }
+  const SIZE: Record<string, number> = { ship_jaeger: 1.1, ship_lanze: 1.9, ship_leviathan: 3.4 }
+  for (let i = 0; i < Math.min(n, pick.length); i++) {
+    const src = own.get(pick[i])
+    let sh: THREE.Object3D
+    if (src) { sh = ownShip(src, SIZE[pick[i]]) } else sh = model(i % 3 ? 'craft_speederA' : 'craft_racer', i % 2 ? 0x7fe3ff : 0xffb08a, 1.2)
+    lifeGroup.add(sh)
     const rx = 18 + (i % 3) * 2, rz = 11 + (i % 2) * 2, sp = 26000 + i * 2500, off = i * 0.8, h = 6 + (i % 3) * 1.2
     plotAnims.push((t) => { const a = t / sp + off; sh.position.set(Math.cos(a) * rx, h + Math.sin(a * 3) * 0.4, Math.sin(a) * rz); sh.rotation.y = -a + Math.PI })
   }
+}
+
+/** Eigenes Schiffsmodell, Lackierung in der Kolossfarbe. */
+let paintMat: THREE.MeshStandardMaterial | null = null
+function ownShip(src: THREE.Object3D, len: number) {
+  const o = src.clone(true)
+  o.traverse((x) => {
+    const m = x as THREE.Mesh
+    if (!m.isMesh) return
+    m.castShadow = true
+    const mats = Array.isArray(m.material) ? m.material : [m.material]
+    const out = mats.map((mt) => {
+      if (mt.name !== 'SH_Paint') return mt
+      if (!paintMat) { paintMat = (mt as THREE.MeshStandardMaterial).clone(); paintMat.color.setHSL(props.hue / 360, 0.65, 0.55) }
+      return paintMat
+    })
+    m.material = Array.isArray(m.material) ? out : out[0]
+  })
+  const g = new THREE.Group(); g.add(o)
+  const s = new THREE.Box3().setFromObject(o).getSize(new THREE.Vector3())
+  g.scale.setScalar(len / Math.max(s.x, s.z, 0.01))
+  return g
 }
 
 function makeBackdrop() {
@@ -723,7 +755,7 @@ async function loadModels() {
   const loader = new GLTFLoader()
   const base = import.meta.env.BASE_URL + 'models/kenney/'
   const ownBase = import.meta.env.BASE_URL + 'models/kolossmark/'
-  const ownJob = Promise.all(['kolossherz'].map(async (n) => {
+  const ownJob = Promise.all(['kolossherz', 'ship_jaeger', 'ship_lanze', 'ship_leviathan'].map(async (n) => {
     try { const g = await loader.loadAsync(ownBase + n + '.glb'); g.scene.traverse((x) => { x.userData.shared = true
       // Leuchtfarben sättigen unter ACES sonst zu Weiß
       const m = (x as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined

@@ -52,6 +52,13 @@ export interface ChangelogEntry { version: string; date: string; items: string[]
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.39.0', date: '2026-12-14',
+    items: [
+      '🚀 Neue Schiffsmodelle aus Blender: Schwarmjäger, Lanzenkreuzer mit Plasmalanze und der gepanzerte Leviathan-Brecher mit Goldramme',
+      '🛸 Über deiner Stadt kreist jetzt deine echte Flotte: Hast du Kreuzer oder Großschiffe, fliegen sie mit. Die Lackierung hat die Farbe deines Kolosses',
+    ],
+  },
+  {
     version: '0.38.0', date: '2026-12-14',
     items: [
       '❤️ Neues Kolossherz in der 3D-Stadt, eigens in Blender modelliert: ein lebendes, pochendes Herz mit Leuchtadern in einem Käfig aus Metallrippen',
