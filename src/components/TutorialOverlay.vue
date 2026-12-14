@@ -20,7 +20,7 @@ const steps: Step[] = [
   { title: 'Deine Rohstoffe', target: '.res', text: 'Erz, Kristall und Plasma fließen ständig – auch wenn du offline bist. Das Lager begrenzt, wie viel du horten kannst.' },
   { title: 'Dein Koloss', target: '.cview', text: 'Hier siehst du deine Stadt. Jedes Gebäude wächst sichtbar mit seiner Stufe.' },
   {
-    title: 'Erste Aufgabe: Erzbohrer', target: '.blist li:first-child', task: 'Baue den Erzbohrer aus.',
+    title: 'Erste Aufgabe: Erzbohrer', target: '.blist li[data-b=erzbohrer]', task: 'Baue den Erzbohrer aus.',
     text: 'Erz ist die Grundlage für fast alles. Klicke auf „Ausbauen“.',
     done: () => !!props.live && (props.live.queue?.building === 'erzbohrer' || props.live.buildings.erzbohrer >= 2),
   },

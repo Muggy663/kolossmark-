@@ -47,6 +47,14 @@ function queueEta(i: number) {
   return o.startAt + o.count * o.unitMs - props.now
 }
 const view = ref<'ships' | 'def' | 'equip'>('ships')
+// Schiffe in zwei Unterpunkte: Kampf und Fracht & Aufklärung
+const SHIP_CATS = [
+  { key: 'kampf', name: '⚔ Kampf', list: ['jaeger', 'wespe', 'lanze', 'rochen', 'leviathan'] as ShipKey[] },
+  { key: 'zivil', name: '📦 Fracht & Späher', list: ['frachter', 'spaeher', 'tragwal'] as ShipKey[] },
+]
+const scat = ref<'kampf' | 'zivil'>((localStorage.getItem('km-scat') as 'kampf' | 'zivil') || 'kampf')
+const setScat = (c: string) => { scat.value = c as 'kampf' | 'zivil'; localStorage.setItem('km-scat', c) }
+const shownUnits = computed<UnitKey[]>(() => view.value === 'ships' ? SHIP_CATS.find((c) => c.key === scat.value)!.list.filter((k) => SHIP_KEYS.includes(k)) : DEFENSE_KEYS)
 const eq = (k: ModuleKey) => props.live.equipment?.[k] ?? 0
 async function upMod(k: ModuleKey) {
   busy.value = true; error.value = ''
@@ -116,9 +124,10 @@ const hCap = computed(() => hangarCapacity(props.live.buildings.hangar))
       <b>{{ fmt(hUsed) }} / {{ fmt(hCap) }} Plätze</b>
       <i><i :style="{ width: Math.min(100, hUsed / hCap * 100) + '%' }" /></i>
     </div>
+    <div v-if="view === 'ships'" class="scats"><button v-for="c in SHIP_CATS" :key="c.key" :class="{ on: scat === c.key }" @click="setScat(c.key)">{{ c.name }}</button></div>
     <p class="lead">{{ view === 'ships' ? 'Schiffe fliegen Angriffe, Expeditionen und Verstärkungen und verteidigen daheim mit.' : 'Türme bleiben auf deinem Koloss. 70 % der zerstörten Türme wachsen nach einem Kampf nach.' }}</p>
     <ul class="ulist">
-      <li v-for="k in (view === 'ships' ? SHIP_KEYS : DEFENSE_KEYS)" :key="k" :class="{ locked: !available(k) }" :style="{ '--acc': CLASS_COLOR[UNITS[k].cls] }">
+      <li v-for="k in shownUnits" :key="k" :class="{ locked: !available(k) }" :style="{ '--acc': CLASS_COLOR[UNITS[k].cls] }">
         <div class="head">
           <strong>{{ UNITS[k].name }}</strong>
           <span class="own">{{ fmt(owned(k)) }} vorhanden <small v-if="UNITS[k].kind === 'ship'">{{ totalHint(owned(k), k as ShipKey) }}</small></span>
@@ -174,6 +183,9 @@ h4 { margin: 12px 0 6px; color: #9fb4ff; font-weight: 600; letter-spacing: 1px; 
 .note { background: rgba(120,160,255,0.1); border-radius: 6px; padding: 8px; }
 .queue { background: rgba(255,215,106,0.12); border: 1px solid rgba(255,215,106,0.4); border-radius: 8px; padding: 6px 8px; display: grid; gap: 6px; }
 .qrow { display: grid; } .qrow .qa { margin-top: 2px; }
+.scats { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; margin: 0 0 6px; }
+.scats button { font-size: 11.5px; padding: 6px 4px !important; border-radius: 11px; background: rgba(20,26,60,0.5); }
+.scats button.on { border-color: var(--mint); color: #fff; background: linear-gradient(160deg, rgba(125,255,176,0.22), rgba(20,26,60,0.6)); }
 .hangar { display: grid; grid-template-columns: 1fr auto; gap: 3px 8px; font-size: 12px; padding: 7px 9px; border-radius: 10px; border: 1px solid rgba(214,180,138,0.4); background: rgba(60,40,20,0.25); margin-bottom: 6px; }
 .hangar > i { grid-column: 1 / -1; display: block; height: 4px; border-radius: 2px; background: rgba(255,255,255,0.08); overflow: hidden; }
 .hangar > i > i { display: block; height: 100%; background: linear-gradient(90deg, #d6b48a, #ffd76a); }

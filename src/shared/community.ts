@@ -52,6 +52,14 @@ export interface ChangelogEntry { version: string; date: string; items: string[]
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.28.1', date: '2026-12-17',
+    items: [
+      '🗂 Bauen in Unterpunkten wie beim Genom: Rohstoffe, Flotte, Forschung & Sinne, Technik. Das Kolossherz steht immer oben, ein Punkt zeigt, wo gerade gebaut wird. Antippen eines Gebäudes in der Stadt springt in den passenden Unterpunkt',
+      '🚀 Werft: Schiffe getrennt nach Kampf und Fracht & Späher',
+      '💡 Tipp-Kästen starten zugeklappt – die Bauliste steht wieder oben',
+    ],
+  },
+  {
     version: '0.28.0', date: '2026-12-17',
     items: [
       '♻ Trümmerfelder (wie in OGame): Nach Kämpfen treiben 30 % der zerstörten Schiffe 48 Stunden lang als Trümmer am Kampfort. Antippen und mit Frachtlarven einsammeln – wer zuerst kommt, sammelt zuerst',

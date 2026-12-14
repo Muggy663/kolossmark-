@@ -70,6 +70,23 @@ const tv = (t: Tab) => shownTabs.value.includes(t)
 const queueUi = computed(() => isExpert(props.live) || (props.quests ?? []).includes('e4'))
 const shownBuildings = computed(() => BUILDING_ORDER.filter((b) => buildingVisible(b, props.live)))
 const hiddenBuildings = computed(() => BUILDING_ORDER.length - shownBuildings.value.length)
+// Unterpunkte der Bauliste (das Kolossherz steht immer oben)
+type BCat = 'rohstoffe' | 'kern' | 'flotte' | 'technik'
+const B_CATS: { key: BCat; name: string; list: BuildingKey[] }[] = [
+  { key: 'rohstoffe', name: '⛏ Rohstoffe', list: ['erzbohrer', 'kristallsieb', 'plasmazapfer', 'lager'] },
+  { key: 'flotte', name: '🚀 Flotte', list: ['werft', 'hangar', 'heilnest'] },
+  { key: 'kern', name: '🧬 Forschung & Sinne', list: ['genlabor', 'sonar'] },
+  { key: 'technik', name: '🖖 Technik', list: ['replikator', 'traktor', 'warpkern', 'subraum', 'deflektor', 'holokammer'] },
+]
+const bcat = ref<BCat>((localStorage.getItem('km-bcat') as BCat) || 'rohstoffe')
+watch(bcat, (c) => localStorage.setItem('km-bcat', c))
+const catOf = (b: BuildingKey) => B_CATS.find((c) => c.list.includes(b))?.key ?? 'kern'
+const visibleCats = computed(() => B_CATS.filter((c) => c.list.some((b) => shownBuildings.value.includes(b))))
+watch(visibleCats, (v) => { if (v.length && !v.some((c) => c.key === bcat.value)) bcat.value = v[0].key }, { immediate: true })
+/** Kolossherz immer oben, darunter der gewählte Unterpunkt. */
+const catBuildings = computed(() => shownBuildings.value.filter((b) => b === 'nervenzentrum' || catOf(b) === bcat.value))
+/** Läuft in diesem Unterpunkt gerade ein Bau? (Punkt auf dem Knopf) */
+const catBusy = (c: BCat) => B_CATS.find((x) => x.key === c)!.list.some((b) => props.live.queue?.building === b || props.live.queue2?.building === b || (props.live.buildQueue ?? []).some((q) => q.building === b))
 watch(shownTabs, (now) => {
   for (const t of newlyVisible(now)) {
     toast(TAB_INFO[t].title, TAB_INFO[t].text, 'info', 7000)
@@ -121,6 +138,7 @@ const pickedB = ref<BuildingKey | null>(null)
 async function onPick(b: BuildingKey) {
   tab.value = 'bau'
   if (compact.value) toggleCompact()
+  if (b !== 'nervenzentrum') bcat.value = catOf(b)
   pickedB.value = b
   await nextTick()
   document.querySelector(`.blist li[data-b="${b}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'center' })
@@ -319,14 +337,17 @@ watch(() => UNIT_KEYS.map(unitCount), (now, old) => {
           <button class="ext" :disabled="busy || live.chronit < SLOT2_COST" @click="buySlot">Freischalten ({{ SLOT2_COST }} ⧗)</button>
         </template>
       </div>
-      <TipBox id="bauzeit" title="Bauzeit verkürzen" open>
+      <TipBox id="bauzeit" title="Bauzeit verkürzen">
         <li><b>Kolossherz ausbauen:</b> jede Stufe verkürzt alle Bauzeiten. Jetzt −{{ herzPct(live.buildings.nervenzentrum) }} %, mit Stufe {{ live.buildings.nervenzentrum + 1 }} −{{ herzPct(live.buildings.nervenzentrum + 1) }} %.</li>
         <li><b>⧗ Chronit:</b> in der Bauleiste auf „Beschleunigen“ tippen – 1 Chronit je 5 Minuten Restzeit. Du hast {{ live.chronit }}. Chronit gibt es für Missionen, Tagesmissionen, die Tagesserie, Piratenabwehr und den Urkoloss.</li>
         <li><b>Planen:</b> Kurze Ausbauten, solange du spielst – lange über Nacht. Die Zeit läuft auch, wenn du offline bist.</li>
         <li><b>Abbrechen</b> gibt die Rohstoffe anteilig zur Restzeit zurück (höchstens 95 %).</li>
       </TipBox>
+      <div v-if="visibleCats.length > 1" class="bcats">
+        <button v-for="c in visibleCats" :key="c.key" :class="{ on: bcat === c.key }" @click="bcat = c.key">{{ c.name }}<i v-if="catBusy(c.key)" class="dot" /></button>
+      </div>
       <ul class="blist">
-        <li v-for="b in shownBuildings" :key="b" :data-b="b" :style="{ '--acc': B_ACCENT[b] }" :class="{ launch: launching?.b === b, active: live.queue?.building === b || live.queue2?.building === b, heart: b === 'nervenzentrum', picked: pickedB === b, empty: !live.buildings[b] }">
+        <li v-for="b in catBuildings" :key="b" :data-b="b" :style="{ '--acc': B_ACCENT[b] }" :class="{ launch: launching?.b === b, active: live.queue?.building === b || live.queue2?.building === b, heart: b === 'nervenzentrum', picked: pickedB === b, empty: !live.buildings[b] }">
           <span v-if="launching?.b === b" :key="launching.id" class="float">{{ launching.text }}</span>
           <div class="head">
             <strong class="bname"><span class="bico"><component :is="B_ICON[b]" :size="14" /></span>{{ BUILDINGS[b].name }}</strong>
@@ -499,6 +520,10 @@ h2 { font-size: 17px; }
 .colh { margin: 14px 0 6px; font-family: var(--display); color: #c9b6ff; display: flex; justify-content: space-between; }
 .colh span { font-size: 11px; color: var(--muted); font-family: var(--font); }
 .colhint { font-size: 12px; color: var(--muted); margin: 0; }
+.bcats { display: grid; grid-template-columns: repeat(auto-fit, minmax(90px, 1fr)); gap: 4px; margin: 8px 0; }
+.bcats button { position: relative; font-size: 11.5px; padding: 6px 4px !important; border-radius: 11px; background: rgba(20,26,60,0.5); white-space: nowrap; }
+.bcats button.on { border-color: var(--mint); color: #fff; background: linear-gradient(160deg, rgba(125,255,176,0.22), rgba(20,26,60,0.6)); box-shadow: 0 0 14px rgba(125,255,176,0.2); }
+.bcats .dot { position: absolute; top: 4px; right: 5px; width: 6px; height: 6px; border-radius: 50%; background: var(--cyan); box-shadow: 0 0 8px var(--cyan); }
 .colhint.more { margin: 8px 0 4px; text-align: center; color: #c9b6ff; }
 .clist { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; }
 .clist li { --acc: #c9b6ff; position: relative; border-radius: 14px; padding: 10px 11px; background: linear-gradient(160deg, rgba(60,40,120,0.4), rgba(10,14,34,0.55)); border: 1px solid rgba(201,182,255,0.3); }
