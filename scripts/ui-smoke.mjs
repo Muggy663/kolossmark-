@@ -12,6 +12,8 @@ const requireFn = createRequire(new URL('../functions/package.json', import.meta
 requireFn('firebase-admin/app').initializeApp({ projectId: 'kolossmark' })
 const adb = requireFn('firebase-admin/firestore').getFirestore()
 
+// Neue Funktionen vorwärmen: Der Emulator startet Worker sonst erst mitten im Test, was unter Last scheitern kann
+for (const fn of ['towerFight', 'claimTowerSold']) await fetch(`http://127.0.0.1:5001/kolossmark/europe-west3/${fn}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{"data":{}}' }).catch(() => {})
 const browser = await chromium.launch()
 const errors = []
 const shot = (page, name) => page.screenshot({ path: `test-output/${name}.png` })

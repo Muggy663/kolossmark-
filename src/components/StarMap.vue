@@ -806,7 +806,7 @@ const fmtTime = (t: number) => new Date(t).toLocaleString('de-DE', { weekday: 's
 </script>
 
 <template>
-  <div class="wrap">
+  <div :class="['wrap', { picking: !!selected || !!selField || !!selPlanet }]">
     <Map3D v-if="map3dOn" ref="map3d" @failed="map3dOn = false; notify3dFailed()" />
     <canvas
       ref="canvas"
@@ -887,6 +887,10 @@ canvas { width: 100%; height: 100%; display: block; touch-action: none; cursor: 
   box-shadow: 0 18px 50px rgba(0,0,0,0.45), inset 0 1px 0 rgba(255,255,255,0.08); }
 .top { top: 10px; left: 10px; right: 10px; display: flex; gap: 8px; align-items: center; flex-wrap: nowrap; padding: 6px 10px; z-index: 4; }
 .brand { display: flex; align-items: center; gap: 8px; margin-right: 6px; white-space: nowrap; }
+/* Desktop-Breiten: Leiste schrittweise verdichten statt überlaufen */
+@media (max-width: 1365px) { .eventchip .evname { display: none; } }
+@media (max-width: 1279px) { .brand strong { display: none; } .top { gap: 6px; } }
+@media (max-width: 1099px) { .sys, .prev { display: none; } }
 .logo { width: 26px; height: 26px; border-radius: 8px; display: grid; place-items: center; font-weight: 800; font-family: var(--display);
   color: #0a0a18; background: conic-gradient(from 200deg, #7fe3ff, #c9b6ff, #ffd76a, #7fe3ff); box-shadow: 0 0 16px rgba(160,180,255,0.6); }
 .brand strong { font-family: var(--display); font-weight: 700; letter-spacing: 3px; font-size: 13px;
@@ -908,7 +912,9 @@ canvas { width: 100%; height: 100%; display: block; touch-action: none; cursor: 
 .close { position: absolute; top: 6px; right: 8px; border: none !important; background: none !important; font-size: 18px; box-shadow: none !important; }
 .hit { color: #ff8a8a; }
 .miss { color: #999; }
-.hint { bottom: 12px; right: 76px; opacity: 0.65; font-size: 11.5px; }
+.hint { bottom: 12px; right: 124px; opacity: 0.65; font-size: 11.5px; }
+@media (max-width: 1279px) { .hint { display: none; } }
+@media (max-width: 760px), (max-height: 520px) { .wrap.picking .gps, .wrap.picking .mapmode { display: none; } }
 .gps { position: absolute; right: 14px; bottom: 12px; width: 48px; height: 48px; border-radius: 50%; display: grid; place-items: center; z-index: 3;
   color: #fff !important; border: 1px solid rgba(160,200,255,0.6) !important;
   background: radial-gradient(circle at 35% 30%, rgba(120,170,255,0.9), rgba(60,40,180,0.85)) !important;

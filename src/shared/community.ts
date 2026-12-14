@@ -52,6 +52,14 @@ export interface ChangelogEntry { version: string; date: string; items: string[]
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.32.1', date: '2026-12-18',
+    items: [
+      '🖥 Obere Leiste neu sortiert: Sie passt jetzt auf jeden PC-Bildschirm. Hauptaktionen bleiben in der Leiste, alles Weitere (Ehrentitel, Mentoren, Ton, Hilfe, Abmelden …) steckt im Menü rechts neben deinem Avatar',
+      '✨ Feinschliff: neue Knöpfe mit Glas-Optik und Tastatur-Fokus, bündige Eingabefelder im Angriffsfenster, ruhigere Überladen-Warnung, Bau-Unterpunkte ohne Umbruch, breiteres Basisfenster auf großen Bildschirmen, höchstens drei Meldungen gleichzeitig',
+      '📱 Handy: Ist ein Zielfenster offen, verschwinden Ortungs- und 3D-Knopf, damit nichts mehr das Fenster überdeckt',
+    ],
+  },
+  {
     version: '0.32.0', date: '2026-12-18',
     items: [
       '🗼 Neu: der Leerenturm (Knopf oben in der Leiste). Etage für Etage gegen immer stärkere Echo-Flotten – ohne Ende. Jede Etage hat eine eigene Regel (Schwarmflut, Kolossgrab, Bollwerk, Schildsturm …), jede 5. bewacht ein Wächter mit Chronit',

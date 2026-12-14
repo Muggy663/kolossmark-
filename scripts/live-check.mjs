@@ -56,6 +56,13 @@ const signIn = await fetch(`https://identitytoolkit.googleapis.com/v1/accounts:s
   body: JSON.stringify({ email, password, returnSecureToken: true }),
 }).then((r) => r.json())
 if (signIn.localId) {
+  // Leerenturm-Funktion antworten lassen: Ohne Kampfschiffe muss eine verständliche Ablehnung kommen, kein interner Fehler
+  const tw = await fetch('https://europe-west3-kolossmark.cloudfunctions.net/towerFight', {
+    method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${signIn.idToken}` }, body: JSON.stringify({ data: { count: 1 } }),
+  }).then(async (r) => ({ status: r.status, body: await r.json().catch(() => null) }))
+  const twMsg = `${tw.body?.error?.status ?? tw.status} ${tw.body?.error?.message ?? ''}`
+  console.log(`Leerenturm antwortet: ${twMsg}`)
+  if (tw.status >= 500 || /INTERNAL/.test(twMsg)) errors.push(`Leerenturm-Funktion fehlerhaft: ${twMsg}`)
   console.log(`CLEANUP uid=${signIn.localId} name=${name.toLowerCase()}`)
   const del = await fetch(`https://identitytoolkit.googleapis.com/v1/accounts:delete?key=${key}`, {
     method: 'POST', headers: { 'Content-Type': 'application/json', Referer: APP_URL },

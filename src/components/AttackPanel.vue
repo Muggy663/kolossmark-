@@ -250,8 +250,10 @@ async function launch() {
 .warnprot.loud { color: #ff8a8a; font-weight: 700; }
 .modes { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
 .modes button.on { border-color: #ffd76a !important; color: #ffd76a !important; }
-.row { display: grid; grid-template-columns: 1fr 64px auto; gap: 6px; align-items: center; font-size: 12px; }
-.row input { background: #0d1430; color: #fff; border: 1px solid #3a4a8a; border-radius: 4px; padding: 3px; width: 100%; box-sizing: border-box; }
+.row { display: grid; grid-template-columns: 1fr 72px 64px; gap: 8px; align-items: center; font-size: 12px; }
+.row > :last-child { text-align: right; color: var(--muted); font-variant-numeric: tabular-nums; }
+.row input { background: rgba(8,12,32,0.7); color: #fff; border: 1px solid var(--line-strong); border-radius: 9px; padding: 5px 8px; width: 100%; box-sizing: border-box; font-variant-numeric: tabular-nums; transition: border-color .2s, box-shadow .2s; }
+.row input:focus { outline: none; border-color: var(--cyan); box-shadow: 0 0 0 3px rgba(127,227,255,0.18); }
 .avail { opacity: 0.6; }
 .mini { font-size: 11px; justify-self: start; }
 .hint { margin: 0; font-size: 11px; opacity: 0.7; }

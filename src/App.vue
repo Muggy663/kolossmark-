@@ -110,6 +110,7 @@ const community = ref(false)
 const ranking = ref(false)
 const titlesOpen = ref(false)
 const towerOpen = ref(false)
+const towerShown = computed(() => isExpert(live.value) || (tutDone.value && (live.value?.buildings.werft ?? 0) >= 1))
 async function doInstall() {
   if (isIos) { toast('📲 Auf dem iPhone installieren', 'Unten auf „Teilen“ tippen, dann „Zum Home-Bildschirm“. Danach startet Kolossmark wie eine App.', 'info', 9000); return }
   if (await installApp()) toast('📲 Installiert', 'Kolossmark liegt jetzt auf deinem Startbildschirm.', 'success', 4000)
@@ -375,32 +376,34 @@ onBeforeUnmount(() => { stopAuth(); stopListeners(); unsubHerd(); unsubRaids(); 
   <StarMap v-else :players="colossi" :my-id="user.uid" :fleets="fleets" :my-herd-id="myHerdId" :boss="boss" :bosses="bosses" :tamed="tamed"
     ref="mapRef" :panel-open="showBase" :paused="vorrhOpen" :fields="fields" @select="onSelect" @gate="vorrhOpen = true">
     <template #toolbar>
-      <button :class="['tb', { on: showBase }]" title="Basis" @click="showBase = !showBase"><Building2 :size="16" /><span class="lbl">Basis</span></button>
-      <button v-if="tutDone || isExpert(live)" class="tb game" :title="`Minispiel des Tages: ${todayGame.name} (noch ${gamesLeft} Runden heute)`" @click="miniOpen = true"><Sparkles :size="16" /><span class="lbl">{{ todayGame.name }}</span><span v-if="gamesLeft > 0" class="gbadge">{{ gamesLeft }}</span></button>
-      <button v-if="isExpert(live) || (tutDone && (live?.buildings.nervenzentrum ?? 1) >= 3)" class="tb gate" title="Sprungtor nach Vorrh-12" @click="vorrhOpen = true"><Orbit :size="16" /><span class="lbl">Vorrh-12</span></button>
-      <button v-if="isExpert(live) || (tutDone && (live?.buildings.werft ?? 0) >= 1)" class="tb towerbtn" title="Leerenturm: Etage für Etage gegen Echo-Flotten" @click="towerOpen = true"><Castle :size="16" /><span class="lbl">Leerenturm</span><span v-if="soldReady(player.tower, now)" class="gbadge">!</span></button>
+      <button :class="['tb', 'basebtn', { on: showBase }]" title="Basis" @click="showBase = !showBase"><Building2 :size="16" /><span class="lbl">Basis</span></button>
+      <button v-if="tutDone || isExpert(live)" class="tb game" :title="`Minispiel des Tages: ${todayGame.name} (noch ${gamesLeft} Runden heute)`" @click="miniOpen = true"><Sparkles :size="16" /><span class="lbl wide">{{ todayGame.name }}</span><span v-if="gamesLeft > 0" class="gbadge">{{ gamesLeft }}</span></button>
+      <button v-if="isExpert(live) || (tutDone && (live?.buildings.nervenzentrum ?? 1) >= 3)" class="tb gate" title="Sprungtor nach Vorrh-12" @click="vorrhOpen = true"><Orbit :size="16" /><span class="lbl wide">Vorrh-12</span></button>
+      <button v-if="towerShown" class="tb towerbtn" title="Leerenturm: Etage für Etage gegen Echo-Flotten" @click="towerOpen = true"><Castle :size="16" /><span class="lbl wide">Leerenturm</span><span v-if="soldReady(player.tower, now)" class="gbadge">!</span></button>
       <span v-if="nextIncoming" class="alarm" @click="showBase = true"><Siren :size="14" /> {{ fmtDur(nextIncoming.arriveAt - now) }}</span>
       <span v-if="syncError" class="err small">{{ syncError }}</span>
       <span class="grow" />
-      <button class="tb community" title="Feedback & Ideen" @click="community = true"><MessageSquareHeart :size="16" /><span class="lbl">Feedback</span></button>
-      <button :class="['tb', 'morebtn', { on: moreOpen }]" title="Menü" @click="moreOpen = !moreOpen"><Menu :size="17" /></button>
-      <div :class="['tbmore', { open: moreOpen }]" @click="moreOpen = false">
-        <span class="who"><span class="avatar">{{ player.name.slice(0, 1).toUpperCase() }}</span><span class="lbl mshow">{{ player.name }}</span></span>
-        <button class="tb monly" title="Feedback & Ideen" @click="community = true"><MessageSquareHeart :size="16" /><span class="mlbl">Feedback &amp; Ideen</span></button>
-        <button class="tb" title="Ranglisten" @click="ranking = true"><Trophy :size="16" /><span class="mlbl">Ranglisten</span></button>
+      <button class="tb deskonly" title="Ranglisten" @click="ranking = true"><Trophy :size="16" /></button>
+      <button class="tb community deskonly" title="Feedback & Ideen" @click="community = true"><MessageSquareHeart :size="16" /><span class="lbl wide">Feedback</span></button>
+      <button :class="['tb', 'morebtn', { on: moreOpen }]" title="Menü" :aria-expanded="moreOpen" @click="moreOpen = !moreOpen"><span class="avatar">{{ player.name.slice(0, 1).toUpperCase() }}</span><Menu :size="17" /></button>
+      <div :class="['tbmore', { open: moreOpen }]" role="menu" @click="moreOpen = false">
+        <div class="who"><span class="avatar">{{ player.name.slice(0, 1).toUpperCase() }}</span><span class="wn"><b>{{ player.name }}</b><small>{{ myColossus?.name }}</small></span><span class="badge" title="Alpha-Version" @click="community = true">α {{ APP_VERSION }}</span></div>
+        <button class="tb monly" @click="community = true"><MessageSquareHeart :size="16" /><span class="mlbl">Feedback &amp; Ideen</span></button>
+        <button class="tb monly" @click="ranking = true"><Trophy :size="16" /><span class="mlbl">Ranglisten</span></button>
+        <button v-if="towerShown" class="tb towermenu" @click="towerOpen = true"><Castle :size="16" /><span class="mlbl">Leerenturm</span></button>
+        <button class="tb titlesbtn" @click="titlesOpen = true"><Award :size="16" /><span class="mlbl">Ehrentitel</span></button>
+        <button class="tb mentorbtn" @click="mentorOpen = true"><GraduationCap :size="16" /><span class="mlbl">Mentoren</span></button>
         <button class="tb" :title="expertFlag ? 'Einsteigeransicht' : 'Alles anzeigen'" @click="setExpert(!expertFlag)"><LayoutGrid :size="16" /><span class="mlbl">{{ expertFlag ? 'Einsteigeransicht' : 'Alles anzeigen' }}</span></button>
-        <button v-if="isExpert(live) || (tutDone && (live?.buildings.werft ?? 0) >= 1)" class="tb towermenu" title="Leerenturm" @click="towerOpen = true"><Castle :size="16" /><span class="mlbl">Leerenturm</span></button>
-        <button class="tb titlesbtn" title="Ehrentitel" @click="titlesOpen = true"><Award :size="16" /><span class="mlbl">Ehrentitel</span></button>
-        <button class="tb mentorbtn" title="Mentoren" @click="mentorOpen = true"><GraduationCap :size="16" /><span class="mlbl">Mentoren</span></button>
-        <button :class="['tb', { on: notifyOn }]" :title="notifyOn ? 'Benachrichtigungen aus' : 'Benachrichtigungen an'" @click="toggleNotify"><Bell v-if="notifyOn" :size="16" /><BellOff v-else :size="16" /><span class="mlbl">Benachrichtigungen {{ notifyOn ? 'an' : 'aus' }}</span></button>
-        <button class="tb" :title="soundOn ? 'Ton aus' : 'Ton an'" @click="toggleSound"><Volume2 v-if="soundOn" :size="16" /><VolumeX v-else :size="16" /><span class="mlbl">Ton {{ soundOn ? 'an' : 'aus' }}</span></button>
+        <hr />
+        <button :class="['tb', { on: notifyOn }]" @click="toggleNotify"><Bell v-if="notifyOn" :size="16" /><BellOff v-else :size="16" /><span class="mlbl">Benachrichtigungen {{ notifyOn ? 'an' : 'aus' }}</span></button>
+        <button class="tb" @click="toggleSound"><Volume2 v-if="soundOn" :size="16" /><VolumeX v-else :size="16" /><span class="mlbl">Ton {{ soundOn ? 'an' : 'aus' }}</span></button>
         <button v-if="soundOn" :class="['tb', { amb: ambientOn }]" title="Klangteppich: Gesang der Kolosse" @click="setAmbient(!ambientOn)"><Music :size="16" /><span class="mlbl">Musik {{ ambientOn ? 'an' : 'aus' }}</span></button>
-        <button v-if="isAdmin" class="tb adminbtn" title="Admin" @click="adminOpen = true"><ShieldCheck :size="16" /><span class="mlbl">Admin</span></button>
-        <button v-else-if="needsVerify" class="tb adminbtn" title="Für Admin-Zugang E-Mail bestätigen" @click="verifyEmail"><MailCheck :size="16" /><span class="lbl mshow">E-Mail bestätigen</span></button>
-        <button v-if="!installed && (canInstall || isIos)" class="tb" title="Als App installieren" @click="doInstall"><Download :size="16" /><span class="mlbl">Als App installieren</span></button>
-        <button class="tb" title="Einführung" @click="showBase = true; startTutorial()"><CircleHelp :size="16" /><span class="mlbl">Einführung &amp; Hilfe</span></button>
-        <span class="badge" title="Alpha-Version" @click="community = true">α {{ APP_VERSION }}</span>
-        <button class="tb" title="Abmelden" @click="signOut(auth)"><LogOut :size="16" /><span class="mlbl">Abmelden</span></button>
+        <button v-if="!installed && (canInstall || isIos)" class="tb" @click="doInstall"><Download :size="16" /><span class="mlbl">Als App installieren</span></button>
+        <hr />
+        <button v-if="isAdmin" class="tb adminbtn" @click="adminOpen = true"><ShieldCheck :size="16" /><span class="mlbl">Admin</span></button>
+        <button v-else-if="needsVerify" class="tb adminbtn" title="Für Admin-Zugang E-Mail bestätigen" @click="verifyEmail"><MailCheck :size="16" /><span class="mlbl">E-Mail bestätigen</span></button>
+        <button class="tb" @click="showBase = true; startTutorial()"><CircleHelp :size="16" /><span class="mlbl">Einführung &amp; Hilfe</span></button>
+        <button class="tb logout" @click="signOut(auth)"><LogOut :size="16" /><span class="mlbl">Abmelden</span></button>
       </div>
     </template>
     <template #field="{ field }">
@@ -467,33 +470,41 @@ onBeforeUnmount(() => { stopAuth(); stopListeners(); unsubHerd(); unsubRaids(); 
 
 <style scoped>
 .grow { flex: 1; }
-@media (max-width: 1500px) { .tb.game .lbl, .tb.community .lbl, .tb.gate .lbl { display: none; } }
-/* Viele Knöpfe: unter 1450 px nur noch der Avatar statt des Namens */
-@media (min-width: 761px) and (max-width: 1450px) { .who .lbl { display: none; } }
+/* Obere Leiste: Hauptaktionen in der Leiste, alles Weitere im Menü (auf allen Größen) */
+@media (max-width: 1599px) { .lbl.wide { display: none; } }
 .tb.gate { color: #9fe8ff; border-color: rgba(127,227,255,0.45); white-space: nowrap; }
 .tb.game { color: #bdf4ff; border-color: rgba(127,227,255,0.5); position: relative; }
-.gbadge { position: absolute; top: -5px; right: -5px; min-width: 15px; height: 15px; border-radius: 8px; font-size: 9.5px; display: grid; place-items: center; color: #06081a; background: linear-gradient(100deg, #7fe3ff, #ff9be6); font-weight: 700; }
-.morebtn { display: none !important; }
-.monly { display: none !important; }
 .tb.towerbtn { color: #d2bcff; border-color: rgba(180,140,255,0.5); position: relative; }
+.gbadge { position: absolute; top: -5px; right: -5px; min-width: 15px; height: 15px; border-radius: 8px; font-size: 9.5px; display: grid; place-items: center; color: #06081a; background: linear-gradient(100deg, #7fe3ff, #ff9be6); font-weight: 700; }
+.monly { display: none !important; }
+.morebtn { gap: 7px !important; padding-left: 5px !important; }
+.morebtn .avatar { width: 22px; height: 22px; font-size: 11px; }
+.tbmore { display: none; position: absolute; top: calc(100% + 8px); right: 0; z-index: 30; flex-direction: column; align-items: stretch; gap: 2px; width: 250px; padding: 8px;
+  max-height: calc(100dvh - 90px); overflow-y: auto;
+  background: linear-gradient(160deg, rgba(22,28,64,0.95), rgba(8,11,28,0.97)); border: 1px solid var(--line-strong); border-radius: 18px;
+  backdrop-filter: blur(22px) saturate(1.6); -webkit-backdrop-filter: blur(22px) saturate(1.6); box-shadow: 0 24px 60px rgba(0,0,0,0.6), inset 0 1px 0 rgba(255,255,255,0.08); }
+.tbmore.open { display: flex; animation: menuIn .22s cubic-bezier(.2,.8,.3,1); transform-origin: top right; }
+.tbmore .tb { justify-content: flex-start; gap: 10px; padding: 8px 10px !important; font-size: 13.5px !important; border-color: transparent !important; background: transparent !important; box-shadow: none !important; border-radius: 11px !important; }
+.tbmore .tb:hover { background: rgba(120,150,255,0.12) !important; }
+.tbmore .tb.on { color: var(--cyan); }
+.tbmore .tb.logout { color: #ffb0b0; }
+.tbmore .mlbl { display: inline; }
+.tbmore hr { border: none; border-top: 1px solid var(--line); margin: 4px 6px; }
+.tbmore .who { display: flex; align-items: center; gap: 9px; padding: 4px 6px 10px; border-bottom: 1px solid var(--line); margin-bottom: 4px; }
+.tbmore .who .wn { display: grid; line-height: 1.2; flex: 1; min-width: 0; }
+.tbmore .who .wn b { overflow: hidden; text-overflow: ellipsis; }
+.tbmore .who small { color: var(--muted); font-weight: 500; font-size: 11px; }
+@media (max-width: 760px), (max-height: 520px) {
+  .deskonly { display: none !important; }
+  .tbmore .monly { display: inline-flex !important; }
+  .morebtn .avatar { display: none; }
+  .morebtn { padding-left: 8px !important; }
+  .tbmore { right: -2px; width: min(270px, calc(100vw - 16px)); }
+}
 @media (max-width: 379px) { .tb.towerbtn { display: none !important; } }
 @media (min-width: 380px) { .tbmore .towermenu { display: none !important; } }
-@media (max-width: 760px), (max-height: 520px) { .tb.community { display: none !important; } .tbmore .monly { display: inline-flex !important; } }
-.tbmore { display: contents; }
-.mlbl { display: none; }
-@media (max-width: 760px), (max-height: 520px) {
-  .morebtn { display: inline-flex !important; }
-  .tbmore { display: none; position: fixed; top: 54px; right: 6px; z-index: 30; flex-direction: column; align-items: stretch; gap: 4px; min-width: 210px; padding: 8px;
-    background: linear-gradient(160deg, rgba(20,26,60,0.94), rgba(8,11,28,0.96)); border: 1px solid var(--line); border-radius: 16px;
-    backdrop-filter: blur(18px) saturate(1.5); -webkit-backdrop-filter: blur(18px) saturate(1.5); box-shadow: 0 18px 50px rgba(0,0,0,0.55); }
-  .tbmore.open { display: flex; animation: menuIn .22s cubic-bezier(.2,.8,.3,1); }
-  .tbmore .tb { justify-content: flex-start; padding: 9px 11px !important; font-size: 13.5px !important; }
-  .tbmore .mlbl, .tbmore .mshow { display: inline !important; }
-  .tbmore .who { padding: 4px 6px 8px; border-bottom: 1px solid var(--line); margin-bottom: 2px; }
-  .tbmore .badge { align-self: flex-start; margin: 2px 4px; }
-}
-@media (max-height: 520px) { .tbmore { top: 44px; max-height: calc(100vh - 52px); overflow-y: auto; } }
-@keyframes menuIn { from { opacity: 0; transform: translateY(-6px) scale(0.98); } }
+@media (max-height: 520px) { .tbmore { max-height: calc(100dvh - 56px); } }
+@keyframes menuIn { from { opacity: 0; transform: translateY(-6px) scale(0.97); } }
 .tb { display: inline-flex; align-items: center; gap: 6px; }
 .tb.on { border-color: rgba(127,227,255,0.8) !important; box-shadow: 0 0 14px rgba(127,227,255,0.35); }
 .who { display: inline-flex; align-items: center; gap: 6px; color: var(--text); font-weight: 600; white-space: nowrap; }

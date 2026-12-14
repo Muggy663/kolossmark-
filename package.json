@@ -1,7 +1,7 @@
 {
   "name": "kolossmark",
   "private": true,
-  "version": "0.32.0",
+  "version": "0.32.1",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -11,7 +11,8 @@
     "e2e": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/emu.ps1 -Mode e2e",
     "dev:emu": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/emu.ps1 -Mode start",
     "dev:local": "vite --mode emu",
-    "ui-test": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/emu.ps1 -Mode ui"
+    "ui-test": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/emu.ps1 -Mode ui",
+    "design-check": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/emu.ps1 -Mode design"
   },
   "dependencies": {
     "firebase": "^11.0.0",

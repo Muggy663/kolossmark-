@@ -3,7 +3,7 @@ import { computed } from 'vue'
 import { toasts } from '../toast'
 // Auf kleinen Bildschirmen nur die zwei neuesten Hinweise – sonst verdecken sie die Karte
 const small = window.innerWidth <= 760 || window.innerHeight <= 520
-const shown = computed(() => small ? toasts.slice(-2) : toasts)
+const shown = computed(() => toasts.slice(small ? -2 : -3))
 </script>
 
 <template>
