@@ -32,6 +32,7 @@ const current = computed(() => lines.value[idx.value % Math.max(1, lines.value.l
 .ticker span { display: inline-block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; vertical-align: bottom; }
 .tk-enter-active, .tk-leave-active { transition: opacity .35s cubic-bezier(.2,.8,.3,1), transform .35s cubic-bezier(.2,.8,.3,1); }
 .tk-enter-from { opacity: 0; transform: translateY(6px); } .tk-leave-to { opacity: 0; transform: translateY(-6px); }
-@media (max-width: 760px) { .ticker { top: auto; bottom: calc(46vh + 14px); font-size: 11px; max-width: calc(100vw - 90px); left: 12px; transform: none; } }
+@media (max-width: 760px) { .ticker { top: auto; bottom: calc(var(--base-space, 0px) + 54px); font-size: 11px; max-width: calc(100vw - 90px); left: 12px; transform: none; transition: bottom .3s cubic-bezier(.2,.8,.3,1); } }
+@media (min-width: 761px) and (min-height: 521px) { .ticker.incity { top: 116px; } }
 @media (max-height: 520px) { .ticker { display: none; } }
 </style>

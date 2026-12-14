@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, defineAsyncComponent, nextTick, ref, watch } from 'vue'
+import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import ColossusView from './ColossusView.vue'
 // 3D-Ansicht wird erst bei Bedarf geladen (eigene Datei, Three.js)
 const Colossus3D = defineAsyncComponent(() => import('./Colossus3D.vue'))
@@ -48,6 +48,8 @@ const props = defineProps<{
   herd: Herd | null; allies: Colossus[]; allColossi: Colossus[]
   raids?: HerdRaid[]
   quests?: string[]; inHerd?: boolean
+  /** Große Stadtansicht aktiv: kleine Ansicht im Fenster ausblenden */
+  hideView?: boolean
 }>()
 defineEmits<{ replay: [r: Report]; protection: [] }>()
 const shieldOn = computed(() => (props.colossus.shieldUntil ?? 0) > props.now)
@@ -101,6 +103,16 @@ watch(shownTabs, (now) => {
 }, { immediate: true })
 const rootEl = ref<HTMLElement | null>(null)
 const tabsEl = ref<HTMLElement | null>(null)
+/** Handy: Platz, den das Fenster unten belegt, als CSS-Variable – damit der Ticker immer knapp darüber sitzt. */
+function publishSpace() {
+  const r = rootEl.value?.getBoundingClientRect()
+  const root = document.documentElement.style
+  if (!r || window.innerWidth > 760 || window.innerHeight <= 520) { root.removeProperty('--base-space'); return }
+  root.setProperty('--base-space', `${Math.max(0, Math.round(window.innerHeight - r.top))}px`)
+}
+let spaceRo: ResizeObserver | null = null
+onMounted(() => { spaceRo = new ResizeObserver(publishSpace); if (rootEl.value) spaceRo.observe(rootEl.value); window.addEventListener('resize', publishSpace); publishSpace() })
+onBeforeUnmount(() => { spaceRo?.disconnect(); window.removeEventListener('resize', publishSpace); document.documentElement.style.removeProperty('--base-space') })
 /** Tableiste klebt oben (dann deckt sie den Rand darüber ab). */
 const stuck = ref(false)
 function onScroll() { const r = rootEl.value, n = tabsEl.value; stuck.value = !!r && !!n && r.scrollTop >= n.offsetTop - 14 }
@@ -150,6 +162,13 @@ async function onPick(b: BuildingKey) {
   document.querySelector(`.blist li[data-b="${b}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'center' })
   setTimeout(() => { if (pickedB.value === b) pickedB.value = null }, 1800)
 }
+/** Von der Stadtansicht aus: Gebäude-Karte oder Tab öffnen. */
+function openFor(b: BuildingKey | null, t: string) {
+  if (compact.value) toggleCompact()
+  if (t === 'bau' && b) return onPick(b)
+  if ((ALL_TABS as string[]).includes(t)) pickTab(t as Tab)
+}
+defineExpose({ openFor })
 const herzPct = (l: number) => Math.round((1 - 1 / (1 + l * 0.1)) * 100)
 const slot2On = computed(() => hasSlot2(props.live, props.now))
 /** Bauplatz frei? Mit zweitem Bauplatz zwei verschiedene Gebäude gleichzeitig. */
@@ -270,9 +289,9 @@ watch(() => UNIT_KEYS.map(unitCount), (now, old) => {
       <button class="grow-btn" :title="tall ? 'Fenster verkleinern' : 'Fenster vergrößern'" @click="toggleTall"><Minimize2 v-if="tall" :size="15" /><Maximize2 v-else :size="15" /></button>
       <button class="fold" :title="compact ? 'Ansicht ausklappen' : 'Ansicht einklappen'" @click="toggleCompact">{{ compact ? '▴' : '▾' }}</button>
     </div>
-    <div v-show="!compact" class="viewwrap">
-      <Colossus3D v-if="use3D" ref="view" :live="live" :hue="colossus.hue" :now="now" :storm="factors.storm" @pick="onPick" @failed="use3D = false; notify3dFailed()" />
-      <ColossusView v-else ref="view" :live="live" :hue="colossus.hue" :now="now" :storm="factors.storm" @pick="onPick" />
+    <div v-show="!compact && !hideView" class="viewwrap">
+      <Colossus3D v-if="use3D && !hideView" ref="view" :live="live" :hue="colossus.hue" :now="now" :storm="factors.storm" @pick="onPick" @failed="use3D = false; notify3dFailed()" />
+      <ColossusView v-else-if="!hideView" ref="view" :live="live" :hue="colossus.hue" :now="now" :storm="factors.storm" @pick="onPick" />
       <button class="dim" :title="use3D ? 'Zur 2D-Ansicht (spart Akku)' : 'Zur 3D-Ansicht'" @click="toggle3D">{{ use3D ? '2D' : '3D' }}</button>
     </div>
     <p class="sub">
@@ -598,10 +617,15 @@ h2 { font-family: var(--display); font-weight: 700; background: linear-gradient(
   .base.tall { height: calc(100vh - 64px); height: calc(100dvh - 64px); }
   /* Kompakte Karten: Beschreibungen zweizeilig, weniger Innenabstand */
   .blist li { padding: 9px 10px; }
-  .blist .desc { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-size: 12px; margin: 2px 0 4px; }
+.blist .desc { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-size: 12px; margin: 2px 0 4px; }
   .bcats { grid-template-columns: repeat(4, 1fr); }
   .bcats button { font-size: 11px; padding: 6px 2px !important; }
 }
+/* Feste Kartengrößen: nichts springt, wenn Zeiten oder Bedingungen wechseln */
+.blist li { display: flex; flex-direction: column; min-height: 196px; min-width: 0; }
+.blist li > button { margin-top: auto; }
+.blist .effect { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.blist .desc { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; line-height: 1.4; height: 2.8em; }
 .grow-btn { display: none; }
 @media (max-width: 760px) { .grow-btn { display: grid; place-items: center; padding: 4px 8px !important; } }
 @media (max-height: 520px) {

@@ -1,0 +1,23 @@
+// Hauptansicht: Stadt (Rücken des Kolosses), Sonnensystem (Sternenkarte) oder Galaxie.
+import { ref, watch } from 'vue'
+import type { BuildingKey } from './shared/economy'
+
+export type MainView = 'stadt' | 'system' | 'galaxie'
+const KEY = 'km-view'
+const saved = localStorage.getItem(KEY) as MainView | null
+export const mainView = ref<MainView>(saved === 'system' || saved === 'galaxie' ? saved : 'stadt')
+watch(mainView, (v) => localStorage.setItem(KEY, v))
+
+/** Bauwerke der Stadt, die keine Gebäude sind. */
+export type Landmark = 'turm' | 'dock' | 'basar'
+/** Namensschild in der Stadtansicht (Bildschirmkoordinaten). */
+export interface CityTag {
+  id: string
+  x: number
+  y: number
+  b?: BuildingKey
+  lm?: Landmark
+  level: number
+  /** Ausbau läuft (0..1 Fortschritt) */
+  progress?: number
+}

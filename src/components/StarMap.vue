@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { drawShip, drawTrail } from '../sprites2d'
+import { SHIP_KEYS as SHIP_ORDER, type ShipKey } from '../shared/units'
 import { onMounted, onBeforeUnmount, ref, computed, watch, defineAsyncComponent } from 'vue'
 import type { MapFrame } from './Map3D.vue'
 import { webglOk, notify3dFailed } from '../webgl'
@@ -25,6 +27,8 @@ const props = defineProps<{
   players: Colossus[]; myId: string; fleets?: Fleet[]; myHerdId?: string | null; boss?: BossState | null; panelOpen?: boolean
   /** Karte verdeckt (z. B. Vorrh-12 offen): nicht zeichnen, spart Akku. */
   paused?: boolean
+  /** Andere Hauptansicht aktiv (Stadt/Galaxie): Karte nicht zeichnen */
+  offmap?: boolean
   /** Trümmerfelder (aus Firestore). */
   fields?: MapField[]
   tamed?: Record<string, { tamedBy: string; tamedName: string }>
@@ -34,7 +38,9 @@ const emit = defineEmits<{ select: [c: Colossus | null]; gate: [] }>()
 const isAlly = (c: Colossus) => !!props.myHerdId && c.herdId === props.myHerdId && c.id !== props.myId
 
 const sys = generateSystem(WORLD_SEED)
-const allColossi = computed(() => [...sys.colossi, ...SERAPH_BOSS_COLOSSI, ...props.players])
+/** Piratenschwarm aktiv? (wird im Zeichenlauf nachgeführt) */
+const swarmActive = ref(false)
+const allColossi = computed(() => [...sys.colossi, ...SERAPH_BOSS_COLOSSI, ...(swarmActive.value ? [SWARM_COLOSSUS] : []), ...props.players])
 const bossOf = (id: string) => props.bosses?.[id as BossId] ?? (id === 'urkoloss' ? props.boss : null) ?? null
 const meRef = computed(() => props.players.find((c) => c.id === props.myId) ?? sys.colossi[0])
 
@@ -485,7 +491,7 @@ let lastIntercept = 0
 function frame(now: number) {
   const el = canvas.value
   if (!el) return
-  if (props.paused) { lastFrame = now; raf = requestAnimationFrame(frame); return }
+  if (props.paused || props.offmap) { lastFrame = now; raf = requestAnimationFrame(frame); return }
   const dt = now - lastFrame
   lastFrame = now
   previewOffset += dt * (timeScale.value - 1)
@@ -657,6 +663,7 @@ function frame(now: number) {
   // Kolosse
   drawGate(ctx, now, w, h)
   drawFields(ctx, now, w, h)
+  swarmActive.value = eventAt(simTime)?.key === 'piratenschwarm'
   for (const c of allColossi.value) drawColossus(ctx, c, simTime, w, h)
   if (threeOn) map3d.value!.render({ w, h, camX: cam.x, camY: cam.y, zoom: cam.zoom, planets: framePlanets, bodies: frameBodies })
 
@@ -686,10 +693,15 @@ function frame(now: number) {
     ctx.setLineDash([]); ctx.globalAlpha = 1
     const ang = Math.atan2(e.y - s.y, e.x - s.x)
     ctx.save(); ctx.translate(s.x, s.y); ctx.rotate(ang)
-    ctx.fillStyle = color
-    for (const [dx, dy] of [[0, 0], [-7, -5], [-7, 5]]) {
-      ctx.beginPath(); ctx.moveTo(dx + 5, dy); ctx.lineTo(dx - 3, dy - 3); ctx.lineTo(dx - 3, dy + 3); ctx.fill()
-    }
+    // Formation: das größte Schiff führt, zwei Begleiter dahinter
+    const sh = (f.ships ?? {}) as Partial<Record<ShipKey, number>>
+    const kinds = SHIP_ORDER.filter((k) => (sh[k] ?? 0) > 0)
+    const lead: ShipKey = kinds.length ? kinds[kinds.length - 1] : 'jaeger'
+    const wing: ShipKey = kinds.length ? kinds[0] : 'jaeger'
+    const many = kinds.reduce((a, k) => a + (sh[k] ?? 0), 0) > 1 || !kinds.length
+    drawTrail(ctx, 16, 1.6, color)
+    drawShip(ctx, lead, lead === 'leviathan' || lead === 'tragwal' ? 7.5 : 6, now, color)
+    if (many) for (const dy of [-6, 6]) { ctx.save(); ctx.translate(-8, dy); drawTrail(ctx, 9, 1, color); drawShip(ctx, wing, 3.8, now, color); ctx.restore() }
     ctx.restore()
     if (!friendly) {
       ctx.strokeStyle = '#ff4a4a'
@@ -806,8 +818,8 @@ const fmtTime = (t: number) => new Date(t).toLocaleString('de-DE', { weekday: 's
 </script>
 
 <template>
-  <div :class="['wrap', { picking: !!selected || !!selField || !!selPlanet }]">
-    <Map3D v-if="map3dOn" ref="map3d" @failed="map3dOn = false; notify3dFailed()" />
+  <div :class="['wrap', { picking: !!selected || !!selField || !!selPlanet, offmap }]">
+    <Map3D v-if="map3dOn && !offmap" ref="map3d" @failed="map3dOn = false; notify3dFailed()" />
     <canvas
       ref="canvas"
       @pointerdown="onDown" @pointermove="onMove" @pointerup="onUp" @pointercancel="onUp"
@@ -913,7 +925,8 @@ canvas { width: 100%; height: 100%; display: block; touch-action: none; cursor: 
 .hit { color: #ff8a8a; }
 .miss { color: #999; }
 .hint { bottom: 12px; right: 124px; opacity: 0.65; font-size: 11.5px; }
-@media (max-width: 1279px) { .hint { display: none; } }
+@media (max-width: 1699px) { .hint { display: none; } }
+.wrap.offmap > canvas, .wrap.offmap .gps, .wrap.offmap .mapmode, .wrap.offmap .hint, .wrap.offmap .preview, .wrap.offmap .prev { display: none !important; }
 @media (max-width: 760px), (max-height: 520px) { .wrap.picking .gps, .wrap.picking .mapmode { display: none; } }
 .gps { position: absolute; right: 14px; bottom: 12px; width: 48px; height: 48px; border-radius: 50%; display: grid; place-items: center; z-index: 3;
   color: #fff !important; border: 1px solid rgba(160,200,255,0.6) !important;
@@ -922,9 +935,11 @@ canvas { width: 100%; height: 100%; display: block; touch-action: none; cursor: 
 .gps::after { content: ''; position: absolute; inset: -6px; border-radius: 50%; border: 1px solid rgba(140,190,255,0.5); animation: ping 2.4s ease-out infinite; }
 @keyframes ping { from { transform: scale(0.85); opacity: 1; } to { transform: scale(1.35); opacity: 0; } }
 .eventchip { display: inline-flex; gap: 5px; align-items: center; font-size: 12px; color: var(--gold); padding: 4px 9px; border-radius: 20px; border: 1px solid rgba(255,215,106,0.3); white-space: nowrap; }
-@media (max-width: 420px) { .stormchip span { display: none; } .stormchip { padding: 4px 7px; } }
+@media (max-width: 480px) { .stormchip span { display: none; } .stormchip { padding: 4px 7px; } }
 @media (max-width: 760px) { .eventchip .evname { display: none; } .eventchip:not(.active) .evtime { display: none; } }
 .eventchip.active { color: #1a1204; font-weight: 700; border-color: transparent; background: linear-gradient(100deg, #ffd76a, #ffb36a); box-shadow: 0 0 16px rgba(255,200,90,0.45); }
+/* Zeiten ändern ihre Breite nicht: Mindestbreite (nur auf breiten Bildschirmen, auf dem Handy zählt jeder Pixel) */
+@media (min-width: 761px) { .stormchip span, .eventchip .evtime { display: inline-block; min-width: 6.6ch; text-align: left; } }
 .stormchip { display: inline-flex; gap: 5px; align-items: center; font-size: 12px; color: #c9a8ff; padding: 4px 9px; border-radius: 20px; border: 1px solid rgba(180,140,255,0.35); white-space: nowrap; }
 .stormchip.active { color: #fff; border-color: #b48cff; background: linear-gradient(90deg, rgba(90,40,180,0.8), rgba(40,20,100,0.8)); animation: stormGlow 1.2s infinite alternate; }
 @keyframes stormGlow { to { box-shadow: 0 0 22px rgba(180,140,255,0.7); } }

@@ -9,7 +9,7 @@ import { APP_VERSION } from './version'
 import CommunityModal from './components/CommunityModal.vue'
 import ToastHost from './components/ToastHost.vue'
 import { toast } from './toast'
-import { Download, LayoutGrid, GraduationCap, Award, Orbit, Building2, Siren, MessageSquareHeart, Trophy, Volume2, VolumeX, Music, ShieldCheck, MailCheck, CircleHelp, LogOut, Bell, BellOff, Menu, Sparkles, Castle } from 'lucide-vue-next'
+import { Download, LayoutGrid, GraduationCap, Award, Orbit, Building2, Siren, MessageSquareHeart, Trophy, Volume2, VolumeX, Music, ShieldCheck, MailCheck, CircleHelp, LogOut, Bell, BellOff, Menu, Sparkles, Castle, House, Sun } from 'lucide-vue-next'
 import { notifyOn, enableNotifications, disableNotifications, registerSW, scheduleUpcoming, localNotify, type Upcoming } from './notify'
 import { BUILDINGS } from './shared/economy'
 import { GENES } from './shared/genome'
@@ -51,6 +51,10 @@ import { playsLeft, gameOfDay, type MinigameState } from './shared/minigame'
 import { dayOf } from './shared/daily'
 import BattleReplay from './components/BattleReplay.vue'
 import TowerModal from './components/TowerModal.vue'
+import CityView from './components/CityView.vue'
+import GalaxyView from './components/GalaxyView.vue'
+import { mainView, type MainView } from './view'
+import type { BuildingKey } from './shared/economy'
 import { soldReady, type TowerState } from './shared/tower'
 
 type PlayerDoc = PlayerState & {
@@ -110,6 +114,13 @@ const community = ref(false)
 const ranking = ref(false)
 const titlesOpen = ref(false)
 const towerOpen = ref(false)
+const baseRef = ref<{ openFor: (b: BuildingKey | null, tab: string) => void } | null>(null)
+function setView(v: MainView) { mainView.value = v; mapRef.value?.clearSelection() }
+/** Aus der Stadt: Basisfenster mit passender Karte oder passendem Tab öffnen. */
+function openFromCity(b: BuildingKey | null, tab: string) {
+  showBase.value = true
+  setTimeout(() => baseRef.value?.openFor(b, tab), 30)
+}
 const towerShown = computed(() => isExpert(live.value) || (tutDone.value && (live.value?.buildings.werft ?? 0) >= 1))
 async function doInstall() {
   if (isIos) { toast('📲 Auf dem iPhone installieren', 'Unten auf „Teilen“ tippen, dann „Zum Home-Bildschirm“. Danach startet Kolossmark wie eine App.', 'info', 9000); return }
@@ -374,7 +385,7 @@ onBeforeUnmount(() => { stopAuth(); stopListeners(); unsubHerd(); unsubRaids(); 
   <div v-else-if="!playerLoaded" class="screen"><p class="loading">Lade Spielstand …</p></div>
   <JoinView v-else-if="!player" />
   <StarMap v-else :players="colossi" :my-id="user.uid" :fleets="fleets" :my-herd-id="myHerdId" :boss="boss" :bosses="bosses" :tamed="tamed"
-    ref="mapRef" :panel-open="showBase" :paused="vorrhOpen" :fields="fields" @select="onSelect" @gate="vorrhOpen = true">
+    ref="mapRef" :panel-open="showBase" :paused="vorrhOpen" :offmap="mainView !== 'system'" :fields="fields" @select="onSelect" @gate="vorrhOpen = true">
     <template #toolbar>
       <button :class="['tb', 'basebtn', { on: showBase }]" title="Basis" @click="showBase = !showBase"><Building2 :size="16" /><span class="lbl">Basis</span></button>
       <button v-if="tutDone || isExpert(live)" class="tb game" :title="`Minispiel des Tages: ${todayGame.name} (noch ${gamesLeft} Runden heute)`" @click="miniOpen = true"><Sparkles :size="16" /><span class="lbl wide">{{ todayGame.name }}</span><span v-if="gamesLeft > 0" class="gbadge">{{ gamesLeft }}</span></button>
@@ -415,10 +426,18 @@ onBeforeUnmount(() => { stopAuth(); stopListeners(); unsubHerd(); unsubRaids(); 
         :boss="bosses[target.id as BossId] ?? null" :my-herd-id="myHerdId" :my-id="user.uid" :intel="intelFor(target.id)" :swarm-wins="swarmWins(player.swarm, now)" :wild-wins="player.wildWins?.[target.id] ?? 0" :tamed="tamed[target.id] ?? null" :raids="herdRaids"
         @launched="mapRef?.clearSelection()" />
     </template>
-    <BasePanel v-if="showBase && myColossus && live" :live="live" :now="now" :colossus="myColossus" :belts="belts"
+    <CityView v-if="mainView === 'stadt' && live && myColossus" :live="live" :hue="myColossus.hue" :now="now" :tower-best="player.tower?.best ?? 0"
+      :fleets-out="fleets.filter((f) => f.owner === user!.uid).length" @open="openFromCity" @landmark="towerOpen = true" @view="setView" />
+    <GalaxyView v-else-if="mainView === 'galaxie'" :warpkern="live?.buildings.warpkern ?? 0" @system="setView('system')" @vorrh="vorrhOpen = true" />
+    <BasePanel v-if="showBase && myColossus && live" ref="baseRef" :hide-view="mainView === 'stadt'" :live="live" :now="now" :colossus="myColossus" :belts="belts"
       :fleets="fleets" :reports="reports" :my-id="user.uid" :my-name="player.name"
       :herd="herd" :allies="allies" :all-colossi="colossi" :raids="herdRaids" :quests="player.quests ?? []" :in-herd="!!myHerdId" @replay="replay = $event" @protection="protOpen = true" />
-    <TickerBar :items="ticker" :now="now" />
+    <TickerBar :class="{ incity: mainView !== 'system' }" :items="ticker" :now="now" />
+    <nav class="viewswitch" aria-label="Ansicht">
+      <button :class="{ on: mainView === 'stadt' }" data-view="stadt" @click="setView('stadt')"><House :size="17" /><span>Stadt</span></button>
+      <button :class="{ on: mainView === 'system' }" data-view="system" @click="setView('system')"><Sun :size="17" /><span>System</span></button>
+      <button :class="{ on: mainView === 'galaxie' }" data-view="galaxie" @click="setView('galaxie')"><Orbit :size="17" /><span>Galaxie</span></button>
+    </nav>
     <MissionTracker v-if="questCtx && !hasTarget" :ctx="questCtx" :claimed="player.quests ?? []" :uid="user.uid" :daily="player.daily" :now="now" :ruf="player.ruf" />
   </StarMap>
   <VorrhMap v-if="vorrhOpen && player && user" ref="vorrhRef" :now="now" :my-id="user.uid" :fleets="fleets" :warpkern="live?.buildings.warpkern ?? 0" :tamed="tamed" :bosses="bosses" @close="vorrhOpen = false">
@@ -504,6 +523,16 @@ onBeforeUnmount(() => { stopAuth(); stopListeners(); unsubHerd(); unsubRaids(); 
 @media (max-width: 379px) { .tb.towerbtn { display: none !important; } }
 @media (min-width: 380px) { .tbmore .towermenu { display: none !important; } }
 @media (max-height: 520px) { .tbmore { max-height: calc(100dvh - 56px); } }
+/* Ansichtswechsel unten: Stadt · System · Galaxie */
+.viewswitch { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); z-index: 3; display: flex; gap: 4px; padding: 4px; border-radius: 18px;
+  background: linear-gradient(160deg, rgba(20,26,60,0.72), rgba(8,11,28,0.82)); border: 1px solid var(--line-strong);
+  backdrop-filter: blur(18px) saturate(1.5); -webkit-backdrop-filter: blur(18px) saturate(1.5); box-shadow: 0 14px 40px rgba(0,0,0,0.5), inset 0 1px 0 rgba(255,255,255,0.08); }
+.viewswitch button { display: inline-flex; align-items: center; gap: 6px; padding: 7px 14px !important; border-radius: 14px !important; font-size: 12.5px; font-weight: 600;
+  background: transparent !important; border-color: transparent !important; box-shadow: none !important; color: var(--muted); }
+.viewswitch button.on { color: #06081a; background: linear-gradient(100deg, #7fe3ff, #a99bff 55%, #ff9be6) !important; box-shadow: 0 6px 18px rgba(140,160,255,0.35) !important; }
+@media (min-width: 761px) and (min-height: 521px) { .viewswitch { left: calc(50% + 170px); } }
+@media (max-width: 760px) { .viewswitch { bottom: calc(var(--base-space, 0px) + 8px); transition: bottom .3s cubic-bezier(.2,.8,.3,1); padding: 3px; border-radius: 15px; } .viewswitch button { padding: 5px 11px !important; font-size: 12px; border-radius: 12px !important; } }
+@media (max-height: 520px) { .viewswitch { bottom: 8px; left: calc(46vw + 16px); right: auto; transform: none; } .viewswitch span { display: none; } .viewswitch button { padding: 7px 10px !important; } }
 @keyframes menuIn { from { opacity: 0; transform: translateY(-6px) scale(0.97); } }
 .tb { display: inline-flex; align-items: center; gap: 6px; }
 .tb.on { border-color: rgba(127,227,255,0.8) !important; box-shadow: 0 0 14px rgba(127,227,255,0.35); }
@@ -511,6 +540,7 @@ onBeforeUnmount(() => { stopAuth(); stopListeners(); unsubHerd(); unsubRaids(); 
 .avatar { width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; font-size: 12px; font-weight: 800; color: #0a0a18;
   background: linear-gradient(135deg, #ffd76a, #ff8ae0); box-shadow: 0 0 10px rgba(255,190,140,0.5); }
 @media (max-width: 760px), (max-height: 520px) { .lbl, .hide-s { display: none !important; } .alarm { font-size: 12px; } }
+@media (min-width: 761px) { .alarm { min-width: 8ch; } }
 .community { border-color: #ff8ae0 !important; color: #ffc4f0 !important; }
 .adminbtn { border-color: #ff8a3a !important; }
 .amb { border-color: var(--violet) !important; box-shadow: 0 0 12px rgba(201,182,255,0.45); }

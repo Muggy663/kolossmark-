@@ -2,6 +2,8 @@
 // Lebendige Seitenansicht des eigenen Kolosses (Look 2030): Glas-Module auf leuchtenden Plattformen,
 // Biolumineszenz unter der Haut, Hologramm-Baustellen mit Fortschrittsring.
 // Antippen eines Gebäudes wählt es in der Bauliste aus.
+import { drawShip, drawTrail, drawTurret, shipTint } from '../sprites2d'
+import { SHIP_KEYS, type ShipKey, type DefenseKey } from '../shared/units'
 import { onBeforeUnmount, onMounted, ref } from 'vue'
 import { TECH_BUILDINGS, buildTime, BUILDINGS, type BuildingKey, type PlayerState } from '../shared/economy'
 
@@ -499,19 +501,18 @@ function frame() {
     ctx.beginPath(); ctx.ellipse(cx, cy, rx, ry, 0, Math.PI, 0); ctx.stroke()
   }
 
-  // Stacheltürme an den Flanken
-  const spikes = Math.min(s.defense.stachel, 14)
-  for (let i = 0; i < spikes; i++) {
-    const fx = i % 2 ? 0.045 + (i >> 1) * 0.008 : 0.965 - (i >> 1) * 0.008
-    const x = fx * W, y = backY(x, t) + 4
-    ctx.fillStyle = '#dbe4ff'; ctx.shadowColor = '#9fb4ff'; ctx.shadowBlur = 4
-    ctx.beginPath(); ctx.moveTo(x, y - 9); ctx.lineTo(x - 2, y + 1); ctx.lineTo(x + 2, y + 1); ctx.fill(); ctx.shadowBlur = 0
-  }
-  for (let i = 0; i < Math.min(s.defense.plasmawerfer, 4); i++) {
-    const x = (0.05 + i * 0.018) * W, y = backY(x, t) + 10
-    ctx.fillStyle = '#ff8ae0'; ctx.shadowColor = '#ff8ae0'; ctx.shadowBlur = 6
-    ctx.beginPath(); ctx.arc(x, y, 2.6, 0, Math.PI * 2); ctx.fill(); ctx.shadowBlur = 0
-  }
+  // Verteidigungstürme an beiden Enden des Rückens (je Art ein paar, größere Türme weiter innen)
+  const turretPlan: DefenseKey[] = []
+  const take = (k: DefenseKey, max: number) => { for (let i = 0; i < Math.min(s.defense[k] ?? 0, max); i++) turretPlan.push(k) }
+  take('sporenkanone', 2); take('plasmawerfer', 3); take('nessel', 3); take('stachel', 6)
+  const tk = Math.max(0.8, Math.min(1.3, W / 620))
+  turretPlan.forEach((k, i) => {
+    const side = i % 2, n = i >> 1
+    const x = (side ? 0.955 - n * 0.022 : 0.045 + n * 0.022) * W
+    ctx.save(); ctx.translate(x, backY(x, t) + 3)
+    drawTurret(ctx, k, tk * (k === 'sporenkanone' ? 1.15 : 1), t, i * 1.7)
+    ctx.restore()
+  })
 
   // Gebäude
   const order = visibleSlots().sort((a, b) => Number(isTech(b)) - Number(isTech(a)))
@@ -553,17 +554,23 @@ function frame() {
   }
 
   // Schiffe ziehen mit Leuchtspur über den Koloss
-  const ships = Math.min(s.ships.jaeger + s.ships.lanze + s.ships.frachter + (s.ships.spaeher ?? 0), 12)
-  for (let i = 0; i < ships; i++) {
+  // Bis zu 12 Schiffe (anteilig nach Art) kreisen über dem Rücken
+  const fleet: ShipKey[] = []
+  const total = SHIP_KEYS.reduce((a, k) => a + (s.ships[k] ?? 0), 0)
+  if (total > 0) for (const k of SHIP_KEYS) { const n = Math.round(((s.ships[k] ?? 0) / total) * Math.min(12, total)); for (let i = 0; i < n && fleet.length < 12; i++) fleet.push(k) }
+  if (total > 0 && !fleet.length) fleet.push(SHIP_KEYS.find((k) => (s.ships[k] ?? 0) > 0)!)
+  const big: Partial<Record<ShipKey, number>> = { lanze: 1.35, rochen: 1.3, tragwal: 1.6, leviathan: 1.9, frachter: 1.2, spaeher: 0.8 }
+  fleet.forEach((k, i) => {
     const sp = 2600 + i * 190, a = t / sp + i * 1.3
     const x = W * 0.5 + Math.cos(a) * W * (0.3 + (i % 3) * 0.06), y = H * 0.24 + Math.sin(a * 1.3) * H * 0.09
     const dir = -Math.sin(a) >= 0 ? 1 : -1
-    const col = i % 4 === 0 ? '#ffb08a' : '#9fe8ff'
-    const tr = ctx.createLinearGradient(x, y, x - dir * 14, y)
-    tr.addColorStop(0, col); tr.addColorStop(1, 'transparent')
-    ctx.strokeStyle = tr; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x - dir * 14, y); ctx.stroke()
-    ctx.fillStyle = '#fff'; ctx.shadowColor = col; ctx.shadowBlur = 6; ctx.beginPath(); ctx.arc(x, y, 1.4, 0, Math.PI * 2); ctx.fill(); ctx.shadowBlur = 0
-  }
+    const sz = Math.max(4, W / 150) * (big[k] ?? 1)
+    ctx.save(); ctx.translate(x, y); if (dir < 0) ctx.scale(-1, 1)
+    ctx.rotate(Math.cos(a * 1.3) * 0.18)
+    drawTrail(ctx, sz * 3.2, Math.max(1, sz * 0.25), shipTint(k))
+    drawShip(ctx, k, sz, t)
+    ctx.restore()
+  })
 
   // Partikel und Lichtringe
   particles = particles.filter((p) => p.life < p.max)

@@ -226,5 +226,10 @@ h4 { font-family: var(--display); }
 .full { width: 100%; }
 .vs { margin: 2px 0 4px; font-size: 11.5px; color: #ffe39a; }
 .own { font-variant-numeric: tabular-nums; }
+/* Feste Kartengrößen */
+.ulist li { display: flex; flex-direction: column; min-height: 214px; min-width: 0; }
+.ulist li > .row, .ulist li > .full, .ulist li > .req { margin-top: auto; }
+.ulist li .desc { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; line-height: 1.4; height: 2.8em; }
+.ulist li .vs { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 @media (max-width: 760px) { .ulist li .desc, .ulist li p.d { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-size: 12px; } .ulist li { padding: 9px 10px 10px 12px; } }
 </style>

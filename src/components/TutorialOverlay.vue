@@ -3,6 +3,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { tutorial, nextStep, prevStep, stopTutorial } from '../tutorial'
 import type { PlayerState } from '../shared/economy'
+import { mainView, type MainView } from '../view'
 
 const props = defineProps<{ live: PlayerState | null; inHerd: boolean }>()
 
@@ -12,13 +13,15 @@ interface Step {
   target?: string
   task?: string
   done?: () => boolean
+  /** Ansicht, die dieser Schritt braucht */
+  view?: MainView
 }
 
 const steps: Step[] = [
   { title: '🐋 Willkommen, Kommandant!', text: 'Du lenkst einen Sternenkoloss – ein lebendes Wesen, so groß wie ein Mond. Auf seinem Rücken baust du deine Stadt, während er unaufhaltsam durch das System Seraph-7 treibt.' },
-  { title: 'Die Sternenkarte', target: '.wrap > canvas', text: 'Alle Kolosse ziehen auf eigenen Bahnen um die Sonne. Ziehen verschiebt die Karte, Mausrad oder zwei Finger zoomen. Deiner ist gold umrandet.' },
+  { title: 'Die Sternenkarte', view: 'system', target: '.wrap > canvas', text: 'Alle Kolosse ziehen auf eigenen Bahnen um die Sonne. Ziehen verschiebt die Karte, Mausrad oder zwei Finger zoomen. Deiner ist gold umrandet.' },
   { title: 'Deine Rohstoffe', target: '.res', text: 'Erz, Kristall und Plasma fließen ständig – auch wenn du offline bist. Das Lager begrenzt, wie viel du horten kannst.' },
-  { title: 'Dein Koloss', target: '.cview', text: 'Hier siehst du deine Stadt. Jedes Gebäude wächst sichtbar mit seiner Stufe.' },
+  { title: 'Deine Stadt', view: 'stadt', target: '.cityview', text: 'Das ist die Stadt auf dem Rücken deines Kolosses – deine Hauptansicht. Ziehen verschiebt, zwei Finger oder das Mausrad zoomen. Tippe ein Gebäude an, um es auszubauen. Unten wechselst du zwischen Stadt, Sonnensystem und Galaxie.' },
   {
     title: 'Erste Aufgabe: Erzbohrer', target: '.blist li[data-b=erzbohrer]', task: 'Baue den Erzbohrer aus.',
     text: 'Erz ist die Grundlage für fast alles. Klicke auf „Ausbauen“.',
@@ -26,7 +29,7 @@ const steps: Step[] = [
   },
   { title: 'Asteroidengürtel', target: '.sub', text: 'Zieht dein Koloss durch einen Gürtel (braun = Erz, blau = Kristall, pink = Plasma), förderst du dort den dreifachen Ertrag. Die Bahn bestimmt deine Wirtschaft!' },
   { title: '❤ Das Kolossherz', target: '.blist li.heart', text: 'Das Kolossherz ist dein Hauptgebäude. Es bestimmt den Rang deines Kolosses (vom Jungtier bis zum Sternengott), wie hoch andere Gebäude wachsen dürfen und schaltet neue Gebäude frei.' },
-  { title: 'Ziele finden', target: '.wrap > canvas', text: 'Graue Kolosse sind wild und herrenlos – ideale erste Beute. Klicke einen an: Deine Flotte fliegt einen Abfangkurs zum vorausberechneten Treffpunkt.' },
+  { title: 'Ziele finden', view: 'system', target: '.wrap > canvas', text: 'Graue Kolosse sind wild und herrenlos – ideale erste Beute. Klicke einen an: Deine Flotte fliegt einen Abfangkurs zum vorausberechneten Treffpunkt.' },
   { title: '📋 Deine Einweisung', target: '.mt', text: 'Hier stehen deine Missionen. Folge ihnen Schritt für Schritt – jede bringt eine Belohnung. Werft, Flotten, Genom, Herde und Handel schalten sich nach und nach frei und werden dann kurz erklärt. Über ❓ kannst du diese Einführung wiederholen.' },
 ]
 
@@ -43,6 +46,7 @@ function measure() {
 onMounted(() => { measure(); timer = window.setInterval(measure, 300) })
 onBeforeUnmount(() => clearInterval(timer))
 watch(() => tutorial.step, measure)
+watch(() => [tutorial.active, tutorial.step], () => { if (tutorial.active && step.value.view) mainView.value = step.value.view }, { immediate: true })
 
 // Spotlight nur für kleine Elemente; bei der großen Karte genügt die Karte selbst
 const spot = computed(() => {

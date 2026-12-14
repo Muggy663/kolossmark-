@@ -52,7 +52,20 @@ export interface ChangelogEntry { version: string; date: string; items: string[]
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
-    version: '0.32.1', date: '2026-12-18',
+    version: '0.33.0', date: '2026-12-14',
+    items: [
+      '🏙 Neu: Deine Stadt ist jetzt die Startansicht. Ziehe über den Rücken deines Kolosses, zoome mit Mausrad oder zwei Fingern und drehe die Kamera. Jedes Gebäude trägt ein Namensschild mit Stufe und Baufortschritt – antippen öffnet eine Karte mit „Ausbauen“ und passenden Aktionen',
+      '🗼 Leerenturm, Raumdock und Nomaden-Basar stehen jetzt sichtbar in deiner Stadt und lassen sich direkt antippen',
+      '🧭 Unten wechselst du zwischen Stadt, Sonnensystem und Galaxie',
+      '🌌 Neu: die Galaxie-Ansicht „Leerenspirale“. Seraph-7 öffnet die Sternenkarte, Vorrh-12 das Sprungtor, weitere Systeme warten noch im Dunkeln',
+      '✨ 2D-Grafik neu: Schiffe haben eigene Silhouetten je Typ mit Glas-Glanz und Triebwerksglühen, Türme sind jetzt Kristalle, Kuppeln, Nesselfelder und Mörser. Flotten auf der Karte fliegen im Verband',
+      '🏴‍☠️ Das Piraten-Mutterschiff ist während des wöchentlichen Piratenschwarms wieder auf der Karte zu sehen (es fehlte durch einen Fehler)',
+      '🧱 Bau- und Werftkarten haben feste Größen und springen nicht mehr, Zahlen in der oberen Leiste wackeln nicht mehr, wenn Zeiten ablaufen',
+      '📱 Handy: Der Ticker (Ruhmeshalle, nächster Konflikt) sitzt jetzt immer direkt über dem Basisfenster und wandert mit, wenn du es vergrößerst',
+    ],
+  },
+  {
+    version: '0.32.1', date: '2026-12-14',
     items: [
       '🖥 Obere Leiste neu sortiert: Sie passt jetzt auf jeden PC-Bildschirm. Hauptaktionen bleiben in der Leiste, alles Weitere (Ehrentitel, Mentoren, Ton, Hilfe, Abmelden …) steckt im Menü rechts neben deinem Avatar',
       '✨ Feinschliff: neue Knöpfe mit Glas-Optik und Tastatur-Fokus, bündige Eingabefelder im Angriffsfenster, ruhigere Überladen-Warnung, Bau-Unterpunkte ohne Umbruch, breiteres Basisfenster auf großen Bildschirmen, höchstens drei Meldungen gleichzeitig',
@@ -60,7 +73,7 @@ export const CHANGELOG: ChangelogEntry[] = [
     ],
   },
   {
-    version: '0.32.0', date: '2026-12-18',
+    version: '0.32.0', date: '2026-12-14',
     items: [
       '🗼 Neu: der Leerenturm (Knopf oben in der Leiste). Etage für Etage gegen immer stärkere Echo-Flotten – ohne Ende. Jede Etage hat eine eigene Regel (Schwarmflut, Kolossgrab, Bollwerk, Schildsturm …), jede 5. bewacht ein Wächter mit Chronit',
       '🗼 Deine Schiffe kämpfen gegen Spiegelbilder und gehen nicht verloren. Siege kosten nichts, Niederlagen verbrauchen einen von 5 Tagesversuchen. „Sturmlauf“ kämpft bis zu 10 Etagen am Stück',
@@ -69,7 +82,7 @@ export const CHANGELOG: ChangelogEntry[] = [
     ],
   },
   {
-    version: '0.31.0', date: '2026-12-18',
+    version: '0.31.0', date: '2026-12-14',
     items: [
       '🧬 Koloss-Evolution: Dein Koloss verändert sein Aussehen auf der Sternkarte – je nachdem, welchen Genzweig du am weitesten erforschst. Vier Stufen bei 5, 15, 30 und 50 Genstufen',
       '🏛 Ruhmeshalle in der Rangliste: Rekorde und „Erste ihrer Art“ – wer einen Boss als Erster bezwingt oder als Erster wiedergeboren wird, bleibt dort verewigt',
@@ -77,7 +90,7 @@ export const CHANGELOG: ChangelogEntry[] = [
     ],
   },
   {
-    version: '0.30.0', date: '2026-12-17',
+    version: '0.30.0', date: '2026-12-14',
     items: [
       '📲 Als App installieren (Menü ☰): Kolossmark landet auf dem Startbildschirm und startet ohne Browserleiste. Auf dem iPhone: „Teilen → Zum Home-Bildschirm“. Spielbausteine werden zwischengespeichert – der Start ist schneller',
       '🛡 Hinter den Kulissen: tägliche Sicherung aller Spielstände (7 Tage aufbewahrt), Schutz vor Dauerfeuer und eine Kostenbremse, die den Server bei ungewöhnlich vielen Aufrufen bis Mitternacht anhält',
@@ -85,7 +98,7 @@ export const CHANGELOG: ChangelogEntry[] = [
     ],
   },
   {
-    version: '0.29.0', date: '2026-12-17',
+    version: '0.29.0', date: '2026-12-14',
     items: [
       '📱 Handy: Neuer Knopf ⤢ im Basisfenster zieht es fast bildschirmhoch – ideal für lange Listen. Noch einmal tippen macht es wieder klein',
       '🔔 Hinweise auf dem Handy: höchstens zwei gleichzeitig, kompakter und im Glas-Look – die Karte bleibt frei',
@@ -93,7 +106,7 @@ export const CHANGELOG: ChangelogEntry[] = [
     ],
   },
   {
-    version: '0.28.1', date: '2026-12-17',
+    version: '0.28.1', date: '2026-12-14',
     items: [
       '🗂 Bauen in Unterpunkten wie beim Genom: Rohstoffe, Flotte, Forschung & Sinne, Technik. Das Kolossherz steht immer oben, ein Punkt zeigt, wo gerade gebaut wird. Antippen eines Gebäudes in der Stadt springt in den passenden Unterpunkt',
       '🚀 Werft: Schiffe getrennt nach Kampf und Fracht & Späher',
@@ -101,7 +114,7 @@ export const CHANGELOG: ChangelogEntry[] = [
     ],
   },
   {
-    version: '0.28.0', date: '2026-12-17',
+    version: '0.28.0', date: '2026-12-14',
     items: [
       '♻ Trümmerfelder (wie in OGame): Nach Kämpfen treiben 30 % der zerstörten Schiffe 48 Stunden lang als Trümmer am Kampfort. Antippen und mit Frachtlarven einsammeln – wer zuerst kommt, sammelt zuerst',
       '☄ Kometen: Alle 6 Tage zieht 2 Tage lang ein Komet quer durchs System – voll Kristall und Sternensplitter. Alle teilen sich seinen Vorrat',
@@ -111,14 +124,14 @@ export const CHANGELOG: ChangelogEntry[] = [
     ],
   },
   {
-    version: '0.27.1', date: '2026-12-16',
+    version: '0.27.1', date: '2026-12-14',
     items: [
       '🛖 Neues Gebäude Schwarmhangar: Liegeplätze für deine Schiffe (ohne Hangar 300, jede Stufe +55 %). Jäger brauchen 1 Platz, große Schiffe mehr; Schiffe unterwegs und in der Zucht zählen mit. Türme brauchen keinen Platz. Die Belegung steht in der Werft',
       '🚀 Schnellauswahl rechnet jetzt vom Gesamtbestand (daheim + unterwegs): 20 % heißt 20 % deiner ganzen Flotte – gewählt werden höchstens die Schiffe, die daheim sind',
     ],
   },
   {
-    version: '0.27.0', date: '2026-12-16',
+    version: '0.27.0', date: '2026-12-14',
     items: [
       '🌱 Ruhiger Start für neue Kommandanten: Zuerst gibt es nur „Bauen“. Werft, Flotten, Berichte, Genom, Herde und Handel erscheinen nach und nach mit der Einweisung – jeweils mit kurzer Erklärung',
       '🏗 Die Bauliste zeigt nur Gebäude, die bald erreichbar sind; die Warteschlange mit Aufpreis kommt erst nach den ersten Schritten. Die Einführung ist kürzer (9 statt 17 Schritte)',
@@ -127,7 +140,7 @@ export const CHANGELOG: ChangelogEntry[] = [
     ],
   },
   {
-    version: '0.26.0', date: '2026-12-16',
+    version: '0.26.0', date: '2026-12-14',
     items: [
       '🤝 Ruf bei den Fraktionen (Tab Handel): Nomaden, Leerenpiraten und Sternenfahrer merken sich, was du tust. Fünf Stufen von „Fremd“ bis „Legende“',
       '🐪 Nomaden: Handel bringt Ruf, guter Ruf senkt die Gebühr beim Handel aus der Ferne (bis 5 % statt 15 %)',
@@ -136,7 +149,7 @@ export const CHANGELOG: ChangelogEntry[] = [
     ],
   },
   {
-    version: '0.25.0', date: '2026-12-16',
+    version: '0.25.0', date: '2026-12-14',
     items: [
       '⚔ Herdenangriff: Jeder Angriff eines Herdenmitglieds wird im Tab Herde angekündigt. Wer dasselbe Ziel antippt, kann sich mit einem Haken anschließen – bis zu 5 Flotten schlagen gleichzeitig ein und kämpfen als eine Flotte',
       '🏆 Beute nach Laderaum, Schaden an Uralten nach Flottenwert, Zähmungsfortschritt und Statistik für alle Beteiligten. Wer zu langsam wäre, sieht das vor dem Start',
@@ -144,27 +157,27 @@ export const CHANGELOG: ChangelogEntry[] = [
     ],
   },
   {
-    version: '0.24.1', date: '2026-12-15',
+    version: '0.24.1', date: '2026-12-14',
     items: [
       '🚀 Schnellauswahl beim Schiffe-Auswählen: 20 %, 40 %, 60 %, 80 % oder alle Schiffe mit einem Tipp – bei Angriff, Spionage, Verstärkung und Expedition. „0“ leert die Auswahl',
     ],
   },
   {
-    version: '0.24.0', date: '2026-12-15',
+    version: '0.24.0', date: '2026-12-14',
     items: [
       '🏰 Sechster Forschungszweig „Verteidigung“: Bollwerk (+8 % Hülle der Türme je Stufe), Stachelgift (+7 % Angriff der Türme), Wiederaufbau (zerstörte Türme wachsen öfter nach, bis 90 %) und das Meistergen Festung',
       '🧬 Die Zweige im Genom stehen jetzt in zwei Reihen – besser lesbar auf dem Handy',
     ],
   },
   {
-    version: '0.23.0', date: '2026-12-15',
+    version: '0.23.0', date: '2026-12-14',
     items: [
       '✨ 3D-Karte: Das Sprungtor dreht sich mit drei schwebenden Ringen, die Asteroidengürtel funkeln in ihrer Rohstofffarbe und kreisen langsam, die Sonne atmet',
       '🎨 Obere Leiste: Auf mittelgroßen Bildschirmen passt wieder alles hinein (Sprungtor als Symbol, Name nur als Avatar)',
     ],
   },
   {
-    version: '0.22.1', date: '2026-12-15',
+    version: '0.22.1', date: '2026-12-14',
     items: [
       '🎓 Mentor-Belohnungen erst ab Kolossherz 5 und 8 des Schützlings (25 und 50 Chronit) – Zweitkonten lohnen sich nicht. Startgeschenk für Schützlinge 5 Chronit',
       '📡 Sonar zeigt keine Flotten mehr, die gerade hinter dem Sprungtor sind; der Sprung lässt sich nicht mit Chronit überspringen',
@@ -173,7 +186,7 @@ export const CHANGELOG: ChangelogEntry[] = [
     ],
   },
   {
-    version: '0.22.0', date: '2026-12-15',
+    version: '0.22.0', date: '2026-12-14',
     items: [
       '🎓 Mentoren (Menü ☰): Neue Spieler wählen in den ersten 7 Tagen einen erfahrenen Kommandanten (ab Kolossherz 5) und bekommen ein Startgeschenk. Erreicht der Schützling Kolossherz 3, 5 und 8, erhält der Mentor Chronit und Rohstoffe',
       '🔗 Einladungslink: Im Mentoren-Fenster gibt es deinen persönlichen Link – wer darüber startet, hat dich schon als Mentor eingetragen',
@@ -181,7 +194,7 @@ export const CHANGELOG: ChangelogEntry[] = [
     ],
   },
   {
-    version: '0.21.0', date: '2026-12-15',
+    version: '0.21.0', date: '2026-12-14',
     items: [
       '🔥 Torhüter Ul’Vas: der stärkste Uralte wacht in Vorrh-12 (Herden ab Kolossherz 8, Flug durchs Sprungtor). Beute für alle Beteiligten, bis zu 25 Chronit und 3 Urkerne',
       '🏅 Ehrentitel (Menü ☰): 15 Titel für Taten – Jäger der Leere, Piratenschreck, Torgänger, Sternenfahrer … Einen davon trägst du sichtbar neben deinem Namen auf der Karte. Rein kosmetisch',
@@ -189,7 +202,7 @@ export const CHANGELOG: ChangelogEntry[] = [
     ],
   },
   {
-    version: '0.20.0', date: '2026-12-15',
+    version: '0.20.0', date: '2026-12-14',
     items: [
       '🌀 Sprungtor nach Vorrh-12: Am Rand von Seraph-7 kreist ein Tor (oben „Vorrh-12“ oder das Tor auf der Karte antippen). Dein Koloss bleibt daheim bei seiner Herde – nur Flotten springen',
       '🐋 In Vorrh-12 ziehen größere wilde Kolosse (Klasse 4–7): doppelte Abwehr, 2,5-fache Beute. Man kann sie auch zähmen – eine Kolonie dort wird zum Außenposten für Flüge innerhalb von Vorrh-12',
