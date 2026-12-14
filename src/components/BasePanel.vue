@@ -27,7 +27,9 @@ import QueueActions from './QueueActions.vue'
 import { Shield, CloudFog, Hammer, Dna, Rocket, Navigation, ScrollText, Scale, Users, Pickaxe, Gem, Droplets, Warehouse, Heart, FlaskConical, HeartPulse, Egg, Container, Radar, Maximize2, Minimize2, Boxes, Magnet, Atom, RadioTower, ShieldHalf, Grid3x3 } from 'lucide-vue-next'
 import { speedCost, refundShare, isOverloaded, OVERLOAD_DECAY, hasSlot2, SLOT2_COST, SLOT2_HOURS, BUILD_QUEUE_MAX, plannedLevel, queuedCost, buildingRequirements, missingRequirement } from '../shared/economy'
 import TradeTab from './TradeTab.vue'
+import RebirthBox from './RebirthBox.vue'
 import { tabVisible, buildingVisible, newlyVisible, isExpert, TAB_INFO } from '../onboarding'
+import { rebirthMult, evolutionOf, formLabel } from '../shared/evolution'
 import TipBox from './TipBox.vue'
 import { webglOk, notify3dFailed } from '../webgl'
 import { planetsNear, traitOf } from '../shared/planets'
@@ -121,10 +123,11 @@ const range = computed(() => RESONANCE_RANGE + rangeBonus(props.live.genes))
 // Alle ortsabhängigen Faktoren gemeinsam mit der Server-Formel berechnen
 const factors = computed(() => productionFactors(props.colossus, props.belts, props.now, props.allies, range.value, stormResist(props.live.genes)))
 /** Aufholhilfe der ersten Woche. */
+const evo = computed(() => evolutionOf(props.live.genes))
 const boosted = computed(() => (props.live.boostUntil ?? 0) > props.now)
 const prod = computed(() => {
   const p = baseProduction(props.live.buildings)
-  const g = productionMult(props.live.genes) * relicProd(props.live.relics) * (boosted.value ? NEWBIE_BOOST : 1)
+  const g = productionMult(props.live.genes) * relicProd(props.live.relics) * rebirthMult(props.live.rebirths) * (boosted.value ? NEWBIE_BOOST : 1)
   for (const k of RESOURCE_KEYS) p[k] *= factors.value[k] * g * resGeneMult(props.live.genes, k)
   const col = colonyTotal(props.live.colonies)
   for (const k of RESOURCE_KEYS) p[k] += col[k]
@@ -257,7 +260,7 @@ watch(() => UNIT_KEYS.map(unitCount), (now, old) => {
       <div>
         <h2>{{ colossus.name }}</h2>
         <div class="rank" :title="tier.next ? `Nächster Rang: ${tier.next.name} (Kolossherz ${tier.next.level})` : 'Höchster Rang'">
-          {{ tier.icon }} {{ tier.name }} · Kolossherz {{ live.buildings.nervenzentrum }}
+          {{ tier.icon }} {{ tier.name }} · Kolossherz {{ live.buildings.nervenzentrum }}<template v-if="evo.stage"> · {{ formLabel(evo.form, evo.stage) }}</template><template v-if="live.rebirths"> · 🔥×{{ live.rebirths }}</template>
           <span v-if="tier.next" class="rankbar"><i :style="{ width: tierProgress * 100 + '%' }" /></span>
         </div>
       </div>
@@ -388,6 +391,7 @@ watch(() => UNIT_KEYS.map(unitCount), (now, old) => {
           <button v-else disabled>{{ (live.buildQueue?.length ?? 0) >= BUILD_QUEUE_MAX ? 'Warteschlange voll' : '🔒 Grenze erreicht' }}</button>
         </li>
       </ul>
+      <RebirthBox v-if="live.buildings.nervenzentrum >= 12 || live.rebirths" :live="live" />
       <p v-if="hiddenBuildings" class="colhint more">✨ {{ hiddenBuildings }} weitere Gebäude schalten sich mit höherem Kolossherz frei.</p>
       <template v-if="isExpert(live) || live.buildings.nervenzentrum >= 2 || live.colonies?.length">
       <h4 class="colh">🐋 Kolonien <span>{{ live.colonies?.length ?? 0 }}/{{ colonySlots(live.buildings.nervenzentrum) }}</span></h4>

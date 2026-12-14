@@ -51,6 +51,7 @@ export * from './minigame'
 export * from './colonies'
 export * from './sternenruf'
 export * from './mentor'
+export * from './fame'
 import { rufBump, rufUnbump, rufRef } from './sternenruf'
 import { weekId } from '../../src/shared/sternenruf'
 export * from './market'
@@ -111,6 +112,8 @@ interface FleetDoc {
 }
 
 import { COLONY_LAUNCH_LEVEL } from '../../src/shared/colonies'
+import { evolutionOf } from '../../src/shared/evolution'
+import { fameFirst } from './fame'
 import { cometAt, cometPos, planToField, harvest, debrisOf, fieldValue, COMET_POOL, DEBRIS_MIN, DEBRIS_MS, type FieldDoc } from '../../src/shared/fields'
 import { REP, pirateCooldownMult, type Reputation } from '../../src/shared/factions'
 const NAME_RE = /^[A-Za-z0-9ÄÖÜäöüß _-]{3,20}$/
@@ -316,6 +319,9 @@ export const research = onCall(async (req) => {
     const r = startResearch(state, gene, now)
     if (typeof r === 'string') throw new HttpsError('failed-precondition', RESEARCH_ERRORS[r])
     if (GENES[gene].branch === 'technik') r.rep = { ...(r.rep ?? {}), sternenfahrer: (r.rep?.sternenfahrer ?? 0) + REP.techGene }
+    // Gestalt des Kolosses (für alle sichtbar auf der Karte)
+    const evo = evolutionOf({ ...r.genes, [gene]: (r.genes[gene] ?? 0) + 1 })
+    tx.update(colossusRef(uid), { form: evo.form, formStage: evo.stage })
     tx.update(playerRef(uid), { ...(written = stateFields(r)), daily: bumpDaily(doc.daily, now, 'research') })
   })
   return { ok: true, state: written }
@@ -783,8 +789,9 @@ async function resolveExpedition(tx: Transaction, ref: FirebaseFirestore.Documen
 /** Löst ein fälliges Flottenereignis auf (Kampf, Spionage, Expedition oder Rückkehr). Idempotent. */
 async function processFleet(fleetId: string) {
   let mine: Push[] = []
+  let fameEvents: { key: string; text: string }[] = []
   await db.runTransaction(async (tx) => {
-    mine = []
+    mine = []; fameEvents = []
     const now = Date.now()
     const fSnap = await tx.get(fleets.doc(fleetId))
     if (!fSnap.exists) return
@@ -883,6 +890,7 @@ async function processFleet(fleetId: string) {
           }
           if (f.ownerHerd) tx.update(herdRef(f.ownerHerd), { bossKills: FieldValue.increment(1) })
           tickerAdd(tx, `🔥 ${bdef.colossus.name} ist gefallen! Letzter Schlag: ${f.ownerName}`, f.arriveAt)
+          fameEvents.push({ key: `boss-${bid}-g${boss.generation}`, text: `🔥 Erstbezwinger von ${bdef.colossus.name} (Stufe ${boss.generation + 1}): ${Object.keys(damage).map((u) => names[u]).join(', ')}` })
           bossNote = { ...bossNote, killed: true, reward: pot, share: (damage[f.owner] ?? 0) / total }
         }
         tx.set(bossRefOf(bid), next)
@@ -1088,6 +1096,7 @@ async function processFleet(fleetId: string) {
     if (f.targetKind === 'player') mine.push({ uid: f.target, title: won ? '💥 Dein Koloss wurde angegriffen' : '🛡 Angriff abgewehrt!', body: `Angreifer: ${f.ownerName}`, tag: 'report' })
   })
   await sendPushes(mine)
+  for (const e of fameEvents) await fameFirst(e.key, e.text)
 }
 
 async function processDue(query: FirebaseFirestore.Query) {

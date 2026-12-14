@@ -52,6 +52,14 @@ export interface ChangelogEntry { version: string; date: string; items: string[]
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.31.0', date: '2026-12-18',
+    items: [
+      '🧬 Koloss-Evolution: Dein Koloss verändert sein Aussehen auf der Sternkarte – je nachdem, welchen Genzweig du am weitesten erforschst. Vier Stufen bei 5, 15, 30 und 50 Genstufen',
+      '🏛 Ruhmeshalle in der Rangliste: Rekorde und „Erste ihrer Art“ – wer einen Boss als Erster bezwingt oder als Erster wiedergeboren wird, bleibt dort verewigt',
+      '🔥 Wiedergeburt ab Kolossherz 15: Neu schlüpfen mit +10 % Produktion je Wiedergeburt (bis +50 %) und 100 Chronit. Waren, Relikte, Ruf, Chronit und Kolonien bleiben. Neuer Titel „Phönix der Leere“',
+    ],
+  },
+  {
     version: '0.30.0', date: '2026-12-17',
     items: [
       '📲 Als App installieren (Menü ☰): Kolossmark landet auf dem Startbildschirm und startet ohne Browserleiste. Auf dem iPhone: „Teilen → Zum Home-Bildschirm“. Spielbausteine werden zwischengespeichert – der Start ist schneller',

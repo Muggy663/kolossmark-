@@ -21,6 +21,7 @@ export const TITLES: TitleDef[] = [
   { id: 'spaeher', name: 'Schattenauge', desc: '50 Spionageflüge', progress: (c) => n(c.stats.scouts, 50) },
   { id: 'entdecker', name: 'Leerenwanderer', desc: '30 Expeditionen abgeschlossen', progress: (c) => n(c.stats.expeditions, 30) },
   { id: 'beschuetzer', name: 'Schild der Herde', desc: '20-mal Verbündete verstärkt', progress: (c) => n(c.stats.defends, 20) },
+  { id: 'phoenix', name: 'Phönix der Leere', desc: 'Einmal wiedergeboren', progress: (c) => n(c.stats.rebirths, 1) },
   { id: 'kriegsherr', name: 'Kriegsherr', desc: '25 Kommandanten besiegt', progress: (c) => n(c.stats.pvpWon, 25) },
 ]
 export const TITLE_BY_ID = new Map(TITLES.map((t) => [t.id, t]))

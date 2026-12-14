@@ -9,7 +9,14 @@ import { fmt } from '../format'
 const props = defineProps<{ myId: string; myHerdId: string | null }>()
 const emit = defineEmits<{ close: [] }>()
 
-const tab = ref<'players' | 'herds'>('players')
+const tab = ref<'players' | 'herds' | 'fame'>('players')
+// Ruhmeshalle: Erstleistungen
+const fame = ref<{ text: string; at: number }[]>([])
+const unsubFame = onSnapshot(doc(db, 'world', WORLD_ID, 'meta', 'fame'), (s) => { fame.value = Object.values((s.data()?.firsts ?? {}) as Record<string, { text: string; at: number }>).sort((a, b) => a.at - b.at) })
+onBeforeUnmount(() => unsubFame())
+const day = (t: number) => new Date(t).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric' })
+/** Rekorde aus der Rangliste. */
+const best = (key: 'raids' | 'army' | 'genes' | 'build') => data.value?.players.slice().sort((a, b) => b[key] - a[key])[0] ?? null
 const data = ref<Rankings | null>(null)
 const unsub = onSnapshot(doc(db, 'world', WORLD_ID, 'meta', 'rankings'), (s) => { data.value = s.exists() ? (s.data() as Rankings) : null })
 onBeforeUnmount(() => unsub())
@@ -27,8 +34,21 @@ const myRank = () => (data.value?.players.findIndex((p) => p.uid === props.myId)
       <nav class="tabs">
         <button :class="{ on: tab === 'players' }" @click="tab = 'players'">Kommandanten</button>
         <button :class="{ on: tab === 'herds' }" @click="tab = 'herds'">Herden</button>
+        <button :class="{ on: tab === 'fame' }" @click="tab = 'fame'">🏛 Ruhmeshalle</button>
       </nav>
-      <p v-if="!data" class="empty">Die erste Wertung wird gerade berechnet (alle 15 Minuten).</p>
+      <section v-if="tab === 'fame'" class="fame">
+        <h3>Rekorde</h3>
+        <ul v-if="data" class="recs">
+          <li v-if="best('raids')">⚔ Meiste Raubzüge: <b>{{ best('raids')!.name }}</b> ({{ fmt(best('raids')!.raids) }})</li>
+          <li v-if="best('army')">🚀 Größte Armee: <b>{{ best('army')!.name }}</b> ({{ fmt(best('army')!.army) }})</li>
+          <li v-if="best('genes')">🧬 Weitestes Genom: <b>{{ best('genes')!.name }}</b> ({{ fmt(best('genes')!.genes) }})</li>
+          <li v-if="best('build')">🏗 Größte Stadt: <b>{{ best('build')!.name }}</b> ({{ fmt(best('build')!.build) }})</li>
+        </ul>
+        <h3>Erstleistungen</h3>
+        <p v-if="!fame.length" class="empty">Noch keine Einträge – wer ist der Erste?</p>
+        <ul v-else class="firsts"><li v-for="f in fame" :key="f.at + f.text"><span>{{ day(f.at) }}</span> {{ f.text }}</li></ul>
+      </section>
+      <p v-else-if="!data" class="empty">Die erste Wertung wird gerade berechnet (alle 15 Minuten).</p>
       <template v-else>
         <p class="meta">Stand {{ time(data.updatedAt) }} · Punkte = investierte Rohstoffe in Tausend<template v-if="tab === 'players' && myRank()"> · Dein Platz: <strong>{{ myRank() }}</strong></template></p>
         <table v-if="tab === 'players'">
@@ -73,6 +93,10 @@ td small { display: block; opacity: 0.55; font-size: 11px; }
 tr.top td { background: rgba(255,215,106,0.05); }
 tr.me td { background: rgba(125,255,176,0.12); }
 .tag { color: #7dffb0; }
+.fame h3 { margin: 10px 0 4px; color: #ffd76a; font-size: 14px; }
+.recs, .firsts { list-style: none; margin: 0; padding: 0; display: grid; gap: 5px; }
+.recs li, .firsts li { padding: 6px 9px; border-radius: 10px; background: rgba(255,215,106,0.06); border: 1px solid rgba(255,215,106,0.18); }
+.firsts span { color: var(--muted); font-size: 11px; margin-right: 6px; }
 .sc { font-weight: 700; color: #ffd76a; }
 @media (max-width: 600px) { th:nth-child(3), td:nth-child(3), th:nth-child(4), td:nth-child(4), th:nth-child(5), td:nth-child(5) { display: none; } }
 </style>

@@ -14,6 +14,7 @@ export interface PlayerStats {
   swarmWins: number
   /** Siege über wilde Kolosse in Vorrh-12. */
   vorrhRaids?: number
+  rebirths?: number
 }
 export const emptyStats = (): PlayerStats => ({
   raidsWon: 0, pvpWon: 0, bossHits: 0, battles: 0, scouts: 0, expeditions: 0, trades: 0, piratesRepelled: 0, donated: 0, defends: 0, swarmWins: 0,

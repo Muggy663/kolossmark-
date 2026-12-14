@@ -12,6 +12,7 @@ import { relicProd, relicBuild, relicBreed } from './relics'
 import { emptyGoods, type Goods } from './frontier'
 import { CLOAK_PRODUCTION } from './protection'
 import { sternResearchMult, type Reputation } from './factions'
+import { rebirthMult } from './evolution'
 import {
   UNITS, MAX_ORDER, MAX_ORDERS, unitTime, emptyShips, emptyDefense, SHIP_KEYS,
   type Ships, type Defense, type UnitKey, type UnitOrder, type ShipKey, type DefenseKey,
@@ -145,6 +146,8 @@ export interface PlayerState {
   cloakedSince?: number | null
   /** Aufholhilfe für Neulinge: erhöhte Produktion bis zu diesem Zeitpunkt. */
   boostUntil?: number
+  /** Anzahl Wiedergeburten (dauerhafter Produktionsbonus). */
+  rebirths?: number
   lastUpdate: number
 }
 
@@ -197,6 +200,7 @@ export function cloneState(s: PlayerState): PlayerState {
     chronit: s.chronit ?? START_CHRONIT,
     cloakedSince: s.cloakedSince ?? null,
     boostUntil: s.boostUntil ?? 0,
+    rebirths: s.rebirths ?? 0,
     lastUpdate: s.lastUpdate,
   }
 }
@@ -288,7 +292,7 @@ export function produce(
 ): Resources {
   const base = baseProduction(state.buildings)
   const genes = state.genes ?? emptyGenes()
-  const gene = productionMult(genes) * relicProd(state.relics) * (state.cloakedSince ? CLOAK_PRODUCTION : 1)
+  const gene = productionMult(genes) * relicProd(state.relics) * rebirthMult(state.rebirths) * (state.cloakedSince ? CLOAK_PRODUCTION : 1)
   const range = RESONANCE_RANGE + rangeBonus(genes)
   const resist = stormResist(genes)
   const gained: Resources = { erz: 0, kristall: 0, plasma: 0 }

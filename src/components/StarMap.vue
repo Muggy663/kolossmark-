@@ -245,6 +245,13 @@ function drawColossus(ctx: CanvasRenderingContext2D, c: Colossus, t: number, w: 
       }
     }
   }
+  // Koloss-Evolution: Gestalt nach dem stärksten Forschungszweig (Stufe I–IV)
+  if (c.form && c.form !== 'jung' && c.formStage) drawForm(ctx, c.form, c.formStage, L, W, size, tnow, c.hue)
+  // Wiedergeboren: feiner Feuerkranz
+  if (c.rebirths) {
+    ctx.strokeStyle = `rgba(255,150,60,${0.35 + 0.25 * Math.sin(tnow / 400)})`; ctx.lineWidth = 1.2
+    ctx.beginPath(); ctx.ellipse(0, 0, L * 1.25, W * 2.2, 0, 0, Math.PI * 2); ctx.stroke()
+  }
   }
   ctx.restore()
 
@@ -269,7 +276,7 @@ function drawColossus(ctx: CanvasRenderingContext2D, c: Colossus, t: number, w: 
     if (isSwarm) { ctx.fillStyle = '#ff7ae0'; ctx.font = 'bold 12px Inter, system-ui' }
     const tm = props.tamed?.[c.id]
     if (tm) { ctx.fillStyle = tm.tamedBy === props.myId ? '#7dffb0' : '#c9b6ff' }
-    const label = c.owner ? `${tag}${c.name} · ${c.owner}${c.title ? ` · ${c.title.slice(0, 22)}` : ''}` : isBoss ? `🔥 ${c.name}` : isSwarm ? `☠ ${c.name}` : tm ? `🐋 ${c.name} · Kolonie von ${tm.tamedName}` : c.name
+    const label = c.owner ? `${tag}${c.name} · ${c.owner}${c.title ? ` · ${c.title.slice(0, 22)}` : ''}${c.rebirths ? ` · 🔥${c.rebirths}` : ''}` : isBoss ? `🔥 ${c.name}` : isSwarm ? `☠ ${c.name}` : tm ? `🐋 ${c.name} · Kolonie von ${tm.tamedName}` : c.name
     const ly = s.y - L * 1.45 - 6
     // Spieler-Kolosse bekommen eine Glas-Plakette
     if (c.owner || isBoss || isSwarm || tm) {
@@ -305,6 +312,55 @@ function drawFog(ctx: CanvasRenderingContext2D, p: Vec, w: number, h: number, si
   }
 }
 
+/** Gestalt-Schmuck in Körperkoordinaten (x = Länge, y = Breite). */
+function drawForm(ctx: CanvasRenderingContext2D, form: string, stage: number, L: number, W: number, size: number, t: number, hue: number) {
+  const k = 0.6 + stage * 0.2
+  ctx.save()
+  switch (form) {
+    case 'kampf': { // Dornen entlang der Flanken
+      ctx.fillStyle = `hsla(${hue},50%,75%,0.85)`
+      const n = 2 + stage
+      for (let i = 0; i < n; i++) for (const sd of [-1, 1]) {
+        const x = L * 0.45 - i * (L * 0.9 / n)
+        ctx.beginPath(); ctx.moveTo(x - L * 0.06, sd * W * 0.85); ctx.lineTo(x, sd * W * (1.15 + 0.35 * k)); ctx.lineTo(x + L * 0.06, sd * W * 0.85); ctx.closePath(); ctx.fill()
+      }
+      break
+    }
+    case 'navigation': { // Sonnensegel
+      ctx.fillStyle = 'rgba(190,230,255,0.18)'; ctx.strokeStyle = 'rgba(190,230,255,0.6)'; ctx.lineWidth = 0.8
+      for (const sd of [-1, 1]) {
+        ctx.beginPath(); ctx.moveTo(L * 0.3, sd * W * 0.6); ctx.quadraticCurveTo(-L * 0.1, sd * W * (2.6 * k), -L * 0.6, sd * W * 0.7); ctx.closePath(); ctx.fill(); ctx.stroke()
+      }
+      break
+    }
+    case 'bergbau': { // Steinplatten
+      ctx.fillStyle = 'rgba(150,115,80,0.8)'; ctx.strokeStyle = 'rgba(255,190,120,0.5)'; ctx.lineWidth = 0.6
+      for (let i = 0; i < 2 + stage; i++) { const x = L * 0.35 - i * L * 0.25; ctx.beginPath(); ctx.ellipse(x, -W * 0.2, L * 0.09 * k, W * 0.35, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke() }
+      break
+    }
+    case 'wirtschaft': { // leuchtender Brutbauch
+      for (let i = 0; i < 3 + stage; i++) {
+        const x = L * 0.4 - i * L * 0.2, p = 0.5 + 0.5 * Math.sin(t / 600 + i)
+        ctx.fillStyle = `rgba(255,220,140,${0.4 + p * 0.5})`; ctx.beginPath(); ctx.arc(x, W * 0.45, Math.max(0.8, size * 0.12 * k), 0, Math.PI * 2); ctx.fill()
+      }
+      break
+    }
+    case 'technik': { // Schaltkreise
+      ctx.strokeStyle = `rgba(120,220,255,${0.5 + 0.3 * Math.sin(t / 500)})`; ctx.lineWidth = Math.max(0.6, size * 0.06)
+      ctx.beginPath(); ctx.moveTo(L * 0.6, 0); ctx.lineTo(L * 0.2, 0); ctx.lineTo(L * 0.05, -W * 0.4); ctx.lineTo(-L * 0.4, -W * 0.4)
+      if (stage >= 2) { ctx.moveTo(L * 0.2, 0); ctx.lineTo(L * 0.05, W * 0.4); ctx.lineTo(-L * 0.5, W * 0.4) }
+      ctx.stroke()
+      break
+    }
+    case 'verteidigung': { // Schildpanzer
+      ctx.strokeStyle = `rgba(160,180,255,${0.35 + 0.15 * stage})`; ctx.lineWidth = 0.8 + stage * 0.3
+      ctx.beginPath(); ctx.ellipse(0, 0, L * 0.95, W * 1.35, 0, -Math.PI * 0.85, -Math.PI * 0.15); ctx.stroke()
+      ctx.beginPath(); ctx.ellipse(0, 0, L * 0.95, W * 1.35, 0, Math.PI * 0.15, Math.PI * 0.85); ctx.stroke()
+      break
+    }
+  }
+  ctx.restore()
+}
 /** Trümmerfelder glitzern, der Komet zieht einen Schweif von der Sonne weg. */
 function drawFields(ctx: CanvasRenderingContext2D, t: number, w: number, h: number) {
   for (const fl of mapFields.value) {

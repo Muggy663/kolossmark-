@@ -106,6 +106,7 @@ export const api = {
   adminConfig: fn<{ maintenance?: boolean; dailyCallLimit?: number; releaseBrake?: boolean }, { ok: true }>('adminConfig'),
   adminGrant: fn<{ name: string; erz: number; kristall: number; plasma: number; chronit: number; reason?: string }, { ok: true }>('adminGrant'),
   adminTicker: fn<{ text: string }, { ok: true }>('adminTicker'),
+  rebirth: fn<{ confirm: string }, { ok: true; rebirths: number }>('rebirth'),
   setMentor: fn<{ name: string }, { ok: true }>('setMentor'),
   claimMentor: fn<void, { ok: true; chronit: number; res: number }>('claimMentor'),
   setTitle: fn<{ id: string }, { ok: true }>('setTitle'),

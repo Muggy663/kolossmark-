@@ -902,5 +902,21 @@ await rejects(call('challengePirates'), 'zweite Herausforderung abgelehnt', 'sam
 await adb.doc(`players/${uidA}`).update({ queue: null, buildQueue: [], 'buildings.werft': 3, 'buildings.genlabor': 0, 'buildings.heilnest': 0, 'buildings.nervenzentrum': 5, res: { erz: 90000, kristall: 90000, plasma: 30000 }, lastUpdate: Date.now() })
 await rejects(call('build', { building: 'heilnest' }), 'Heilnest braucht ein Genlabor', 'Genlabor')
 
+// Koloss-Evolution und Wiedergeburt (zum Schluss – setzt A zurück)
+await adb.doc(`players/${uidA}`).update({ 'buildings.genlabor': 5, 'genes.panzerhaut': 6, 'res.erz': 1e6, 'res.kristall': 1e6, 'res.plasma': 1e6, research: null, research2: null, lastUpdate: Date.now() })
+await call('research', { gene: 'klingenkiefer' })
+const colEvo = (await adb.doc(`world/seraph7/colossi/${uidA}`).get()).data()
+ok(colEvo.form === 'kampf' && colEvo.formStage >= 1, `Gestalt sichtbar: ${colEvo.form} ${colEvo.formStage}`)
+for (const d of (await adb.collection('fleets').where('owner', '==', uidA).get()).docs) await d.ref.delete()
+await rejects(call('rebirth', { confirm: 'NEU SCHLÜPFEN' }), 'Wiedergeburt erst ab Kolossherz 15', 'Kolossherz 15')
+const chRb = (await adb.doc(`players/${uidA}`).get()).data().chronit
+await adb.doc(`players/${uidA}`).update({ 'buildings.nervenzentrum': 15 })
+await rejects(call('rebirth', { confirm: 'ja' }), 'Wiedergeburt braucht Bestätigung', 'bestätige')
+const rbirth = await call('rebirth', { confirm: 'NEU SCHLÜPFEN' })
+const pRb = (await adb.doc(`players/${uidA}`).get()).data()
+ok(rbirth.data.rebirths === 1 && pRb.buildings.nervenzentrum === 1 && pRb.rebirths === 1 && pRb.chronit >= chRb + 100, 'Wiedergeburt: neu geschlüpft, Chronit behalten, Bonus gespeichert')
+const fameDoc = (await adb.doc('world/seraph7/meta/fame').get()).data()
+ok(!!fameDoc?.firsts?.['rebirth-1'], 'Ruhmeshalle: erste Wiedergeburt eingetragen')
+
 console.log(failed ? `\n${failed} Test(s) fehlgeschlagen` : '\nAlle E2E-Tests bestanden')
 process.exit(failed ? 1 : 0)

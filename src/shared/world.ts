@@ -46,6 +46,10 @@ export interface Colossus {
   cloakedSince?: number | null
   /** Getragener Ehrentitel (kosmetisch). */
   title?: string | null
+  /** Gestalt (Koloss-Evolution) und Stufe I–IV. */
+  form?: string
+  formStage?: number
+  rebirths?: number
 }
 
 export const HOUR = 3_600_000
