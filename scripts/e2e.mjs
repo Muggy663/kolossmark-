@@ -412,6 +412,14 @@ if (withMsg) {
   await call('adminDeleteMessage', { herdId: withMsg.id, msgId: withMsg.messages[0].id })
   ok(true, 'Admin löscht Chatnachricht')
 }
+// Betrieb: Nutzungszahlen, Entschädigung, Ticker
+const usg = await call('adminUsage')
+ok(Array.isArray(usg.data.days) && usg.data.config.dailyCallLimit >= 1000, `Nutzungszahlen lesbar (${usg.data.days[0]?.total ?? 0} Aufrufe heute)`)
+const chA0 = (await adb.doc(`players/${uidA}`).get()).data().chronit
+await call('adminGrant', { name: `Nova${rnd}`, erz: 100, kristall: 0, plasma: 0, chronit: 5, reason: 'Test' })
+ok((await adb.doc(`players/${uidA}`).get()).data().chronit === chA0 + 5, 'Admin entschädigt einen Spieler')
+await call('adminTicker', { text: 'Testmeldung' })
+ok((await adb.collection('world/seraph7/ticker').where('text', '==', '📣 Testmeldung').get()).size === 1, 'Admin-Meldung im Ticker')
 const rr = await call('refreshRankings')
 const rank = (await getDoc(doc(db, 'world', 'seraph7', 'meta', 'rankings'))).data()
 ok(rr.data.players >= 2 && rank.players[0].score >= rank.players[1].score && rank.herds.length >= 1,

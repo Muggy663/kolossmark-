@@ -1,6 +1,6 @@
 // Gemeinsame Helfer für alle Cloud Functions.
 import { initializeApp, getApps } from 'firebase-admin/app'
-import { getFirestore, type Transaction } from 'firebase-admin/firestore'
+import { getFirestore, FieldValue, type Transaction } from 'firebase-admin/firestore'
 import { HttpsError, type CallableRequest } from 'firebase-functions/v2/https'
 import { generateSystem, WORLD_ID, WORLD_SEED, type Colossus } from '../../src/shared/world'
 import { resolve, type PlayerState } from '../../src/shared/economy'
@@ -36,9 +36,55 @@ export function checkSession(doc: PlayerDoc, req: CallableRequest) {
   }
 }
 
+// ───────── Betrieb: Nutzungszahlen, Kostenbremse, Wartung ─────────
+/** Admins (Google-Konto des Betreibers). */
+export const ADMIN_EMAILS = ['rwkleiterksve@gmail.com', 'marcel.buenger@gmx.de', 'admin@kolossmark.test']
+const isAdminToken = (req: CallableRequest) => ADMIN_EMAILS.includes(String(req.auth?.token.email ?? '').toLowerCase())
+export const usageDay = (t = Date.now()) => new Date(t + 3_600_000).toISOString().slice(0, 10)
+export const usageRef = (day: string) => worldRef.collection('meta').doc('usage').collection('days').doc(day)
+export const configRef = worldRef.collection('meta').doc('config')
+export interface OpsConfig { maintenance?: boolean; dailyCallLimit?: number; brakeDay?: string | null }
+let config: OpsConfig = {}
+let configAt = 0
+function refreshConfig() {
+  if (Date.now() - configAt < 60_000) return
+  configAt = Date.now()
+  void configRef.get().then((s) => { config = (s.data() as OpsConfig | undefined) ?? {} }).catch(() => {})
+}
+// Aufrufe je Funktion sammeln und gebündelt schreiben (alle 25 Aufrufe oder 60 s) – kostet kaum Schreibzugriffe
+const buf = new Map<string, number>()
+const seen = new Set<string>()
+let bufCount = 0, lastFlush = Date.now()
+function track(uid: string) {
+  const fn = process.env.K_SERVICE ?? process.env.FUNCTION_TARGET ?? 'lokal'
+  buf.set(fn, (buf.get(fn) ?? 0) + 1); bufCount++
+  const fresh = !seen.has(uid); if (fresh) seen.add(uid)
+  if (bufCount < 25 && Date.now() - lastFlush < 60_000 && !fresh) return
+  const calls: Record<string, FieldValue> = {}
+  for (const [k, n] of buf) calls[k] = FieldValue.increment(n)
+  const total = bufCount
+  buf.clear(); bufCount = 0; lastFlush = Date.now()
+  void usageRef(usageDay()).set({ calls, total: FieldValue.increment(total), ...(fresh ? { users: { [uid]: true } } : {}) }, { merge: true }).catch(() => {})
+}
+// Schutz vor Dauerfeuer: höchstens 40 Aufrufe in 10 Sekunden je Spieler und Instanz
+const rate = new Map<string, number[]>()
+function rateLimit(uid: string) {
+  const now = Date.now(), list = (rate.get(uid) ?? []).filter((t) => now - t < 10_000)
+  list.push(now); rate.set(uid, list)
+  if (process.env.FUNCTIONS_EMULATOR === 'true') return   // Tests feuern absichtlich schnell
+  if (list.length > 40) throw new HttpsError('resource-exhausted', 'Etwas langsamer, Kommandant – zu viele Aktionen auf einmal.')
+}
 export function requireAuth(req: CallableRequest): string {
   if (!req.auth) throw new HttpsError('unauthenticated', 'Bitte zuerst anmelden.')
-  return req.auth.uid
+  const uid = req.auth.uid
+  refreshConfig()
+  if (!isAdminToken(req)) {
+    if (config.maintenance) throw new HttpsError('unavailable', 'Kolossmark wird gerade gewartet. Gleich geht es weiter!')
+    if (config.brakeDay && config.brakeDay === usageDay()) throw new HttpsError('unavailable', 'Die Tagesgrenze des Servers ist erreicht (Kostenbremse). Morgen geht es weiter – danke für dein Verständnis!')
+    rateLimit(uid)
+  }
+  track(uid)
+  return uid
 }
 
 export function stateFields(s: PlayerState) {

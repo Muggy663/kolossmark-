@@ -52,6 +52,14 @@ export interface ChangelogEntry { version: string; date: string; items: string[]
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.30.0', date: '2026-12-17',
+    items: [
+      '📲 Als App installieren (Menü ☰): Kolossmark landet auf dem Startbildschirm und startet ohne Browserleiste. Auf dem iPhone: „Teilen → Zum Home-Bildschirm“. Spielbausteine werden zwischengespeichert – der Start ist schneller',
+      '🛡 Hinter den Kulissen: tägliche Sicherung aller Spielstände (7 Tage aufbewahrt), Schutz vor Dauerfeuer und eine Kostenbremse, die den Server bei ungewöhnlich vielen Aufrufen bis Mitternacht anhält',
+      '🛠 Admin-Werkzeuge: Nutzungszahlen der letzten 14 Tage, Wartungsmodus, Tagesgrenze, Spieler entschädigen und Meldungen im Ticker',
+    ],
+  },
+  {
     version: '0.29.0', date: '2026-12-17',
     items: [
       '📱 Handy: Neuer Knopf ⤢ im Basisfenster zieht es fast bildschirmhoch – ideal für lange Listen. Noch einmal tippen macht es wieder klein',

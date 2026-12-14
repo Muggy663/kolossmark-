@@ -9,7 +9,7 @@ import { APP_VERSION } from './version'
 import CommunityModal from './components/CommunityModal.vue'
 import ToastHost from './components/ToastHost.vue'
 import { toast } from './toast'
-import { LayoutGrid, GraduationCap, Award, Orbit, Building2, Siren, MessageSquareHeart, Trophy, Volume2, VolumeX, Music, ShieldCheck, MailCheck, CircleHelp, LogOut, Bell, BellOff, Menu, Sparkles } from 'lucide-vue-next'
+import { Download, LayoutGrid, GraduationCap, Award, Orbit, Building2, Siren, MessageSquareHeart, Trophy, Volume2, VolumeX, Music, ShieldCheck, MailCheck, CircleHelp, LogOut, Bell, BellOff, Menu, Sparkles } from 'lucide-vue-next'
 import { notifyOn, enableNotifications, disableNotifications, registerSW, scheduleUpcoming, localNotify, type Upcoming } from './notify'
 import { BUILDINGS } from './shared/economy'
 import { GENES } from './shared/genome'
@@ -36,6 +36,7 @@ import { setAwayFrom, herdProjects } from './away'
 import { swarmWins, type SwarmProgress } from './shared/swarm'
 import StarMap from './components/StarMap.vue'
 import VorrhMap from './components/VorrhMap.vue'
+import { canInstall, installed, isIos, installApp } from './pwa'
 import HarvestPanel, { type MapField } from './components/HarvestPanel.vue'
 import TickerBar from './components/TickerBar.vue'
 import { isExpert, expertFlag, setExpert } from './onboarding'
@@ -105,6 +106,10 @@ const now = ref(gameNow())
 const community = ref(false)
 const ranking = ref(false)
 const titlesOpen = ref(false)
+async function doInstall() {
+  if (isIos) { toast('📲 Auf dem iPhone installieren', 'Unten auf „Teilen“ tippen, dann „Zum Home-Bildschirm“. Danach startet Kolossmark wie eine App.', 'info', 9000); return }
+  if (await installApp()) toast('📲 Installiert', 'Kolossmark liegt jetzt auf deinem Startbildschirm.', 'success', 4000)
+}
 const tutDone = computed(() => (player.value?.quests ?? []).includes('e10'))
 const mentorOpen = ref(false)
 const moreOpen = ref(false)
@@ -386,6 +391,7 @@ onBeforeUnmount(() => { stopAuth(); stopListeners(); unsubHerd(); unsubRaids(); 
         <button v-if="soundOn" :class="['tb', { amb: ambientOn }]" title="Klangteppich: Gesang der Kolosse" @click="setAmbient(!ambientOn)"><Music :size="16" /><span class="mlbl">Musik {{ ambientOn ? 'an' : 'aus' }}</span></button>
         <button v-if="isAdmin" class="tb adminbtn" title="Admin" @click="adminOpen = true"><ShieldCheck :size="16" /><span class="mlbl">Admin</span></button>
         <button v-else-if="needsVerify" class="tb adminbtn" title="Für Admin-Zugang E-Mail bestätigen" @click="verifyEmail"><MailCheck :size="16" /><span class="lbl mshow">E-Mail bestätigen</span></button>
+        <button v-if="!installed && (canInstall || isIos)" class="tb" title="Als App installieren" @click="doInstall"><Download :size="16" /><span class="mlbl">Als App installieren</span></button>
         <button class="tb" title="Einführung" @click="showBase = true; startTutorial()"><CircleHelp :size="16" /><span class="mlbl">Einführung &amp; Hilfe</span></button>
         <span class="badge" title="Alpha-Version" @click="community = true">α {{ APP_VERSION }}</span>
         <button class="tb" title="Abmelden" @click="signOut(auth)"><LogOut :size="16" /><span class="mlbl">Abmelden</span></button>

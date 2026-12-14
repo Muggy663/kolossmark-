@@ -1,8 +1,20 @@
 // Service Worker: macht Kolossmark installierbar und zeigt Push-Benachrichtigungen.
-// Kein Offline-Cache – das Spiel braucht ohnehin die Serververbindung.
+// Zwischenspeicher nur für gehashte Bausteine (schnellerer Start); Spieldaten kommen immer live.
 self.addEventListener('install', () => self.skipWaiting())
 self.addEventListener('activate', (e) => e.waitUntil(self.clients.claim()))
-self.addEventListener('fetch', () => { /* Netzwerk durchreichen */ })
+const CACHE = 'km-assets-v1'
+self.addEventListener('fetch', (event) => {
+  const url = new URL(event.request.url)
+  // Nur eigene, gehashte Bausteine aus /assets/ (ändern sich nie) – alles andere live
+  if (event.request.method !== 'GET' || url.origin !== self.location.origin || !url.pathname.startsWith('/assets/')) return
+  event.respondWith(caches.open(CACHE).then(async (c) => {
+    const hit = await c.match(event.request)
+    if (hit) return hit
+    const res = await fetch(event.request)
+    if (res.ok) c.put(event.request, res.clone())
+    return res
+  }))
+})
 
 // Push vom Server (Firebase Cloud Messaging, Web-Push-Format)
 self.addEventListener('push', (event) => {

@@ -6,11 +6,11 @@ import { playerScore, type RankHerd, type RankPlayer, type Rankings } from '../.
 import { FEEDBACK_STATUS } from '../../src/shared/community'
 import type { Colossus } from '../../src/shared/world'
 import type { Herd } from '../../src/shared/herds'
-import { db, belts, worldRef, herdRef, requireAuth, type PlayerDoc } from './common'
+import { db, belts, worldRef, herdRef, requireAuth, ADMIN_EMAILS, usageDay, usageRef, configRef, playerRef, type PlayerDoc, type OpsConfig } from './common'
+import { FieldValue } from 'firebase-admin/firestore'
 import { ensureRufTarget } from './sternenruf'
 
 /** Admins (Google-Konto des Betreibers). E-Mail muss verifiziert sein; im Emulator genügt die Adresse. */
-const ADMIN_EMAILS = ['rwkleiterksve@gmail.com', 'marcel.buenger@gmx.de', 'admin@kolossmark.test']
 
 export function isAdmin(req: CallableRequest): boolean {
   const t = req.auth?.token
@@ -66,6 +66,57 @@ export async function computeRankings(): Promise<Rankings> {
 
 export const rankingsTick = onSchedule({ schedule: 'every 15 minutes', region: 'europe-west3' }, async () => {
   await computeRankings()
+  // Kostenbremse: Tagesgrenze an Aufrufen überschritten → bis Mitternacht bremsen
+  const cfg = ((await configRef.get()).data() as OpsConfig | undefined) ?? {}
+  const today = usageDay()
+  const used = ((await usageRef(today).get()).data()?.total as number | undefined) ?? 0
+  const limit = cfg.dailyCallLimit ?? DEFAULT_DAILY_LIMIT
+  if (used > limit && cfg.brakeDay !== today) await configRef.set({ brakeDay: today }, { merge: true })
+})
+/** Standard-Tagesgrenze an Aufrufen (weit über dem, was eine kleine Community braucht; schützt vor Fehlern und Bots). */
+const DEFAULT_DAILY_LIMIT = 300_000
+
+/** Betriebszahlen der letzten 14 Tage (Aufrufe je Funktion, aktive Spieler). */
+export const adminUsage = onCall(async (req) => {
+  requireAdmin(req)
+  // Die letzten 14 Tage gezielt lesen (keine absteigende Schlüsselsuche nötig)
+  const ids = Array.from({ length: 14 }, (_, i) => usageDay(Date.now() - i * 86_400_000))
+  const snap = { docs: (await db.getAll(...ids.map((d) => usageRef(d)))).filter((d) => d.exists) }
+  const cfg = ((await configRef.get()).data() as OpsConfig | undefined) ?? {}
+  return {
+    config: { maintenance: !!cfg.maintenance, dailyCallLimit: cfg.dailyCallLimit ?? DEFAULT_DAILY_LIMIT, brakeDay: cfg.brakeDay ?? null },
+    days: snap.docs.map((d) => { const x = d.data() as { total?: number; calls?: Record<string, number>; users?: Record<string, boolean> }; return { day: d.id, total: x.total ?? 0, users: Object.keys(x.users ?? {}).length, calls: x.calls ?? {} } }),
+  }
+})
+/** Wartung, Tagesgrenze und Bremse einstellen. */
+export const adminConfig = onCall(async (req) => {
+  requireAdmin(req)
+  const u: Record<string, unknown> = {}
+  if (typeof req.data?.maintenance === 'boolean') u.maintenance = req.data.maintenance
+  if (Number.isInteger(req.data?.dailyCallLimit) && req.data.dailyCallLimit >= 1000) u.dailyCallLimit = req.data.dailyCallLimit
+  if (req.data?.releaseBrake) u.brakeDay = null
+  await configRef.set(u, { merge: true })
+  return { ok: true }
+})
+/** Spieler entschädigen (Rohstoffe, Chronit) – z. B. nach einem Fehler. */
+export const adminGrant = onCall(async (req) => {
+  requireAdmin(req)
+  const name = String(req.data?.name ?? '').trim().toLowerCase()
+  const n = (k: string) => { const v = Number(req.data?.[k] ?? 0); if (!Number.isInteger(v) || v < 0 || v > 10_000_000) throw new HttpsError('invalid-argument', 'Ungültige Menge.'); return v }
+  const g = { erz: n('erz'), kristall: n('kristall'), plasma: n('plasma'), chronit: n('chronit') }
+  const uid = (await db.doc(`names/${name}`).get()).data()?.uid as string | undefined
+  if (!uid) throw new HttpsError('not-found', 'Diesen Spieler gibt es nicht.')
+  await playerRef(uid).set({ res: { erz: FieldValue.increment(g.erz), kristall: FieldValue.increment(g.kristall), plasma: FieldValue.increment(g.plasma) }, chronit: FieldValue.increment(g.chronit) }, { merge: true })
+  await db.collection('reports').add({ kind: 'market', participants: [uid], createdAt: Date.now(), text: `🎁 Geschenk vom Kolossmark-Team: ${g.erz} Erz, ${g.kristall} Kristall, ${g.plasma} Plasma, ${g.chronit} Chronit. ${String(req.data?.reason ?? '').slice(0, 200)}` })
+  return { ok: true }
+})
+/** Meldung an alle im Ereignis-Ticker. */
+export const adminTicker = onCall(async (req) => {
+  requireAdmin(req)
+  const text = String(req.data?.text ?? '').trim().slice(0, 160)
+  if (text.length < 3) throw new HttpsError('invalid-argument', 'Text zu kurz.')
+  await worldRef.collection('ticker').add({ text: `📣 ${text}`, at: Date.now() })
+  return { ok: true }
 })
 
 export const refreshRankings = onCall(async (req) => {

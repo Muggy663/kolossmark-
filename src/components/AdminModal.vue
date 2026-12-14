@@ -31,6 +31,14 @@ async function delMsg(h: AdminHerdChat, id: string) {
   await run(() => api.adminDeleteMessage({ herdId: h.id, msgId: id }), 'Nachricht gelöscht.')
   h.messages = h.messages.filter((m) => m.id !== id)
 }
+// ── Betrieb
+type Usage = Awaited<ReturnType<typeof api.adminUsage>>['data']
+const usage = ref<Usage | null>(null)
+async function loadUsage() { await run(async () => { usage.value = (await api.adminUsage()).data }) }
+const topCalls = (c: Record<string, number>) => Object.entries(c).sort((a, b) => b[1] - a[1]).slice(0, 6)
+const limitInput = ref(300000)
+const grant = reactive({ name: '', erz: 0, kristall: 0, plasma: 0, chronit: 0, reason: '' })
+const tickerText = ref('')
 const date = (t: number) => new Date(t).toLocaleString('de-DE', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
 </script>
 
@@ -42,7 +50,7 @@ const date = (t: number) => new Date(t).toLocaleString('de-DE', { day: '2-digit'
       <nav class="tabs">
         <button :class="{ on: tab === 'feedback' }" @click="tab = 'feedback'">Community-Tafel</button>
         <button :class="{ on: tab === 'chat' }" @click="tab = 'chat'; loadChats()">Chat-Moderation</button>
-        <button :class="{ on: tab === 'tools' }" @click="tab = 'tools'">Werkzeuge</button>
+        <button :class="{ on: tab === 'tools' }" @click="tab = 'tools'; loadUsage()">Werkzeuge & Betrieb</button>
       </nav>
       <p v-if="error" class="err">{{ error }}</p>
       <p v-if="info" class="ok">{{ info }}</p>
@@ -86,6 +94,41 @@ const date = (t: number) => new Date(t).toLocaleString('de-DE', { day: '2-digit'
 
       <section v-else>
         <button @click="run(async () => { const r = await api.refreshRankings(); info = `Ranglisten neu berechnet (${r.data.players} Spieler).` })">🏆 Ranglisten jetzt neu berechnen</button>
+
+        <h3>📊 Nutzung (letzte 14 Tage)</h3>
+        <button @click="loadUsage">↻ Neu laden</button>
+        <table v-if="usage" class="use">
+          <tr><th>Tag</th><th>Aufrufe</th><th>Spieler</th><th>Häufigste Funktionen</th></tr>
+          <tr v-for="d in usage.days" :key="d.day"><td>{{ d.day }}</td><td>{{ d.total.toLocaleString('de-DE') }}</td><td>{{ d.users }}</td>
+            <td class="fn">{{ topCalls(d.calls).map(([k, n]) => `${k} ${n}`).join(' · ') }}</td></tr>
+        </table>
+
+        <h3>🛑 Kostenbremse & Wartung</h3>
+        <p v-if="usage" class="meta">Tagesgrenze: {{ usage.config.dailyCallLimit.toLocaleString('de-DE') }} Aufrufe · Bremse: {{ usage.config.brakeDay ? `aktiv seit ${usage.config.brakeDay}` : 'aus' }} · Wartung: {{ usage.config.maintenance ? 'AN' : 'aus' }}.
+          Firebase-Budget bitte zusätzlich in der Google Cloud Console setzen (5 € mit Warnungen).</p>
+        <div class="row">
+          <input v-model.number="limitInput" type="number" min="1000" step="10000" />
+          <button @click="run(() => api.adminConfig({ dailyCallLimit: limitInput }), 'Tagesgrenze gespeichert.').then(loadUsage)">Tagesgrenze setzen</button>
+          <button @click="run(() => api.adminConfig({ releaseBrake: true }), 'Bremse gelöst.').then(loadUsage)">Bremse lösen</button>
+          <button :class="{ del: !usage?.config.maintenance }" @click="run(() => api.adminConfig({ maintenance: !usage?.config.maintenance }), 'Wartung umgeschaltet.').then(loadUsage)">{{ usage?.config.maintenance ? 'Wartung beenden' : 'Wartung starten' }}</button>
+        </div>
+
+        <h3>🎁 Spieler entschädigen</h3>
+        <div class="row">
+          <input v-model.trim="grant.name" placeholder="Spielername" />
+          <input v-model.number="grant.erz" type="number" min="0" placeholder="Erz" />
+          <input v-model.number="grant.kristall" type="number" min="0" placeholder="Kristall" />
+          <input v-model.number="grant.plasma" type="number" min="0" placeholder="Plasma" />
+          <input v-model.number="grant.chronit" type="number" min="0" placeholder="Chronit" />
+          <input v-model="grant.reason" placeholder="Grund (wird dem Spieler angezeigt)" />
+          <button @click="run(() => api.adminGrant({ ...grant }), 'Geschenk verschickt.')">Schenken</button>
+        </div>
+
+        <h3>📣 Meldung im Ticker</h3>
+        <div class="row">
+          <input v-model="tickerText" maxlength="160" placeholder="z. B. Heute Abend Wartung ab 22 Uhr" />
+          <button @click="run(() => api.adminTicker({ text: tickerText }), 'Meldung veröffentlicht.').then(() => { tickerText = '' })">Senden</button>
+        </div>
       </section>
     </div>
   </div>
@@ -114,5 +157,9 @@ button { cursor: pointer; }
 .msg .txt { flex: 1; word-break: break-word; }
 .msg .del { padding: 0 6px; }
 .empty { opacity: 0.6; }
+.use { width: 100%; border-collapse: collapse; font-size: 12px; margin: 6px 0; }
+.use th, .use td { text-align: left; padding: 3px 6px; border-bottom: 1px solid rgba(120,160,255,0.12); }
+.use .fn { font-size: 11px; opacity: 0.75; }
+.row input[type=number] { width: 90px; flex: 0 0 auto; min-width: 0; }
 .err { color: #ff8a8a; } .ok { color: #7dffb0; }
 </style>
