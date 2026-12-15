@@ -57,3 +57,6 @@ for r, loc in saved:
 # Herden-Mutterschiff: MS_Body plus Ausbauteile S<n>_ (sichtbar ab Mutterschiff-Stufe n)
 ms = [o.name for o in bpy.data.scenes['Mutterschiff'].objects if o.type in ('MESH', 'CURVE')]
 export('Mutterschiff', ms, 'mutterschiff.glb')
+# Uralte: je Boss ein Empty U_<id> mit dem Kartenwal (geteiltes Mesh) und eigenen Merkmalen
+ur = [o.name for o in bpy.data.scenes['Uralte'].objects]
+export('Uralte', ur, 'uralte.glb')

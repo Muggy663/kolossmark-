@@ -5,6 +5,7 @@ import { onBeforeUnmount, onMounted, ref } from 'vue'
 import * as THREE from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js'
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { GATE_SERAPH, generateSystem, WORLD_SEED } from '../shared/world'
 
 export interface MapBody { id: string; x: number; y: number; ang: number; size: number; hue: number; kind: 'me' | 'ally' | 'wild' | 'boss' | 'player' | 'swarm'; sel: boolean }
@@ -20,6 +21,20 @@ let bodyGeo: THREE.BufferGeometry, finGeo: THREE.BufferGeometry, glowTex: THREE.
 /** Wal aus Blender (koloss_mini.glb): Haut- und Augen-Geometrie, auf die Länge des alten Körpers gebracht. */
 let whale: { skin: THREE.BufferGeometry; eye: THREE.BufferGeometry | null } | null = null
 const eyeMats = new Map<number, THREE.MeshBasicMaterial>()
+/** Uralte mit eigenem Modell (uralte.glb): Wal plus Merkmale, je Material eine Geometrie. */
+type BossModel = { skin: THREE.BufferGeometry; eye: THREE.BufferGeometry | null; parts: { geo: THREE.BufferGeometry; mat: string }[] }
+const bossModels = new Map<string, BossModel>()
+const BOSS_NODE: Record<string, string> = { brutmutter: 'U_brutmutter', urkoloss: 'U_urkoloss', sternfresser: 'U_sternfresser', 'v-hueter': 'U_hueter' }
+let bossMats: Record<string, THREE.Material> | null = null
+function bossMat(name: string, glowCol: number): THREE.Material {
+  bossMats ??= {
+    U_Armor: new THREE.MeshStandardMaterial({ color: 0x241f2e, roughness: 0.35, metalness: 0.75 }),
+    U_Bone: new THREE.MeshStandardMaterial({ color: 0xd8d0bc, roughness: 0.55, metalness: 0.05 }),
+    U_Crystal: new THREE.MeshStandardMaterial({ color: 0x9fe8ff, roughness: 0.1, emissive: 0x4ab8ff, emissiveIntensity: 1.1, transparent: true, opacity: 0.9 }),
+  }
+  if (name === 'U_Glow') { let m = eyeMats.get(glowCol); if (!m) { m = new THREE.MeshBasicMaterial({ color: glowCol }); eyeMats.set(glowCol, m) } return m }
+  return bossMats[name] ?? bossMats.U_Armor
+}
 async function loadWhale() {
   try {
     const loader = new GLTFLoader()
@@ -41,6 +56,28 @@ async function loadWhale() {
     const fit = new THREE.Matrix4().makeRotationX(Math.PI / 2).premultiply(new THREE.Matrix4().makeScale(k, k, k)).premultiply(new THREE.Matrix4().makeTranslation(-cx * k + 0.3, 0, 0))
     ;(skin as THREE.BufferGeometry).applyMatrix4(fit); (eye as THREE.BufferGeometry | null)?.applyMatrix4(fit)
     whale = { skin, eye }
+    try {
+      const u = await loader.loadAsync(import.meta.env.BASE_URL + 'models/kolossmark/uralte.glb')
+      u.scene.updateMatrixWorld(true)
+      for (const [id, node] of Object.entries(BOSS_NODE)) {
+        const root = u.scene.getObjectByName(node)
+        if (!root) continue
+        const buckets = new Map<string, THREE.BufferGeometry[]>()
+        root.traverse((x) => {
+          const m = x as THREE.Mesh
+          if (!m.isMesh) return
+          let geo = m.geometry.clone().applyMatrix4(m.matrixWorld).applyMatrix4(fit)
+          for (const a of Object.keys(geo.attributes)) if (a !== 'position' && a !== 'normal') geo.deleteAttribute(a)
+          if (geo.index) geo = geo.toNonIndexed()
+          const name = (m.material as THREE.Material).name
+          const l = buckets.get(name) ?? []; l.push(geo); buckets.set(name, l)
+        })
+        const one = (l?: THREE.BufferGeometry[]) => !l?.length ? null : l.length === 1 ? l[0] : mergeGeometries(l)
+        const bSkin = one(buckets.get('KO_Skin'))
+        if (!bSkin) continue
+        bossModels.set(id, { skin: bSkin, eye: one(buckets.get('KO_Eye')), parts: [...buckets].filter(([k]) => k.startsWith('U_')).map(([mat, l]) => ({ geo: one(l)!, mat })).filter((p) => p.geo) })
+      }
+    } catch { /* Uralte bleiben normale Wale */ }
     // Schon gezeichnete Kolosse neu aufbauen
     for (const [, grp] of bodyMeshes) scene.remove(grp)
     bodyMeshes.clear()
@@ -83,7 +120,14 @@ function bodyFor(b: MapBody): THREE.Group {
   const base = new THREE.Color().setHSL(b.hue / 360, b.kind === 'wild' ? 0.25 : 0.55, b.kind === 'wild' ? 0.32 : 0.45)
   const mat = new THREE.MeshStandardMaterial({ color: base, roughness: 0.45, metalness: 0.2, emissive: new THREE.Color().setHSL(b.hue / 360, 0.8, 0.12), emissiveIntensity: 0.8 })
   const glowCol = b.kind === 'me' ? 0xffd76a : b.kind === 'ally' ? 0x7dffb0 : b.kind === 'boss' ? 0xff7a30 : b.kind === 'swarm' ? 0xff3ad0 : new THREE.Color().setHSL(b.hue / 360, 0.9, 0.6).getHex()
-  if (whale) {
+  const boss = b.kind === 'boss' ? bossModels.get(b.id) : undefined
+  if (boss) {
+    grp.add(new THREE.Mesh(boss.skin, mat))
+    if (boss.eye) grp.add(new THREE.Mesh(boss.eye, bossMat('U_Glow', glowCol)))
+    // Panzer in der Farbe des Uralten, nur dunkler und metallisch
+    const armor = new THREE.MeshStandardMaterial({ color: new THREE.Color().setHSL(b.hue / 360, 0.35, 0.3), roughness: 0.35, metalness: 0.6, emissive: new THREE.Color().setHSL(b.hue / 360, 0.8, 0.07) })
+    for (const p of boss.parts) grp.add(new THREE.Mesh(p.geo, p.mat === 'U_Armor' ? armor : bossMat(p.mat, glowCol)))
+  } else if (whale) {
     grp.add(new THREE.Mesh(whale.skin, mat))
     if (whale.eye) {
       let em = eyeMats.get(glowCol)

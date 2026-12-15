@@ -21,6 +21,8 @@ import { equipSpeed } from '../shared/equipment'
 import { relicSpeed } from '../shared/relics'
 import type { HerdRaid } from '../shared/raids'
 import { VORRH_COLOSSI, GATE_WARPKERN, isVorrhId, planGateFlight } from '../shared/vorrh'
+import { HEROES, HERO_KEYS, heroLevel, heroMult, heroEffect, type HeroKey } from '../shared/heroes'
+import { myHeroes, busyHeroes } from '../heroStore'
 
 const props = defineProps<{
   target: Colossus; home: Colossus; live: PlayerState; now: number
@@ -56,7 +58,12 @@ const sel = computed<Ships>(() => {
   return s
 })
 const total = computed(() => SHIP_KEYS.reduce((s, k) => s + sel.value[k], 0))
-const sMult = computed(() => fleetSpeedMult(props.live.genes, mode.value === 'scout') * herdSpeedMult(herdProjects.value) * relicSpeed(props.live.relics) * equipSpeed(props.live.equipment) * warpSpeed(props.live.buildings.warpkern))
+/** Begleitender Kommandant (nur verfügbare, also angeworben und nicht unterwegs). */
+const hero = ref<HeroKey | ''>('')
+const freeHeroes = computed(() => HERO_KEYS.filter((k) => myHeroes.value[k] && !busyHeroes.value.includes(k)))
+watch(freeHeroes, (l) => { if (hero.value && !l.includes(hero.value)) hero.value = '' })
+const heroXp = computed(() => hero.value ? myHeroes.value[hero.value]?.xp ?? 0 : 0)
+const sMult = computed(() => fleetSpeedMult(props.live.genes, mode.value === 'scout') * herdSpeedMult(herdProjects.value) * relicSpeed(props.live.relics) * equipSpeed(props.live.equipment) * warpSpeed(props.live.buildings.warpkern) * heroMult(hero.value || null, heroXp.value, 'speed'))
 const speed = computed(() => Math.round(fleetSpeed(sel.value) * sMult.value))
 // Startpunkt: eigener Koloss oder eine Kolonie ab COLONY_LAUNCH_LEVEL
 const wildCols = new Map([...generateSystem(WORLD_SEED).colossi, ...VORRH_COLOSSI].map((c) => [c.id, c]))
@@ -133,9 +140,11 @@ async function launch() {
   error.value = ''; info.value = ''; busy.value = true
   try {
     sfx('launch')
-    await api.launchFleet({ target: props.target.id, ships: { ...sel.value }, mission: mode.value, ...(fromId.value && origin.value !== props.home ? { from: fromId.value } : {}), ...(joining.value ? { joinFleet: openRaid.value!.leaderId } : {}) })
+    await api.launchFleet({ target: props.target.id, ships: { ...sel.value }, mission: mode.value, ...(fromId.value && origin.value !== props.home ? { from: fromId.value } : {}), ...(joining.value ? { joinFleet: openRaid.value!.leaderId } : {}), ...(hero.value ? { hero: hero.value } : {}) })
     toast(mode.value === 'scout' ? '🛰 Drohnen unterwegs' : isBoss.value ? `🔥 Auf zu ${props.target.name}!` : '⚔ Flotte gestartet', `Ziel: ${props.target.name} · Ankunft ${plan.value ? fmtClock(plan.value.arriveAt) : ''}`, 'success', 3500)
     for (const k of SHIP_KEYS) pick[k] = 0
+    if (hero.value) busyHeroes.value = [...busyHeroes.value, hero.value]
+    hero.value = ''
     emit('launched')
   } catch (e) { error.value = failMsg(e) } finally { busy.value = false }
 }
@@ -201,6 +210,15 @@ async function launch() {
           <option v-for="c in origins" :key="c.id" :value="c.id">🐋 Kolonie {{ c.name }}</option>
         </select>
       </label>
+      <div v-if="Object.keys(myHeroes).length" class="heropick">
+        <span class="hl">Kommandant</span>
+        <button type="button" :class="{ on: !hero }" @click="hero = ''">Ohne</button>
+        <button v-for="k in HERO_KEYS.filter((x) => myHeroes[x])" :key="k" type="button" :class="{ on: hero === k }" :style="{ '--hc': HEROES[k].color }"
+          :disabled="busyHeroes.includes(k)" :title="busyHeroes.includes(k) ? 'Schon mit einer Flotte unterwegs' : heroEffect(k, heroLevel(myHeroes[k]!.xp))" @click="hero = k">
+          {{ HEROES[k].name.split(' ')[0] }} <small>{{ heroLevel(myHeroes[k]!.xp) }}</small>
+        </button>
+        <small v-if="hero" class="heff">{{ HEROES[hero].role }}: {{ heroEffect(hero, heroLevel(heroXp)) }}</small>
+      </div>
       <p v-if="mode === 'scout'" class="hint">Mehr Drohnen als das Ziel besitzt = genauerer Bericht. Hat das Ziel doppelt so viele, werden deine abgefangen. Drohnen sind Einwegsonden und vergehen nach dem Bericht. Wild- und Urkolosse liefern immer einen vollständigen Bericht.</p>
       <div v-if="chance !== null" class="chance" :style="{ borderColor: chanceColor, color: chanceColor }">
         Siegchance ≈ <strong>{{ Math.round(chance * 100) }} %</strong>
@@ -213,7 +231,7 @@ async function launch() {
         <small v-else-if="joining && plan" class="okay">✓ Pünktlich – deine Flotte wartet am Ziel.</small>
       </div>
       <p v-if="plan" class="eta">
-        <span class="spd">➤ {{ speed }} E/h<template v-if="sMult > 1.001"> (+{{ Math.round((sMult - 1) * 100) }} % Gene)</template></span><br />
+        <span class="spd">➤ {{ speed }} E/h<template v-if="sMult > 1.001"> (+{{ Math.round((sMult - 1) * 100) }} % Boni)</template></span><br />
         Flugzeit {{ fmtDur(plan.arriveAt - now) }} · Ankunft {{ fmtClock(plan.arriveAt) }}<br />
         <template v-if="homePlan">vom eigenen Koloss: {{ fmtDur(homePlan.arriveAt - now) }} · Rückflug immer zum eigenen Koloss<br /></template>
         <template v-if="mode === 'attack'">Laderaum {{ fmt(fleetCargo(sel)) }}</template>
@@ -288,4 +306,10 @@ async function launch() {
 .top li.me { color: #ffd76a; }
 .rest { margin: 0; color: #9fb4ff; }
 .need { margin: 0; color: #7dffb0; font-size: 12px; }
+.heropick { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; margin: 6px 0; }
+.heropick .hl { font-size: 11px; color: var(--muted); margin-right: 2px; }
+.heropick button { --hc: #9fb4ff; padding: 4px 9px !important; border-radius: 999px !important; font-size: 12px; }
+.heropick button small { opacity: 0.7; margin-left: 2px; }
+.heropick button.on { color: #0a0a18 !important; background: var(--hc) !important; border-color: transparent !important; box-shadow: 0 0 12px color-mix(in srgb, var(--hc) 50%, transparent); }
+.heropick .heff { flex-basis: 100%; font-size: 11.5px; color: var(--mint); }
 </style>

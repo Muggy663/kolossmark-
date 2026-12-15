@@ -56,6 +56,8 @@ import CityView from './components/CityView.vue'
 import GalaxyView from './components/GalaxyView.vue'
 import { mainView, type MainView } from './view'
 import type { QuestNav } from './questNav'
+import { myHeroes, busyHeroes } from './heroStore'
+import type { HeroKey, Heroes } from './shared/heroes'
 import type { BuildingKey } from './shared/economy'
 import { soldReady, type TowerState } from './shared/tower'
 
@@ -136,6 +138,9 @@ function goQuest(nav: QuestNav) {
   if (nav.view) { setView(nav.view); if (isSmall()) showBase.value = false; return }
   if (nav.tab) openFromCity(nav.building ?? null, nav.tab)
 }
+// Kommandanten: Stand aus dem Spielerdokument, unterwegs = in einer eigenen Flotte
+watch(() => (player.value as { heroes?: Heroes } | null)?.heroes, (h) => { myHeroes.value = h ?? {} }, { immediate: true, deep: true })
+watch(ownFleets, (l) => { busyHeroes.value = l.map((f) => f.hero).filter(Boolean) as HeroKey[] }, { immediate: true })
 const towerShown = computed(() => isExpert(live.value) || (tutDone.value && (live.value?.buildings.werft ?? 0) >= 1))
 async function doInstall() {
   if (isIos) { toast('📲 Auf dem iPhone installieren', 'Unten auf „Teilen“ tippen, dann „Zum Home-Bildschirm“. Danach startet Kolossmark wie eine App.', 'info', 9000); return }

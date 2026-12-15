@@ -318,7 +318,7 @@ async function desktop() {
   await page.click('.modal.tower .close').catch(() => {})
   await page.waitForTimeout(300)
   // Vorrh-12 hinter dem Sprungtor
-  await page.click('.tb.gate')
+  await page.click('.tb.gate', { timeout: 10000, noWaitAfter: true }).catch(() => page.$eval('.tb.gate', (el) => el.click()))
   const vOk = await page.waitForSelector('.vorrh canvas', { timeout: 10000 }).then(() => true, () => false)
   console.log(`[desktop] Vorrh-12 geöffnet: ${vOk}`)
   if (!vOk) errors.push('[desktop] Vorrh-12 öffnet nicht')
@@ -327,7 +327,7 @@ async function desktop() {
   await page.click('.vorrh .back').catch(() => {})
   await page.waitForTimeout(400)
   // Sternenfahrer-Technik: hintere Reihe in der Stadtansicht und Replikator im Handel
-  await adb.doc(`players/${uid}`).update({ 'buildings.replikator': 3, 'buildings.warpkern': 2, 'buildings.traktor': 1, 'buildings.subraum': 1, 'buildings.deflektor': 2, 'buildings.holokammer': 1, lastUpdate: Date.now() })
+  await adb.doc(`players/${uid}`).update({ 'buildings.nervenzentrum': 5, 'buildings.replikator': 3, 'buildings.warpkern': 2, 'buildings.traktor': 1, 'buildings.subraum': 1, 'buildings.deflektor': 2, 'buildings.holokammer': 1, lastUpdate: Date.now() })
   await page.waitForTimeout(1500)
   await page.locator('.cview').screenshot({ path: 'test-output/desktop-city-tech.png' }).catch((e) => console.log('[desktop] Technik-Stadt fehlt', e.message))
   await page.click('[data-tab=handel]', { timeout: 8000 }).catch(async () => { console.log('[desktop] Handel-Tab per DOM-Klick (Browser rendert langsam)'); await page.$eval('[data-tab=handel]', (el) => el.click()).catch(() => {}) })
@@ -340,6 +340,20 @@ async function desktop() {
   console.log(`[desktop] Replikator sichtbar: ${repOk}`)
   if (!repOk) errors.push('[desktop] Replikator fehlt')
   await page.locator('.rep').screenshot({ path: 'test-output/desktop-replikator.png' }).catch(() => {})
+  // Kommandanten: ab Kolossherz 5 in der Werft, der erste ist kostenlos
+  await page.$eval('[data-tab=werft]', (el) => el.click()).catch(() => {})
+  await page.waitForTimeout(600)
+  await page.$eval('.seg [data-view=heroes]', (el) => el.click()).catch((e) => errors.push('[desktop] Kommandanten-Knopf: ' + e.message.split('\n')[0]))
+  const heroOk = await page.waitForSelector('.heroes .hlist li', { timeout: 10000 }).then(() => true, () => false)
+  if (heroOk) {
+    await page.$eval('.heroes .hlist li .rec', (el) => el.click()).catch(() => {})
+    let recOk = await page.waitForSelector('.heroes .hlist li.own', { timeout: 20000 }).then(() => true, () => false)
+    // Der Functions-Emulator startet für neue Funktionen manchmal keinen Worker: einmal neu versuchen
+    if (!recOk) { await page.$eval('.heroes .hlist li .rec', (el) => el.click()).catch(() => {}); recOk = await page.waitForSelector('.heroes .hlist li.own', { timeout: 40000 }).then(() => true, () => false) }
+    console.log(`[desktop] Kommandant angeworben: ${recOk}`)
+    if (!recOk) errors.push('[desktop] Kommandant lässt sich nicht anwerben')
+    await page.locator('.heroes').screenshot({ path: 'test-output/desktop-heroes.png' }).catch(() => {})
+  } else errors.push('[desktop] Kommandanten fehlen')
   // 3D-Stadtansicht zum Schluss (im Headless-Browser langsam, daher zuletzt)
   if (!(await page.locator('.viewwrap .c3d').count())) await page.click('.viewwrap .dim', { timeout: 8000 }).catch(() => page.$eval('.viewwrap .dim', (el) => el.click()).catch(() => {}))
   const has3d = await page.waitForSelector('.c3d canvas', { timeout: 20000 }).then(() => true, () => false)
@@ -359,7 +373,7 @@ async function desktop() {
   const cityOk = await page.waitForSelector('.cityview', { timeout: 8000 }).then(() => true, () => false)
   if (!cityOk) errors.push('[desktop] Stadtansicht fehlt')
   if (!(await page.locator('.cityview .c3d').count())) await page.click('.cityview .cam .dim', { timeout: 5000 }).catch(async (e) => { errors.push('[desktop] Stadt-3D-Knopf: ' + e.message.split('\n').slice(0, 6).join(' | ')); await page.$eval('.cityview .cam .dim', (el) => el.click()).catch(() => {}) })
-  const tagsOk = await page.waitForSelector('.cityview .tag[data-tag=nervenzentrum]', { timeout: 25000 }).then(() => true, () => false)
+  const tagsOk = await page.waitForSelector('.cityview .tag[data-tag=nervenzentrum]', { timeout: 45000 }).then(() => true, () => false)
   console.log(`[desktop] Stadt 3D mit Namensschildern: ${tagsOk}`)
   if (!tagsOk) errors.push('[desktop] Stadt: keine Namensschilder')
   await page.waitForTimeout(1500)

@@ -6,7 +6,10 @@ import QueueActions from './QueueActions.vue'
 import TipBox from './TipBox.vue'
 import { toast } from '../toast'
 import { breedMult, attackMult, hullMult, shieldMult, cargoMult, GENES, type GeneKey } from '../shared/genome'
-import { Rocket, Shield, Wrench } from 'lucide-vue-next'
+import { Rocket, Shield, Wrench, Medal } from 'lucide-vue-next'
+import HeroPanel from './HeroPanel.vue'
+import { myHeroes } from '../heroStore'
+import { HERO_UNLOCK_HERZ } from '../shared/heroes'
 import { MODULES, MODULE_KEYS, MODULE_MAX, moduleCost, moduleWerft, moduleResearchMissing, equipAttack, equipHull, equipCargo, type ModuleKey } from '../shared/equipment'
 import { GENES as GENE_DEFS } from '../shared/genome'
 import { api, errMsg, failMsg } from '../firebase'
@@ -47,7 +50,9 @@ function queueEta(i: number) {
   const o = props.live.unitQueue[i]
   return o.startAt + o.count * o.unitMs - props.now
 }
-const view = ref<'ships' | 'def' | 'equip'>('ships')
+const view = ref<'ships' | 'def' | 'equip' | 'heroes'>('ships')
+/** Kommandanten erst zeigen, wenn sie möglich sind. */
+const heroesShown = computed(() => props.live.buildings.nervenzentrum >= HERO_UNLOCK_HERZ || Object.keys(myHeroes.value).length > 0)
 // Schiffe in zwei Unterpunkte: Kampf und Fracht & Aufklärung
 const SHIP_CATS = [
   { key: 'kampf', name: '⚔ Kampf', list: ['jaeger', 'wespe', 'lanze', 'rochen', 'leviathan'] as ShipKey[] },
@@ -95,12 +100,15 @@ const hCap = computed(() => hangarCapacity(props.live.buildings.hangar))
       </div>
     </div>
 
-    <div class="seg">
+    <div :class="['seg', { four: heroesShown }]">
       <button :class="{ on: view === 'ships' }" @click="view = 'ships'"><Rocket :size="14" /> Schiffe</button>
       <button :class="{ on: view === 'def' }" @click="view = 'def'"><Shield :size="14" /> Verteidigung</button>
       <button :class="{ on: view === 'equip' }" @click="view = 'equip'"><Wrench :size="14" /> Ausrüstung</button>
+      <button v-if="heroesShown" :class="{ on: view === 'heroes' }" data-view="heroes" @click="view = 'heroes'"><Medal :size="14" /> Kommandanten</button>
     </div>
-    <template v-if="view === 'equip'">
+    <HeroPanel v-if="view === 'heroes'" :live="live" />
+    <template v-if="view === 'heroes'" />
+    <template v-else-if="view === 'equip'">
       <p class="lead">Module wirken auf alle Schiffe (Panzer und Waffen auch auf Türme). Jedes Modul wird zuerst im Genom erforscht. Bezahlt wird mit Rohstoffen und Sondergütern aus Raubzügen und Expeditionen.</p>
       <ul class="ulist">
         <li v-for="k in MODULE_KEYS" :key="k" :style="{ '--acc': '#ffd76a' }">
@@ -218,6 +226,7 @@ h4 { font-family: var(--display); }
 .ulist li strong { font-family: var(--display); font-weight: 600; }
 .ulist button { border-radius: 10px; padding: 7px; font-weight: 600; }
 .ulist button:not(:disabled) { background: linear-gradient(100deg, rgba(127,227,255,0.22), rgba(169,155,255,0.22) 55%, rgba(255,155,230,0.2)); border-color: rgba(170,200,255,0.55); }.seg { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 4px; padding: 4px; border-radius: 12px; background: rgba(8,12,30,0.6); border: 1px solid var(--line); margin: 4px 0 6px; }
+.seg.four { grid-template-columns: 1fr 1fr; }
 .seg button { display: inline-flex; justify-content: center; align-items: center; gap: 6px; border-radius: 9px; padding: 7px; background: transparent; border-color: transparent; }
 .seg button.on { background: linear-gradient(100deg, rgba(127,227,255,0.25), rgba(169,155,255,0.25)); border-color: rgba(170,200,255,0.55); color: #fff; }
 .lead { font-size: 11.5px; color: var(--muted); margin: 0 0 6px; }

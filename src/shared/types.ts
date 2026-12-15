@@ -34,6 +34,8 @@ export interface Fleet {
   nextAt: number
   reportId: string | null
   mission?: 'attack' | 'scout' | 'expedition' | 'defend' | 'harvest'
+  /** Begleitender Kommandant. */
+  hero?: string
   /** Vom eigenen Sonar erfasster fremder Kontakt (ohne Schiffsdetails). */
   sonar?: boolean
   size?: number

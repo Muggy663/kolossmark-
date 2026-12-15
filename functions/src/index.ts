@@ -5,6 +5,7 @@ import {
 } from '../../src/shared/boss'
 import { herdBreedMult, herdSpeedMult, motherBossMult } from '../../src/shared/herds'
 import { relicSpeed, relicHull, rollFragment } from '../../src/shared/relics'
+import { HEROES, isHeroKey, heroMult, heroXpGain, type HeroKey, type Heroes } from '../../src/shared/heroes'
 import { equipHull, equipAttack, equipSpeed, equipCargo, MODULE_KEYS, MODULE_MAX, MODULES, moduleCost, moduleWerft, moduleResearchMissing, type ModuleKey } from '../../src/shared/equipment'
 import { eventAt, eventBreedMult, eventRaidCargoMult, eventSplitterMult } from '../../src/shared/events'
 import { SWARM_ID, SWARM_COLOSSUS, SWARM_MAX_WAVES, swarmArmy, swarmReward, swarmWins, type SwarmProgress } from '../../src/shared/swarm'
@@ -60,6 +61,7 @@ export * from './reports'
 export * from './relics'
 export * from './trade'
 export * from './protection'
+export * from './heroes'
 export { registerPush } from './push'
 
 /** Herdenangriff: höchstens so viele Flotten, angeschlossene warten so lange auf die Anführer-Flotte. */
@@ -100,6 +102,7 @@ interface FleetDoc {
   exitAt?: number              // Austritt in Vorrh-12 (Hinflug)
   returnGateAt?: number        // Austritt in Seraph-7 (Rückflug)
   jointId?: string             // Herdenangriff: ID der Anführer-Flotte, der sich diese Flotte angeschlossen hat
+  hero?: HeroKey               // begleitender Kommandant
   originName?: string
   goods?: Partial<Goods> | null
   launchAt: number
@@ -368,6 +371,14 @@ export const launchFleet = onCall(async (req) => {
 
   const active = await fleets.where('owner', '==', uid).count().get()
   if (active.data().count >= MAX_FLEETS) throw new HttpsError('failed-precondition', `Maximal ${MAX_FLEETS} Flotten gleichzeitig.`)
+  // Kommandant: muss dir gehören und darf nicht schon mit einer anderen Flotte unterwegs sein
+  const rawHero: unknown = req.data?.hero ?? null
+  if (rawHero !== null && !isHeroKey(rawHero)) throw new HttpsError('invalid-argument', 'Unbekannter Kommandant.')
+  const hero: HeroKey | null = isHeroKey(rawHero) ? rawHero : null
+  if (hero) {
+    const away = await fleets.where('owner', '==', uid).where('hero', '==', hero).count().get()
+    if (away.data().count) throw new HttpsError('failed-precondition', `${HEROES[hero].name} ist schon mit einer Flotte unterwegs.`)
+  }
 
   const fleetRef = fleets.doc()
   let incoming: Push | null = null
@@ -410,11 +421,14 @@ export const launchFleet = onCall(async (req) => {
       if (ships[k] > state.ships[k]) throw new HttpsError('failed-precondition', `Nicht genug ${UNITS[k].name}.`)
     }
     const droneOnly = SHIP_KEYS.every((k) => k === 'spaeher' || !ships[k])
-    const sMult = fleetSpeedMult(state.genes, droneOnly) * herdSpeedMult(herd?.projects) * relicSpeed(state.relics) * equipSpeed(state.equipment) * warpSpeed(state.buildings.warpkern)
+    const myHeroes = ((doc as typeof doc & { heroes?: Heroes }).heroes ?? {}) as Heroes
+    if (hero && !myHeroes[hero]) throw new HttpsError('failed-precondition', 'Diesen Kommandanten hast du noch nicht angeworben.')
+    const hxp = hero ? myHeroes[hero]!.xp : 0
+    const sMult = fleetSpeedMult(state.genes, droneOnly) * herdSpeedMult(herd?.projects) * relicSpeed(state.relics) * equipSpeed(state.equipment) * warpSpeed(state.buildings.warpkern) * heroMult(hero, hxp, 'speed')
     const base = {
       owner: uid, ownerName: doc.name, ownerHerd: doc.herdId ?? null, ships, speedMult: sMult,
-      hullMult: hullMult(state.genes) * relicHull(state.relics) * equipHull(state.equipment), attackMult: attackMult(state.genes) * equipAttack(state.equipment), shieldMult: shieldMult(state.genes), cargoMult: cargoMult(state.genes) * equipCargo(state.equipment) * tractorCargo(state.buildings.traktor), launchAt: now, status: 'outbound' as const,
-      returnAt: null, loot: null, reportId: null, mission,
+      hullMult: hullMult(state.genes) * relicHull(state.relics) * equipHull(state.equipment) * heroMult(hero, hxp, 'hull'), attackMult: attackMult(state.genes) * equipAttack(state.equipment) * heroMult(hero, hxp, 'attack'), shieldMult: shieldMult(state.genes), cargoMult: cargoMult(state.genes) * equipCargo(state.equipment) * tractorCargo(state.buildings.traktor) * heroMult(hero, hxp, 'cargo'), launchAt: now, status: 'outbound' as const,
+      returnAt: null, loot: null, reportId: null, mission, ...(hero ? { hero } : {}),
     }
     let fleet: FleetDoc
 
@@ -806,7 +820,8 @@ async function processFleet(fleetId: string) {
       for (const k of SHIP_KEYS) state.ships[k] += f.ships[k] ?? 0
       if (f.loot) for (const k of RESOURCE_KEYS) state.res[k] += f.loot[k]   // Beute darf das Lager überschreiten
       if (f.goods) for (const k of GOOD_KEYS) state.goods[k] += f.goods[k] ?? 0
-      tx.update(playerRef(f.owner), stateFields(state))
+      // Kommandant kommt mit Erfahrung heim
+      tx.update(playerRef(f.owner), { ...stateFields(state), ...(f.hero ? { [`heroes.${f.hero}.xp`]: FieldValue.increment(heroXpGain(f)) } : {}) })
       tx.delete(fSnap.ref)
       return
     }

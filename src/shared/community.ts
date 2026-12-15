@@ -52,6 +52,15 @@ export interface ChangelogEntry { version: string; date: string; items: string[]
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.46.0', date: '2026-12-15',
+    items: [
+      '🎖 Neu: Kommandanten. Ab Kolossherz 5 wirbst du in der Werft deinen ersten Kommandanten kostenlos an, weitere Plätze gibt es ab Kolossherz 8, 11 und 14',
+      '🎯 Kira Vell (Jäger-Ass) stärkt den Angriff, Tamsin Oru (Navigatorin) das Tempo, Brak Dunn (Quartiermeister) den Laderaum und Saia Lume (Schildmeisterin) die Hülle',
+      '✈ Ein Kommandant begleitet eine Flotte: im Zielfenster unter „Kommandant“ auswählen. Nach jedem Einsatz kommt er mit Erfahrung heim und steigt bis Stufe 10 auf. Erfahrung gibt es nur durch Einsätze, nie für Chronit',
+      '🐉 Die Uralten auf der 3D-Karte haben eigene Modelle aus Blender: Brutmutter Ysra mit leuchtenden Brutsäcken, Urkoloss Vhaal mit Panzerplatten und Hörnern und Sternfresser Kor’thal mit Riesenmaul',
+    ],
+  },
+  {
     version: '0.45.0', date: '2026-12-15',
     items: [
       '🪐 Das Sonnensystem ist jetzt räumlich: Die 3D-Karte blickt schräg von oben, Wale, Planeten, Gürtel und Sprungtor liegen in einer geneigten Ebene. Bahnen, Routen und Antippen passen dazu. Der Knopf „2D“ zeigt weiter die flache Karte',
