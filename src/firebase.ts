@@ -104,6 +104,8 @@ export const api = {
   buyLabSlot: fn<void, { ok: true }>('buyLabSlot'),
   tameColossus: fn<{ wildId: string }, { ok: true }>('tameColossus'),
   upgradeColony: fn<{ id: string }, { ok: true }>('upgradeColony'),
+  buildOutpost: fn<{ belt: string }, { ok: true }>('buildOutpost'),
+  upgradeOutpost: fn<{ belt: string }, { ok: true }>('upgradeOutpost'),
   upgradeColonyModule: fn<{ id: string; module: string }, { ok: true }>('upgradeColonyModule'),
   adminUsage: fn<void, { config: { maintenance: boolean; dailyCallLimit: number; brakeDay: string | null }; days: { day: string; total: number; users: number; calls: Record<string, number> }[] }>('adminUsage'),
   adminConfig: fn<{ maintenance?: boolean; dailyCallLimit?: number; releaseBrake?: boolean }, { ok: true }>('adminConfig'),

@@ -195,6 +195,8 @@ async function desktop() {
   await shot(page, 'desktop-6-replay')
   await page.waitForTimeout(2500)
   await shot(page, 'desktop-6b-replay-fight')
+  console.log(`[desktop] Kampf in 3D: ${await page.locator('.stage canvas.c3d').isVisible().catch(() => false)}`)
+  if (!(await page.locator('.modal .acts .res').count())) await page.click('.stage .skip', { timeout: 5000 }).catch(() => {})
   await page.waitForSelector('.modal .acts .res', { timeout: 40000 })
   await page.waitForTimeout(800)
   await shot(page, 'desktop-7-replay-end')
@@ -457,9 +459,11 @@ async function mobile() {
   await page.click('.morebtn')
   await page.waitForSelector('.tbmore.open', { timeout: 3000 })
   await shot(page, 'mobile-1b-menu')
-  await page.mouse.click(30, 400)
+  // Menü mit seinem Knopf schließen: ein Tipp auf die Karte könnte zufällig einen Koloss auswählen
+  await page.click('.morebtn')
+  await page.waitForSelector('.tbmore.open', { state: 'detached', timeout: 3000 }).catch(() => page.keyboard.press('Escape'))
   await page.setViewportSize({ width: 390, height: 844 })
-  await page.click('nav.tabs >> text=Werft')
+  await page.click('nav.tabs >> text=Werft', { timeout: 15000 }).catch(async (e) => { await page.screenshot({ path: 'test-output/mobile-fail-werft.png' }); throw e })
   await page.waitForTimeout(900)
   await shot(page, 'mobile-2-werft')
   // Tab-Inhalt muss nach dem Antippen sichtbar sein (nicht unter der Stadtansicht versteckt)
@@ -467,6 +471,19 @@ async function mobile() {
   const wVisible = !!wbox && wbox.y < 844 && wbox.y > 0
   console.log(`[mobile] Werft-Inhalt sichtbar: ${wVisible}`)
   if (!wVisible) errors.push('[mobile] Werft-Inhalt nach Tab-Wechsel nicht sichtbar')
+  // Fenstergröße: jeder Pfeil genau eine Stufe (normal → mini → normal → groß → normal)
+  const hOf = () => page.$eval('aside.base', (el) => Math.round(el.getBoundingClientRect().height))
+  const h0 = await hOf()
+  await page.click('.sizehandle .szbtn.shrink'); await page.waitForTimeout(500)
+  const hMini = await hOf(); await shot(page, 'mobile-2b-mini')
+  await page.click('.sizehandle .szbtn.grow'); await page.waitForTimeout(500)
+  const h1 = await hOf()
+  await page.click('.sizehandle .szbtn.grow'); await page.waitForTimeout(500)
+  const hTall = await hOf()
+  await page.click('.sizehandle .szbtn.shrink'); await page.waitForTimeout(500)
+  const h2 = await hOf()
+  console.log(`[mobile] Fenstergrößen: normal ${h0}, mini ${hMini}, normal ${h1}, groß ${hTall}, normal ${h2}`)
+  if (!(hMini < 130 && hMini < h0 && Math.abs(h1 - h0) < 4 && hTall > h0 + 100 && Math.abs(h2 - h0) < 4)) errors.push('[mobile] Fenstergrößen-Pfeile stimmen nicht')
   await page.click('.tb.gate').catch((e) => errors.push(`[mobile] Sprungtor-Knopf: ${e.message}`))
   await page.waitForSelector('.vorrh canvas', { timeout: 10000 }).catch(() => errors.push('[mobile] Vorrh-12 öffnet nicht'))
   await page.waitForTimeout(800)
@@ -523,7 +540,8 @@ async function mobile() {
 }
 
 try {
-  await desktop()
+  // UI_ONLY=mobile: nur Handy und Querformat (schnelle Fehlersuche)
+  if (process.env.UI_ONLY !== 'mobile') await desktop()
   await mobile()
   await landscape()
 } catch (e) {

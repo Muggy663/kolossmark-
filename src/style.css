@@ -19,7 +19,8 @@
   --glow-gold: 0 0 24px rgba(255, 215, 106, 0.25);
 }
 
-html, body { margin: 0; height: 100%; background: var(--bg); overflow: hidden; }
+/* Kein Seiten-Zoom mit zwei Fingern oder Doppeltipp: Karten und Stadt haben eigene Zoom-Gesten */
+html, body { margin: 0; height: 100%; background: var(--bg); overflow: hidden; touch-action: pan-x pan-y; overscroll-behavior: none; }
 body { font-family: var(--font); color: var(--text); -webkit-font-smoothing: antialiased; font-variant-numeric: tabular-nums; }
 * { scrollbar-width: thin; scrollbar-color: rgba(150,180,255,0.35) transparent; }
 *::-webkit-scrollbar { width: 6px; height: 6px; }

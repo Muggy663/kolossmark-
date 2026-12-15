@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { outpostPos } from '../shared/outposts'
 import { drawShip, drawTrail } from '../sprites2d'
 import { SHIP_KEYS as SHIP_ORDER, type ShipKey } from '../shared/units'
 import { onMounted, onBeforeUnmount, ref, computed, watch, defineAsyncComponent } from 'vue'
@@ -33,6 +34,8 @@ const props = defineProps<{
   fields?: MapField[]
   tamed?: Record<string, { tamedBy: string; tamedName: string }>
   bosses?: Partial<Record<BossId, BossState>>
+  /** Eigene Außenposten (fester Platz auf dem Gürtel). */
+  outposts?: { belt: string; level: number }[]
 }>()
 const emit = defineEmits<{ select: [c: Colossus | null]; gate: [] }>()
 const isAlly = (c: Colossus) => !!props.myHerdId && c.herdId === props.myHerdId && c.id !== props.myId
@@ -765,6 +768,27 @@ function frame(now: number) {
     queueLabel(20, () => ({ x: s.x - st.name.length * 3.4, y: s.y + 11, w: st.name.length * 6.8, h: 14, draw: () => {
       ctx.fillStyle = '#7dffb0'; ctx.font = '11px Inter, system-ui'; ctx.textAlign = 'center'
       ctx.fillText(st.name, s.x, s.y + 22)
+    } }))
+  }
+
+  // Eigene Außenposten: kleiner Satellit in der Farbe des Gürtel-Rohstoffs
+  for (const o of props.outposts ?? []) {
+    const wp = outpostPos(props.myId, o.belt, sys.belts), b = sys.belts.find((x) => x.id === o.belt)
+    if (!wp || !b) continue
+    const s = toScreen(wp, w, h), col = b.resource === 'erz' ? '#ffb36a' : b.resource === 'kristall' ? '#7fe3ff' : '#ff8ae0'
+    ctx.save(); ctx.translate(s.x, s.y)
+    ctx.shadowColor = col; ctx.shadowBlur = 12
+    ctx.fillStyle = 'rgba(8,12,30,0.85)'; ctx.strokeStyle = col; ctx.lineWidth = 1.5
+    ctx.beginPath(); ctx.arc(0, 0, 5, 0, Math.PI * 2); ctx.fill(); ctx.stroke()
+    ctx.rotate(now / 4000)
+    ctx.fillStyle = col; ctx.globalAlpha = 0.85
+    ctx.fillRect(-15, -2.5, 8, 5); ctx.fillRect(7, -2.5, 8, 5)
+    ctx.globalAlpha = 1; ctx.shadowBlur = 0
+    ctx.restore()
+    const label = `Außenposten · Stufe ${o.level}`
+    queueLabel(22, () => ({ x: s.x - label.length * 3, y: s.y + 10, w: label.length * 6, h: 14, draw: () => {
+      ctx.fillStyle = col; ctx.font = '600 10.5px Inter, system-ui'; ctx.textAlign = 'center'
+      ctx.fillText(label, s.x, s.y + 20)
     } }))
   }
 

@@ -52,6 +52,18 @@ export interface ChangelogEntry { version: string; date: string; items: string[]
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.48.0', date: '2026-12-15',
+    items: [
+      '⚔ Kämpfe laufen jetzt in 3D: Schiffe aus Blender, der Rücken des Kolosses mit Abwehrtürmen, Schildkuppel, Laser, Plasmakugeln und Explosionen. Unten im Bild lässt sich auf 2D umschalten',
+      '🛰 Neu: Außenposten in den Gürteln. Ab Kolossherz 6 baust du im Erzgürtel, Kristallschleier oder Plasmariff einen Außenposten (weitere ab Herz 9 und 12). Er fördert rund um die Uhr, und zieht dein Koloss durch diesen Gürtel, steigt der Gürtelbonus dort von ×3 auf ×4',
+      '⬇ Das Fenster unten hat jetzt drei Größen: eingeklappt (nur eine Zeile mit Bau, Forschung und Angriffswarnung), normal und groß. Jeder Pfeil geht genau eine Stufe, ein Tipp reicht also zurück. So siehst du viel mehr von der Karte',
+      '📱 Die ganze Seite lässt sich nicht mehr versehentlich mit zwei Fingern oder Doppeltipp zoomen. Karten und Stadt zoomen weiter wie gewohnt',
+      '🚀 Schwarmjäger und Lanzenkreuzer haben neue Modelle mit Flügeln, Cockpit, Triebwerken und Emitterringen',
+      '🎖 Führt ein Kommandant den Angriff, steht er im Kampfbericht und im Vorspann der Kampfszene',
+      '🏗 Bauliste aufgeräumt: Kategorien in einer Zeile, die Tipps zur Bauzeit stehen jetzt unter der Liste',
+    ],
+  },
+  {
     version: '0.47.0', date: '2026-12-15',
     items: [
       '✖ Das Schließen-Kreuz auf der Gebäudekarte in der 3D-Stadt ist jetzt hell und gut zu sehen',

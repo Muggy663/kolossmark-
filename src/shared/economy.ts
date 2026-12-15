@@ -8,6 +8,7 @@ import {
 import { inStorm, stormFactors } from './storm'
 import { planetFactors } from './planets'
 import { colonyTotal, type Colony } from './colonies'
+import { outpostTotal, hasOutpost, OUTPOST_BELT_BONUS, type Outpost } from './outposts'
 import { relicProd, relicBuild, relicBreed } from './relics'
 import { emptyGoods, type Goods } from './frontier'
 import { CLOAK_PRODUCTION } from './protection'
@@ -133,6 +134,8 @@ export interface PlayerState {
   lab2Until?: number
   /** Gezähmte Kolosse (liefern Rohstoffe). */
   colonies?: Colony[]
+  /** Außenposten in den Gürteln (liefern den Gürtel-Rohstoff, verstärken den Gürtelbonus). */
+  outposts?: Outpost[]
   /** Vollständige Relikte (dauerhafte Boni) und gesammelte Fragmente. */
   relics?: string[]
   /** Flotten-Ausrüstung (Modulstufen). */
@@ -196,6 +199,7 @@ export function cloneState(s: PlayerState): PlayerState {
     fragments: { ...(s.fragments ?? {}) },
     rep: { ...(s.rep ?? {}) },
     colonies: (s.colonies ?? []).map((c) => ({ id: c.id, name: c.name, level: c.level, tier: c.tier, tamedAt: c.tamedAt, ...(c.modules ? { modules: { ...c.modules } } : {}) })),
+    outposts: (s.outposts ?? []).map((o) => ({ belt: o.belt, level: o.level, builtAt: o.builtAt })),
     goods: { ...fresh.goods, ...(s.goods ?? {}) },
     chronit: s.chronit ?? START_CHRONIT,
     cloakedSince: s.cloakedSince ?? null,
@@ -300,14 +304,19 @@ export function produce(
     const dtH = (Math.min(SAMPLE, to - t)) / HOUR
     const f = productionFactors(c, belts, t, allies, range, resist)
     const boost = t < (state.boostUntil ?? 0) ? NEWBIE_BOOST : 1
-    for (const k of RESOURCE_KEYS) gained[k] += base[k] * dtH * gene * f[k] * resGeneMult(genes, k) * boost
+    const supply = outpostSupply(state, f.belt)
+    for (const k of RESOURCE_KEYS) gained[k] += base[k] * dtH * gene * f[k] * resGeneMult(genes, k) * boost * (f.belt?.resource === k ? supply : 1)
   }
   // Kolonien liefern unabhängig vom Ort (im Tarnnebel gedrosselt)
   const col = colonyTotal(state.colonies)
   const colF = (Math.max(0, to - from) / HOUR) * (state.cloakedSince ? CLOAK_PRODUCTION : 1)
   for (const k of RESOURCE_KEYS) gained[k] += col[k] * colF
+  const op = outpostTotal(state.outposts, belts)
+  for (const k of RESOURCE_KEYS) gained[k] += op[k] * colF
   return gained
 }
+/** Versorgung: eigener Außenposten im aktuellen Gürtel hebt den Gürtelbonus von ×3 auf ×4. */
+export const outpostSupply = (state: Pick<PlayerState, 'outposts'>, belt: Belt | null) => belt && hasOutpost(state.outposts, belt.id) ? OUTPOST_BELT_BONUS / BELT_BONUS : 1
 
 /** Alle ortsabhängigen Faktoren (Gürtel, Resonanz, Sturm) zum Zeitpunkt t. */
 export function productionFactors(

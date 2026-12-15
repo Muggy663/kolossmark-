@@ -55,6 +55,8 @@ export interface Report {
   loot: Resources
   goods?: Partial<Goods> | null
   pirates?: boolean
+  /** Kommandant, der die angreifende Flotte geführt hat. */
+  hero?: string
   boss?: { damage: number; healthAfter: number; killed?: boolean; reward?: Resources; share?: number; swarm?: boolean; wave?: number; chronit?: number } | null
   /** Herdenangriff: alle beteiligten Flotten mit Beuteanteil. */
   joint?: { name: string; before: Partial<Ships>; after: Partial<Ships>; loot: Resources }[]

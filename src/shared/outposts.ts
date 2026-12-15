@@ -1,0 +1,57 @@
+// Außenposten in den Gürteln von Seraph-7: je Gürtel einer, liefert rund um die Uhr dessen Rohstoff.
+// Zieht der eigene Koloss durch einen Gürtel mit eigenem Außenposten, steigt der Gürtelbonus (Versorgung).
+import type { Belt } from './world'
+
+export interface Outpost {
+  /** Gürtel-ID (b0 Erz, b1 Kristall, b2 Plasma). */
+  belt: string
+  level: number
+  builtAt: number
+}
+type Res = { erz: number; kristall: number; plasma: number }
+
+export const OUTPOST_FIRST_HERZ = 6
+/** Plätze: einer ab Kolossherz 6, zwei ab 9, drei ab 12 (je Gürtel höchstens einer). */
+export const outpostSlots = (herz: number) => herz >= 12 ? 3 : herz >= 9 ? 2 : herz >= OUTPOST_FIRST_HERZ ? 1 : 0
+export const OUTPOST_MAX_LEVEL = 10
+/** Höchststufe: nie über dem Kolossherz. */
+export const outpostCap = (herz: number) => Math.min(OUTPOST_MAX_LEVEL, herz)
+/** Gürtelbonus mit eigenem Außenposten (sonst BELT_BONUS = 3). */
+export const OUTPOST_BELT_BONUS = 4
+
+const BASE: Res = { erz: 220, kristall: 150, plasma: 60 }
+/** Förderung pro Stunde einer Stufe (nur der Rohstoff des Gürtels). */
+export const outpostOutput = (res: keyof Res, level: number) => Math.round(BASE[res] * level * Math.pow(1.12, level))
+/** Kosten für Stufe `level` (1 = Bau). */
+export function outpostCost(level: number): Res {
+  const f = Math.pow(1.7, level - 1)
+  return { erz: Math.round(6000 * f), kristall: Math.round(4000 * f), plasma: Math.round(1500 * f) }
+}
+export const hasOutpost = (list: Outpost[] | null | undefined, beltId: string | undefined) => !!beltId && !!list?.some((o) => o.belt === beltId)
+/** Summe aller Außenposten pro Stunde. */
+export function outpostTotal(list: Outpost[] | null | undefined, belts: Belt[]): Res {
+  const s: Res = { erz: 0, kristall: 0, plasma: 0 }
+  for (const o of list ?? []) {
+    const b = belts.find((x) => x.id === o.belt)
+    if (b) s[b.resource] += outpostOutput(b.resource, o.level)
+  }
+  return s
+}
+/** Fester Platz auf dem Gürtel, je Spieler verschieden (Mitte des Gürtels). */
+export function outpostPos(uid: string, beltId: string, belts: Belt[]): { x: number; y: number } | null {
+  const b = belts.find((x) => x.id === beltId)
+  if (!b) return null
+  let h = 2166136261
+  for (const ch of uid + beltId) h = Math.imul(h ^ ch.charCodeAt(0), 16777619)
+  const a = ((h >>> 0) / 4294967296) * Math.PI * 2, r = (b.inner + b.outer) / 2
+  return { x: Math.cos(a) * r, y: Math.sin(a) * r }
+}
+/** Warum ein Außenposten nicht gebaut werden kann (oder null). */
+export function outpostBuildBlock(list: Outpost[] | null | undefined, beltId: string, herz: number, belts: Belt[]): string | null {
+  if (!belts.some((b) => b.id === beltId)) return 'Unbekannter Gürtel'
+  if (hasOutpost(list, beltId)) return 'In diesem Gürtel steht schon dein Außenposten'
+  const slots = outpostSlots(herz)
+  if (!slots) return `Außenposten gibt es ab Kolossherz ${OUTPOST_FIRST_HERZ}`
+  if ((list?.length ?? 0) >= slots) return `Dein Kolossherz trägt ${slots} Außenposten. Weitere ab Kolossherz ${slots === 1 ? 9 : 12}`
+  return null
+}

@@ -20,11 +20,12 @@ import FleetList from './FleetList.vue'
 import ReportList from './ReportList.vue'
 import HerdTab from './HerdTab.vue'
 import { alliesInRange, RESONANCE_RANGE, type Herd } from '../shared/herds'
-import { productionFactors } from '../shared/economy'
+import { productionFactors, outpostSupply } from '../shared/economy'
+import { OUTPOST_FIRST_HERZ, OUTPOST_BELT_BONUS, outpostSlots, outpostCap, outpostOutput, outpostCost, outpostTotal, outpostBuildBlock } from '../shared/outposts'
 import { productionMult, rangeBonus, stormResist, resGeneMult, GENES, GENE_KEYS } from '../shared/genome'
 import GenomeTab from './GenomeTab.vue'
 import QueueActions from './QueueActions.vue'
-import { Shield, CloudFog, Hammer, Dna, Rocket, Navigation, ScrollText, Scale, Users, Pickaxe, Gem, Droplets, Warehouse, Heart, FlaskConical, HeartPulse, Egg, Container, Radar, Maximize2, Minimize2, Boxes, Magnet, Atom, RadioTower, ShieldHalf, Grid3x3 } from 'lucide-vue-next'
+import { Shield, CloudFog, Hammer, Dna, Rocket, Navigation, ScrollText, Scale, Users, Pickaxe, Gem, Droplets, Warehouse, Heart, FlaskConical, HeartPulse, Egg, Container, Radar, ChevronUp, ChevronDown, Satellite, Boxes, Magnet, Atom, RadioTower, ShieldHalf, Grid3x3 } from 'lucide-vue-next'
 import { speedCost, refundShare, isOverloaded, OVERLOAD_DECAY, hasSlot2, SLOT2_COST, SLOT2_HOURS, BUILD_QUEUE_MAX, plannedLevel, queuedCost, buildingRequirements, missingRequirement } from '../shared/economy'
 import TradeTab from './TradeTab.vue'
 import RebirthBox from './RebirthBox.vue'
@@ -57,11 +58,23 @@ defineEmits<{ replay: [r: Report]; protection: [] }>()
 const shieldOn = computed(() => (props.colossus.shieldUntil ?? 0) > props.now)
 
 type Tab = 'bau' | 'genom' | 'werft' | 'flotten' | 'berichte' | 'handel' | 'herde'
-const compact = ref(localStorage.getItem('km-compact') === '1')
-function toggleCompact() { compact.value = !compact.value; if (compact.value) tall.value = false; localStorage.setItem('km-compact', compact.value ? '1' : '0') }
-/** Handy: Fenster groß ziehen (Karte rückt nach oben weg). */
-const tall = ref(localStorage.getItem('km-tall') === '1')
-function toggleTall() { tall.value = !tall.value; if (tall.value) compact.value = false; localStorage.setItem('km-tall', tall.value ? '1' : '0') }
+/** Fenstergröße in drei Stufen: mini (nur Kopfzeile), normal, groß (nur Handy hochkant). Jeder Pfeil geht genau eine Stufe. */
+type Size = 'mini' | 'normal' | 'tall'
+const phoneMq = typeof matchMedia !== 'undefined' ? matchMedia('(max-width: 760px)') : null
+const isPhone = ref(!!phoneMq?.matches)
+const onMq = () => { isPhone.value = !!phoneMq?.matches; if (!isPhone.value && size.value === 'tall') size.value = 'normal' }
+phoneMq?.addEventListener?.('change', onMq)
+onBeforeUnmount(() => phoneMq?.removeEventListener?.('change', onMq))
+const saved = localStorage.getItem('km-size') as Size | null
+const size = ref<Size>(saved === 'mini' || saved === 'tall' ? saved : 'normal')
+if (size.value === 'tall' && !isPhone.value) size.value = 'normal'
+const compact = computed(() => size.value === 'mini')
+const tall = computed(() => size.value === 'tall')
+const canGrow = computed(() => size.value === 'mini' || (size.value === 'normal' && isPhone.value))
+function setSize(s: Size) { size.value = s; localStorage.setItem('km-size', s) }
+function grow() { setSize(size.value === 'mini' ? 'normal' : 'tall') }
+function shrink() { setSize(size.value === 'tall' ? 'normal' : 'mini') }
+function toggleCompact() { if (size.value === 'mini') setSize('normal') }
 const tier = computed(() => kolossTier(props.live.buildings.nervenzentrum))
 const tierProgress = computed(() => {
   const t = tier.value
@@ -143,10 +156,24 @@ const prod = computed(() => {
   const p = baseProduction(props.live.buildings)
   const g = productionMult(props.live.genes) * relicProd(props.live.relics) * rebirthMult(props.live.rebirths) * (boosted.value ? NEWBIE_BOOST : 1)
   for (const k of RESOURCE_KEYS) p[k] *= factors.value[k] * g * resGeneMult(props.live.genes, k)
-  const col = colonyTotal(props.live.colonies)
-  for (const k of RESOURCE_KEYS) p[k] += col[k]
+  const sup = outpostSupply(props.live, factors.value.belt)
+  if (factors.value.belt) p[factors.value.belt.resource] *= sup
+  const col = colonyTotal(props.live.colonies), op = outpostTotal(props.live.outposts, props.belts)
+  for (const k of RESOURCE_KEYS) p[k] += col[k] + op[k]
   return p
 })
+// Außenposten
+const opOf = (beltId: string) => props.live.outposts?.find((o) => o.belt === beltId) ?? null
+const opBlock = (beltId: string) => outpostBuildBlock(props.live.outposts, beltId, props.live.buildings.nervenzentrum, props.belts)
+const opAffordable = (level: number) => { const c = outpostCost(level); return RESOURCE_KEYS.every((k) => props.live.res[k] >= c[k]) }
+async function buildOp(belt: string) {
+  error.value = ''; busy.value = true
+  try { await api.buildOutpost({ belt }); sfx('build'); toast('🛰 Außenposten steht', 'Er fördert ab jetzt rund um die Uhr. Zieht dein Koloss durch diesen Gürtel, wirkt der Gürtelbonus stärker.', 'success', 5000) } catch (e) { error.value = failMsg(e) } finally { busy.value = false }
+}
+async function upOp(belt: string) {
+  error.value = ''; busy.value = true
+  try { await api.upgradeOutpost({ belt }); sfx('build') } catch (e) { error.value = failMsg(e) } finally { busy.value = false }
+}
 const cap = computed(() => capacity(props.live.buildings.lager))
 const overloaded = computed(() => isOverloaded(props.live))
 const resoPct = computed(() => Math.round((factors.value.reso - 1) * 100))
@@ -291,7 +318,7 @@ watch(() => UNIT_KEYS.map(unitCount), (now, old) => {
 </script>
 
 <template>
-  <aside ref="rootEl" :class="['base', { compact, tall }]" @scroll.passive="onScroll">
+  <aside ref="rootEl" :class="['base', { compact, mini: compact, tall }]" @scroll.passive="onScroll">
     <div class="titlebar">
       <div>
         <h2>{{ colossus.name }}</h2>
@@ -303,16 +330,33 @@ watch(() => UNIT_KEYS.map(unitCount), (now, old) => {
       <button :class="['protbtn', { on: shieldOn || live.cloakedSince }]" title="Schutz: Schildkuppel und Tarnnebel" @click="$emit('protection')">
         <Shield v-if="!live.cloakedSince" :size="15" /><CloudFog v-else :size="15" />
       </button>
-      <button class="grow-btn" :title="tall ? 'Fenster verkleinern' : 'Fenster vergrößern'" @click="toggleTall"><Minimize2 v-if="tall" :size="15" /><Maximize2 v-else :size="15" /></button>
-      <button class="fold" :title="compact ? 'Ansicht ausklappen' : 'Ansicht einklappen'" @click="toggleCompact">{{ compact ? '▴' : '▾' }}</button>
+      <span v-if="!isPhone" class="szbtns">
+        <button v-if="size !== 'mini'" class="szbtn shrink" :title="size === 'tall' ? 'Fenster verkleinern' : 'Fenster einklappen'" @click="shrink"><ChevronUp v-if="!isPhone" :size="17" /><ChevronDown v-else :size="17" /></button>
+        <button v-if="canGrow" class="szbtn grow" :title="size === 'mini' ? 'Fenster ausklappen' : 'Fenster vergrößern'" @click="grow"><ChevronDown v-if="!isPhone" :size="17" /><ChevronUp v-else :size="17" /></button>
+      </span>
     </div>
+    <!-- Handy: Größen-Griff sitzt fest an der Oberkante des Fensters und scrollt nie weg -->
+    <Teleport to="body">
+      <div v-if="isPhone" class="sizehandle">
+        <button v-if="size !== 'mini'" class="szbtn shrink" :title="size === 'tall' ? 'Fenster verkleinern' : 'Fenster einklappen'" @click="shrink"><ChevronDown :size="18" /></button>
+        <button v-if="canGrow" class="szbtn grow" :title="size === 'mini' ? 'Fenster ausklappen' : 'Fenster vergrößern'" @click="grow"><ChevronUp :size="18" /></button>
+      </div>
+    </Teleport>
+    <button v-if="compact" class="minirow" title="Fenster ausklappen" @click="grow">
+      <span v-if="live.queue" class="mq"><Hammer :size="13" /> {{ BUILDINGS[live.queue.building].name }} → {{ live.queue.level }} <b>{{ fmtDur(live.queue.finishAt - now) }}</b><i class="mbar"><i :style="{ width: queueProgress * 100 + '%' }" /></i></span>
+      <span v-else class="mq idle"><Hammer :size="13" /> Bauplatz frei</span>
+      <span v-if="live.queue2" class="mq"><Hammer :size="13" /> {{ BUILDINGS[live.queue2.building].name }} <b>{{ fmtDur(live.queue2.finishAt - now) }}</b></span>
+      <span v-if="live.research" class="mq gen"><Dna :size="13" /> <b>{{ fmtDur(live.research.finishAt - now) }}</b></span>
+      <span v-if="incomingCount" class="mq alarm">⚠ {{ incomingCount }} im Anflug</span>
+    </button>
+    <div v-show="!compact" class="pbody">
     <div v-show="!compact && !hideView" class="viewwrap">
       <Colossus3D v-if="use3D && !hideView" ref="view" :live="live" :hue="colossus.hue" :now="now" :storm="factors.storm" @pick="onPick" @failed="use3D = false; notify3dFailed()" />
       <ColossusView v-else-if="!hideView" ref="view" :live="live" :hue="colossus.hue" :now="now" :storm="factors.storm" @pick="onPick" />
       <button class="dim" :title="use3D ? 'Zur 2D-Ansicht (spart Akku)' : 'Zur 3D-Ansicht'" @click="toggle3D">{{ use3D ? '2D' : '3D' }}</button>
     </div>
     <p class="sub">
-      <template v-if="belt">Im {{ belt.name }}: ×{{ BELT_BONUS }} {{ labels[belt.resource] }}</template>
+      <template v-if="belt">Im {{ belt.name }}: ×{{ opOf(belt.id) ? OUTPOST_BELT_BONUS : BELT_BONUS }} {{ labels[belt.resource] }}<span v-if="opOf(belt.id)" class="reso"> (Außenposten versorgt)</span></template>
       <template v-else>Im freien Raum</template>
       <span v-if="resoPct > 0" class="reso"> · Schwarmresonanz +{{ resoPct }} %</span>
       <span v-if="boosted" class="reso" :title="'Junge Kolosse wachsen schneller, damit Neulinge aufholen können.'"> · 🐣 Jungtier-Schub +{{ Math.round((NEWBIE_BOOST - 1) * 100) }} % <span class="nw">noch {{ fmtDur((live.boostUntil ?? 0) - now) }}</span></span>
@@ -380,12 +424,6 @@ watch(() => UNIT_KEYS.map(unitCount), (now, old) => {
           <button class="ext" :disabled="busy || live.chronit < SLOT2_COST" @click="buySlot">Freischalten ({{ SLOT2_COST }} ⧗)</button>
         </template>
       </div>
-      <TipBox id="bauzeit" title="Bauzeit verkürzen">
-        <li><b>Kolossherz ausbauen:</b> jede Stufe verkürzt alle Bauzeiten. Jetzt −{{ herzPct(live.buildings.nervenzentrum) }} %, mit Stufe {{ live.buildings.nervenzentrum + 1 }} −{{ herzPct(live.buildings.nervenzentrum + 1) }} %.</li>
-        <li><b>⧗ Chronit:</b> in der Bauleiste auf „Beschleunigen“ tippen – 1 Chronit je 5 Minuten Restzeit. Du hast {{ live.chronit }}. Chronit gibt es für Missionen, Tagesmissionen, die Tagesserie, Piratenabwehr und den Urkoloss.</li>
-        <li><b>Planen:</b> Kurze Ausbauten, solange du spielst – lange über Nacht. Die Zeit läuft auch, wenn du offline bist.</li>
-        <li><b>Abbrechen</b> gibt die Rohstoffe anteilig zur Restzeit zurück (höchstens 95 %).</li>
-      </TipBox>
       <div v-if="visibleCats.length > 1" class="bcats">
         <button v-for="c in visibleCats" :key="c.key" :class="{ on: bcat === c.key }" @click="bcat = c.key">{{ c.name }}<span v-if="catBusy(c.key)" class="busyico" :title="'Hier wird gerade gebaut'"><Hammer :size="10" :stroke-width="2.6" /></span></button>
       </div>
@@ -429,6 +467,12 @@ watch(() => UNIT_KEYS.map(unitCount), (now, old) => {
         </li>
       </ul>
       <RebirthBox v-if="live.buildings.nervenzentrum >= 12 || live.rebirths" :live="live" />
+      <TipBox id="bauzeit" class="tipafter" title="Bauzeit verkürzen">
+        <li><b>Kolossherz ausbauen:</b> jede Stufe verkürzt alle Bauzeiten. Jetzt −{{ herzPct(live.buildings.nervenzentrum) }} %, mit Stufe {{ live.buildings.nervenzentrum + 1 }} −{{ herzPct(live.buildings.nervenzentrum + 1) }} %.</li>
+        <li><b>⧗ Chronit:</b> in der Bauleiste auf „Beschleunigen“ tippen – 1 Chronit je 5 Minuten Restzeit. Du hast {{ live.chronit }}. Chronit gibt es für Missionen, Tagesmissionen, die Tagesserie, Piratenabwehr und den Urkoloss.</li>
+        <li><b>Planen:</b> Kurze Ausbauten, solange du spielst – lange über Nacht. Die Zeit läuft auch, wenn du offline bist.</li>
+        <li><b>Abbrechen</b> gibt die Rohstoffe anteilig zur Restzeit zurück (höchstens 95 %).</li>
+      </TipBox>
       <p v-if="hiddenBuildings" class="colhint more">✨ {{ hiddenBuildings }} weitere Gebäude schalten sich mit höherem Kolossherz frei.</p>
       <template v-if="live.buildings.nervenzentrum >= COLONY_FIRST_HERZ - 1 || live.colonies?.length">
       <h4 class="colh">🐋 Kolonien <span>{{ live.colonies?.length ?? 0 }}/{{ colonySlots(live.buildings.nervenzentrum) }}</span></h4>
@@ -462,6 +506,35 @@ watch(() => UNIT_KEYS.map(unitCount), (now, old) => {
         </li>
       </ul>
       </template>
+      <template v-if="live.buildings.nervenzentrum >= OUTPOST_FIRST_HERZ - 1 || live.outposts?.length">
+      <h4 class="colh">🛰 Außenposten <span>{{ live.outposts?.length ?? 0 }}/{{ outpostSlots(live.buildings.nervenzentrum) }}</span></h4>
+      <p class="colhint">Ein Außenposten fördert rund um die Uhr den Rohstoff seines Gürtels. Zieht dein Koloss durch diesen Gürtel, steigt der Gürtelbonus dort von ×{{ BELT_BONUS }} auf ×{{ OUTPOST_BELT_BONUS }}. Plätze ab Kolossherz {{ OUTPOST_FIRST_HERZ }}, 9 und 12.</p>
+      <ul class="clist oplist">
+        <li v-for="b in belts" :key="b.id" :data-op="b.id" :class="['op', b.resource, { own: !!opOf(b.id) }]">
+          <div class="head">
+            <strong class="bname"><span class="bico"><Satellite :size="14" /></span>{{ b.name }}</strong>
+            <span v-if="opOf(b.id)" class="lvl">Stufe {{ opOf(b.id)!.level }}<small> / {{ outpostCap(live.buildings.nervenzentrum) }}</small></span>
+          </div>
+          <template v-if="opOf(b.id)">
+            <p class="effect">
+              <span class="now">+{{ fmt(outpostOutput(b.resource, opOf(b.id)!.level)) }} {{ labels[b.resource] }}/h</span>
+              <template v-if="opOf(b.id)!.level < outpostCap(live.buildings.nervenzentrum)"><span class="arrow">➜</span><span class="up">+{{ fmt(outpostOutput(b.resource, opOf(b.id)!.level + 1)) }} {{ labels[b.resource] }}/h</span></template>
+            </p>
+            <template v-if="opOf(b.id)!.level < outpostCap(live.buildings.nervenzentrum)">
+              <div class="cost"><span v-for="k in RESOURCE_KEYS" :key="k" :class="k" :style="{ opacity: live.res[k] >= outpostCost(opOf(b.id)!.level + 1)[k] ? 1 : 0.45 }">{{ labels[k] }} {{ fmt(outpostCost(opOf(b.id)!.level + 1)[k]) }}</span></div>
+              <button :disabled="busy || !opAffordable(opOf(b.id)!.level + 1)" @click="upOp(b.id)">Ausbauen auf {{ opOf(b.id)!.level + 1 }} (sofort)</button>
+            </template>
+            <p v-else class="colhint">{{ opOf(b.id)!.level >= 10 ? 'Voll ausgebaut.' : 'Höhere Stufen mit höherem Kolossherz.' }}</p>
+          </template>
+          <template v-else>
+            <p class="effect"><span class="now">noch kein Außenposten</span><span class="arrow">➜</span><span class="up">+{{ fmt(outpostOutput(b.resource, 1)) }} {{ labels[b.resource] }}/h</span></p>
+            <div class="cost"><span v-for="k in RESOURCE_KEYS" :key="k" :class="k" :style="{ opacity: live.res[k] >= outpostCost(1)[k] ? 1 : 0.45 }">{{ labels[k] }} {{ fmt(outpostCost(1)[k]) }}</span></div>
+            <p v-if="opBlock(b.id)" class="lack">{{ opBlock(b.id) }}.</p>
+            <button class="opbuild" :disabled="busy || !!opBlock(b.id) || !opAffordable(1)" @click="buildOp(b.id)">Außenposten bauen</button>
+          </template>
+        </li>
+      </ul>
+      </template>
     </template>
     <GenomeTab v-else-if="tab === 'genom'" :live="live" :now="now" />
     <WerftTab v-else-if="tab === 'werft'" :live="live" :now="now" />
@@ -470,6 +543,7 @@ watch(() => UNIT_KEYS.map(unitCount), (now, old) => {
     <HerdTab v-else-if="tab === 'herde'" :herd="herd" :my-id="myId" :my-name="myName" :live="live"
       :colossus="colossus" :allies="allies" :now="now" :all-colossi="allColossi" :raids="raids" />
     <ReportList v-else :reports="reports" :my-name="myName" @open="$emit('replay', $event)" />
+    </div>
   </aside>
 </template>
 
@@ -482,7 +556,21 @@ h2 { margin: 0; color: #ffd76a; letter-spacing: 1px; }
 .rank { font-size: 11px; color: #c9b6ff; display: flex; align-items: center; gap: 6px; margin-top: 2px; }
 .rankbar { display: inline-block; width: 60px; height: 4px; border-radius: 2px; background: rgba(201,182,255,0.2); overflow: hidden; }
 .rankbar i { display: block; height: 100%; background: linear-gradient(90deg, #8a6aff, #ff8ae0); }
-.fold { padding: 2px 9px !important; font-size: 14px; }
+.szbtns { display: inline-flex; gap: 4px; }
+.szbtn { display: grid; place-items: center; width: 34px; height: 30px; padding: 0 !important; border-radius: 10px !important; touch-action: manipulation; }
+.base.mini .titlebar { margin-bottom: 6px; }
+.sizehandle { position: fixed; right: 12px; bottom: calc(var(--base-space, 0px) - 22px); z-index: 8; display: flex; gap: 4px; padding: 3px; border-radius: 13px;
+  background: linear-gradient(160deg, rgba(24,30,68,0.96), rgba(10,13,32,0.97)); border: 1px solid rgba(150,180,255,0.35); box-shadow: 0 6px 18px rgba(0,0,0,0.5); transition: bottom .3s cubic-bezier(.2,.8,.3,1); }
+.sizehandle .szbtn { width: 38px; height: 26px; color: #dfe7ff; background: rgba(40,52,110,0.6); border: 1px solid rgba(110,135,220,0.4); cursor: pointer; }
+.minirow { width: 100%; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; text-align: left; padding: 6px 8px !important; border-radius: 12px !important;
+  background: rgba(10,14,34,0.55) !important; border-color: rgba(150,180,255,0.16) !important; font-size: 12px; }
+.minirow .mq { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; color: #bdf4ff; position: relative; }
+.minirow .mq b { font-family: var(--display); font-variant-numeric: tabular-nums; color: #fff; }
+.minirow .mq.idle { color: var(--gold); }
+.minirow .mq.gen { color: var(--mint); }
+.minirow .mq.alarm { color: #ff8a8a; font-weight: 700; }
+.minirow .mbar { display: inline-block; width: 46px; height: 4px; border-radius: 2px; background: rgba(255,255,255,0.1); overflow: hidden; }
+.minirow .mbar i { display: block; height: 100%; background: linear-gradient(90deg, #7fe3ff, #a99bff); }
 .titlebar > button { flex: 0 0 auto; }
 .protbtn { padding: 4px 7px !important; margin-left: auto; display: grid; place-items: center; }
 .protbtn.on { color: #9fe8ff !important; border-color: rgba(127,227,255,0.8) !important; box-shadow: 0 0 14px rgba(127,227,255,0.45) !important; }
@@ -567,7 +655,8 @@ h2 { font-size: 17px; }
 .colh { margin: 14px 0 6px; font-family: var(--display); color: #c9b6ff; display: flex; justify-content: space-between; }
 .colh span { font-size: 11px; color: var(--muted); font-family: var(--font); }
 .colhint { font-size: 12px; color: var(--muted); margin: 0; }
-.bcats { display: grid; grid-template-columns: repeat(2, 1fr); gap: 4px; margin: 8px 0; }
+.bcats { display: grid; grid-template-columns: repeat(auto-fit, minmax(84px, 1fr)); gap: 4px; margin: 2px 0 10px; }
+.tipafter { margin-top: 10px; }
 .bcats button { position: relative; font-size: 11.5px; padding: 6px 4px !important; border-radius: 11px; background: rgba(20,26,60,0.5); white-space: nowrap; }
 .bcats button.on { border-color: var(--mint); color: #fff; background: linear-gradient(160deg, rgba(125,255,176,0.22), rgba(20,26,60,0.6)); box-shadow: 0 0 14px rgba(125,255,176,0.2); }
 .bcats .busyico { position: absolute; top: -5px; right: -3px; width: 16px; height: 16px; border-radius: 50%; display: grid; place-items: center; color: #06202a; background: var(--cyan); box-shadow: 0 0 8px var(--cyan); animation: busyPulse 1.6s ease-in-out infinite; }
@@ -584,6 +673,10 @@ h2 { font-size: 17px; }
 .cmcost { grid-column: 1; display: flex; flex-wrap: wrap; gap: 6px; font-size: 11px; }
 .clist .cmbtn { grid-column: 2; grid-row: 1 / span 3; width: auto; min-width: 78px; padding: 6px 10px; font-size: 12px; }
 .viewwrap { position: relative; }
+.oplist li.op { --acc: #ffb36a; border-color: color-mix(in srgb, var(--acc) 30%, transparent); background: linear-gradient(160deg, color-mix(in srgb, var(--acc) 16%, rgba(10,14,34,0.6)), rgba(10,14,34,0.55)); }
+.oplist li.op.kristall { --acc: #7fe3ff; } .oplist li.op.plasma { --acc: #ff8ae0; }
+.oplist li.op .bico { color: var(--acc); background: color-mix(in srgb, var(--acc) 14%, transparent); border: 1px solid color-mix(in srgb, var(--acc) 35%, transparent); }
+.oplist li.op.own { box-shadow: inset 3px 0 0 var(--acc); }
 .dim { position: absolute; top: 8px; right: 8px; z-index: 2; font-size: 11px; font-weight: 700; padding: 3px 9px; border-radius: 9px; background: rgba(8,12,30,0.75); border-color: rgba(170,200,255,0.45); }
 .base { background: linear-gradient(160deg, rgba(20,26,60,0.72), rgba(8,11,28,0.82)); backdrop-filter: blur(18px) saturate(1.5); -webkit-backdrop-filter: blur(18px) saturate(1.5);
   border-radius: 20px; box-shadow: 0 18px 50px rgba(0,0,0,0.45), inset 0 1px 0 rgba(255,255,255,0.06); width: 320px; }
@@ -637,7 +730,7 @@ h2 { font-family: var(--display); font-weight: 700; background: linear-gradient(
 .blist button.main:not(:disabled) { background: linear-gradient(100deg, #ffd76a, #ffb36a); color: #1a1204; border-color: transparent; box-shadow: 0 6px 20px rgba(255,190,90,0.3); }
 @media (max-width: 760px) { .tiles .v { font-size: 14px; } }@media (max-width: 760px) {
   .base { top: auto; left: 6px; right: 6px; width: auto; height: 46vh; bottom: 6px; transition: height .3s; padding: 10px; }
-  .base.compact { height: 32vh; }
+  .base.compact { height: auto; max-height: 40vh; }
   /* Groß gezogen: deckt alles bis zur oberen Leiste ab (Rohstoffleiste, Missionen, Ticker, Ansichtswahl) */
   .base.tall { height: calc(100vh - 64px); height: calc(100dvh - 64px); z-index: 7; box-shadow: 0 -20px 60px rgba(0,0,0,0.6); background: linear-gradient(160deg, rgba(16,21,50,0.97), rgba(7,10,26,0.98)); }
   /* Kompakte Karten: Beschreibungen zweizeilig, weniger Innenabstand */
@@ -651,10 +744,14 @@ h2 { font-family: var(--display); font-weight: 700; background: linear-gradient(
 .blist li > button { margin-top: auto; }
 .blist .effect { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .blist .desc { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; line-height: 1.4; height: 2.8em; }
-.grow-btn { display: none; }
-@media (max-width: 760px) { .grow-btn { display: grid; place-items: center; padding: 4px 8px !important; } }
+.base.compact { bottom: auto; overflow: hidden; }
+@media (max-width: 760px) { .base { padding-top: 24px; } .base.compact { bottom: 6px; padding: 22px 10px 8px; } .base.compact h2 { font-size: 15px; } }
 @media (max-height: 520px) {
   .base { top: 46px; bottom: 6px; left: 6px; right: auto; width: 46vw; height: auto; padding: 10px; }
   .base.compact { height: auto; }
 }
+</style>
+<style>
+/* Größen-Griff (per Teleport im body) unter dem geöffneten Hauptmenü ausblenden */
+body:has(.tbmore.open) .sizehandle { display: none; }
 </style>

@@ -9,15 +9,24 @@ import { hashSeed, type Army } from '../shared/combat'
 import { UNITS, UNIT_KEYS, type UnitKey } from '../shared/units'
 import type { Report } from '../shared/types'
 import { fmt } from '../format'
+import type { Battle3D, B3Shot } from '../battle3d'
+import { HEROES, isHeroKey } from '../shared/heroes'
 
 const props = defineProps<{ report: Report }>()
 const emit = defineEmits<{ close: [] }>()
 
 const canvas = ref<HTMLCanvasElement | null>(null)
+/** 3D-Bühne (Three.js), sonst die bisherige 2D-Zeichnung. Umschalter oben rechts, Wahl wird gemerkt. */
+const canvas3d = ref<HTMLCanvasElement | null>(null)
+const mode3d = ref(localStorage.getItem('km-replay3d') !== '0')
+const ready3d = ref(false)
+let b3: Battle3D | null = null, b3Job: Promise<void> | null = null
 const round = ref(0)
 const finished = ref(false)
 const W = 960, H = 540
 const b = props.report.battle
+/** Kommandant der Angreifer (falls dabei). */
+const heroName = isHeroKey(props.report.hero) ? `${HEROES[props.report.hero].name}, ${HEROES[props.report.hero].role}` : ''
 const INTRO = 2600, ROUND = b.rounds.length > 5 ? 2500 : 3200
 const END = INTRO + b.rounds.length * ROUND
 const calm = typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -65,7 +74,7 @@ const bar = { a: 1, d: 1 }
 
 // ── Effekte ──
 interface Shot { kind: Exclude<Weapon, null>; from: Unit; to: Unit; t0: number; dur: number; kill: boolean; done: boolean; side: 'a' | 'd'; fx: number; fy: number; heavy: boolean }
-interface Part { x: number; y: number; vx: number; vy: number; t0: number; life: number; size: number; kind: 'spark' | 'smoke' | 'debris' | 'flash' | 'ring' | 'trail'; color: string; rot: number }
+interface Part { x: number; y: number; z?: number; vx: number; vy: number; t0: number; life: number; size: number; kind: 'spark' | 'smoke' | 'debris' | 'flash' | 'ring' | 'trail'; color: string; rot: number }
 let shots: Shot[] = []
 let parts: Part[] = []
 let cards: { text: string; sub?: string; t0: number; big?: boolean }[] = []
@@ -130,8 +139,8 @@ function fire(from: Unit[], to: Unit, t0: number, kill: boolean) {
 }
 
 // ── Partikel ──
-function burst(x: number, y: number, size: number, side: 'a' | 'd', big: boolean) {
-  const hot = side === 'a' ? '#ffb36a' : '#7fe3ff'
+function burst(x: number, y: number, size: number, side: 'a' | 'd', big: boolean, z = 0) {
+  const hot = side === 'a' ? '#ffb36a' : '#7fe3ff', n0 = parts.length
   parts.push({ x, y, vx: 0, vy: 0, t0: st, life: big ? 260 : 160, size: size * (big ? 6 : 4), kind: 'flash', color: '#fff6e0', rot: 0 })
   parts.push({ x, y, vx: 0, vy: 0, t0: st, life: big ? 700 : 480, size: size * (big ? 7 : 4.5), kind: 'ring', color: hot, rot: 0 })
   const n = big ? 34 : 16
@@ -146,11 +155,12 @@ function burst(x: number, y: number, size: number, side: 'a' | 'd', big: boolean
   for (let i = 0; i < (big ? 8 : 4); i++) {
     parts.push({ x: x + (r() - 0.5) * size, y: y + (r() - 0.5) * size, vx: (r() - 0.5) * 0.04, vy: -0.015 - r() * 0.03, t0: st + 80, life: 1400 + r() * 900, size: size * (0.8 + r()), kind: 'smoke', color: '', rot: 0 })
   }
+  for (let i = n0; i < parts.length; i++) parts[i].z = z
   if (parts.length > 900) parts.splice(0, parts.length - 900)
 }
-function spark(x: number, y: number, color: string) {
-  for (let i = 0; i < 6; i++) { const a = r() * 6.28, v = 0.08 + r() * 0.2; parts.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, t0: st, life: 200 + r() * 200, size: 1 + r(), kind: 'spark', color, rot: 0 }) }
-  parts.push({ x, y, vx: 0, vy: 0, t0: st, life: 120, size: 14, kind: 'flash', color, rot: 0 })
+function spark(x: number, y: number, color: string, z = 0) {
+  for (let i = 0; i < 6; i++) { const a = r() * 6.28, v = 0.08 + r() * 0.2; parts.push({ x, y, z, vx: Math.cos(a) * v, vy: Math.sin(a) * v, t0: st, life: 200 + r() * 200, size: 1 + r(), kind: 'spark', color, rot: 0 }) }
+  parts.push({ x, y, z, vx: 0, vy: 0, t0: st, life: 120, size: 14, kind: 'flash', color, rot: 0 })
 }
 
 // ── Ablauf ──
@@ -175,7 +185,7 @@ function step(dt: number) {
     if (s.kill && s.to.alive) {
       s.to.alive = false
       const big = s.to.s >= 15
-      burst(p.x, p.y, s.to.s, s.to.side, big)
+      burst(p.x, p.y, s.to.s, s.to.side, big, zOf3(s.to))
       shake = Math.max(shake, big ? 16 : 6)
       if (big) freezeUntil = performance.now() + 70
       bar[s.to.side] = Math.max(0, bar[s.to.side] - s.to.value / startValue[s.to.side])
@@ -184,7 +194,7 @@ function step(dt: number) {
       s.to.hitAt = st
       const shield = s.to.side === 'd' && defenders.some((u) => u.key === 'membran' && u.alive)
       if (shield) domeHits.push(st)
-      spark(p.x, p.y, s.side === 'a' ? '#ffcf8a' : '#9feaff')
+      spark(p.x, p.y, s.side === 'a' ? '#ffcf8a' : '#9feaff', zOf3(s.to))
       if (s.heavy) shake = Math.max(shake, 4)
     }
   }
@@ -282,7 +292,27 @@ function drawTower(ctx: CanvasRenderingContext2D, u: Unit, t: number) {
   }
 }
 let ui = 1   // Schriftfaktor: auf dem Handy wird das Bild stark verkleinert
+/** Tiefe wie in battle3d.ts (zOf), hier gespiegelt, damit das 3D-Modul erst bei Bedarf lädt. */
+const zOf3 = (u: Unit) => UNITS[u.key].kind === 'defense' ? Math.sin(u.ph * 5.1) * 3.2 : Math.sin(u.ph * 7.3) * 2.6
+function render3d(ctx: CanvasRenderingContext2D, dpr: number, real: number) {
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H)
+  const mem = defenders.some((u) => u.key === 'membran' && u.alive)
+  const hit = domeHits.length ? Math.max(0, 1 - (st - domeHits[domeHits.length - 1]) / 300) : 0
+  while (domeHits.length > 20) domeHits.shift()
+  const list: B3Shot[] = []
+  for (const s of shots) {
+    if (st < s.t0 || s.from === s.to) continue
+    const k = Math.min(1, (st - s.t0) / s.dur), m = muzzle(s.from, s.t0), e = pos(s.to, st)
+    const big = s.from.key === 'sporenkanone' ? 1.6 : 1
+    const col = s.kind === 'bomb' ? '#beff78' : s.from.key === 'sporenkanone' ? '#aaff8c' : '#ff8ae0'
+    list.push({ kind: s.kind, side: s.side, heavy: s.heavy, k, done: s.done, age: st - s.t0 - s.dur, mx: m.x, my: m.y, mz: zOf3(s.from), ex: e.x, ey: e.y, ez: zOf3(s.to), big, col })
+  }
+  parts = parts.filter((p) => st - p.t0 < p.life)
+  b3!.render({ st, real, cam, shake: calm ? 0 : shake, dome: mem ? hit : -1, pos: (u) => pos(u as Unit, st), shots: list, parts })
+  drawOverlay(ctx, dpr)
+}
 function drawScene(ctx: CanvasRenderingContext2D, dpr: number, real: number) {
+  if (b3 && mode3d.value && ready3d.value) return render3d(ctx, dpr, real)
   // Hintergrund (Bildschirmraum, mit leichter Parallaxe)
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
   ctx.fillStyle = '#03040b'; ctx.fillRect(0, 0, W, H)
@@ -401,7 +431,10 @@ function drawScene(ctx: CanvasRenderingContext2D, dpr: number, real: number) {
     else { ctx.save(); ctx.translate(x, y); ctx.rotate(p.rot + a * 0.006); ctx.globalAlpha = 1 - k; ctx.fillStyle = p.color; ctx.fillRect(-p.size / 2, -p.size / 4, p.size, p.size / 2); ctx.fillStyle = 'rgba(255,160,80,0.8)'; ctx.fillRect(-p.size / 2, -0.5, 1.5, 1); ctx.restore(); ctx.globalAlpha = 1 }
   }
 
-  // ── Bildschirm-Overlays: Kinobalken, Lebensbalken, Titelkarten ──
+  drawOverlay(ctx, dpr)
+}
+// ── Bildschirm-Overlays: Kinobalken, Lebensbalken, Titelkarten ──
+function drawOverlay(ctx: CanvasRenderingContext2D, dpr: number) {
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
   const vig = ctx.createRadialGradient(W / 2, H / 2, H * 0.35, W / 2, H / 2, H * 0.95)
   vig.addColorStop(0, 'rgba(0,0,0,0)'); vig.addColorStop(1, 'rgba(0,0,0,0.6)'); ctx.fillStyle = vig; ctx.fillRect(0, 0, W, H)
@@ -433,7 +466,7 @@ function drawScene(ctx: CanvasRenderingContext2D, dpr: number, real: number) {
     const a = Math.min(1, st / 300) * Math.max(0, 1 - Math.max(0, st - 1300) / 400)
     ctx.save(); ctx.globalAlpha = a; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.shadowColor = 'rgba(0,0,0,0.9)'; ctx.shadowBlur = 16
     ctx.font = '800 30px "Space Grotesk", Inter, sans-serif'; ctx.fillStyle = '#ffb36a'; ctx.fillText(props.report.attackerName, W / 2, H / 2 - 30)
-    ctx.font = '700 16px Inter, sans-serif'; ctx.fillStyle = '#c9d4ff'; ctx.fillText('greift an', W / 2, H / 2)
+    ctx.font = '700 16px Inter, sans-serif'; ctx.fillStyle = '#c9d4ff'; ctx.fillText(heroName ? `greift an, geführt von ${heroName}` : 'greift an', W / 2, H / 2)
     ctx.font = '800 30px "Space Grotesk", Inter, sans-serif'; ctx.fillStyle = '#7fe3ff'; ctx.fillText(props.report.defenderName, W / 2, H / 2 + 30)
     ctx.restore()
   }
@@ -492,8 +525,24 @@ function replay() {
   cam.x = W / 2; cam.y = H / 2; cam.z = 1
 }
 
-onMounted(() => { raf = requestAnimationFrame(frame) })
-onBeforeUnmount(() => cancelAnimationFrame(raf))
+async function init3d() {
+  if (b3 || b3Job || !canvas3d.value) return
+  b3Job = (async () => {
+    try {
+      const { createBattle3D } = await import('../battle3d')
+      b3 = canvas3d.value ? await createBattle3D(canvas3d.value, all, defenders.some((u) => u.key === 'membran')) : null
+    } catch { b3 = null }
+    if (b3) ready3d.value = true; else { mode3d.value = false }
+    b3Job = null
+  })()
+}
+function toggle3d() {
+  mode3d.value = !mode3d.value
+  localStorage.setItem('km-replay3d', mode3d.value ? '1' : '0')
+  if (mode3d.value) void init3d()
+}
+onMounted(() => { raf = requestAnimationFrame(frame); if (mode3d.value) void init3d() })
+onBeforeUnmount(() => { cancelAnimationFrame(raf); b3?.dispose(); b3 = null })
 
 const rows = computed(() => UNIT_KEYS.filter((k) => b.attackerStart[k] || b.defenderStart[k]).map((k) => ({
   k, name: UNITS[k].name,
@@ -509,9 +558,11 @@ const winnerText = computed(() => b.retreat === 'attacker' ? `${props.report.att
   <div class="overlay" @click.self="emit('close')">
     <div class="modal">
       <button class="x" title="Schließen" @click="emit('close')"><X :size="18" /></button>
-      <h3>{{ report.attackerName }} ⚔ {{ report.defenderName }}</h3>
+      <h3>{{ report.attackerName }} ⚔ {{ report.defenderName }}<small v-if="heroName" class="hero">🎖 {{ heroName }}</small></h3>
       <div class="stage">
-        <canvas ref="canvas" />
+        <canvas v-show="mode3d && ready3d" ref="canvas3d" class="c3d" />
+        <canvas ref="canvas" :class="{ over: mode3d && ready3d }" />
+        <button class="mode" :title="mode3d ? 'Zur 2D-Ansicht (spart Akku)' : 'Zur 3D-Ansicht'" @click="toggle3d">{{ mode3d ? '2D' : '3D' }}</button>
         <div class="round">{{ round ? `Runde ${round} / ${b.rounds.length}` : 'Anflug …' }}<span v-if="scale > 1"> · 1 Symbol = {{ scale }} Einheiten</span></div>
         <button v-if="!finished" class="skip" @click="skip"><SkipForward :size="14" /> Überspringen</button>
       </div>
@@ -546,12 +597,15 @@ const winnerText = computed(() => b.retreat === 'attacker' ? `${props.report.att
 h3 { margin: 0 34px 10px 2px; color: var(--gold); font-family: var(--display); }
 .x { position: absolute; top: 10px; right: 10px; display: grid; place-items: center; width: 30px; height: 30px; padding: 0 !important; }
 .stage { position: relative; border-radius: 12px; overflow: hidden; background: #000; }
-canvas { width: 100%; aspect-ratio: 16 / 9; display: block; }
+canvas { width: 100%; aspect-ratio: 16 / 9; display: block; position: relative; }
+.c3d { position: absolute; inset: 0; height: 100%; }
+.mode { position: absolute; bottom: 6px; right: 132px; z-index: 2; font-size: 11px; font-weight: 700; padding: 3px 10px !important; border-radius: 9px; background: rgba(8,12,30,0.65) !important; border-color: rgba(170,200,255,0.45) !important; }
 .round { position: absolute; left: 12px; bottom: 10px; font-size: 11px; color: rgba(220,230,255,0.75); letter-spacing: 0.4px; }
 .skip { position: absolute; right: 10px; bottom: 6px; display: inline-flex; align-items: center; gap: 5px; padding: 4px 10px !important; font-size: 11.5px; background: rgba(8,12,30,0.6) !important; }
 .acts { display: flex; align-items: center; gap: 12px; margin-top: 10px; min-height: 32px; }
 .acts button { display: inline-flex; align-items: center; gap: 6px; }
 .res { font-weight: 700; color: var(--gold); }
+h3 .hero { margin-left: 10px; font: 600 12px var(--font); color: #ffb38a; }
 table { width: 100%; border-collapse: collapse; margin-top: 10px; }
 th, td { text-align: left; padding: 4px 6px; border-bottom: 1px solid rgba(120,160,255,0.15); }
 th { color: #9fb4ff; font-weight: 600; }

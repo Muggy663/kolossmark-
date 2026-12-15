@@ -62,6 +62,7 @@ export * from './relics'
 export * from './trade'
 export * from './protection'
 export * from './heroes'
+export * from './outposts'
 export { registerPush } from './push'
 
 /** Herdenangriff: höchstens so viele Flotten, angeschlossene warten so lange auf die Anführer-Flotte. */
@@ -1090,6 +1091,7 @@ async function processFleet(fleetId: string) {
       defenderName,
       targetKind: f.targetKind,
       pirates: npc,
+      ...(f.hero ? { hero: f.hero } : {}),
       battle,
       loot,
       goods: goods ?? defenderGoods,
