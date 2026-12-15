@@ -300,7 +300,7 @@ watch(() => UNIT_KEYS.map(unitCount), (now, old) => {
       <template v-if="belt">Im {{ belt.name }}: ×{{ BELT_BONUS }} {{ labels[belt.resource] }}</template>
       <template v-else>Im freien Raum</template>
       <span v-if="resoPct > 0" class="reso"> · Schwarmresonanz +{{ resoPct }} %</span>
-      <span v-if="boosted" class="reso" :title="'Junge Kolosse wachsen schneller, damit Neulinge aufholen können.'"> · 🐣 Jungtier-Schub +{{ Math.round((NEWBIE_BOOST - 1) * 100) }} % noch {{ fmtDur((live.boostUntil ?? 0) - now) }}</span>
+      <span v-if="boosted" class="reso" :title="'Junge Kolosse wachsen schneller, damit Neulinge aufholen können.'"> · 🐣 Jungtier-Schub +{{ Math.round((NEWBIE_BOOST - 1) * 100) }} % <span class="nw">noch {{ fmtDur((live.boostUntil ?? 0) - now) }}</span></span>
       <span v-for="pl in nearPlanets" :key="pl.id" class="pl"> · 🪐 {{ pl.name }}: {{ traitOf(pl)?.effect.replace(' in der Nähe', '') }}</span>
     </p>
     <p v-if="factors.storm" class="stormwarn">
@@ -478,6 +478,7 @@ h2 { margin: 0; color: #ffd76a; letter-spacing: 1px; }
 .blist button.main { border-color: #ffd76a; color: #ffd76a; }
 .sub { margin: 2px 0 10px; opacity: 0.8; }
 .sub .reso { color: #7dffb0; }
+.sub .reso .nw { white-space: nowrap; }
 .sub .pl { color: #ffe39a; }
 .res { display: grid; gap: 4px; margin-bottom: 10px; }
 .r { display: grid; grid-template-columns: 70px 1fr auto; gap: 6px; }

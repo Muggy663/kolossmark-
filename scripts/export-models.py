@@ -42,6 +42,8 @@ for n in ('jaeger', 'lanze', 'leviathan'):
 # Koloss: Kopf, Schwanz, Fluke, Flossen und Flankendetails um den Rücken aus CityIso3D (REF_Body ist nur Vorlage)
 koloss = [o.name for o in bpy.data.scenes['Koloss'].objects if o.type in ('MESH', 'CURVE') and o.name.startswith('KO_')]
 export('Koloss', koloss, 'koloss.glb')
+# Ganzer Wal in wenigen Polygonen für die 3D-Sternenkarte
+export('KolossMini', ['KM_Whale'], 'koloss_mini.glb')
 # Gebäude: jedes B_<name> ist ein Empty mit Teilen; S<n>_-Teile erscheinen ab Stufe n. Alle Wurzeln liegen beim Export im Ursprung.
 geb = bpy.data.scenes['Gebaeude']
 roots = [o for o in geb.objects if o.type == 'EMPTY' and o.name.startswith('B_')]

@@ -3,6 +3,8 @@
 // Die 2D-Karte liegt transparent darüber (Bahnen, Namen, Flotten). Gesteuert über render() aus StarMap.
 import { onBeforeUnmount, onMounted, ref } from 'vue'
 import * as THREE from 'three'
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
+import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js'
 import { GATE_SERAPH, generateSystem, WORLD_SEED } from '../shared/world'
 
 export interface MapBody { id: string; x: number; y: number; ang: number; size: number; hue: number; kind: 'me' | 'ally' | 'wild' | 'boss' | 'player' | 'swarm'; sel: boolean }
@@ -15,6 +17,35 @@ let scene: THREE.Scene, camera: THREE.OrthographicCamera, starLayer: THREE.Group
 const planetMeshes = new Map<string, THREE.Mesh>()
 const bodyMeshes = new Map<string, THREE.Group>()
 let bodyGeo: THREE.BufferGeometry, finGeo: THREE.BufferGeometry, glowTex: THREE.Texture
+/** Wal aus Blender (koloss_mini.glb): Haut- und Augen-Geometrie, auf die Länge des alten Körpers gebracht. */
+let whale: { skin: THREE.BufferGeometry; eye: THREE.BufferGeometry | null } | null = null
+const eyeMats = new Map<number, THREE.MeshBasicMaterial>()
+async function loadWhale() {
+  try {
+    const loader = new GLTFLoader()
+    const draco = new DRACOLoader(); draco.setDecoderPath(import.meta.env.BASE_URL + 'draco/'); draco.setDecoderConfig({ type: 'wasm' })
+    loader.setDRACOLoader(draco)
+    const g = await loader.loadAsync(import.meta.env.BASE_URL + 'models/kolossmark/koloss_mini.glb')
+    let skin: THREE.BufferGeometry | null = null, eye: THREE.BufferGeometry | null = null
+    g.scene.updateMatrixWorld(true)
+    g.scene.traverse((x) => {
+      const m = x as THREE.Mesh
+      if (!m.isMesh) return
+      const geo = m.geometry.clone().applyMatrix4(m.matrixWorld)
+      if ((m.material as THREE.Material).name === 'KO_Eye') eye = geo; else skin = geo
+    })
+    if (!skin) return
+    // Länge wie der bisherige Körper (Kopf bei +x, Rücken zur Kamera)
+    const box = new THREE.Box3().setFromBufferAttribute((skin as THREE.BufferGeometry).getAttribute('position') as THREE.BufferAttribute)
+    const k = 5.8 / (box.max.x - box.min.x), cx = (box.max.x + box.min.x) / 2
+    const fit = new THREE.Matrix4().makeRotationX(Math.PI / 2).premultiply(new THREE.Matrix4().makeScale(k, k, k)).premultiply(new THREE.Matrix4().makeTranslation(-cx * k + 0.3, 0, 0))
+    ;(skin as THREE.BufferGeometry).applyMatrix4(fit); (eye as THREE.BufferGeometry | null)?.applyMatrix4(fit)
+    whale = { skin, eye }
+    // Schon gezeichnete Kolosse neu aufbauen
+    for (const [, grp] of bodyMeshes) scene.remove(grp)
+    bodyMeshes.clear()
+  } catch { /* bleibt beim einfachen Körper */ }
+}
 // Animierte Kulissen: Sprungtor, Asteroidengürtel, pulsierende Sonne
 let gateRings: THREE.Mesh[] = [], gateCore: THREE.Sprite | null = null, beltLayers: THREE.Points[] = [], sunCorona: THREE.Sprite[] = []
 
@@ -51,10 +82,19 @@ function bodyFor(b: MapBody): THREE.Group {
   grp = new THREE.Group()
   const base = new THREE.Color().setHSL(b.hue / 360, b.kind === 'wild' ? 0.25 : 0.55, b.kind === 'wild' ? 0.32 : 0.45)
   const mat = new THREE.MeshStandardMaterial({ color: base, roughness: 0.45, metalness: 0.2, emissive: new THREE.Color().setHSL(b.hue / 360, 0.8, 0.12), emissiveIntensity: 0.8 })
-  const body = new THREE.Mesh(bodyGeo, mat); grp.add(body)
-  const tail = new THREE.Mesh(finGeo, mat); tail.position.x = -2.55; tail.rotation.z = Math.PI / 2; tail.scale.set(1, 1, 0.25); grp.add(tail)
-  for (const s of [1, -1]) { const f = new THREE.Mesh(finGeo, mat); f.scale.set(0.6, 0.7, 0.2); f.position.set(0.3, s * 0.85, 0); f.rotation.z = s * 2.3; grp.add(f) }
   const glowCol = b.kind === 'me' ? 0xffd76a : b.kind === 'ally' ? 0x7dffb0 : b.kind === 'boss' ? 0xff7a30 : b.kind === 'swarm' ? 0xff3ad0 : new THREE.Color().setHSL(b.hue / 360, 0.9, 0.6).getHex()
+  if (whale) {
+    grp.add(new THREE.Mesh(whale.skin, mat))
+    if (whale.eye) {
+      let em = eyeMats.get(glowCol)
+      if (!em) { em = new THREE.MeshBasicMaterial({ color: glowCol }); eyeMats.set(glowCol, em) }
+      grp.add(new THREE.Mesh(whale.eye, em))
+    }
+  } else {
+    const body = new THREE.Mesh(bodyGeo, mat); grp.add(body)
+    const tail = new THREE.Mesh(finGeo, mat); tail.position.x = -2.55; tail.rotation.z = Math.PI / 2; tail.scale.set(1, 1, 0.25); grp.add(tail)
+    for (const s of [1, -1]) { const f = new THREE.Mesh(finGeo, mat); f.scale.set(0.6, 0.7, 0.2); f.position.set(0.3, s * 0.85, 0); f.rotation.z = s * 2.3; grp.add(f) }
+  }
   const halo = sprite(glowCol, 7, b.kind === 'wild' ? 0.25 : 0.55); halo.position.z = -1; grp.add(halo)
   grp.userData.halo = halo
   grp.userData.mat = mat
@@ -122,6 +162,7 @@ onMounted(() => {
   scene = new THREE.Scene(); scene.background = new THREE.Color(0x03040c)
   camera = new THREE.OrthographicCamera(-1, 1, 1, -1, -2000, 2000); camera.position.z = 1000
   glowTex = makeGlow(); bodyGeo = makeBodyGeo(); finGeo = new THREE.ConeGeometry(0.5, 1.1, 3)
+  void loadWhale()
   // Licht: die Sonne in der Mitte beleuchtet alles von innen, dazu etwas Umgebungslicht und Licht von oben
   scene.add(new THREE.AmbientLight(0x404a80, 0.55))
   const sunLight = new THREE.PointLight(0xffe0b0, 3.2, 0, 0); sunLight.position.set(0, 0, 60); scene.add(sunLight)

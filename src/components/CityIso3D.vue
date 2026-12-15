@@ -7,6 +7,7 @@ import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import * as THREE from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js'
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { BUILDING_UNLOCK, buildTime, buildingCap, cost, missingRequirement, RESOURCE_KEYS, type BuildingKey, type PlayerState } from '../shared/economy'
 import type { CityTag, Landmark } from '../view'
 import { ACCENT, glow, std } from '../city3d/models'
@@ -246,6 +247,8 @@ function addOwnKoloss() {
 function makeRoads() {
   const mat = new THREE.MeshStandardMaterial({ color: 0x1a2048, emissive: 0x0a1030, emissiveIntensity: 0.8, roughness: 0.7 })
   const edge = glow(0x7fe3ff, 0.8)
+  // Leuchtpunkte am Rand als eine Instanz-Gruppe (ein Draw-Call statt hunderter)
+  const dotsAt: THREE.Matrix4[] = []
   for (const [x0, z0, x1, z1] of ROADS) {
     const len = Math.hypot(x1 - x0, z1 - z0), n = Math.max(2, Math.ceil(len / 0.5))
     const geo = new THREE.PlaneGeometry(len, 0.9, n, 1); geo.rotateX(-Math.PI / 2)
@@ -264,10 +267,13 @@ function makeRoads() {
       const f = k / n, px = x0 + (x1 - x0) * f, pz = z0 + (z1 - z0) * f
       for (const s of [-1, 1]) {
         const ox = -Math.sin(ang) * 0.48 * s, oz = Math.cos(ang) * 0.48 * s
-        const d = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.04, 0.06), edge); d.position.set(px + ox, topY(px + ox, pz + oz) + 0.05, pz + oz); d.rotation.y = -ang; world.add(d)
+        dotsAt.push(new THREE.Matrix4().compose(new THREE.Vector3(px + ox, topY(px + ox, pz + oz) + 0.05, pz + oz), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), -ang), new THREE.Vector3(1, 1, 1)))
       }
     }
   }
+  const dots = new THREE.InstancedMesh(new THREE.BoxGeometry(0.16, 0.04, 0.06), edge, dotsAt.length)
+  dotsAt.forEach((m, i) => dots.setMatrixAt(i, m))
+  world.add(dots)
 }
 
 // ── Eigene Gebäude aus Blender (gebaeude.glb): B_<name> mit Teilen, S<n>_-Teile ab Stufe n ──
@@ -293,21 +299,59 @@ function ownMat(name: string, accent: number): THREE.Material | null {
   if (m) ownMatCache.set(key, m)
   return m
 }
+/** Ausbauteile mit eigener Animation bleiben einzeln, alles andere Unbewegte wird zusammengefasst. */
+const ANIM_STAGE = new Set(['S10_kristallsieb_Ring2', 'S12_traktor_Fang'])
+const isStatic = (n: string) => (n.startsWith('B_') || /^S\d+_/.test(n)) && !ANIM_STAGE.has(n)
+/** Zusammengefasste Geometrie je Gebäude und sichtbarer Stufenauswahl (eine pro Material, spart Draw-Calls). */
+const mergeCache = new Map<string, { geo: THREE.BufferGeometry; mat: string }[]>()
 /** Eigenes Modell B_<name> aus gebaeude.glb, getönt, mit Ausbaustufen. Ohne Datei: null (Ersatz aus dem Bausatz). */
 function ownPart(name: string, accent: number, lv: number): THREE.Object3D | null {
   const src = own.get('gebaeude')?.getObjectByName('B_' + name)
   if (!src) return null
   const o = src.clone(true)
   o.position.set(0, 0, 0)
+  stageVisible(o, lv)
+  // Unbewegte, sichtbare Teile nach Material zusammenfassen
+  o.updateMatrixWorld(true)
+  const statics = o.children.filter((c) => isStatic(c.name))
+  const key = name + ':' + statics.filter((c) => c.visible).map((c) => c.name).join(',')
+  let merged = mergeCache.get(key)
+  if (!merged) {
+    const buckets = new Map<string, THREE.BufferGeometry[]>()
+    const inv = new THREE.Matrix4().copy(o.matrixWorld).invert()
+    for (const c of statics) {
+      if (!c.visible) continue
+      c.traverse((x) => {
+        const m = x as THREE.Mesh
+        if (!m.isMesh || Array.isArray(m.material)) return
+        const g = m.geometry.clone().applyMatrix4(new THREE.Matrix4().multiplyMatrices(inv, m.matrixWorld))
+        for (const a of Object.keys(g.attributes)) if (a !== 'position' && a !== 'normal') g.deleteAttribute(a)
+        const list = buckets.get(m.material.name) ?? []; list.push(g); buckets.set(m.material.name, list)
+      })
+    }
+    merged = []
+    for (const [mat, list] of buckets) {
+      const geo = list.length === 1 ? list[0] : mergeGeometries(list.every((g) => g.index) ? list : list.map((g) => g.index ? g.toNonIndexed() : g))
+      if (geo) merged.push({ geo, mat })
+    }
+    mergeCache.set(key, merged)
+  }
+  for (const c of statics) c.removeFromParent()
+  for (const { geo, mat } of merged) {
+    const m = new THREE.Mesh(geo, ownMat(mat, accent) ?? new THREE.MeshStandardMaterial())
+    m.userData.shared = true
+    o.add(m)
+  }
   o.traverse((x) => {
     const m = x as THREE.Mesh
     if (!m.isMesh) return
-    const pick = (mt: THREE.Material) => ownMat(mt.name, accent) ?? mt
-    m.material = Array.isArray(m.material) ? m.material.map(pick) : pick(m.material)
+    if (!m.userData.shared || !merged!.some((e) => e.geo === m.geometry)) {
+      const pick = (mt: THREE.Material) => ownMat(mt.name, accent) ?? mt
+      m.material = Array.isArray(m.material) ? m.material.map(pick) : pick(m.material)
+    }
     const mats = Array.isArray(m.material) ? m.material : [m.material]
     m.castShadow = mats.some((mt) => !mt.transparent && !(mt as THREE.MeshBasicMaterial).isMeshBasicMaterial); m.receiveShadow = true
   })
-  stageVisible(o, lv)
   return o
 }
 /** Eigenes Material für ein einzelnes Teil, damit seine Animation (Deckkraft) die anderen Gebäude nicht mitzieht. */
@@ -572,7 +616,51 @@ function hologram(o: THREE.Object3D) {
   o.traverse((x) => { if ((x as THREE.PointLight).isLight) x.visible = false })
   return o
 }
-function walker(name: 'astronautA' | 'astronautB', accent: number) { const w = model(name, accent); w.scale.setScalar(0.32); return w }
+/** Figur aus dem Bausatz zu zwei Meshes zusammengefasst (Grundfarben per Vertexfarbe, Akzent getrennt): 2 statt ~16 Draw-Calls. */
+const walkerTpl = new Map<string, { base: THREE.BufferGeometry; acc: THREE.BufferGeometry | null } | null>()
+let walkerBaseMat: THREE.MeshStandardMaterial | null = null
+const walkerAccMat = new Map<number, THREE.MeshStandardMaterial>()
+function walkerTemplate(name: 'astronautA' | 'astronautB') {
+  if (walkerTpl.has(name)) return walkerTpl.get(name)!
+  const src = lib.get(name)
+  let tpl: { base: THREE.BufferGeometry; acc: THREE.BufferGeometry | null } | null = null
+  if (src) {
+    src.updateMatrixWorld(true)
+    const inv = new THREE.Matrix4().copy(src.matrixWorld).invert()
+    const base: THREE.BufferGeometry[] = [], acc: THREE.BufferGeometry[] = []
+    src.traverse((x) => {
+      const m = x as THREE.Mesh
+      if (!m.isMesh || Array.isArray(m.material)) return
+      let g = m.geometry.clone().applyMatrix4(new THREE.Matrix4().multiplyMatrices(inv, m.matrixWorld))
+      if (g.index) g = g.toNonIndexed()
+      for (const a of Object.keys(g.attributes)) if (a !== 'position' && a !== 'normal') g.deleteAttribute(a)
+      const isAcc = m.material.name === 'metalRed'
+      if (!isAcc) {
+        const c = (m.material as THREE.MeshStandardMaterial).color ?? new THREE.Color(0xffffff)
+        const n = g.attributes.position.count, col = new Float32Array(n * 3)
+        for (let i = 0; i < n; i++) col.set([c.r, c.g, c.b], i * 3)
+        g.setAttribute('color', new THREE.BufferAttribute(col, 3))
+      }
+      ;(isAcc ? acc : base).push(g)
+    })
+    const b = base.length ? mergeGeometries(base) : null
+    if (b) tpl = { base: b, acc: acc.length ? mergeGeometries(acc) : null }
+  }
+  walkerTpl.set(name, tpl)
+  return tpl
+}
+function walker(name: 'astronautA' | 'astronautB', accent: number) {
+  const tpl = walkerTemplate(name)
+  if (!tpl) { const w = model(name, accent); w.scale.setScalar(0.32); return w }
+  walkerBaseMat ??= new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, metalness: 0.2 })
+  let am = walkerAccMat.get(accent)
+  if (!am) { am = new THREE.MeshStandardMaterial({ color: accent, emissive: accent, emissiveIntensity: 0.18, roughness: 0.4, metalness: 0.3 }); walkerAccMat.set(accent, am) }
+  const g = new THREE.Group()
+  const b = new THREE.Mesh(tpl.base, walkerBaseMat); b.userData.shared = true; g.add(b)
+  if (tpl.acc) { const a = new THREE.Mesh(tpl.acc, am); a.userData.shared = true; g.add(a) }
+  g.scale.setScalar(0.32)
+  return g
+}
 
 const roomState = (b: BuildingKey) => {
   const s = props.live, lv = s.buildings[b] ?? 0
@@ -975,7 +1063,10 @@ onMounted(async () => {
   renderer.outputColorSpace = THREE.SRGBColorSpace
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap
   host.value!.appendChild(renderer.domElement)
+  // Nur in der Entwicklung: Zugriff für Messungen (Draw-Calls) in den Vorschau-Skripten
+  if (import.meta.env.DEV) (window as unknown as { __city3d?: THREE.WebGLRenderer }).__city3d = renderer
   scene = new THREE.Scene(); scene.background = new THREE.Color(0x05061a)
+  if (import.meta.env.DEV) (window as unknown as { __city3dScene?: THREE.Scene }).__city3dScene = scene
   camera = new THREE.PerspectiveCamera(30, 1, 0.5, 600)
   scene.add(new THREE.HemisphereLight(0xcfd8ff, 0x3a2a50, 1.1))
   sun = new THREE.DirectionalLight(0xfff0d8, 2.4); sun.position.set(14, 26, 10); sun.castShadow = true

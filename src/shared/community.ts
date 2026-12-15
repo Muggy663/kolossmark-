@@ -52,6 +52,15 @@ export interface ChangelogEntry { version: string; date: string; items: string[]
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.43.0', date: '2026-12-14',
+    items: [
+      '🌌 Die Galaxie ist jetzt echt 3D: zehntausende funkelnde Sterne in drei Spiralarmen, leuchtende Gasnebel, dunkle Staubbänder und ein glühender Kern. Ziehen dreht die Galaxie, zwei Finger oder das Mausrad zoomen',
+      '🏷 Die Schilder der Sternsysteme weichen sich jetzt aus und überdecken sich nicht mehr, auch nicht auf dem Handy',
+      '🐋 Auf der 3D-Sternenkarte schwimmen jetzt richtige Wale mit Kopf, Flossen, Fluke und leuchtenden Augen statt einfacher Körper',
+      '🔋 Die 3D-Stadt braucht weniger als die Hälfte der Zeichenaufrufe: flüssiger und sparsamer beim Akku',
+    ],
+  },
+  {
     version: '0.42.0', date: '2026-12-14',
     items: [
       '🏗 Alle Gebäude neu aus Blender: vom Erzbohrer mit drehendem Bohrkopf über das Kristallsieb mit schwebendem Kern bis zum Warpkern mit pulsierender Energiesäule',

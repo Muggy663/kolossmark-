@@ -1,14 +1,18 @@
 <script setup lang="ts">
 // Galaxie: Spiralgalaxie mit den bekannten Sternsystemen. Seraph-7 öffnet die Sternenkarte, Vorrh-12 das Sprungtor.
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, defineAsyncComponent, onBeforeUnmount, ref } from 'vue'
 import { Lock, MapPin } from 'lucide-vue-next'
 import { GATE_WARPKERN } from '../shared/vorrh'
+import { galaxyRegion, placeLabels, type GalaxySys, type LabelPos } from '../galaxyLayout'
+// 3D-Galaxie wird nachgeladen; ohne WebGL zeichnet die 2D-Fassung unten
+const Galaxy3D = defineAsyncComponent(() => import('./Galaxy3D.vue'))
+const use3d = ref(true)
 
 const props = defineProps<{ warpkern: number }>()
 const emit = defineEmits<{ system: []; vorrh: [] }>()
 const canvas = ref<HTMLCanvasElement | null>(null)
 
-interface Sys { id: string; name: string; sub: string; r: number; a: number; hue: number; state: 'home' | 'open' | 'locked' | 'unknown' }
+type Sys = GalaxySys
 const vorrhOpen = computed(() => props.warpkern >= GATE_WARPKERN)
 const systems = computed<Sys[]>(() => [
   { id: 'seraph', name: 'Seraph-7', sub: 'Heimatsystem · du bist hier', r: 0.34, a: 0.6, hue: 45, state: 'home' },
@@ -17,7 +21,50 @@ const systems = computed<Sys[]>(() => [
   { id: 'x2', name: 'Thessar-9', sub: 'Unerforscht', r: 0.44, a: 4.9, hue: 120, state: 'unknown' },
   { id: 'x3', name: 'Ondra-1', sub: 'Unerforscht', r: 0.74, a: 0.0, hue: 20, state: 'unknown' },
 ])
-const pos = ref<Record<string, { x: number; y: number }>>({})
+const pos = ref<LabelPos>({})
+const root = ref<HTMLDivElement | null>(null)
+// Schildergrößen zwischenspeichern, damit nicht jedes Bild ein Layout erzwingt
+const sizes = new Map<string, { w: number; h: number; at: number }>()
+const RANK = { home: 0, open: 1, locked: 2, unknown: 3 } as const
+// Andere Bedienelemente über der Galaxie (Leiste, Rohstoffe, Ticker, Umschalter, Aufgaben, Basisfenster, Titel): Schilder weichen ihnen aus
+const OBSTACLES = 'header, .hudres, .ticker, .viewswitch, .mt, .base, .galaxy .title h2'
+let obst: { x0: number; y0: number; x1: number; y1: number }[] = [], obstAt = 0
+function obstacles(now: number) {
+  if (now - obstAt > 1000) {
+    obstAt = now
+    obst = [...document.querySelectorAll<HTMLElement>(OBSTACLES)].map((el) => el.getBoundingClientRect()).filter((r) => r.width && r.height)
+      .map((r) => ({ x0: r.left, y0: r.top, x1: r.right, y1: r.bottom }))
+  }
+  return obst
+}
+/** Schilder ohne Überlappung setzen: Heimatsystem zuerst, dann offene, gesperrte und zuletzt unerforschte.
+ *  Ist rechts unten vom Stern kein Platz, wird links, oben rechts und oben links probiert, sonst ausgeblendet. */
+function setPos(p: LabelPos) {
+  const now = performance.now()
+  const out: LabelPos = {}
+  const taken: { x0: number; y0: number; x1: number; y1: number }[] = [...obstacles(now)]
+  const list = [...systems.value].sort((a, b) => RANK[a.state] - RANK[b.state])
+  for (const sy of list) {
+    const q = p[sy.id]
+    if (!q) continue
+    let sz = sizes.get(sy.id)
+    if (!sz || now - sz.at > 2000) {
+      const el = root.value?.querySelector<HTMLElement>(`[data-sys="${sy.id}"]`)
+      if (el && el.offsetWidth) { sz = { w: el.offsetWidth, h: el.offsetHeight, at: now }; sizes.set(sy.id, sz) }
+    }
+    const w = sz?.w ?? 100, h = sz?.h ?? 30
+    const m = window.innerWidth <= 760 ? 10 : 14, vw = window.innerWidth
+    const spots = [[q.x + m, q.y + m], [q.x - m - w, q.y + m], [q.x + m, q.y - m - h], [q.x - m - w, q.y - m - h]]
+    for (const [x, y] of spots) {
+      if (x < 2 || x + w > vw - 2) continue
+      const r = { x0: x - 4, y0: y - 4, x1: x + w + 4, y1: y + h + 4 }
+      if (taken.some((t) => r.x0 < t.x1 && r.x1 > t.x0 && r.y0 < t.y1 && r.y1 > t.y0)) continue
+      taken.push(r); out[sy.id] = { x, y }
+      break
+    }
+  }
+  pos.value = out
+}
 const hover = ref<string | null>(null)
 
 // Sterne der Spiralarme einmal erzeugen (deterministisch)
@@ -44,12 +91,8 @@ function frame() {
   ctx.clearRect(0, 0, w, h)
   // Sichtbaren Bereich neben bzw. über dem Basisfenster nutzen
   const tilt = 0.58
-  let x0 = 0, x1 = w, y0 = 110, y1 = h - 70
-  if (w <= 760) { const bs = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--base-space')) || 0; y0 = 180; y1 = h - bs - 60 }
-  else if (h <= 520) { x0 = w * 0.48; y0 = 46; y1 = h - 10 }
-  else x0 = 340
-  if (y1 - y0 < 140) y1 = y0 + 140
-  const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, R = Math.min(x1 - x0, (y1 - y0) / tilt) * 0.46
+  const { x0, x1, y0, y1, cx, cy } = galaxyRegion(w, h)
+  const R = Math.min(x1 - x0, (y1 - y0) / tilt) * 0.46
   rot += 0.00025
   // Kern
   const core = ctx.createRadialGradient(cx, cy, 0, cx, cy, R * 0.45)
@@ -86,14 +129,10 @@ function frame() {
       ctx.beginPath(); ctx.arc(x, y, 10 + k * 22, 0, Math.PI * 2); ctx.stroke()
     }
   }
-  // Schilder nicht über den Rand laufen lassen
-  for (const id in p) p[id] = { x: Math.max(4, Math.min(w - (id === 'seraph' ? 170 : w <= 760 ? 92 : 150), p[id].x)), y: p[id].y }
-  // Schilder, die ins Basisfenster ragen würden, ausblenden
-  const limit = w <= 760 ? y1 + 20 : h - 60
-  for (const id in p) if (p[id].y + 40 > limit) delete p[id]
-  pos.value = p
+  setPos(placeLabels(p, w, h))
 }
-onMounted(() => { raf = requestAnimationFrame(frame) })
+/** Kein WebGL: auf die gezeichnete 2D-Galaxie umschalten. */
+function fallback2d() { use3d.value = false; raf = requestAnimationFrame(frame) }
 onBeforeUnmount(() => cancelAnimationFrame(raf))
 function choose(s: Sys) {
   if (s.state === 'home') emit('system')
@@ -102,9 +141,10 @@ function choose(s: Sys) {
 </script>
 
 <template>
-  <div class="galaxy">
-    <canvas ref="canvas" />
-    <div class="title"><h2>Leerenspirale</h2><p>Die bekannte Galaxie. Tippe ein Sternsystem an.</p></div>
+  <div ref="root" class="galaxy">
+    <Galaxy3D v-if="use3d" :systems="systems" :vorrh-open="vorrhOpen" @pos="setPos" @failed="fallback2d" />
+    <canvas v-else ref="canvas" />
+    <div class="title"><h2>Leerenspirale</h2><p>Die bekannte Galaxie. Ziehen dreht, tippe ein Sternsystem an.</p></div>
     <button v-for="s in systems" v-show="pos[s.id]" :key="s.id" :class="['sys', s.state, { hov: hover === s.id }]" :data-sys="s.id"
       :style="pos[s.id] ? { transform: `translate(${pos[s.id].x}px, ${pos[s.id].y}px)` } : {}" :disabled="s.state === 'unknown' || s.state === 'locked'"
       @mouseenter="hover = s.id" @mouseleave="hover = null" @click="choose(s)">
@@ -118,10 +158,10 @@ function choose(s: Sys) {
 .galaxy { position: absolute; inset: 0; overflow: hidden;
   background: radial-gradient(ellipse at 50% 55%, rgba(70,40,140,0.45), transparent 65%), radial-gradient(ellipse at 20% 15%, rgba(20,70,150,0.3), transparent 60%), #03040b; }
 canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
-.title { position: absolute; top: 116px; left: 50%; transform: translateX(-50%); text-align: center; pointer-events: none; }
+.title { position: absolute; z-index: 1; top: 116px; left: 50%; transform: translateX(-50%); text-align: center; pointer-events: none; }
 .title h2 { margin: 0; font-size: 20px; letter-spacing: 4px; text-transform: uppercase; background: linear-gradient(90deg, #fff, #c9b6ff, #7fe3ff); -webkit-background-clip: text; background-clip: text; color: transparent; }
 .title p { margin: 2px 0 0; font-size: 12px; color: var(--muted); }
-.sys { position: absolute; left: 0; top: 0; display: grid; justify-items: start; gap: 1px; margin: 14px 0 0 14px; padding: 5px 10px !important; border-radius: 12px !important; text-align: left;
+.sys { position: absolute; z-index: 1; left: 0; top: 0; display: grid; justify-items: start; gap: 1px; margin: 0; padding: 5px 10px !important; border-radius: 12px !important; text-align: left;
   background: linear-gradient(160deg, rgba(20,26,60,0.7), rgba(8,11,28,0.8)) !important; border: 1px solid var(--line) !important; backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); will-change: transform; }
 .sys .nm { display: inline-flex; align-items: center; gap: 4px; font-weight: 700; font-family: var(--display); font-size: 13px; letter-spacing: 0.5px; }
 .sys small { font-size: 10.5px; color: var(--muted); white-space: nowrap; }
@@ -132,7 +172,7 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block
 .sys:disabled { opacity: 0.7; cursor: default; }
 .sys.unknown:disabled { opacity: 0.45; }
 @media (min-width: 761px) and (min-height: 521px) { .title { left: calc(50% + 170px); } }
-@media (max-width: 760px) { .sys { margin: 10px 0 0 10px; padding: 3px 8px !important; } .sys .nm { font-size: 12px; } .sys small { display: none; } .sys.home small { display: block; font-size: 9.5px; } .title { top: 150px; } .title h2 { font-size: 15px; } .title p { display: none; } }
+@media (max-width: 760px) { .sys { padding: 3px 8px !important; } .sys .nm { font-size: 12px; } .sys small { display: none; } .sys.home small { display: block; font-size: 9.5px; } .title { top: 150px; } .title h2 { font-size: 15px; } .title p { display: none; } }
 @media (min-width: 761px) and (min-height: 521px) { .title { top: 156px; } }
 @media (max-height: 520px) { .title { top: 50px; left: 74vw; } .title p { display: none; } }
 </style>
