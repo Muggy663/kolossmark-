@@ -242,5 +242,6 @@ h4 { font-family: var(--display); }
 .ulist li > .row, .ulist li > .full, .ulist li > .req { margin-top: auto; }
 .ulist li .desc { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; line-height: 1.4; height: 2.8em; }
 .ulist li .vs { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 760px) { .ulist li { min-height: 0; } .ulist li > button, .ulist li > .buy { margin-top: 8px; } }
 @media (max-width: 760px) { .ulist li .desc, .ulist li p.d { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-size: 12px; } .ulist li { padding: 9px 10px 10px 12px; } }
 </style>

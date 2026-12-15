@@ -46,7 +46,13 @@ function measure() {
 onMounted(() => { measure(); timer = window.setInterval(measure, 300) })
 onBeforeUnmount(() => clearInterval(timer))
 watch(() => tutorial.step, measure)
-watch(() => [tutorial.active, tutorial.step], () => { if (tutorial.active && step.value.view) mainView.value = step.value.view }, { immediate: true })
+watch(() => [tutorial.active, tutorial.step], () => {
+  if (!tutorial.active) return
+  if (step.value.view) mainView.value = step.value.view
+  // Handy: Schritte im Basis-Fenster öffnen es ganz, alle anderen klappen es ein
+  const t = step.value.target ?? ''
+  window.dispatchEvent(new CustomEvent('km-panel', { detail: /^\.(res|sub|blist)/.test(t) ? 'open' : 'close' }))
+}, { immediate: true })
 
 // Spotlight nur für kleine Elemente; bei der großen Karte genügt die Karte selbst
 const spot = computed(() => {

@@ -201,6 +201,9 @@ for (const t of ['bau', 'werft', 'flotten', 'handel']) {
   await mp.waitForTimeout(200)
   await checkOverlap(mp, `handy Tab ${t} gescrollt`)
 }
+// Großes Fenster einklappen, sonst liegt es über Stadt und Ansichtswahl
+await mp.click('.sizehandle .szbtn.shrink', { timeout: 5000 }).catch(() => {})
+await mp.waitForTimeout(400)
 await mp.click('.viewswitch [data-view=stadt]').catch(() => {})
 await mp.waitForTimeout(800)
 await shot(mp, 'handy-city')

@@ -83,7 +83,8 @@ h1, h2, h3 { font-family: var(--display); letter-spacing: 1px; }
   filter: drop-shadow(0 0 22px rgba(150, 170, 255, 0.45));
 }
 @keyframes shimmer { to { background-position: 200% center; } }
-.card .tag { margin: 0 0 6px; text-align: center; opacity: 0.8; font-size: 14px; }
+/* nur die Start-/Beitrittskarte: sonst färbt das die Kärtchen in Flotten und Herde ein */
+form.card > p.tag { margin: 0 0 6px; text-align: center; opacity: 0.8; font-size: 14px; }
 .card .alpha { margin: -2px 0 8px; text-align: center; font-size: 11px; color: #ffc4f0; background: rgba(122,42,106,0.25);
   border: 1px solid rgba(255,138,224,0.35); border-radius: 8px; padding: 6px 8px; }
 .card input {

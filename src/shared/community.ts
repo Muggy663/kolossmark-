@@ -52,6 +52,15 @@ export interface ChangelogEntry { version: string; date: string; items: string[]
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.49.0', date: '2026-12-15',
+    items: [
+      '📱 Auf dem Handy gibt es kein halbes Fenster mehr: Unten liegt eine schmale Leiste mit Bauplatz, Forschung, Angriffswarnung und kleinen Kästen für Bauen, Werft, Flotten und Co. Ein Tipp auf einen Kasten öffnet das Fenster ganz bis zur oberen Leiste, der Pfeil klappt es wieder ein',
+      '🧹 Im großen Fenster verschwinden Ansichtswahl, Rohstoffe und Missionen darunter, damit nichts durchscheint',
+      '🃏 Bau- und Schiffskarten auf dem Handy sind nur noch so hoch wie ihr Inhalt, ohne leere Flächen',
+      '🏷 Die Kärtchen „Rückflug“, „Angriff“ und „Wache“ in der Flottenliste sind wieder klein und passen ins Fenster',
+    ],
+  },
+  {
     version: '0.48.0', date: '2026-12-15',
     items: [
       '⚔ Kämpfe laufen jetzt in 3D: Schiffe aus Blender, der Rücken des Kolosses mit Abwehrtürmen, Schildkuppel, Laser, Plasmakugeln und Explosionen. Unten im Bild lässt sich auf 2D umschalten',

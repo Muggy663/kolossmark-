@@ -62,19 +62,30 @@ type Tab = 'bau' | 'genom' | 'werft' | 'flotten' | 'berichte' | 'handel' | 'herd
 type Size = 'mini' | 'normal' | 'tall'
 const phoneMq = typeof matchMedia !== 'undefined' ? matchMedia('(max-width: 760px)') : null
 const isPhone = ref(!!phoneMq?.matches)
-const onMq = () => { isPhone.value = !!phoneMq?.matches; if (!isPhone.value && size.value === 'tall') size.value = 'normal' }
+const onMq = () => { isPhone.value = !!phoneMq?.matches; if (!isPhone.value && size.value === 'tall') size.value = 'normal'; if (isPhone.value && size.value === 'normal') size.value = 'mini' }
 phoneMq?.addEventListener?.('change', onMq)
 onBeforeUnmount(() => phoneMq?.removeEventListener?.('change', onMq))
 const saved = localStorage.getItem('km-size') as Size | null
 const size = ref<Size>(saved === 'mini' || saved === 'tall' ? saved : 'normal')
 if (size.value === 'tall' && !isPhone.value) size.value = 'normal'
+// Auf dem Handy gibt es kein halbes Fenster mehr
+if (size.value === 'normal' && isPhone.value) size.value = 'mini'
 const compact = computed(() => size.value === 'mini')
 const tall = computed(() => size.value === 'tall')
-const canGrow = computed(() => size.value === 'mini' || (size.value === 'normal' && isPhone.value))
+const canGrow = computed(() => size.value === 'mini')
 function setSize(s: Size) { size.value = s; localStorage.setItem('km-size', s) }
-function grow() { setSize(size.value === 'mini' ? 'normal' : 'tall') }
-function shrink() { setSize(size.value === 'tall' ? 'normal' : 'mini') }
-function toggleCompact() { if (size.value === 'mini') setSize('normal') }
+function grow() { setSize(isPhone.value ? 'tall' : size.value === 'mini' ? 'normal' : 'tall') }
+function shrink() { setSize(isPhone.value ? 'mini' : size.value === 'tall' ? 'normal' : 'mini') }
+function toggleCompact() { if (size.value === 'mini') setSize(isPhone.value ? 'tall' : 'normal') }
+/** Kleine Kästen in der eingeklappten Leiste: öffnen das Fenster direkt im passenden Bereich. */
+function openTab(t: Tab) { toggleCompact(); pickTab(t) }
+// Großes Fenster auf dem Handy: alles darunter ausblenden (Ansichtswahl, Rohstoffe, Missionen, Ticker)
+watch(() => tall.value && isPhone.value, (on) => document.body.classList.toggle('km-tall', on), { immediate: true })
+onBeforeUnmount(() => document.body.classList.remove('km-tall'))
+// Einführung: Schritte im Fenster öffnen es, Schritte auf Karte oder Stadt klappen es ein
+const onPanelEvt = (e: Event) => { if (!isPhone.value) return; const d = (e as CustomEvent<string>).detail; if (d === 'open' && size.value === 'mini') setSize('tall'); else if (d === 'close' && size.value === 'tall') setSize('mini') }
+window.addEventListener('km-panel', onPanelEvt)
+onBeforeUnmount(() => window.removeEventListener('km-panel', onPanelEvt))
 const tier = computed(() => kolossTier(props.live.buildings.nervenzentrum))
 const tierProgress = computed(() => {
   const t = tier.value
@@ -86,6 +97,8 @@ const lockedBy = (b: BuildingKey) => BUILDING_UNLOCK[b] && props.live.buildings.
 const tab = ref<Tab>('bau')
 // Ruhiger Start: Tabs und Gebäude erscheinen nach und nach
 const ALL_TABS: Tab[] = ['bau', 'genom', 'werft', 'flotten', 'berichte', 'handel', 'herde']
+const TAB_ICON = { bau: Hammer, genom: Dna, werft: Rocket, flotten: Navigation, berichte: ScrollText, handel: Scale, herde: Users } as const
+const TAB_LABEL: Record<Tab, string> = { bau: 'Bauen', genom: 'Genom', werft: 'Werft', flotten: 'Flotten', berichte: 'Berichte', handel: 'Handel', herde: 'Herde' }
 const shownTabs = computed(() => ALL_TABS.filter((t) => tabVisible(t, props.quests ?? [], props.live, !!props.inHerd)))
 const tv = (t: Tab) => shownTabs.value.includes(t)
 /** Warteschlange (mit Aufpreis) erst nach den ersten Schritten zeigen – sonst verwirrt sie Neulinge. */
@@ -338,8 +351,8 @@ watch(() => UNIT_KEYS.map(unitCount), (now, old) => {
     <!-- Handy: Größen-Griff sitzt fest an der Oberkante des Fensters und scrollt nie weg -->
     <Teleport to="body">
       <div v-if="isPhone" class="sizehandle">
-        <button v-if="size !== 'mini'" class="szbtn shrink" :title="size === 'tall' ? 'Fenster verkleinern' : 'Fenster einklappen'" @click="shrink"><ChevronDown :size="18" /></button>
-        <button v-if="canGrow" class="szbtn grow" :title="size === 'mini' ? 'Fenster ausklappen' : 'Fenster vergrößern'" @click="grow"><ChevronUp :size="18" /></button>
+        <button v-if="size !== 'mini'" class="szbtn shrink" title="Fenster einklappen" @click="shrink"><ChevronDown :size="18" /></button>
+        <button v-else class="szbtn grow" title="Fenster öffnen" @click="grow"><ChevronUp :size="18" /></button>
       </div>
     </Teleport>
     <button v-if="compact" class="minirow" title="Fenster ausklappen" @click="grow">
@@ -349,6 +362,13 @@ watch(() => UNIT_KEYS.map(unitCount), (now, old) => {
       <span v-if="live.research" class="mq gen"><Dna :size="13" /> <b>{{ fmtDur(live.research.finishAt - now) }}</b></span>
       <span v-if="incomingCount" class="mq alarm">⚠ {{ incomingCount }} im Anflug</span>
     </button>
+    <nav v-if="compact && isPhone && shownTabs.length" class="minitabs" :style="{ gridTemplateColumns: `repeat(${shownTabs.length}, 1fr)` }">
+      <button v-for="t in shownTabs" :key="t" :data-tab="t" :class="{ alarm: t === 'flotten' && incomingCount }" @click="openTab(t)">
+        <component :is="TAB_ICON[t]" :size="17" /><span>{{ TAB_LABEL[t] }}</span>
+        <i v-if="t === 'berichte' && unreadReports" class="mb">{{ unreadReports > 9 ? '9+' : unreadReports }}</i>
+        <i v-else-if="t === 'flotten' && incomingCount" class="mb warn">!</i>
+      </button>
+    </nav>
     <div v-show="!compact" class="pbody">
     <div v-show="!compact && !hideView" class="viewwrap">
       <Colossus3D v-if="use3D && !hideView" ref="view" :live="live" :hue="colossus.hue" :now="now" :storm="factors.storm" @pick="onPick" @failed="use3D = false; notify3dFailed()" />
@@ -559,6 +579,7 @@ h2 { margin: 0; color: #ffd76a; letter-spacing: 1px; }
 .szbtns { display: inline-flex; gap: 4px; }
 .szbtn { display: grid; place-items: center; width: 34px; height: 30px; padding: 0 !important; border-radius: 10px !important; touch-action: manipulation; }
 .base.mini .titlebar { margin-bottom: 6px; }
+.base.mini .rank { display: none; }
 .sizehandle { position: fixed; right: 12px; bottom: calc(var(--base-space, 0px) - 22px); z-index: 8; display: flex; gap: 4px; padding: 3px; border-radius: 13px;
   background: linear-gradient(160deg, rgba(24,30,68,0.96), rgba(10,13,32,0.97)); border: 1px solid rgba(150,180,255,0.35); box-shadow: 0 6px 18px rgba(0,0,0,0.5); transition: bottom .3s cubic-bezier(.2,.8,.3,1); }
 .sizehandle .szbtn { width: 38px; height: 26px; color: #dfe7ff; background: rgba(40,52,110,0.6); border: 1px solid rgba(110,135,220,0.4); cursor: pointer; }
@@ -569,6 +590,13 @@ h2 { margin: 0; color: #ffd76a; letter-spacing: 1px; }
 .minirow .mq.idle { color: var(--gold); }
 .minirow .mq.gen { color: var(--mint); }
 .minirow .mq.alarm { color: #ff8a8a; font-weight: 700; }
+.minitabs { display: grid; gap: 5px; margin-top: 7px; }
+.minitabs button { position: relative; display: grid; justify-items: center; gap: 2px; padding: 7px 0 6px !important; border-radius: 12px !important; font-size: 10px; font-weight: 600; color: #dfe7ff;
+  background: linear-gradient(160deg, rgba(40,52,110,0.55), rgba(14,18,44,0.7)) !important; border: 1px solid rgba(150,180,255,0.22) !important; touch-action: manipulation; }
+.minitabs button:active { transform: scale(0.95); }
+.minitabs button.alarm { border-color: #ff6a6a !important; color: #ffb0b0; animation: pulse 1s infinite alternate; }
+.minitabs .mb { position: absolute; top: -5px; right: 2px; font-style: normal; font-size: 9px; font-weight: 700; padding: 0 4px; border-radius: 7px; color: #1a0820; background: linear-gradient(135deg, #ff8ae0, #a99bff); }
+.minitabs .mb.warn { background: #ff5a5a; color: #fff; }
 .minirow .mbar { display: inline-block; width: 46px; height: 4px; border-radius: 2px; background: rgba(255,255,255,0.1); overflow: hidden; }
 .minirow .mbar i { display: block; height: 100%; background: linear-gradient(90deg, #7fe3ff, #a99bff); }
 .titlebar > button { flex: 0 0 auto; }
@@ -750,8 +778,11 @@ h2 { font-family: var(--display); font-weight: 700; background: linear-gradient(
   .base { top: 46px; bottom: 6px; left: 6px; right: auto; width: 46vw; height: auto; padding: 10px; }
   .base.compact { height: auto; }
 }
+/* Handy: eine Spalte, Karten nur so hoch wie ihr Inhalt */
+@media (max-width: 760px) { .blist li { min-height: 0; } .blist li > button { margin-top: 8px; } .blist .desc { height: auto; } }
 </style>
 <style>
 /* Größen-Griff (per Teleport im body) unter dem geöffneten Hauptmenü ausblenden */
 body:has(.tbmore.open) .sizehandle { display: none; }
+body.km-tall .viewswitch, body.km-tall .hudres, body.km-tall .mt, body.km-tall .ticker, body.km-tall .cityview .cam, body.km-tall .cityview .card, body.km-tall .mapctl { visibility: hidden; }
 </style>
