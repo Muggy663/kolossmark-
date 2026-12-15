@@ -156,11 +156,15 @@ const interceptInfo = computed(() => {
   return hit ? { ...hit, from, etaH: (hit.time - simTime) / HOUR } : null
 })
 
+/** 3D-Karte: Blick schräg von oben (Neigung in Bogenmaß). Die Ebene wird dabei senkrecht gestaucht. */
+const TILT = 0.8
+/** Stauchung der y-Achse: 1 in 2D, cos(Neigung) in 3D. */
+const tk = () => (map3dOn.value ? Math.cos(TILT) : 1)
 function toScreen(p: Vec, w: number, h: number): Vec {
-  return { x: (p.x - cam.x) * cam.zoom + w / 2, y: (p.y - cam.y) * cam.zoom + h / 2 }
+  return { x: (p.x - cam.x) * cam.zoom + w / 2, y: (p.y - cam.y) * cam.zoom * tk() + h / 2 }
 }
 function toWorld(sx: number, sy: number, w: number, h: number): Vec {
-  return { x: (sx - w / 2) / cam.zoom + cam.x, y: (sy - h / 2) / cam.zoom + cam.y }
+  return { x: (sx - w / 2) / cam.zoom + cam.x, y: (sy - h / 2) / (cam.zoom * tk()) + cam.y }
 }
 
 /** Beschriftungen der Karte: wichtigere zuerst, überlappende werden weggelassen (kein Textsalat beim Scrollen). */
@@ -499,6 +503,7 @@ function drawStorm(ctx: CanvasRenderingContext2D, angle: number, sun: Vec, now: 
   const r0 = STORM_INNER * cam.zoom, r1 = STORM_OUTER * cam.zoom
   const a0 = angle - STORM_WIDTH / 2, a1 = angle + STORM_WIDTH / 2
   ctx.save()
+  ctx.translate(sun.x, sun.y); ctx.scale(1, tk()); ctx.translate(-sun.x, -sun.y)
   ctx.beginPath(); ctx.arc(sun.x, sun.y, r1, a0, a1); ctx.arc(sun.x, sun.y, r0, a1, a0, true); ctx.closePath()
   const g = ctx.createRadialGradient(sun.x, sun.y, r0, sun.x, sun.y, r1)
   const flicker = 0.18 + 0.06 * Math.sin(now / 120) + (Math.random() < 0.03 ? 0.15 : 0)
@@ -688,7 +693,7 @@ function frame(now: number) {
   ctx.lineWidth = 1
   for (const p of sys.planets) {
     ctx.strokeStyle = 'rgba(140,170,255,0.07)'
-    ctx.beginPath(); ctx.arc(sun.x, sun.y, p.orbitRadius * cam.zoom, 0, Math.PI * 2); ctx.stroke()
+    ctx.beginPath(); ctx.ellipse(sun.x, sun.y, p.orbitRadius * cam.zoom, p.orbitRadius * cam.zoom * tk(), 0, 0, Math.PI * 2); ctx.stroke()
     const s = toScreen(planetPos(p, simTime), w, h)
     const pr = Math.max(3, p.size * cam.zoom * 1.4)
     if (!threeOn) {
@@ -775,7 +780,7 @@ function frame(now: number) {
     const mp = colossusPos(me, simTime)
     const ms = toScreen(mp, w, h)
     ctx.strokeStyle = 'rgba(125,255,176,0.12)'; ctx.setLineDash([3, 8])
-    ctx.beginPath(); ctx.arc(ms.x, ms.y, RESONANCE_RANGE * cam.zoom, 0, Math.PI * 2); ctx.stroke()
+    ctx.beginPath(); ctx.ellipse(ms.x, ms.y, RESONANCE_RANGE * cam.zoom, RESONANCE_RANGE * cam.zoom * tk(), 0, 0, Math.PI * 2); ctx.stroke()
     ctx.setLineDash([])
     for (const a of props.players) {
       if (!isAlly(a)) continue
@@ -801,7 +806,7 @@ function frame(now: number) {
   swarmActive.value = eventAt(simTime)?.key === 'piratenschwarm'
   for (const c of allColossi.value) drawColossus(ctx, c, simTime, w, h)
   flushLabels()
-  if (threeOn) map3d.value!.render({ w, h, camX: cam.x, camY: cam.y, zoom: cam.zoom, planets: framePlanets, bodies: frameBodies })
+  if (threeOn) map3d.value!.render({ w, h, camX: cam.x, camY: cam.y, zoom: cam.zoom, tilt: TILT, planets: framePlanets, bodies: frameBodies })
 
   // Flotten
   for (const f of props.fleets ?? []) {
@@ -890,7 +895,7 @@ function onMove(e: PointerEvent) {
   if (!drag) return
   const dx = e.clientX - drag.x, dy = e.clientY - drag.y
   if (Math.abs(dx) + Math.abs(dy) > 3) drag.moved = true
-  cam.x -= dx / cam.zoom; cam.y -= dy / cam.zoom
+  cam.x -= dx / cam.zoom; cam.y -= dy / (cam.zoom * tk())
   drag.x = e.clientX; drag.y = e.clientY
 }
 function onUp(e: PointerEvent) {
@@ -946,7 +951,7 @@ function focusMe() {
   else if (w < 760) sy = -h * 0.2          // Handy hoch: Panel unten
   else if (props.panelOpen) sx = 160      // PC: Panel links
   cam.x = p.x - sx / cam.zoom
-  cam.y = p.y - sy / cam.zoom
+  cam.y = p.y - sy / (cam.zoom * tk())
 }
 defineExpose({ focusMe, clearSelection: () => { selected.value = null; selField.value = null } })
 watch(selected, (s) => emit('select', s))

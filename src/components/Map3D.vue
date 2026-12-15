@@ -8,7 +8,7 @@ import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js'
 import { GATE_SERAPH, generateSystem, WORLD_SEED } from '../shared/world'
 
 export interface MapBody { id: string; x: number; y: number; ang: number; size: number; hue: number; kind: 'me' | 'ally' | 'wild' | 'boss' | 'player' | 'swarm'; sel: boolean }
-export interface MapFrame { w: number; h: number; camX: number; camY: number; zoom: number; planets: { id: string; x: number; y: number; r: number; color: string }[]; bodies: MapBody[] }
+export interface MapFrame { w: number; h: number; camX: number; camY: number; zoom: number; tilt?: number; planets: { id: string; x: number; y: number; r: number; color: string }[]; bodies: MapBody[] }
 
 const emit = defineEmits<{ failed: [] }>()
 const host = ref<HTMLDivElement | null>(null)
@@ -117,9 +117,12 @@ function render(f: MapFrame) {
   const dpr = Math.min(window.devicePixelRatio || 1, 2)
   const size = renderer.getSize(new THREE.Vector2())
   if (size.x !== f.w || size.y !== f.h) { renderer.setPixelRatio(dpr); renderer.setSize(f.w, f.h, false) }
-  // Orthografische Kamera exakt wie die 2D-Karte (y nach unten → in 3D gespiegelt)
-  const hw = f.w / 2 / f.zoom, hh = f.h / 2 / f.zoom
-  camera.left = f.camX - hw; camera.right = f.camX + hw; camera.top = -f.camY + hh; camera.bottom = -f.camY - hh
+  // Orthografische Kamera passend zur 2D-Karte (y nach unten → in 3D gespiegelt), schräg von oben geneigt:
+  // ein Punkt der Ebene landet so genau dort, wo die 2D-Karte ihn mit gestauchter y-Achse zeichnet
+  const hw = f.w / 2 / f.zoom, hh = f.h / 2 / f.zoom, tl = f.tilt ?? 0
+  camera.left = -hw; camera.right = hw; camera.top = hh; camera.bottom = -hh
+  camera.position.set(f.camX, -f.camY - Math.sin(tl) * 1000, Math.cos(tl) * 1000)
+  camera.up.set(0, 1, 0); camera.lookAt(f.camX, -f.camY, 0)
   camera.updateProjectionMatrix()
   const t = performance.now()
   // Sterne und Nebel mit Parallaxe (wandern langsamer als die Karte)
@@ -136,7 +139,7 @@ function render(f: MapFrame) {
     const g = bodyFor(b)
     const s = b.size
     g.visible = true
-    g.position.set(b.x, -b.y, 2)
+    g.position.set(b.x, -b.y, 2 + s * 0.3)
     g.rotation.set(Math.sin(t / 900 + b.size) * 0.25, 0, -b.ang)   // leichtes Rollen beim Schwimmen
     g.scale.setScalar(s)
     const halo = g.userData.halo as THREE.Sprite

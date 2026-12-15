@@ -52,6 +52,12 @@ export interface ChangelogEntry { version: string; date: string; items: string[]
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.45.0', date: '2026-12-15',
+    items: [
+      '🪐 Das Sonnensystem ist jetzt räumlich: Die 3D-Karte blickt schräg von oben, Wale, Planeten, Gürtel und Sprungtor liegen in einer geneigten Ebene. Bahnen, Routen und Antippen passen dazu. Der Knopf „2D“ zeigt weiter die flache Karte',
+    ],
+  },
+  {
     version: '0.44.0', date: '2026-12-15',
     items: [
       '🚀 Alle Flotten fliegen doppelt so schnell. Ein typischer Raubzug dauert jetzt knapp eine Stunde statt zwei',
