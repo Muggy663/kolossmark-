@@ -96,6 +96,7 @@ export const api = {
   updateHerd: fn<{ open?: boolean; description?: string }, { ok: true }>('updateHerd'),
   launchFleet: fn<{ target?: string; ships: Record<string, number>; mission?: 'attack' | 'scout' | 'expedition' | 'defend' | 'harvest'; hours?: number; from?: string; joinFleet?: string; hero?: string }, { ok: true; fleetId: string }>('launchFleet'),
   recruitHero: fn<{ hero: string }, { ok: true }>('recruitHero'),
+  choosePerk: fn<{ hero: string; tier: number; pick: number }, { ok: true; perk: string }>('choosePerk'),
   recallFleet: fn<{ fleetId: string }, { ok: true }>('recallFleet'),
   speedUpFleet: fn<{ fleetId: string }, { ok: true; paid: number }>('speedUpFleet'),
   deleteReports: fn<{ id?: string; all?: boolean }, { ok: true; removed: number }>('deleteReports'),

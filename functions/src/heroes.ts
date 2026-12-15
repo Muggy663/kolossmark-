@@ -1,7 +1,7 @@
 // Kommandanten anwerben: Plätze hängen am Kolossherz, der erste ist kostenlos.
 import { onCall, HttpsError } from 'firebase-functions/v2/https'
 import { RESOURCE_KEYS } from '../../src/shared/economy'
-import { HEROES, HERO_KEYS, HERO_UNLOCK_HERZ, isHeroKey, heroSlots, recruitCost, canPay, type Heroes } from '../../src/shared/heroes'
+import { HEROES, HERO_KEYS, HERO_UNLOCK_HERZ, PERK_LEVELS, PERKS, isHeroKey, heroLevel, heroSlots, recruitCost, canPay, type Heroes } from '../../src/shared/heroes'
 import { db, playerRef, requireAuth, stateFields, loadPlayer } from './common'
 
 export const recruitHero = onCall(async (req) => {
@@ -24,4 +24,25 @@ export const recruitHero = onCall(async (req) => {
     tx.update(playerRef(uid), { ...written, [`heroes.${key}`]: { xp: 0 } })
   })
   return { ok: true, state: written }
+})
+
+/** Fähigkeit wählen: auf Stufe 3, 6 und 9 je eine von zwei, endgültig. */
+export const choosePerk = onCall(async (req) => {
+  const uid = requireAuth(req)
+  const key = req.data?.hero
+  const tier = Number(req.data?.tier), pick = Number(req.data?.pick)
+  if (!isHeroKey(key)) throw new HttpsError('invalid-argument', 'Unbekannter Kommandant.')
+  if (![0, 1, 2].includes(tier) || ![0, 1].includes(pick)) throw new HttpsError('invalid-argument', 'Ungültige Auswahl.')
+  await db.runTransaction(async (tx) => {
+    const snap = await tx.get(playerRef(uid))
+    const h = ((snap.data() as { heroes?: Heroes } | undefined)?.heroes ?? {})[key]
+    if (!h) throw new HttpsError('failed-precondition', 'Diesen Kommandanten hast du noch nicht angeworben.')
+    if (heroLevel(h.xp) < PERK_LEVELS[tier]) throw new HttpsError('failed-precondition', `Diese Fähigkeit gibt es ab Stufe ${PERK_LEVELS[tier]}.`)
+    const perks = [...(h.perks ?? [])]
+    if (perks[tier] === 0 || perks[tier] === 1) throw new HttpsError('failed-precondition', 'Hier hast du schon gewählt.')
+    while (perks.length < tier) perks.push(-1)
+    perks[tier] = pick
+    tx.update(playerRef(uid), { [`heroes.${key}.perks`]: perks })
+  })
+  return { ok: true, perk: PERKS[key][tier][pick].name }
 })

@@ -36,3 +36,18 @@ describe('Kommandanten', () => {
     expect(heroXpGain({ mission: 'scout' })).toBe(1)
   })
 })
+
+import { openPerk, PERKS } from './heroes'
+describe('Fähigkeiten', () => {
+  it('Wahl ab Stufe 3 und wirkt nur auf ihren Wert', () => {
+    expect(openPerk({ xp: 0 })).toBe(-1)
+    expect(openPerk({ xp: 8 })).toBe(0)
+    expect(openPerk({ xp: 8, perks: [1] })).toBe(-1)
+    const p = PERKS.ass[0][1]
+    expect(p.stat).toBe('hull')
+    expect(heroMult('ass', { xp: 8, perks: [1] }, 'hull')).toBeCloseTo(1 + p.val)
+    expect(heroMult('ass', { xp: 8, perks: [0] }, 'attack')).toBeCloseTo((1 + 0.03 * 3) * 1.05)
+    // Wahl gespeichert, Stufe aber (noch) zu niedrig: keine Wirkung
+    expect(heroMult('ass', { xp: 0, perks: [0] }, 'attack')).toBeCloseTo(1.03)
+  })
+})

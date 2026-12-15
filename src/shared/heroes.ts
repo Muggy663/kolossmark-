@@ -17,7 +17,56 @@ export const HEROES: Record<HeroKey, HeroDef> = {
 }
 export const HERO_KEYS = Object.keys(HEROES) as HeroKey[]
 export const isHeroKey = (k: unknown): k is HeroKey => typeof k === 'string' && (HERO_KEYS as string[]).includes(k)
-export type Heroes = Partial<Record<HeroKey, { xp: number }>>
+/** Erfahrung und gewählte Fähigkeiten (je Stufe 3, 6, 9 eine von zwei: 0 oder 1). */
+export type HeroState = { xp: number; perks?: number[] }
+export type Heroes = Partial<Record<HeroKey, HeroState>>
+
+/** Stufen, auf denen man eine Fähigkeit wählt. */
+export const PERK_LEVELS = [3, 6, 9]
+export interface Perk { name: string; stat: HeroStat; val: number }
+const pk = (name: string, stat: HeroStat, val: number): Perk => ({ name, stat, val })
+export const PERKS: Record<HeroKey, [Perk, Perk][]> = {
+  ass: [[pk('Erstschlag', 'attack', 0.05), pk('Ausweichrolle', 'hull', 0.05)], [pk('Nachbrenner', 'speed', 0.08), pk('Zielsucher', 'attack', 0.05)], [pk('Asse hoch', 'attack', 0.08), pk('Beutejägerin', 'cargo', 0.1)]],
+  navi: [[pk('Abkürzung', 'speed', 0.08), pk('Ruhige Bahn', 'cargo', 0.08)], [pk('Strömungsreiterin', 'speed', 0.08), pk('Ausweichkurs', 'hull', 0.05)], [pk('Sternenpfad', 'speed', 0.1), pk('Flankenangriff', 'attack', 0.05)]],
+  quarti: [[pk('Stauraum', 'cargo', 0.1), pk('Leichtes Gepäck', 'speed', 0.06)], [pk('Doppelboden', 'cargo', 0.1), pk('Verstärkte Kisten', 'hull', 0.05)], [pk('Großhändler', 'cargo', 0.15), pk('Söldnerkontakte', 'attack', 0.05)]],
+  schild: [[pk('Schildwall', 'hull', 0.05), pk('Gegenschlag', 'attack', 0.04)], [pk('Heilende Hände', 'hull', 0.05), pk('Leichte Panzer', 'speed', 0.06)], [pk('Bollwerk', 'hull', 0.08), pk('Frachtschild', 'cargo', 0.1)]],
+}
+export const STAT_LABEL: Record<HeroStat, string> = { attack: 'Angriff', speed: 'Tempo', cargo: 'Laderaum', hull: 'Hülle' }
+export const perkText = (p: Perk) => `+${Math.round(p.val * 100)} % ${STAT_LABEL[p.stat]}`
+/** Nächste offene Wahl (Index der Stufe) oder -1. */
+export function openPerk(h: HeroState | undefined): number {
+  if (!h) return -1
+  const lv = heroLevel(h.xp)
+  return PERK_LEVELS.findIndex((l, i) => lv >= l && h.perks?.[i] !== 0 && h.perks?.[i] !== 1)
+}
+
+/** Logbuch: ein Kapitel der Geschichte je erreichter Stufe. */
+export const LOGBOOK: Record<HeroKey, { lv: number; title: string; text: string }[]> = {
+  ass: [
+    { lv: 1, title: 'Das Rennen von Varek', text: 'Kira gewann ihr erstes Rennen mit einem geliehenen Jäger und einem gebrochenen Flügel. Seitdem fliegt sie lieber ohne Netz.' },
+    { lv: 4, title: 'Die Lücke', text: 'Über Krym sah sie, was keiner sah: Zwischen zwei Stacheltürmen blieb eine halbe Sekunde frei. Eine halbe Sekunde reicht ihr.' },
+    { lv: 7, title: 'Narben', text: 'Ein Pirat schoss ihr den Helm vom Kopf. Sie hob ihn auf, putzte ihn und flog zurück, um sich zu bedanken.' },
+    { lv: 10, title: 'Legende', text: 'In den Bars von Helion erzählt man sich, Kira Vell habe einmal einen Uralten zum Blinzeln gebracht. Sie widerspricht nicht.' },
+  ],
+  navi: [
+    { lv: 1, title: 'Musik der Leere', text: 'Als Kind lag Tamsin nachts im Rumpf und hörte die Strömungen an der Haut des Wals entlangsingen. Sie hat die Melodien aufgeschrieben.' },
+    { lv: 4, title: 'Der falsche Weg', text: 'Ihre Karte zeigte einen Pfad durch den Leerensturm. Alle lachten. Sie kam zwei Stunden früher an.' },
+    { lv: 7, title: 'Das Tor', text: 'Am Sprungtor hörte sie zum ersten Mal ein Lied, das nicht aus Seraph-7 kam. Seitdem zeichnet sie Karten von Vorrh-12.' },
+    { lv: 10, title: 'Sternenpfad', text: 'Die Ältesten fragen jetzt Tamsin, wohin die Herde ziehen soll. Sie antwortet mit einer Melodie.' },
+  ],
+  quarti: [
+    { lv: 1, title: 'Der Händlersohn', text: 'Brak wuchs zwischen Kisten auf dem Basar von Helion auf. Er kann einen Laderaum ausmessen, indem er hineinpfeift.' },
+    { lv: 4, title: 'Der doppelte Boden', text: 'Nach einem Raubzug fanden die Piraten nichts. Brak hatte die Beute in den Polstern versteckt, in den Rohren und in seinem Bart.' },
+    { lv: 7, title: 'Schulden', text: 'Halb Ekkor schuldet Brak einen Gefallen. Die andere Hälfte weiß es nur noch nicht.' },
+    { lv: 10, title: 'Großhändler', text: 'Die Nomaden haben Brak einen eigenen Stand angeboten. Er lehnte ab: Auf dem Rücken eines Wals sei der Ausblick besser.' },
+  ],
+  schild: [
+    { lv: 1, title: 'Das Heilnest', text: 'Saia wurde in einem Heilnest gefunden, zwischen Schwärmen, die zerbrochene Schiffe flickten. Sie hat nie gelernt, etwas aufzugeben.' },
+    { lv: 4, title: 'Der Schildwall', text: 'Als die Lanzen der Piraten kamen, legte sie ihre Schiffe wie Schuppen übereinander. Keines brach.' },
+    { lv: 7, title: 'Das Versprechen', text: 'Sie hat jedem Piloten versprochen, ihn heimzubringen. Bisher hat sie ihr Wort gehalten.' },
+    { lv: 10, title: 'Bollwerk', text: 'Wenn Saia Lume fliegt, singen die Kolosse leiser. Man sagt, sie hören ihr zu.' },
+  ],
+}
 
 export const HERO_MAX = 10
 /** Erfahrung, ab der Stufe i + 1 erreicht ist. */
@@ -46,9 +95,14 @@ export function recruitCost(owned: number): { res: Resources; splitter: number }
 export const canPay = (res: Resources, splitter: number, c: { res: Resources; splitter: number } | null) =>
   !c || (RESOURCE_KEYS.every((k) => res[k] >= c.res[k]) && splitter >= c.splitter)
 /** Faktor, um den der Held einen Wert seiner Flotte hebt (1 für andere Werte). */
-export function heroMult(key: HeroKey | null | undefined, xp: number, stat: HeroStat): number {
-  if (!key || HEROES[key].stat !== stat) return 1
-  return 1 + HEROES[key].per * heroLevel(xp)
+export function heroMult(key: HeroKey | null | undefined, h: HeroState | number | undefined, stat: HeroStat): number {
+  if (!key) return 1
+  const st: HeroState = typeof h === 'number' ? { xp: h } : h ?? { xp: 0 }
+  let m = HEROES[key].stat === stat ? 1 + HEROES[key].per * heroLevel(st.xp) : 1
+  // Gewählte Fähigkeiten (nur, wenn die Stufe erreicht ist)
+  const lv = heroLevel(st.xp)
+  PERK_LEVELS.forEach((l, i) => { const c = st.perks?.[i]; if (lv >= l && (c === 0 || c === 1)) { const p = PERKS[key][i][c]; if (p.stat === stat) m *= 1 + p.val } })
+  return m
 }
 export const heroEffect = (key: HeroKey, lv: number) => {
   const h = HEROES[key], pct = Math.round(h.per * lv * 100)

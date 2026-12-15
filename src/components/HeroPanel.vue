@@ -7,7 +7,7 @@ import { toast } from '../toast'
 import { sfx } from '../sound'
 import { fmt, RES_LABEL } from '../format'
 import { RESOURCE_KEYS, type PlayerState } from '../shared/economy'
-import { HEROES, HERO_KEYS, HERO_MAX, HERO_UNLOCK_HERZ, HERO_XP, heroLevel, heroProgress, heroSlots, recruitCost, canPay, heroEffect, type HeroKey } from '../shared/heroes'
+import { HEROES, HERO_KEYS, HERO_MAX, HERO_UNLOCK_HERZ, HERO_XP, PERKS, PERK_LEVELS, LOGBOOK, heroLevel, heroProgress, heroSlots, recruitCost, canPay, heroEffect, openPerk, perkText, type HeroKey } from '../shared/heroes'
 import { myHeroes, busyHeroes } from '../heroStore'
 
 const props = defineProps<{ live: PlayerState }>()
@@ -21,6 +21,18 @@ const affordable = computed(() => canPay(props.live.res, props.live.goods.splitt
 /** Nächste Kolossherz-Stufe mit einem weiteren Platz. */
 const nextSlotHerz = computed(() => [HERO_UNLOCK_HERZ, 8, 11, 14].find((h) => heroSlots(h) > slots.value) ?? null)
 const xp = (k: HeroKey) => myHeroes.value[k]?.xp ?? 0
+const chosen = (k: HeroKey, i: number): number => { const c = myHeroes.value[k]?.perks?.[i]; return c === 0 || c === 1 ? c : -1 }
+const got = (k: HeroKey, i: number) => { const c = chosen(k, i); return c >= 0 ? PERKS[k][i][c as 0 | 1] : null }
+const logOpen = ref<HeroKey | ''>('')
+async function pickPerk(k: HeroKey, tier: number, pick: number) {
+  busy.value = k + tier
+  try {
+    const r = await api.choosePerk({ hero: k, tier, pick })
+    const perks = [...(myHeroes.value[k]?.perks ?? [])]; perks[tier] = pick
+    myHeroes.value = { ...myHeroes.value, [k]: { ...myHeroes.value[k]!, perks } }
+    sfx('reward'); toast(`✨ ${HEROES[k].name}: ${r.data.perk}`, perkText(PERKS[k][tier][pick]), 'success', 4000)
+  } catch (e) { failMsg(e) } finally { busy.value = '' }
+}
 async function recruit(k: HeroKey) {
   busy.value = k
   try {
@@ -46,6 +58,25 @@ async function recruit(k: HeroKey) {
             <p class="eff">{{ heroEffect(k, heroLevel(xp(k))) }}<template v-if="heroLevel(xp(k)) < HERO_MAX">&nbsp;<span class="ar">➜</span>&nbsp;<b>{{ heroEffect(k, heroLevel(xp(k)) + 1) }}</b></template></p>
             <div class="xp" :title="heroLevel(xp(k)) < HERO_MAX ? `${xp(k)} / ${HERO_XP[heroLevel(xp(k))]} Erfahrung` : 'Höchste Stufe'"><i :style="{ width: heroProgress(xp(k)) * 100 + '%' }" /></div>
             <p class="state">{{ busyHeroes.includes(k) ? '✈ mit einer Flotte unterwegs' : '✓ bereit' }}</p>
+            <!-- Fähigkeiten: auf Stufe 3, 6 und 9 je eine von zwei -->
+            <div class="perks">
+              <template v-for="(pair, i) in PERKS[k]" :key="i">
+                <div v-if="got(k, i)" class="perk got">✦ {{ got(k, i)!.name }} <small>{{ perkText(got(k, i)!) }}</small></div>
+                <div v-else-if="openPerk(myHeroes[k]) === i" class="choose">
+                  <span class="ch">Stufe {{ PERK_LEVELS[i] }}: Fähigkeit wählen</span>
+                  <button v-for="(p, j) in pair" :key="j" :disabled="!!busy" @click="pickPerk(k, i, j)">{{ p.name }} <small>{{ perkText(p) }}</small></button>
+                </div>
+                <div v-else-if="heroLevel(xp(k)) < PERK_LEVELS[i]" class="perk lock">Stufe {{ PERK_LEVELS[i] }}: {{ pair[0].name }} oder {{ pair[1].name }}</div>
+              </template>
+            </div>
+            <button class="logbtn" @click="logOpen = logOpen === k ? '' : k">📖 Logbuch ({{ LOGBOOK[k].filter((e) => heroLevel(xp(k)) >= e.lv).length }}/{{ LOGBOOK[k].length }})</button>
+            <ol v-if="logOpen === k" class="log">
+              <li v-for="e in LOGBOOK[k]" :key="e.lv" :class="{ locked: heroLevel(xp(k)) < e.lv }">
+                <b>{{ e.title }}</b>
+                <p v-if="heroLevel(xp(k)) >= e.lv">{{ e.text }}</p>
+                <p v-else>🔒 Ab Stufe {{ e.lv }}</p>
+              </li>
+            </ol>
           </template>
           <template v-else>
             <p class="eff">{{ heroEffect(k, 1) }} auf Stufe 1, bis {{ heroEffect(k, HERO_MAX) }}</p>
@@ -64,8 +95,8 @@ async function recruit(k: HeroKey) {
 .lead { margin: 0; font-size: 12px; color: var(--muted); line-height: 1.45; }
 .slots { margin: 0; font-size: 12px; color: #c9b6ff; }
 .hlist { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; }
-.hlist li { display: grid; grid-template-columns: 52px 1fr; gap: 10px; padding: 10px; border-radius: 14px; background: linear-gradient(160deg, rgba(28,36,78,0.55), rgba(10,14,34,0.55)); border: 1px solid rgba(150,180,255,0.14); }
-.hlist li.own { border-color: color-mix(in srgb, var(--hc) 45%, transparent); box-shadow: 0 0 18px color-mix(in srgb, var(--hc) 14%, transparent); }
+.hlist > li { display: grid; grid-template-columns: 52px 1fr; gap: 10px; padding: 10px; border-radius: 14px; background: linear-gradient(160deg, rgba(28,36,78,0.55), rgba(10,14,34,0.55)); border: 1px solid rgba(150,180,255,0.14); }
+.hlist > li.own { border-color: color-mix(in srgb, var(--hc) 45%, transparent); box-shadow: 0 0 18px color-mix(in srgb, var(--hc) 14%, transparent); }
 .por { position: relative; width: 52px; height: 52px; border-radius: 16px; display: grid; place-items: center; color: var(--hc);
   background: radial-gradient(circle at 35% 30%, color-mix(in srgb, var(--hc) 40%, transparent), rgba(8,11,28,0.9) 70%); border: 1px solid color-mix(in srgb, var(--hc) 55%, transparent); }
 li:not(.own) .por { filter: grayscale(0.6); opacity: 0.7; }
@@ -85,5 +116,18 @@ li:not(.own) .por { filter: grayscale(0.6); opacity: 0.7; }
 .cost .no { opacity: 0.45; }
 .rec { margin-top: 3px; padding: 6px 10px; border-radius: 10px; font-weight: 700; }
 .rec:not(:disabled) { color: #0a0a18; border: none; background: linear-gradient(100deg, var(--hc), #fff 140%); }
+.perks { display: grid; gap: 4px; margin-top: 4px; }
+.perk { font-size: 11.5px; padding: 4px 8px; border-radius: 9px; border: 1px dashed rgba(170,190,255,0.25); color: var(--muted); }
+.perk.got { border: 1px solid color-mix(in srgb, var(--hc) 50%, transparent); color: #fff; background: color-mix(in srgb, var(--hc) 14%, transparent); }
+.perk small, .choose small { color: var(--mint); margin-left: 4px; }
+.choose { display: grid; gap: 4px; padding: 6px; border-radius: 10px; border: 1px solid color-mix(in srgb, var(--hc) 60%, transparent); background: color-mix(in srgb, var(--hc) 10%, transparent); animation: pulseC 1.6s ease-in-out infinite; }
+@keyframes pulseC { 50% { box-shadow: 0 0 14px color-mix(in srgb, var(--hc) 40%, transparent); } }
+.choose .ch { font-size: 11px; color: var(--hc); font-weight: 700; }
+.choose button { text-align: left; padding: 6px 9px; border-radius: 9px; font-size: 12px; }
+.logbtn { justify-self: start; margin-top: 4px; padding: 3px 9px !important; border-radius: 999px !important; font-size: 11.5px; }
+.log { list-style: none; margin: 2px 0 0; padding: 0; display: grid; gap: 6px; }
+.log li { display: block; padding: 6px 8px; border-radius: 10px; background: rgba(4,6,18,0.5); border-left: 2px solid var(--hc); font-size: 11.5px; }
+.log li.locked { opacity: 0.5; border-left-color: rgba(170,190,255,0.3); }
+.log p { margin: 2px 0 0; color: #c8d0ec; line-height: 1.45; }
 .lock { margin: 2px 0 0; display: inline-flex; align-items: center; gap: 4px; font-size: 11.5px; color: var(--muted); }
 </style>

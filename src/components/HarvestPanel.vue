@@ -16,6 +16,9 @@ import { toast } from '../toast'
 import { sfx } from '../sound'
 import { herdProjects, shareOfTotal } from '../away'
 import ShipPercent from './ShipPercent.vue'
+import HeroPicker from './HeroPicker.vue'
+import { heroMult, type HeroKey } from '../shared/heroes'
+import { myHeroes, busyHeroes } from '../heroStore'
 
 export interface MapField { id: string; kind: 'debris' | 'comet'; name: string; pos: Vec; res: { erz: number; kristall: number; plasma: number }; splitter?: number; until: number }
 const props = defineProps<{ field: MapField; home: Colossus; live: PlayerState; now: number }>()
@@ -23,9 +26,11 @@ const emit = defineEmits<{ launched: [] }>()
 const pick = reactive<Ships>(emptyShips())
 const rows = SHIP_KEYS.filter((k) => k !== 'spaeher') as ShipKey[]
 const sel = computed<Ships>(() => { const s = emptyShips(); for (const k of rows) s[k] = Math.max(0, Math.min(props.live.ships[k], Math.floor(pick[k] || 0))); return s })
-const cMult = computed(() => cargoMult(props.live.genes) * equipCargo(props.live.equipment) * tractorCargo(props.live.buildings.traktor))
+const hero = ref<HeroKey | ''>('')
+const hxp = computed(() => hero.value ? myHeroes.value[hero.value]?.xp ?? 0 : 0)
+const cMult = computed(() => cargoMult(props.live.genes) * equipCargo(props.live.equipment) * tractorCargo(props.live.buildings.traktor) * heroMult(hero.value || null, hero.value ? myHeroes.value[hero.value] : undefined, 'cargo'))
 const cargo = computed(() => fleetCargo(sel.value, cMult.value))
-const sMult = computed(() => fleetSpeedMult(props.live.genes, false) * herdSpeedMult(herdProjects.value) * relicSpeed(props.live.relics) * equipSpeed(props.live.equipment) * warpSpeed(props.live.buildings.warpkern))
+const sMult = computed(() => fleetSpeedMult(props.live.genes, false) * herdSpeedMult(herdProjects.value) * relicSpeed(props.live.relics) * equipSpeed(props.live.equipment) * warpSpeed(props.live.buildings.warpkern) * heroMult(hero.value || null, hero.value ? myHeroes.value[hero.value] : undefined, 'speed'))
 const plan = computed(() => {
   const speed = fleetSpeed(sel.value) * sMult.value
   if (!speed) return null
@@ -48,7 +53,8 @@ async function go() {
   busy.value = true; error.value = ''
   try {
     sfx('launch')
-    await api.launchFleet({ target: props.field.id, ships: { ...sel.value }, mission: 'harvest' })
+    await api.launchFleet({ target: props.field.id, ships: { ...sel.value }, mission: 'harvest', ...(hero.value ? { hero: hero.value } : {}) })
+    if (hero.value) { busyHeroes.value = [...busyHeroes.value, hero.value]; hero.value = '' }
     toast('♻ Sammler unterwegs', `${props.field.name} · Ankunft ${plan.value ? fmtClock(plan.value.arriveAt) : ''}`, 'success', 3500)
     for (const k of rows) pick[k] = 0
     emit('launched')
@@ -67,6 +73,7 @@ async function go() {
       <span class="avail">/ {{ live.ships[k] }}</span>
     </div>
     <div class="quick"><ShipPercent all-label="Alle" @pick="share" /><button type="button" class="fit" @click="fit">Passend (Frachtlarven)</button></div>
+    <HeroPicker v-model="hero" />
     <p class="eta" v-if="plan">Laderaum {{ fmt(cargo) }} → bringt etwa {{ fmt(fieldValue(got)) }} heim · Ankunft {{ fmtClock(plan.arriveAt) }} ({{ fmtDur(plan.arriveAt - now) }})</p>
     <p v-else-if="cargo" class="miss">Mit diesem Tempo wäre das Feld weg, bevor du ankommst.</p>
     <button class="go" :disabled="busy || !plan || !cargo" @click="go">♻ Einsammeln</button>

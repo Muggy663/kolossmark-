@@ -6,12 +6,16 @@ import * as THREE from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
-import { GATE_SERAPH, generateSystem, WORLD_SEED } from '../shared/world'
+import { GATE_SERAPH, GATE_VORRH, generateSystem, WORLD_SEED } from '../shared/world'
+import { VORRH } from '../shared/vorrh'
 
 export interface MapBody { id: string; x: number; y: number; ang: number; size: number; hue: number; kind: 'me' | 'ally' | 'wild' | 'boss' | 'player' | 'swarm'; sel: boolean }
 export interface MapFrame { w: number; h: number; camX: number; camY: number; zoom: number; tilt?: number; planets: { id: string; x: number; y: number; r: number; color: string }[]; bodies: MapBody[] }
 
 const emit = defineEmits<{ failed: [] }>()
+/** Welches System: Seraph-7 (Standard) oder Vorrh-12 hinter dem Sprungtor. */
+const props = defineProps<{ system?: 'seraph' | 'vorrh' }>()
+const isVorrh = props.system === 'vorrh'
 const host = ref<HTMLDivElement | null>(null)
 let renderer: THREE.WebGLRenderer | null = null
 let scene: THREE.Scene, camera: THREE.OrthographicCamera, starLayer: THREE.Group, nebLayer: THREE.Group
@@ -212,14 +216,15 @@ onMounted(() => {
   void loadWhale()
   // Licht: die Sonne in der Mitte beleuchtet alles von innen, dazu etwas Umgebungslicht und Licht von oben
   scene.add(new THREE.AmbientLight(0x404a80, 0.55))
-  const sunLight = new THREE.PointLight(0xffe0b0, 3.2, 0, 0); sunLight.position.set(0, 0, 60); scene.add(sunLight)
+  const sunLight = new THREE.PointLight(isVorrh ? 0xbdf4ff : 0xffe0b0, 3.2, 0, 0); sunLight.position.set(0, 0, 60); scene.add(sunLight)
   const top = new THREE.DirectionalLight(0x9fb4ff, 0.6); top.position.set(0.3, 0.5, 1); scene.add(top)
   // Sonne mit mehrlagiger Korona
-  const sun = new THREE.Mesh(new THREE.SphereGeometry(34, 48, 32), new THREE.MeshBasicMaterial({ color: 0xfff2d8 }))
+  // Vorrh-12: blauweißer Zwerg statt gelber Sonne
+  const sun = new THREE.Mesh(new THREE.SphereGeometry(isVorrh ? 30 : 34, 48, 32), new THREE.MeshBasicMaterial({ color: isVorrh ? 0xeefbff : 0xfff2d8 }))
   scene.add(sun)
-  for (const [c, s, o] of [[0xffd08a, 180, 0.9], [0xff9a40, 420, 0.45], [0xff6a30, 900, 0.18]] as const) { const sp = sprite(c, s, o); sp.userData.base = s; scene.add(sp); sunCorona.push(sp) }
+  for (const [c, s, o] of (isVorrh ? [[0xbdf4ff, 170, 0.9], [0x5ab8ff, 420, 0.45], [0x3a6aff, 900, 0.18]] : [[0xffd08a, 180, 0.9], [0xff9a40, 420, 0.45], [0xff6a30, 900, 0.18]]) as [number, number, number][]) { const sp = sprite(c, s, o); sp.userData.base = s; scene.add(sp); sunCorona.push(sp) }
   // Asteroidengürtel als funkelnde Punktringe in ihrer Rohstofffarbe
-  for (const b of generateSystem(WORLD_SEED).belts) {
+  for (const b of isVorrh ? VORRH.belts : generateSystem(WORLD_SEED).belts) {
     const n = 900, pts = new Float32Array(n * 3)
     for (let i = 0; i < n; i++) { const a = Math.random() * Math.PI * 2, r = b.inner + Math.random() * (b.outer - b.inner); pts.set([Math.cos(a) * r, Math.sin(a) * r, (Math.random() - 0.5) * 8], i * 3) }
     const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(pts, 3))
@@ -228,7 +233,8 @@ onMounted(() => {
     scene.add(p); beltLayers.push(p)
   }
   // Sprungtor nach Vorrh-12 (y gespiegelt wie die Karte)
-  const gate = new THREE.Group(); gate.position.set(GATE_SERAPH.x, -GATE_SERAPH.y, 4); scene.add(gate)
+  const gp = isVorrh ? GATE_VORRH : GATE_SERAPH
+  const gate = new THREE.Group(); gate.position.set(gp.x, -gp.y, 4); scene.add(gate)
   for (let i = 0; i < 3; i++) {
     const ring = new THREE.Mesh(new THREE.TorusGeometry(26 - i * 6, 1.4 - i * 0.3, 10, 64, Math.PI * 1.6), new THREE.MeshBasicMaterial({ color: i === 1 ? 0xc4f4ff : 0x7fe3ff, transparent: true, opacity: 0.9 - i * 0.2 }))
     gate.add(ring); gateRings.push(ring)

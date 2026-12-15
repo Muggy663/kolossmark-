@@ -1,6 +1,9 @@
 <script setup lang="ts">
 // Vorrh-12: das System hinter dem Sprungtor. Eigene, schlanke Karte (nur Flotten reisen hierher).
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, ref } from 'vue'
+import { webglOk } from '../webgl'
+import type { MapFrame } from './Map3D.vue'
+const Map3D = defineAsyncComponent(() => import('./Map3D.vue'))
 import { colossusPos, planetPos, type Colossus } from '../shared/world'
 import { VORRH, VORRH_NAME, GATE_VORRH, GATE_WARPKERN, vorrhFleetPos } from '../shared/vorrh'
 import { wildTier } from '../shared/colonies'
@@ -20,10 +23,17 @@ const selected = ref<Colossus | null>(null)
 defineExpose({ clearSelection: () => { selected.value = null } })
 
 const cam = { x: 0, y: 0, zoom: 1 }
-let W = 0, H = 0, dpr = 1, raf = 0
+/** 3D wie in Seraph-7: gleiche Einstellung, schräg von oben. */
+const map3dOn = ref(localStorage.getItem('km-3dmap') !== '0' && webglOk())
+const map3d = ref<{ render: (f: MapFrame) => void } | null>(null)
+const TILT = 0.8
+const tk = () => (map3dOn.value ? Math.cos(TILT) : 1)
+function toggle3d() { map3dOn.value = !map3dOn.value && webglOk(); localStorage.setItem('km-3dmap', map3dOn.value ? '1' : '0') }
+let frameBodies: MapFrame['bodies'] = [], framePlanets: MapFrame['planets'] = []
+let W = 0, H = 0, dpr = 1, raf = 0, threeOn = false
 const stars = Array.from({ length: 220 }, () => ({ x: Math.random() * 2 - 1, y: Math.random() * 2 - 1, s: Math.random() * 1.3 + 0.2, p: Math.random() * 6 }))
 const scale = () => (Math.min(W, H) / 2300) * cam.zoom
-const toScreen = (p: { x: number; y: number }) => ({ x: W / 2 + (p.x - cam.x) * scale(), y: H / 2 + (p.y - cam.y) * scale() })
+const toScreen = (p: { x: number; y: number }) => ({ x: W / 2 + (p.x - cam.x) * scale(), y: H / 2 + (p.y - cam.y) * scale() * tk() })
 const myFleets = computed(() => props.fleets.filter((f) => (f as Fleet & { system?: string }).system === 'vorrh' && f.owner === props.myId))
 
 function resize() {
@@ -41,6 +51,10 @@ function drawWhale(ctx: CanvasRenderingContext2D, c: Colossus, t: number, sel: b
   const L = Math.max(6, Math.min(42, c.size * 2.6 * scale()))
   const tm = props.tamed?.[c.id]
   const col = tm ? (tm.tamedBy === props.myId ? '#ffd76a' : '#7dffb0') : `hsl(${c.hue},85%,62%)`
+  if (threeOn) {
+    const boss = c.id.startsWith('v-') && !c.id.startsWith('v-wild')
+    frameBodies.push({ id: c.id, x: p.x, y: p.y, ang, size: (L / scale()) * 0.42, hue: c.hue, kind: boss ? 'boss' : tm ? (tm.tamedBy === props.myId ? 'me' : 'ally') : 'wild', sel })
+  } else {
   ctx.save(); ctx.translate(s.x, s.y); ctx.rotate(ang)
   ctx.shadowColor = col; ctx.shadowBlur = sel ? 26 : 14
   const g = ctx.createLinearGradient(-L, 0, L, 0)
@@ -55,6 +69,7 @@ function drawWhale(ctx: CanvasRenderingContext2D, c: Colossus, t: number, sel: b
   ctx.fillStyle = 'rgba(220,255,250,0.8)'
   for (let i = 0; i < 6; i++) { ctx.beginPath(); ctx.arc(-L * 0.6 + i * L * 0.25, -L * 0.08, 1.1, 0, Math.PI * 2); ctx.fill() }
   ctx.restore()
+  }
   ctx.font = '600 11px Inter, system-ui, sans-serif'; ctx.textAlign = 'center'
   ctx.fillStyle = tm ? col : 'rgba(220,235,255,0.75)'
   if (!label) return
@@ -69,6 +84,10 @@ function frame() {
   const ctx = el.getContext('2d')!
   const t = performance.now()
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
+  threeOn = !!(map3dOn.value && map3d.value)
+  frameBodies = []; framePlanets = []
+  if (threeOn) ctx.clearRect(0, 0, W, H)
+  else {
   // Hintergrund: tiefes Türkis-Violett
   const bg = ctx.createRadialGradient(W * 0.5, H * 0.5, 0, W * 0.5, H * 0.5, Math.max(W, H) * 0.8)
   bg.addColorStop(0, '#0b1a2a'); bg.addColorStop(0.6, '#070a1c'); bg.addColorStop(1, '#03040b')
@@ -87,11 +106,14 @@ function frame() {
   }
   ctx.globalCompositeOperation = 'source-over'
   // Doppelsonne: blauweißer Zwerg
-  const sun = toScreen({ x: 0, y: 0 }), sr = Math.max(14, 46 * scale())
-  const sg = ctx.createRadialGradient(sun.x, sun.y, 0, sun.x, sun.y, sr * 4)
+  const sun0 = toScreen({ x: 0, y: 0 }), sr = Math.max(14, 46 * scale()), sunX = sun0.x, sunY = sun0.y
+  const sg = ctx.createRadialGradient(sunX, sunY, 0, sunX, sunY, sr * 4)
   sg.addColorStop(0, '#ffffff'); sg.addColorStop(0.15, '#bdf4ff'); sg.addColorStop(0.4, 'rgba(90,184,255,0.35)'); sg.addColorStop(1, 'transparent')
-  ctx.fillStyle = sg; ctx.beginPath(); ctx.arc(sun.x, sun.y, sr * 4, 0, Math.PI * 2); ctx.fill()
-  // Gürtel
+  ctx.fillStyle = sg; ctx.beginPath(); ctx.arc(sunX, sunY, sr * 4, 0, Math.PI * 2); ctx.fill()
+  }
+  const sun = toScreen({ x: 0, y: 0 })
+  // Gürtel (in 3D liegen sie als Punktringe in der Szene)
+  if (!threeOn)
   for (const [bi, b] of VORRH.belts.entries()) {
     const tint = b.resource === 'plasma' ? '255,138,224' : '127,227,255'
     ctx.strokeStyle = `rgba(${tint},0.06)`
@@ -108,17 +130,20 @@ function frame() {
   // Planeten
   for (const pl of VORRH.planets) {
     ctx.strokeStyle = 'rgba(150,180,255,0.08)'; ctx.lineWidth = 1
-    ctx.beginPath(); ctx.arc(sun.x, sun.y, pl.orbitRadius * scale(), 0, Math.PI * 2); ctx.stroke()
-    const ps = toScreen(planetPos(pl, props.now)), r = Math.max(4, pl.size * scale() * 2.2)
+    ctx.beginPath(); ctx.ellipse(sun.x, sun.y, pl.orbitRadius * scale(), pl.orbitRadius * scale() * tk(), 0, 0, Math.PI * 2); ctx.stroke()
+    const wp = planetPos(pl, props.now), ps = toScreen(wp), r = Math.max(4, pl.size * scale() * 2.2)
+    if (threeOn) framePlanets.push({ id: pl.id, x: wp.x, y: wp.y, r: r / scale(), color: pl.color })
+    else {
     const pg = ctx.createRadialGradient(ps.x - r * 0.3, ps.y - r * 0.3, 0, ps.x, ps.y, r)
     pg.addColorStop(0, '#fff'); pg.addColorStop(0.3, pl.color); pg.addColorStop(1, 'rgba(0,0,0,0.8)')
     ctx.fillStyle = pg; ctx.beginPath(); ctx.arc(ps.x, ps.y, r, 0, Math.PI * 2); ctx.fill()
+    }
     ctx.fillStyle = 'rgba(200,220,255,0.6)'; ctx.font = '600 10px Inter, system-ui'; ctx.textAlign = 'center'; ctx.fillText(pl.name.toUpperCase(), ps.x, ps.y + r + 12)
   }
   // Sprungtor (Austritt)
   const gs = toScreen(GATE_VORRH), gr = Math.max(12, 26 * scale() * 2)
   ctx.save(); ctx.translate(gs.x, gs.y)
-  for (let i = 0; i < 3; i++) {
+  for (let i = 0; i < (threeOn ? 0 : 3); i++) {
     ctx.rotate(t / (2400 + i * 700))
     ctx.strokeStyle = `rgba(120,230,255,${0.7 - i * 0.18})`; ctx.lineWidth = 2 - i * 0.4; ctx.shadowColor = '#7fe3ff'; ctx.shadowBlur = 12
     ctx.beginPath(); ctx.arc(0, 0, gr * (1 - i * 0.22), 0, Math.PI * 1.6); ctx.stroke()
@@ -148,8 +173,9 @@ function frame() {
     ctx.fillStyle = 'rgba(40,5,5,0.85)'; ctx.fillRect(s.x - bw / 2, s.y + L * 0.8 + 6, bw, 5)
     ctx.fillStyle = alive ? '#ff5a2a' : '#666'; ctx.fillRect(s.x - bw / 2, s.y + L * 0.8 + 6, bw * hp, 5)
     ctx.fillStyle = '#ffb36a'; ctx.font = 'bold 12px Inter, system-ui'; ctx.textAlign = 'center'
-    ctx.fillText(alive ? `🔥 ${c.name}` : `💤 ${c.name}`, s.x, s.y - L - 20)
+    ctx.fillText(alive ? `🔥 ${c.name}` : `💤 ${c.name}`, s.x, s.y - (threeOn ? L * 0.7 + 4 : L + 20))
   }
+  if (threeOn) map3d.value!.render({ w: W, h: H, camX: cam.x, camY: cam.y, zoom: scale(), tilt: TILT, planets: framePlanets, bodies: frameBodies })
   raf = requestAnimationFrame(frame)
 }
 
@@ -160,7 +186,7 @@ function move(e: PointerEvent) {
   if (!drag) return
   const dx = e.clientX - drag.x, dy = e.clientY - drag.y
   drag.moved += Math.abs(dx) + Math.abs(dy); drag.x = e.clientX; drag.y = e.clientY
-  cam.x -= dx / scale(); cam.y -= dy / scale()
+  cam.x -= dx / scale(); cam.y -= dy / (scale() * tk())
 }
 function up(e: PointerEvent) {
   const wasClick = drag && drag.moved < 8
@@ -184,6 +210,7 @@ const nextArrival = computed(() => myFleets.value.filter((f) => f.status === 'ou
 
 <template>
   <div class="vorrh">
+    <Map3D v-if="map3dOn" ref="map3d" system="vorrh" @failed="map3dOn = false" />
     <canvas ref="canvas" @pointerdown="down" @pointermove="move" @pointerup="up" @pointercancel="drag = null" @wheel="wheel" />
     <header class="vbar">
       <button class="back" @click="emit('close')"><ArrowLeft :size="16" /> Seraph-7</button>
@@ -191,7 +218,8 @@ const nextArrival = computed(() => myFleets.value.filter((f) => f.status === 'ou
     </header>
     <p v-if="warpkern < GATE_WARPKERN" class="lock">Für den Sprung brauchst du einen Warpkern der Stufe {{ GATE_WARPKERN }} (du: {{ warpkern }}). Spähen und Planen geht schon.</p>
     <p v-else-if="nextArrival" class="info">Deine Flotte erreicht {{ nextArrival.targetName }} in {{ fmtDur(nextArrival.arriveAt - now) }}</p>
-    <div class="zoom"><button title="Näher" @click="zoomBy(1.3)"><Plus :size="16" /></button><button title="Weiter weg" @click="zoomBy(1 / 1.3)"><Minus :size="16" /></button></div>
+    <div class="zoom"><button title="Näher" @click="zoomBy(1.3)"><Plus :size="16" /></button><button title="Weiter weg" @click="zoomBy(1 / 1.3)"><Minus :size="16" /></button>
+      <button class="mode" :title="map3dOn ? 'Karte in 2D (spart Akku)' : 'Karte in 3D'" @click="toggle3d">{{ map3dOn ? '2D' : '3D' }}</button></div>
     <aside v-if="selected" class="vpanel">
       <button class="close" title="Schließen" @click="selected = null"><X :size="16" /></button>
       <h3>{{ selected.name }}</h3>
@@ -213,6 +241,7 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: 
   background: rgba(8,12,30,0.85); border: 1px solid rgba(255,138,138,0.45); color: #ffc2c2; }
 .info { border-color: rgba(255,179,106,0.45); color: #ffd7a8; }
 .zoom { position: absolute; right: 14px; bottom: 18px; display: grid; gap: 6px; }
+.zoom .mode { font-weight: 700; font-size: 12px; }
 .zoom button { width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; padding: 0 !important; }
 .vpanel { position: absolute; top: 72px; right: 12px; width: 330px; max-height: calc(100% - 90px); overflow-y: auto; padding: 12px 14px; border-radius: 18px;
   background: linear-gradient(160deg, rgba(20,26,60,0.72), rgba(8,11,28,0.85)); backdrop-filter: blur(18px) saturate(1.5); -webkit-backdrop-filter: blur(18px) saturate(1.5);

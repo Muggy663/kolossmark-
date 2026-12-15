@@ -52,6 +52,16 @@ export interface ChangelogEntry { version: string; date: string; items: string[]
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.47.0', date: '2026-12-15',
+    items: [
+      '✖ Das Schließen-Kreuz auf der Gebäudekarte in der 3D-Stadt ist jetzt hell und gut zu sehen',
+      '🎖 Kommandanten begleiten jetzt auch Expeditionen und das Einsammeln im Gürtel. Brak Dunn bringt dort mehr Laderaum mit, Tamsin Oru mehr Tempo',
+      '✦ Fähigkeiten: Auf Stufe 3, 6 und 9 wählt jeder Kommandant eine von zwei Fähigkeiten. Die Wahl gilt für immer, also in Ruhe entscheiden',
+      '📖 Logbuch: Jeder Kommandant hat vier Kapitel Lebensgeschichte, die mit Stufe 1, 4, 7 und 10 freigeschaltet werden',
+      '🌀 Vorrh-12 gibt es jetzt auch in 3D, mit blauer Sonne, Gürteln, Sprungtor und dem Torhüter Ul’Vas als eigenem Modell. Unten rechts lässt sich auf 2D umschalten',
+    ],
+  },
+  {
     version: '0.46.0', date: '2026-12-15',
     items: [
       '🎖 Neu: Kommandanten. Ab Kolossherz 5 wirbst du in der Werft deinen ersten Kommandanten kostenlos an, weitere Plätze gibt es ab Kolossherz 8, 11 und 14',

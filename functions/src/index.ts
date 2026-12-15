@@ -423,7 +423,7 @@ export const launchFleet = onCall(async (req) => {
     const droneOnly = SHIP_KEYS.every((k) => k === 'spaeher' || !ships[k])
     const myHeroes = ((doc as typeof doc & { heroes?: Heroes }).heroes ?? {}) as Heroes
     if (hero && !myHeroes[hero]) throw new HttpsError('failed-precondition', 'Diesen Kommandanten hast du noch nicht angeworben.')
-    const hxp = hero ? myHeroes[hero]!.xp : 0
+    const hxp = hero ? myHeroes[hero] : undefined
     const sMult = fleetSpeedMult(state.genes, droneOnly) * herdSpeedMult(herd?.projects) * relicSpeed(state.relics) * equipSpeed(state.equipment) * warpSpeed(state.buildings.warpkern) * heroMult(hero, hxp, 'speed')
     const base = {
       owner: uid, ownerName: doc.name, ownerHerd: doc.herdId ?? null, ships, speedMult: sMult,

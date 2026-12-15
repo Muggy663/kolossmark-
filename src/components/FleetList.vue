@@ -1,5 +1,8 @@
 <script setup lang="ts">
 import ShipPercent from './ShipPercent.vue'
+import HeroPicker from './HeroPicker.vue'
+import { heroMult, type HeroKey } from '../shared/heroes'
+import { myHeroes, busyHeroes } from '../heroStore'
 import { computed, reactive, ref } from 'vue'
 import { emptyShips, SHIP_KEYS, UNITS, type Ships } from '../shared/units'
 import type { Fleet } from '../shared/types'
@@ -76,7 +79,7 @@ const expShips = computed<Ships>(() => {
 const expPlan = computed(() => {
   if (!SK.some((k) => expShips.value[k])) return null
   const droneOnly = SK.every((k) => k === 'spaeher' || !expShips.value[k])
-  const speed = fleetSpeed(expShips.value) * fleetSpeedMult(props.live.genes, droneOnly) * herdSpeedMult(herdProjects.value) * warpSpeed(props.live.buildings.warpkern)
+  const speed = fleetSpeed(expShips.value) * fleetSpeedMult(props.live.genes, droneOnly) * herdSpeedMult(herdProjects.value) * warpSpeed(props.live.buildings.warpkern) * heroMult(expHero.value || null, expHero.value ? myHeroes.value[expHero.value] : undefined, 'speed')
   const leg = expeditionLegMs(speed)
   const total = leg * 2 + hours.value * 3_600_000
   return { speed: Math.round(speed), leg, total, back: props.now + total }
@@ -86,13 +89,15 @@ async function challenge() {
   try { await api.challengePirates(); sfx('alarm'); info.value = '☠ Die Piraten haben die Herausforderung angenommen – Einschlag in 10–15 Minuten. Stacheltürme und Schiffe daheim behalten!' }
   catch (e) { error.value = failMsg(e) } finally { busy.value = false }
 }
+const expHero = ref<HeroKey | ''>('')
 async function launchExp() {
   busy.value = true; error.value = ''; info.value = ''
   try {
     const ships: Record<string, number> = {}
     for (const k of SHIP_KEYS) ships[k] = Math.max(0, Math.min(props.live.ships[k], Math.floor(pick[k] || 0)))
     sfx('launch')
-    await api.launchFleet({ ships, mission: 'expedition', hours: hours.value })
+    await api.launchFleet({ ships, mission: 'expedition', hours: hours.value, ...(expHero.value ? { hero: expHero.value } : {}) })
+    if (expHero.value) { busyHeroes.value = [...busyHeroes.value, expHero.value]; expHero.value = '' }
     info.value = '🌌 Die Flotte bricht in die Leere auf!'
     for (const k of SHIP_KEYS) pick[k] = 0
     showExp.value = false
@@ -148,6 +153,7 @@ async function launchExp() {
           <span class="avail">/ {{ live.ships[k] }} <small>{{ totalHint(live.ships[k], k) }}</small></span>
         </div>
         <ShipPercent all-label="Alle Schiffe" @pick="(p) => { for (const k of SHIP_KEYS) pick[k] = shareOfTotal(live.ships[k], k, p) }" />
+        <HeroPicker v-model="expHero" />
         <div class="hours">
           <button v-for="h in EXPEDITION_HOURS" :key="h" :class="{ on: hours === h }" @click="hours = h">{{ h }} h</button>
         </div>

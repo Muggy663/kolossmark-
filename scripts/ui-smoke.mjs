@@ -20,9 +20,11 @@ const errors = []
 const shot = (page, name) => page.screenshot({ path: `test-output/${name}.png`, timeout: 60000 }).catch((e) => console.log(`[shot] ${name} übersprungen: ${e.message.split('\n')[0]}`))
 
 async function joinGame(page, tag) {
-  page.on('console', (m) => { if (m.type() === 'error') errors.push(`[${tag}] ${m.text()}`) })
+  // Firestore-WebChannel: abgelaufene Sitzung meldet 400, das SDK verbindet sich selbst neu
+  let chan400 = 0
+  page.on('console', (m) => { if (m.type() !== 'error') return; if (chan400 > 0 && m.text().includes('status of 400')) { chan400--; return } errors.push(`[${tag}] ${m.text()}`) })
   page.on('pageerror', (e) => errors.push(`[${tag}] pageerror: ${e.message}`))
-  page.on('response', (r) => { if (r.status() === 400) console.log(`[${tag}] 400: ${r.url().slice(0, 160)}`) })
+  page.on('response', (r) => { if (r.status() !== 400) return; console.log(`[${tag}] 400: ${r.url().slice(0, 160)}`); if (/Firestore\/(Write|Listen)\/channel/.test(r.url())) chan400++ })
   await page.goto(APP_URL)
   await page.waitForSelector('form.card')
   const rnd = Math.random().toString(36).slice(2, 7)

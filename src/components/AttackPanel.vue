@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import ShipPercent from './ShipPercent.vue'
+import HeroPicker from './HeroPicker.vue'
 import { computed, reactive, ref, watch } from 'vue'
 import { emptyShips, SHIP_KEYS, UNITS, fleetCargo, fleetSpeed, type Ships, type ShipKey } from '../shared/units'
 import { planFlight, wildDefense } from '../shared/missions'
@@ -63,7 +64,7 @@ const hero = ref<HeroKey | ''>('')
 const freeHeroes = computed(() => HERO_KEYS.filter((k) => myHeroes.value[k] && !busyHeroes.value.includes(k)))
 watch(freeHeroes, (l) => { if (hero.value && !l.includes(hero.value)) hero.value = '' })
 const heroXp = computed(() => hero.value ? myHeroes.value[hero.value]?.xp ?? 0 : 0)
-const sMult = computed(() => fleetSpeedMult(props.live.genes, mode.value === 'scout') * herdSpeedMult(herdProjects.value) * relicSpeed(props.live.relics) * equipSpeed(props.live.equipment) * warpSpeed(props.live.buildings.warpkern) * heroMult(hero.value || null, heroXp.value, 'speed'))
+const sMult = computed(() => fleetSpeedMult(props.live.genes, mode.value === 'scout') * herdSpeedMult(herdProjects.value) * relicSpeed(props.live.relics) * equipSpeed(props.live.equipment) * warpSpeed(props.live.buildings.warpkern) * heroMult(hero.value || null, hero.value ? myHeroes.value[hero.value] : undefined, 'speed'))
 const speed = computed(() => Math.round(fleetSpeed(sel.value) * sMult.value))
 // Startpunkt: eigener Koloss oder eine Kolonie ab COLONY_LAUNCH_LEVEL
 const wildCols = new Map([...generateSystem(WORLD_SEED).colossi, ...VORRH_COLOSSI].map((c) => [c.id, c]))
@@ -210,15 +211,7 @@ async function launch() {
           <option v-for="c in origins" :key="c.id" :value="c.id">🐋 Kolonie {{ c.name }}</option>
         </select>
       </label>
-      <div v-if="Object.keys(myHeroes).length" class="heropick">
-        <span class="hl">Kommandant</span>
-        <button type="button" :class="{ on: !hero }" @click="hero = ''">Ohne</button>
-        <button v-for="k in HERO_KEYS.filter((x) => myHeroes[x])" :key="k" type="button" :class="{ on: hero === k }" :style="{ '--hc': HEROES[k].color }"
-          :disabled="busyHeroes.includes(k)" :title="busyHeroes.includes(k) ? 'Schon mit einer Flotte unterwegs' : heroEffect(k, heroLevel(myHeroes[k]!.xp))" @click="hero = k">
-          {{ HEROES[k].name.split(' ')[0] }} <small>{{ heroLevel(myHeroes[k]!.xp) }}</small>
-        </button>
-        <small v-if="hero" class="heff">{{ HEROES[hero].role }}: {{ heroEffect(hero, heroLevel(heroXp)) }}</small>
-      </div>
+      <HeroPicker v-model="hero" />
       <p v-if="mode === 'scout'" class="hint">Mehr Drohnen als das Ziel besitzt = genauerer Bericht. Hat das Ziel doppelt so viele, werden deine abgefangen. Drohnen sind Einwegsonden und vergehen nach dem Bericht. Wild- und Urkolosse liefern immer einen vollständigen Bericht.</p>
       <div v-if="chance !== null" class="chance" :style="{ borderColor: chanceColor, color: chanceColor }">
         Siegchance ≈ <strong>{{ Math.round(chance * 100) }} %</strong>

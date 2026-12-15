@@ -275,6 +275,9 @@ function toggle3D() {
 .card p.warn { color: #ffb38a; }
 .card p.muted { color: var(--muted); }
 .card .x { width: 32px; height: 32px; display: grid; place-items: center; border-radius: 10px !important; }
+/* Globale Kartenknöpfe sind dunkel beschriftet: das Schließen-Kreuz muss hell sein */
+.card .x { color: #dfe7ff !important; opacity: 0.85; }
+.card .x:hover { opacity: 1; background: rgba(255,255,255,0.1) !important; }
 .card .x { position: absolute; top: 8px; right: 8px; border: none !important; background: none !important; box-shadow: none !important; padding: 3px !important; }
 .acts { display: flex; flex-wrap: wrap; gap: 6px; }
 .acts button:not(.primary) { background: rgba(30,40,90,0.7) !important; color: var(--text) !important; box-shadow: none !important; border-color: var(--line-strong) !important; font-weight: 600; }
