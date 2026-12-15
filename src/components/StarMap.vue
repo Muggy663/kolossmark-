@@ -1044,7 +1044,7 @@ canvas { width: 100%; height: 100%; display: block; touch-action: none; cursor: 
   background: linear-gradient(160deg, rgba(20,26,60,0.62), rgba(8,11,28,0.72));
   border: 1px solid var(--line); border-radius: 16px; padding: 8px 12px; backdrop-filter: blur(18px) saturate(1.5);
   box-shadow: 0 18px 50px rgba(0,0,0,0.45), inset 0 1px 0 rgba(255,255,255,0.08); }
-.top { top: 10px; left: 10px; right: 10px; display: flex; gap: 8px; align-items: center; flex-wrap: nowrap; padding: 6px 10px; z-index: 4; }
+.top { top: 10px; left: 10px; right: 10px; display: flex; gap: 8px; align-items: center; flex-wrap: nowrap; padding: 6px 10px; z-index: 9; }
 .brand { display: flex; align-items: center; gap: 8px; margin-right: 6px; white-space: nowrap; }
 /* Desktop-Breiten: Leiste schrittweise verdichten statt überlaufen */
 @media (max-width: 1365px) { .eventchip .evname { display: none; } }

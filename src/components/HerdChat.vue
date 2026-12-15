@@ -3,7 +3,7 @@ import { nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import {
   addDoc, collection, limit, onSnapshot, orderBy, query, serverTimestamp, type Timestamp,
 } from 'firebase/firestore'
-import { db, errMsg } from '../firebase'
+import { db, errMsg, failMsg } from '../firebase'
 import { CHAT_MAX } from '../shared/herds'
 
 const props = defineProps<{ herdId: string; myId: string; myName: string }>()
@@ -36,7 +36,7 @@ async function send() {
       uid: props.myId, name: props.myName, text: t.slice(0, CHAT_MAX), createdAt: serverTimestamp(),
     })
     text.value = ''
-  } catch (e) { error.value = errMsg(e) } finally { busy.value = false }
+  } catch (e) { error.value = failMsg(e) } finally { busy.value = false }
 }
 
 const time = (ts: Timestamp | null) => ts ? ts.toDate().toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }) : '…'

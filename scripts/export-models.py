@@ -54,3 +54,6 @@ for r in roots:
 export('Gebaeude', [r.name for r in roots] + parts, 'gebaeude.glb')
 for r, loc in saved:
     r.location = loc
+# Herden-Mutterschiff: MS_Body plus Ausbauteile S<n>_ (sichtbar ab Mutterschiff-Stufe n)
+ms = [o.name for o in bpy.data.scenes['Mutterschiff'].objects if o.type in ('MESH', 'CURVE')]
+export('Mutterschiff', ms, 'mutterschiff.glb')

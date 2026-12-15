@@ -1,16 +1,21 @@
 <script setup lang="ts">
 // Stadtansicht im Vollbild: der Rücken des eigenen Kolosses mit Namensschildern.
 // Antippen eines Gebäudes oder Bauwerks öffnet eine kleine Karte mit den passenden Aktionen.
-import { computed, defineAsyncComponent, ref } from 'vue'
+import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, ref } from 'vue'
 import { ZoomIn, ZoomOut, LocateFixed, RotateCcw, RotateCw, Hammer, Rocket, Dna, Scale, Castle, Sun, Orbit, X, Navigation, Lock, ArrowUp } from 'lucide-vue-next'
 import ColossusView from './ColossusView.vue'
-import { BUILDING_UNLOCK, BUILDINGS, type BuildingKey, type PlayerState } from '../shared/economy'
-import { fmtDur } from '../format'
+import { BUILDING_UNLOCK, BUILDINGS, RESOURCE_KEYS, BUILD_QUEUE_MAX, cost, buildTime, buildingEffect, buildingCap, missingRequirement, hasSlot2, plannedLevel, queuedCost, type BuildingKey, type PlayerState } from '../shared/economy'
+import { relicBuild } from '../shared/relics'
+import { fmt, fmtDur, RES_LABEL } from '../format'
+import { api, failMsg } from '../firebase'
+import { sfx } from '../sound'
+import { toast } from '../toast'
+import { isExpert } from '../onboarding'
 import { webglOk, notify3dFailed } from '../webgl'
 import type { CityTag, Landmark, MainView } from '../view'
 const CityIso3D = defineAsyncComponent(() => import('./CityIso3D.vue'))
 
-const props = defineProps<{ live: PlayerState; hue: number; now: number; storm?: boolean; towerBest?: number; fleetsOut?: number }>()
+const props = defineProps<{ live: PlayerState; hue: number; now: number; storm?: boolean; towerBest?: number; fleetsOut?: number; quests?: string[] }>()
 const emit = defineEmits<{ open: [b: BuildingKey | null, tab: string]; landmark: [id: Landmark]; view: [v: MainView] }>()
 
 const use3D = ref(localStorage.getItem('km-3d') !== '0' && webglOk())
@@ -78,6 +83,50 @@ const selQueue = computed(() => {
   if (!b) return null
   return props.live.queue?.building === b ? props.live.queue : props.live.queue2?.building === b ? props.live.queue2 : null
 })
+/** Was die Karte zum gewählten Gebäude anbietet. */
+const selInfo = computed(() => {
+  const b = sel.value?.b
+  if (!b) return null
+  const s = props.live
+  const lv = s.buildings[b] ?? 0
+  const cap = buildingCap(b, s.buildings.nervenzentrum)
+  const c = cost(b, lv + 1)
+  const lack = RESOURCE_KEYS.filter((k) => s.res[k] < c[k]).map((k) => `${fmt(Math.ceil(c[k] - s.res[k]))} ${RES_LABEL[k]}`).join(' · ')
+  const req = missingRequirement(s, b, lv + 1)
+  const inBuild = s.queue?.building === b || s.queue2?.building === b
+  const slotFree = !inBuild && (!s.queue || (hasSlot2(s, props.now) && !s.queue2))
+  const queueUi = isExpert(s) || (props.quests ?? []).includes('e4')
+  const qLen = s.buildQueue?.length ?? 0
+  const canQueue = !slotFree && queueUi && qLen < BUILD_QUEUE_MAX && plannedLevel(s, b) <= cap
+  const qCost = canQueue ? queuedCost(s, b) : null
+  const qLack = qCost ? RESOURCE_KEYS.some((k) => s.res[k] < qCost.cost[k]) : false
+  return {
+    lv, cap, cost: c, lack, req, slotFree, canQueue, qCost, qLack, queueFull: queueUi && qLen >= BUILD_QUEUE_MAX && !slotFree,
+    now: lv ? buildingEffect(b, lv) : '', next: lv < cap ? buildingEffect(b, lv + 1) : '',
+    time: buildTime(b, lv + 1, s.buildings.nervenzentrum, s.genes) * relicBuild(s.relics),
+  }
+})
+const busyBuild = ref(false)
+async function buildNow(queue: boolean) {
+  const b = sel.value?.b
+  if (!b || busyBuild.value) return
+  busyBuild.value = true
+  try {
+    if (queue) { await api.queueBuild({ building: b }); toast('⏳ In der Warteschlange', `${BUILDINGS[b].name} startet, sobald der Bauplatz frei ist.`, 'success', 3000) }
+    else { await api.build({ building: b }); toast(`🏗 ${BUILDINGS[b].name}`, `Ausbau auf Stufe ${(props.live.buildings[b] ?? 0) + 1} gestartet.`, 'success', 2500) }
+    sfx('build'); sel.value = null
+  } catch (e) { failMsg(e) } finally { busyBuild.value = false }
+}
+// Tippen außerhalb der Karte schließt sie (nicht auf Schildern, die öffnen eine neue)
+function outside(e: PointerEvent) {
+  if (!sel.value) return
+  const t = e.target as HTMLElement
+  if (t.closest('.cityview .card, .cityview .tag')) return
+  sel.value = null
+}
+function onKey(e: KeyboardEvent) { if (e.key === 'Escape') sel.value = null }
+onMounted(() => { window.addEventListener('pointerdown', outside, true); window.addEventListener('keydown', onKey) })
+onBeforeUnmount(() => { window.removeEventListener('pointerdown', outside, true); window.removeEventListener('keydown', onKey) })
 const selLock = computed(() => { const b = sel.value?.b; const u = b ? BUILDING_UNLOCK[b] : 0; return u && props.live.buildings.nervenzentrum < u ? u : 0 })
 function act(kind: 'bau' | 'extra' | 'lm' | 'herz') {
   const t = sel.value
@@ -97,10 +146,12 @@ function act(kind: 'bau' | 'extra' | 'lm' | 'herz') {
 }
 // Karte nicht aus dem Bild ragen lassen
 const cardStyle = computed(() => {
-  const w = Math.min(280, window.innerWidth - 24)
+  if (window.innerWidth <= 760) return {}
+  const w = 300
   const x = Math.min(window.innerWidth - w - 12, Math.max(12, selPos.value.x - w / 2))
-  const below = selPos.value.y < 220
-  return { left: `${x}px`, width: `${w}px`, ...(below ? { top: `${selPos.value.y + 34}px` } : { top: `${Math.max(70, selPos.value.y - 12)}px`, transform: 'translateY(-100%)' }) }
+  // Platz über dem Gebäude reicht nur, wenn die Karte (ca. 260 px) nicht unter die Leiste rutscht
+  const above = selPos.value.y - 12 - 260 > 70
+  return { left: `${x}px`, width: `${w}px`, ...(above ? { top: `${selPos.value.y - 12}px`, transform: 'translateY(-100%)' } : { top: `${Math.min(window.innerHeight - 280, selPos.value.y + 34)}px` }) }
 })
 function toggle3D() {
   if (!use3D.value && !webglOk()) { notify3dFailed(); return }
@@ -134,8 +185,24 @@ function toggle3D() {
           <p>{{ BUILDINGS[sel.b].desc }}</p>
           <p v-if="selLock" class="busy">🔒 Dieser Raum wird mit Kolossherz Stufe {{ selLock }} freigelegt.</p>
           <p v-if="selQueue" class="busy">Ausbau auf Stufe {{ selQueue.level }} · noch {{ fmtDur(selQueue.finishAt - now) }}</p>
+          <template v-if="selInfo && !selLock">
+            <p v-if="selInfo.now || selInfo.next" class="eff"><span v-if="selInfo.now">{{ selInfo.now }}</span><template v-if="selInfo.next"><span v-if="selInfo.now" class="ar">➜</span><b>{{ selInfo.next }}</b></template></p>
+            <template v-if="selInfo.lv < selInfo.cap && !selQueue">
+              <p class="costs"><span v-for="k in RESOURCE_KEYS" v-show="selInfo.cost[k]" :key="k" :class="[k, { no: live.res[k] < selInfo.cost[k] }]">{{ RES_LABEL[k] }} {{ fmt(selInfo.cost[k]) }}</span><span class="tm">⏱ {{ fmtDur(selInfo.time) }}</span></p>
+              <p v-if="selInfo.req" class="warn">🔒 Erst {{ BUILDINGS[selInfo.req.building].name }} Stufe {{ selInfo.req.level }}</p>
+              <p v-else-if="selInfo.slotFree && selInfo.lack" class="warn">Es fehlen: {{ selInfo.lack }}</p>
+              <p v-else-if="selInfo.queueFull" class="muted">Bauplatz und Warteschlange sind belegt.</p>
+              <p v-else-if="!selInfo.slotFree && !selInfo.canQueue" class="muted">Der Bauplatz ist gerade belegt.</p>
+            </template>
+            <p v-else-if="selInfo.lv >= selInfo.cap" class="muted">🔒 Grenze {{ selInfo.cap }} erreicht: Kolossherz ausbauen.</p>
+          </template>
           <div class="acts">
-            <button class="primary" @click="act(selLock ? 'herz' : 'bau')"><Hammer :size="15" /> {{ selLock ? 'Zum Kolossherz' : selQueue ? 'Bauplatz ansehen' : (live.buildings[sel.b] ?? 0) ? 'Ausbauen' : 'Bauen' }}</button>
+            <button v-if="selLock" class="primary" @click="act('herz')"><Hammer :size="15" /> Zum Kolossherz</button>
+            <template v-else-if="selInfo && !selQueue && selInfo.lv < selInfo.cap && !selInfo.req">
+              <button v-if="selInfo.slotFree" class="primary" :disabled="busyBuild || !!selInfo.lack" @click="buildNow(false)"><Hammer :size="15" /> {{ selInfo.lv ? `Ausbauen auf ${selInfo.lv + 1}` : 'Bauen' }}</button>
+              <button v-else-if="selInfo.canQueue" class="primary" :disabled="busyBuild || selInfo.qLack" @click="buildNow(true)">⏳ In Warteschlange (+{{ Math.round((selInfo.qCost?.surcharge ?? 0) * 100) }} %)</button>
+            </template>
+            <button @click="act('bau')">Details</button>
             <button v-if="ACTION[sel.b]" @click="act('extra')"><component :is="ACTION[sel.b]!.icon" :size="15" /> {{ ACTION[sel.b]!.label }}</button>
           </div>
         </template>
@@ -198,8 +265,19 @@ function toggle3D() {
 .card h3 small { font-family: var(--font); font-weight: 600; font-size: 11px; color: var(--gold); letter-spacing: 0; }
 .card p { margin: 0 0 8px; font-size: 12px; color: var(--muted); line-height: 1.45; }
 .card p.busy { color: var(--cyan); }
+.card p.eff { display: flex; flex-wrap: wrap; gap: 4px 6px; align-items: center; color: #dfe4f7; }
+.card p.eff .ar { color: var(--gold); }
+.card p.eff b { color: var(--mint); font-weight: 600; }
+.card p.costs { display: flex; flex-wrap: wrap; gap: 4px 10px; font-size: 12px; }
+.card .costs .erz { color: #e0a878; } .card .costs .kristall { color: #7fe3ff; } .card .costs .plasma { color: #ff8ae0; }
+.card .costs .no { opacity: 0.5; }
+.card .costs .tm { color: #dfe4f7; }
+.card p.warn { color: #ffb38a; }
+.card p.muted { color: var(--muted); }
+.card .x { width: 32px; height: 32px; display: grid; place-items: center; border-radius: 10px !important; }
 .card .x { position: absolute; top: 8px; right: 8px; border: none !important; background: none !important; box-shadow: none !important; padding: 3px !important; }
 .acts { display: flex; flex-wrap: wrap; gap: 6px; }
+.acts button:not(.primary) { background: rgba(30,40,90,0.7) !important; color: var(--text) !important; box-shadow: none !important; border-color: var(--line-strong) !important; font-weight: 600; }
 .acts button { display: inline-flex; align-items: center; gap: 6px; padding: 7px 12px !important; font-size: 12.5px; }
 .pop-enter-active, .pop-leave-active { transition: opacity .22s cubic-bezier(.2,.8,.3,1), scale .22s cubic-bezier(.2,.8,.3,1); }
 .pop-enter-from, .pop-leave-to { opacity: 0; scale: 0.96; }
@@ -210,6 +288,7 @@ function toggle3D() {
 /* Desktop: Basisfenster links lässt Platz */
 @media (min-width: 761px) and (min-height: 521px) { .hint { left: calc(50% + 170px); } }
 @media (max-width: 760px) {
+  .card { left: 8px; right: 8px; width: auto; bottom: calc(var(--base-space, 0px) + 12px); top: auto; max-height: 60vh; overflow-y: auto; z-index: 6; }
   .cam { bottom: calc(var(--base-space, 0px) + 70px); right: 10px; flex-direction: column; }
   .cam .rot { display: none; }
   .hint { display: none; }

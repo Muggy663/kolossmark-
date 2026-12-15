@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { RESOURCE_KEYS, replicatorQuote, replicatorRate, replicatorMax, type PlayerState, type ResourceKey } from '../shared/economy'
-import { api, errMsg } from '../firebase'
+import { api, errMsg, failMsg } from '../firebase'
 import { RES_LABEL, fmt } from '../format'
 import { toast } from '../toast'
 import { sfx } from '../sound'
@@ -25,7 +25,7 @@ async function run() {
     await api.replicate({ from: from.value, to: to.value, amount: amt.value })
     sfx('build')
     toast('🧊 Replikator', `${fmt(amt.value)} ${RES_LABEL[from.value]} → ${fmt(got.value)} ${RES_LABEL[to.value]}`, 'success', 3200)
-  } catch (e) { error.value = errMsg(e) } finally { busy.value = false }
+  } catch (e) { error.value = failMsg(e) } finally { busy.value = false }
 }
 </script>
 

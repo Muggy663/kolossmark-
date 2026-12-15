@@ -5,7 +5,7 @@ import {
 } from '../../src/shared/boss'
 import { herdBreedMult, herdSpeedMult, motherBossMult } from '../../src/shared/herds'
 import { relicSpeed, relicHull, rollFragment } from '../../src/shared/relics'
-import { equipHull, equipAttack, equipSpeed, equipCargo, MODULE_KEYS, MODULE_MAX, MODULES, moduleCost, moduleWerft, type ModuleKey } from '../../src/shared/equipment'
+import { equipHull, equipAttack, equipSpeed, equipCargo, MODULE_KEYS, MODULE_MAX, MODULES, moduleCost, moduleWerft, moduleResearchMissing, type ModuleKey } from '../../src/shared/equipment'
 import { eventAt, eventBreedMult, eventRaidCargoMult, eventSplitterMult } from '../../src/shared/events'
 import { SWARM_ID, SWARM_COLOSSUS, SWARM_MAX_WAVES, swarmArmy, swarmReward, swarmWins, type SwarmProgress } from '../../src/shared/swarm'
 import { GENES, towerHullMult, towerAttackMult, rebuildBonus, hullMult, attackMult, shieldMult, cargoMult, fleetSpeedMult, scoutPower, GENE_KEYS, type GeneKey } from '../../src/shared/genome'
@@ -743,6 +743,8 @@ export const upgradeModule = onCall(async (req) => {
     const lv = (state.equipment?.[key] ?? 0) + 1
     if (lv > MODULE_MAX) throw new HttpsError('failed-precondition', `${MODULES[key].name} ist voll ausgebaut.`)
     if (state.buildings.werft < moduleWerft(lv)) throw new HttpsError('failed-precondition', `Dafür brauchst du Brutwerft Stufe ${moduleWerft(lv)}.`)
+    const miss = moduleResearchMissing(key, lv, state.genes)
+    if (miss) throw new HttpsError('failed-precondition', `Erst erforschen: ${GENES[miss.gene as keyof typeof GENES].name} Stufe ${miss.level} (Genom).`)
     const c = moduleCost(lv)
     if (RESOURCE_KEYS.some((k) => state.res[k] < c.res[k]) || state.goods.splitter < c.splitter || state.goods.perlen < c.perlen) {
       throw new HttpsError('failed-precondition', 'Dafür fehlen Rohstoffe, Sternensplitter oder Leerenperlen.')

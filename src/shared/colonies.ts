@@ -42,8 +42,10 @@ export const launchColonies = (list: Colony[] | null | undefined) => (list ?? []
 export const TAME_COST = { res: { erz: 8000, kristall: 6000, plasma: 3000 }, splitter: 8, perlen: 3 }
 
 /** Wie viele Kolonien das Kolossherz erlaubt. */
+/** Kolossherz-Stufe für die erste Kolonie. */
+export const COLONY_FIRST_HERZ = 8
 export function colonySlots(herz: number) {
-  return herz >= 12 ? 4 : herz >= 8 ? 3 : herz >= 5 ? 2 : herz >= 3 ? 1 : 0
+  return herz >= 18 ? 4 : herz >= 14 ? 3 : herz >= 11 ? 2 : herz >= COLONY_FIRST_HERZ ? 1 : 0
 }
 export const wildTier = (size: number) => Math.max(0, Math.floor((size - 10) / 2.5))
 

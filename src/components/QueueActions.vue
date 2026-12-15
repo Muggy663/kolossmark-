@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref } from 'vue'
-import { api, errMsg } from '../firebase'
+import { api, errMsg, failMsg } from '../firebase'
 import { toast } from '../toast'
 import { sfx } from '../sound'
 
@@ -16,7 +16,7 @@ async function doSpeed() {
     await api.speedUpQueue({ kind: props.kind })
     sfx('done')
     toast('⧗ Beschleunigt!', `${props.cost} Chronit eingesetzt – sofort fertig.`, 'success', 3000)
-  } catch (e) { error.value = errMsg(e) } finally { busy.value = false }
+  } catch (e) { error.value = failMsg(e) } finally { busy.value = false }
 }
 async function cancel() {
   if (!confirm.value) { confirm.value = true; setTimeout(() => { confirm.value = false }, 3000); return }
@@ -24,7 +24,7 @@ async function cancel() {
   try {
     await api.cancelQueue({ kind: props.kind, index: props.index ?? 0 })
     toast('Auftrag abgebrochen', `${Math.round((props.refund ?? 0) * 100)} % der Kosten wurden erstattet.`, 'info', 3000)
-  } catch (e) { error.value = errMsg(e) } finally { busy.value = false; confirm.value = false }
+  } catch (e) { error.value = failMsg(e) } finally { busy.value = false; confirm.value = false }
 }
 </script>
 

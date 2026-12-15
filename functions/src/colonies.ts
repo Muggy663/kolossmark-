@@ -28,7 +28,7 @@ export const tameColossus = onCall(async (req) => {
     if (wins < TAME_WINS) throw new HttpsError('failed-precondition', `Erst nach ${TAME_WINS} Siegen über diesen Koloss (bisher ${wins}).`)
     const list = state.colonies ?? []
     const slots = colonySlots(state.buildings.nervenzentrum)
-    if (list.length >= slots) throw new HttpsError('failed-precondition', slots ? `Dein Kolossherz trägt höchstens ${slots} Kolonie(n). Baue es weiter aus.` : 'Kolonien gibt es ab Kolossherz 3.')
+    if (list.length >= slots) throw new HttpsError('failed-precondition', slots ? `Dein Kolossherz trägt höchstens ${slots} Kolonie(n). Baue es weiter aus.` : 'Kolonien gibt es ab Kolossherz 8.')
     if (RESOURCE_KEYS.some((k) => state.res[k] < TAME_COST.res[k]) || state.goods.splitter < TAME_COST.splitter || state.goods.perlen < TAME_COST.perlen) {
       throw new HttpsError('failed-precondition', `Zum Zähmen brauchst du ${TAME_COST.res.erz} Erz, ${TAME_COST.res.kristall} Kristall, ${TAME_COST.res.plasma} Plasma, ${TAME_COST.splitter} Sternensplitter und ${TAME_COST.perlen} Leerenperlen.`)
     }

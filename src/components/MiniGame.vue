@@ -2,7 +2,7 @@
 // 15 Minispiele für die Wartezeit – jeden Tag ein anderes (gleiches Spiel für alle, gemeinsame Bestenliste).
 import { onBeforeUnmount, onMounted, ref } from 'vue'
 import { doc, onSnapshot } from 'firebase/firestore'
-import { api, db, errMsg } from '../firebase'
+import { api, db, errMsg, failMsg } from '../firebase'
 import { sfx } from '../sound'
 import { fmt } from '../format'
 import { dayOf } from '../shared/daily'
@@ -197,7 +197,7 @@ function hit(e: PointerEvent) {
 async function finish() {
   phase.value = 'done'; busy.value = true; error.value = ''
   try { const r = (await api.claimMinigame({ score: score.value })).data; result.value = r.reward; foundFrag.value = r.fragment ?? null; sfx('reward') }
-  catch (e) { error.value = errMsg(e) } finally { busy.value = false }
+  catch (e) { error.value = failMsg(e) } finally { busy.value = false }
 }
 
 const ringRadius = (r: { born: number; speed: number }, t: number) => Math.min(W, H) * 0.5 - ((t - r.born) / 1000) * r.speed
@@ -321,7 +321,16 @@ function frame() {
         const rock = Math.random() < 0.55
         things.push({ x: 20 + Math.random() * (W - 40), y: -30, z: 1, vx: (Math.random() - 0.5) * 30, vy: (rock ? 120 : 100) + el2 * 6, r: rock ? 16 + Math.random() * 14 : 11, kind: rock ? 'rock' : 'shard', rot: 0, born: t, hp: 1 })
       }
-      const sx = shipX * W, sy = H - 50
+      const pad = Math.max(110, H * 0.2), sx = shipX * W, sy = H - pad
+      // Steuerzone unter dem Jäger
+      const zy = H - pad + 40
+      const zg = ctx.createLinearGradient(0, zy, 0, H)
+      zg.addColorStop(0, 'rgba(127,227,255,0)'); zg.addColorStop(1, 'rgba(127,227,255,0.10)')
+      ctx.fillStyle = zg; ctx.fillRect(0, zy, W, H - zy)
+      ctx.strokeStyle = 'rgba(127,227,255,0.25)'; ctx.setLineDash([4, 6]); ctx.beginPath(); ctx.moveTo(14, zy); ctx.lineTo(W - 14, zy); ctx.stroke(); ctx.setLineDash([])
+      ctx.fillStyle = 'rgba(189,244,255,0.45)'; ctx.font = '600 12px Inter, sans-serif'; ctx.textAlign = 'center'
+      ctx.fillText('Hier wischen zum Steuern', W / 2, H - pad / 2 + 22)
+      ctx.beginPath(); ctx.arc(sx, H - pad / 2 + 2, 5, 0, Math.PI * 2); ctx.fill()
       for (const o of things) {
         o.x += o.vx * dt; o.y += o.vy * dt; o.rot += 0.02
         if (!o.dead && Math.hypot(o.x - sx, o.y - sy) < o.r + 14) {

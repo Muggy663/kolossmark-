@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { MENTOR_WINDOW_MS, MENTOR_MIN_HERZ, MENTOR_MAX, MENTOR_STEPS, MENTEE_GIFT, type MenteeInfo } from '../shared/mentor'
-import { api, errMsg } from '../firebase'
+import { api, errMsg, failMsg } from '../firebase'
 import { toast } from '../toast'
 import { fmt, fmtDur } from '../format'
 import { GraduationCap, X } from 'lucide-vue-next'
@@ -24,7 +24,7 @@ async function choose() {
     await api.setMentor({ name: name.value })
     chosen.value = name.value
     toast('🎓 Mentor gewählt', `${name.value} begleitet dich. Startgeschenk: +${MENTEE_GIFT.chronit} Chronit und Rohstoffe.`, 'epic', 5000)
-  } catch (e) { error.value = errMsg(e) } finally { busy.value = false }
+  } catch (e) { error.value = failMsg(e) } finally { busy.value = false }
 }
 const link = computed(() => `${location.origin}/?mentor=${encodeURIComponent(props.myName)}`)
 const copied = ref(false)
@@ -34,7 +34,7 @@ async function claim() {
   try {
     const r = await api.claimMentor()
     toast('🎓 Mentor-Belohnung', `+${r.data.chronit} Chronit · +${fmt(r.data.res)} Erz und mehr`, 'epic', 5000)
-  } catch (e) { error.value = errMsg(e) } finally { busy.value = false }
+  } catch (e) { error.value = failMsg(e) } finally { busy.value = false }
 }
 </script>
 

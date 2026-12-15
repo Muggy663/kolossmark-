@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { simulate, plunder, hashSeed, MAX_ROUNDS, RETREAT_AT } from './combat'
 import { newPlayerState, orderUnits, resolve, cloneState } from './economy'
-import { unitTime, fleetSpeed, fleetCargo, UNITS } from './units'
+import { unitTime, fleetSpeed, fleetCargo, UNITS, FLIGHT_MULT } from './units'
 import { wildDefense, wildResources, planFlight, planReturn } from './missions'
 import { generateSystem, makePlayerColossus, colossusPos, dist, HOUR, WORLD_SEED } from './world'
 
@@ -127,7 +127,7 @@ describe('Zucht', () => {
 
 describe('Missionen', () => {
   it('Flottentempo = langsamstes Schiff, Laderaum summiert', () => {
-    expect(fleetSpeed({ jaeger: 5, lanze: 1 })).toBe(UNITS.lanze.speed)
+    expect(fleetSpeed({ jaeger: 5, lanze: 1 })).toBe(UNITS.lanze.speed! * FLIGHT_MULT)
     expect(fleetSpeed({})).toBe(0)
     expect(fleetCargo({ frachter: 2, jaeger: 1 })).toBe(3050)
   })

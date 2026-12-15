@@ -4,7 +4,7 @@ import { Shield, CloudFog, X } from 'lucide-vue-next'
 import { SHIELDS, CLOAK_MIN, CLOAK_PRODUCTION } from '../shared/protection'
 import type { PlayerState } from '../shared/economy'
 import type { Colossus } from '../shared/world'
-import { api, errMsg } from '../firebase'
+import { api, errMsg, failMsg } from '../firebase'
 import { toast } from '../toast'
 import { fmtDur, fmtClock } from '../format'
 
@@ -21,7 +21,7 @@ const newbieLeft = computed(() => Math.max(0, (props.protectedUntil ?? 0) - prop
 
 async function run(fn: () => Promise<unknown>, ok: string) {
   busy.value = true; error.value = ''
-  try { await fn(); toast(ok, '', 'success', 3000) } catch (e) { error.value = errMsg(e) } finally { busy.value = false }
+  try { await fn(); toast(ok, '', 'success', 3000) } catch (e) { error.value = failMsg(e) } finally { busy.value = false }
 }
 </script>
 

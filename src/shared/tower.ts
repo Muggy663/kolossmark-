@@ -79,6 +79,12 @@ export function playerMods(s: PlayerState) {
   }
 }
 /** Alle Kampfschiffe zu Hause treten an (Frachter und Späher bleiben im Hangar). */
+/** Ganze Flotte: Schiffe daheim plus alle eigenen Flotten unterwegs (Echo-Kämpfe kosten nichts, also zählt jedes Schiff). */
+export function allShips(home: Partial<Ships>, away: { ships?: Partial<Ships> | null }[]): Partial<Ships> {
+  const out: Partial<Ships> = { ...home }
+  for (const f of away) for (const k of SHIP_KEYS) if (f.ships?.[k]) out[k] = (out[k] ?? 0) + f.ships[k]!
+  return out
+}
 export function towerArmy(ships: Partial<Ships>): Army {
   const a: Army = {}
   for (const k of SHIP_KEYS) if (UNITS[k].attack > 2 && (ships[k] ?? 0) > 0) a[k] = ships[k]

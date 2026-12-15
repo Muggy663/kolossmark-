@@ -1,19 +1,19 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { Castle, X, Swords, Coins, Crown, Play } from 'lucide-vue-next'
-import { api, errMsg } from '../firebase'
+import { api, errMsg, failMsg } from '../firebase'
 import { toast } from '../toast'
 import { fmt } from '../format'
 import { winChance, type BattleResult } from '../shared/combat'
 import { armyValue } from '../shared/boss'
 import { UNITS, type UnitKey } from '../shared/units'
 import type { PlayerState } from '../shared/economy'
-import type { Report } from '../shared/types'
+import type { Fleet, Report } from '../shared/types'
 import {
-  towerFloor, towerArmy, towerMods, towerState, floorReward, towerSold, soldReady, TOWER_TRIES, type TowerState,
+  allShips, towerFloor, towerArmy, towerMods, towerState, floorReward, towerSold, soldReady, TOWER_TRIES, type TowerState,
 } from '../shared/tower'
 
-const props = defineProps<{ live: PlayerState; tower?: TowerState | null; now: number; myName: string }>()
+const props = defineProps<{ live: PlayerState; tower?: TowerState | null; now: number; myName: string; fleets?: Fleet[]; myId?: string }>()
 const emit = defineEmits<{ close: []; replay: [Report] }>()
 
 const busy = ref(false)
@@ -27,7 +27,9 @@ const t = computed(() => {
   return { ...s, best: Math.max(s.best, localBest.value), losses: Math.max(s.losses, localLosses.value) }
 })
 const next = computed(() => towerFloor(t.value.best + 1))
-const army = computed(() => towerArmy(props.live.ships))
+const away = computed(() => (props.fleets ?? []).filter((f) => f.owner === props.myId && !f.sonar))
+const army = computed(() => towerArmy(allShips(props.live.ships, away.value)))
+const awayCount = computed(() => away.value.length)
 const myValue = computed(() => armyValue(army.value))
 const chance = computed(() => Object.keys(army.value).length ? winChance(army.value, next.value.army, towerMods(props.live, next.value), 8) : 0)
 const reward = computed(() => floorReward(props.live, next.value.floor))
@@ -48,7 +50,7 @@ async function fight(count: number) {
     localBest.value = r.best
     if (!r.won) localLosses.value = t.value.losses + 1
     if (r.cleared.length) toast('🗼 Leerenturm', r.cleared.length > 1 ? `${r.cleared.length} Etagen bezwungen – jetzt auf Etage ${r.best}.` : `Etage ${r.best} bezwungen.`, 'success', 3500)
-  } catch (e) { error.value = errMsg(e) } finally { busy.value = false }
+  } catch (e) { error.value = failMsg(e) } finally { busy.value = false }
 }
 async function claimSold() {
   busy.value = true; error.value = ''
@@ -56,7 +58,7 @@ async function claimSold() {
     const r = (await api.claimTowerSold()).data
     soldOpen.value = false
     toast('🗼 Turmsold', `+${fmt(r.erz)} Erz, +${fmt(r.kristall)} Kristall, +${fmt(r.plasma)} Plasma${r.chronit ? `, +${r.chronit} Chronit` : ''}`, 'success', 4000)
-  } catch (e) { error.value = errMsg(e) } finally { busy.value = false }
+  } catch (e) { error.value = failMsg(e) } finally { busy.value = false }
 }
 function watchFight() {
   const l = last.value
@@ -101,10 +103,10 @@ function watchFight() {
               <small>Wert ≈ {{ fmt(next.value / 1000) }} Tsd.<template v-if="next.scale > 1"> · Echos {{ next.scale.toFixed(1) }}× zäher</template></small>
             </div>
             <div>
-              <h4>Deine Flotte zu Hause</h4>
+              <h4>Deine ganze Flotte</h4>
               <ul v-if="units(army).length" class="units"><li v-for="[k, n] in units(army)" :key="k">{{ fmt(n) }}× {{ UNITS[k].name }}</li></ul>
-              <p v-else class="muted">Keine Kampfschiffe zu Hause. Frachter und Späher kämpfen nicht mit.</p>
-              <small v-if="units(army).length">Wert ≈ {{ fmt(myValue / 1000) }} Tsd.</small>
+              <p v-else class="muted">Noch keine Kampfschiffe. Frachter und Späher kämpfen nicht mit.</p>
+              <small v-if="units(army).length">Wert ≈ {{ fmt(myValue / 1000) }} Tsd.<template v-if="awayCount"> · inkl. {{ awayCount }} Flotte{{ awayCount > 1 ? 'n' : '' }} unterwegs</template></small>
             </div>
           </div>
           <div class="odds">

@@ -5,7 +5,7 @@ import { GENES, BRANCHES, geneCost, geneTime, geneCap, geneUnlocked, type GeneKe
 import { relayResearch, RESOURCE_KEYS, WORLD_SPEED, speedCost, refundShare, hasLab2, LAB2_COST, type PlayerState } from '../shared/economy'
 import QueueActions from './QueueActions.vue'
 import TipBox from './TipBox.vue'
-import { api, errMsg } from '../firebase'
+import { api, errMsg, failMsg } from '../firebase'
 import { RES_LABEL, fmt, fmtDur } from '../format'
 
 const props = defineProps<{ live: PlayerState; now: number }>()
@@ -19,7 +19,7 @@ function canAfford(g: GeneKey) {
 }
 async function go(g: GeneKey) {
   busy.value = true; error.value = ''
-  try { await api.research({ gene: g }) } catch (e) { error.value = errMsg(e) } finally { busy.value = false }
+  try { await api.research({ gene: g }) } catch (e) { error.value = failMsg(e) } finally { busy.value = false }
 }
 const branch = ref<BranchKey>((localStorage.getItem('km-branch') as BranchKey) || 'bergbau')
 watch(branch, (b) => localStorage.setItem('km-branch', b))
@@ -31,7 +31,7 @@ const canResearch = (g: GeneKey) => {
 }
 async function buyLab() {
   busy.value = true; error.value = ''
-  try { await api.buyLabSlot() } catch (e) { error.value = errMsg(e) } finally { busy.value = false }
+  try { await api.buyLabSlot() } catch (e) { error.value = failMsg(e) } finally { busy.value = false }
 }
 const progress = computed(() => {
   const r = props.live.research
@@ -103,7 +103,6 @@ const progress = computed(() => {
         </button>
       </li>
     </ul>
-    <p v-if="error" class="err">{{ error }}</p>
     <TipBox id="genom" title="So funktioniert das Genom">
       <li>Gene wirken <b>dauerhaft</b> auf deinen ganzen Koloss.</li>
       <li>Jede <b>Genlabor</b>-Stufe erlaubt 2 weitere Genstufen und forscht schneller.</li>

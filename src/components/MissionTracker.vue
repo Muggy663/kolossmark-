@@ -1,5 +1,7 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, ref, watch, watchEffect } from 'vue'
+import { X } from 'lucide-vue-next'
+import { navForQuest, navForDaily, type QuestNav } from '../questNav'
 import {
   QUESTS, TUTORIAL, STORY, currentTutorial, currentStory, isDone, rewardText, type Quest, type QuestContext,
 } from '../shared/quests'
@@ -7,16 +9,20 @@ import {
   dailyList, dailyState, dailyReward, dailyChronit, nextReset, canReroll, DAILY_BONUS, type DailyDef, type DailyState,
   weeklyFor, weeklyReward, weeklyChronit, nextWeek, WEEKLY_BONUS, loginStreakBonus, nextLoginStreak, dayOf, type LoginStreak,
 } from '../shared/daily'
-import { api, errMsg } from '../firebase'
+import { api, errMsg, failMsg } from '../firebase'
 import { toast } from '../toast'
 import { fmtDur } from '../format'
 import SternenrufCard from './SternenrufCard.vue'
 
-const props = defineProps<{ ctx: QuestContext; claimed: string[]; uid: string; daily: DailyState | null | undefined; streak?: LoginStreak | null; now: number; ruf?: Record<string, number> }>()
+const props = defineProps<{ ctx: QuestContext; claimed: string[]; uid: string; daily: DailyState | null | undefined; streak?: LoginStreak | null; now: number; ruf?: Record<string, number>
+  /** Aus dem Menü geöffnet: ganz ausgeklappt mit Schließen-Knopf */
+  popup?: boolean }>()
+const emit = defineEmits<{ go: [nav: QuestNav]; close: []; state: [s: { tut: boolean; ready: number }] }>()
 
-const open = ref(false)
+const open = ref(!!props.popup)
 // Auf dem Handy startet der Tracker als schmale Leiste
-const mini = ref(window.innerWidth <= 760 || window.innerHeight <= 520)
+const mini = ref(!props.popup && (window.innerWidth <= 760 || window.innerHeight <= 520))
+watch(() => props.popup, (p) => { if (p) { open.value = true; mini.value = false } })
 const busy = ref('')
 const error = ref('')
 const burst = ref(0)
@@ -63,6 +69,13 @@ const readyCount = computed(() => tut.value
   ? (isDone(tut.value, props.ctx) ? 1 : 0)
   : free.value.filter((q) => isDone(q, props.ctx)).length + dailyReady.value + weeklyReady.value + (story.value && isDone(story.value, props.ctx) ? 1 : 0))
 
+watchEffect(() => emit('state', { tut: !!tut.value, ready: readyCount.value }))
+/** Mission antippen: dorthin springen, wo man sie erledigt. */
+function go(nav: QuestNav | null) {
+  if (!nav) return
+  emit('go', nav)
+  if (props.popup && (window.innerWidth <= 760 || window.innerHeight <= 520)) emit('close')
+}
 const pct = (q: Quest) => { const [c, m] = q.progress(props.ctx); return Math.min(100, (c / m) * 100) }
 const prog = (q: Quest) => { const [c, m] = q.progress(props.ctx); return `${c} / ${m}` }
 
@@ -76,7 +89,7 @@ async function claim(q: Quest) {
   } catch (e) {
     const m = errMsg(e)
     if (m.includes('bereits')) localClaimed.value.push(q.id)   // schon erledigt: einfach weiter
-    else error.value = m
+    else { error.value = m; toast('⚠ Das hat nicht geklappt', m, 'warn', 6500) }
   } finally { busy.value = '' }
 }
 async function claimD(id: string, title: string) {
@@ -92,24 +105,26 @@ async function claimD(id: string, title: string) {
   } catch (e) {
     const m = errMsg(e)
     if (m.includes('bereits')) localDaily.value.push(mark)
-    else error.value = m
+    else { error.value = m; toast('⚠ Das hat nicht geklappt', m, 'warn', 6500) }
   } finally { busy.value = '' }
 }
 async function reroll() {
   busy.value = 'reroll'; error.value = ''
   try { await api.rerollDaily(); toast('🎲 Neu gewürfelt!', 'Drei frische Tagesmissionen.', 'info', 3000) }
-  catch (e) { error.value = errMsg(e) } finally { busy.value = '' }
+  catch (e) { error.value = failMsg(e) } finally { busy.value = '' }
 }
 
 /** Ziel hervorheben und – falls es ein Tab ist – direkt öffnen. */
 function show(q: Quest) {
+  go(navForQuest(q))
   if (!q.target) return
-  const el = document.querySelector(q.target) as HTMLElement | null
-  if (!el) return
-  if (el.dataset.tab) el.click()
-  el.classList.remove('km-highlight'); void el.offsetWidth
-  el.classList.add('km-highlight')
-  setTimeout(() => el.classList.remove('km-highlight'), 4000)
+  setTimeout(() => {
+    const el = document.querySelector(q.target!) as HTMLElement | null
+    if (!el) return
+    el.classList.remove('km-highlight'); void el.offsetWidth
+    el.classList.add('km-highlight')
+    setTimeout(() => el.classList.remove('km-highlight'), 4000)
+  }, 120)
 }
 
 const justDone = ref(false)
@@ -131,30 +146,31 @@ watch(() => tut.value && isDone(tut.value, props.ctx), (d, old) => {
       <span class="chev">▸</span>
     </div>
     <template v-else>
-    <button class="minbtn" title="Einklappen" @click="mini = true; open = false">–</button>
+    <button v-if="popup" class="minbtn x" title="Schließen" @click="emit('close')"><X :size="14" /></button>
+    <button v-else class="minbtn" title="Einklappen" @click="mini = true; open = false">–</button>
 
     <!-- Einweisung (Pflicht) -->
-    <div v-if="tut" class="cur">
+    <div v-if="tut" class="cur go" @click="show(tut)">
       <div class="lbl">📋 Einweisung {{ tutIndex }}/{{ TUTORIAL.length }}</div>
       <div class="row"><strong>{{ tut.title }}</strong><span class="pg">{{ prog(tut) }}</span></div>
       <p class="desc">{{ tut.desc }}</p>
       <div class="bar"><div :style="{ width: pct(tut) + '%' }" /></div>
       <div class="rw">🎁 {{ rewardText(tut.reward) }}</div>
       <div class="btns">
-        <button v-if="isDone(tut, ctx)" class="claim" :disabled="!!busy" @click="claim(tut)">🎁 Belohnung abholen</button>
-        <button v-else-if="tut.hint" class="show" @click="show(tut)">👉 {{ tut.hint }}</button>
+        <button v-if="isDone(tut, ctx)" class="claim" :disabled="!!busy" @click.stop="claim(tut)">🎁 Belohnung abholen</button>
+        <button v-else-if="tut.hint" class="show" @click.stop="show(tut)">👉 {{ tut.hint }}</button>
       </div>
     </div>
 
     <template v-else>
-      <button class="head" @click="open = !open">
+      <button class="head" @click="popup ? emit('close') : (open = !open)">
         📋 Missionen
         <span v-if="readyCount" class="badge">{{ readyCount }} bereit</span>
         <span class="chev">{{ open ? '▾' : '▸' }}</span>
       </button>
 
       <!-- Story (optional, roter Faden) -->
-      <div v-if="story" class="story">
+      <div v-if="story" class="story go" @click="show(story)">
         <div class="lbl">📖 {{ story.chapter }} · {{ storyIndex }}/{{ STORY.length }}</div>
         <div class="row"><strong>{{ story.title }}</strong><span class="pg">{{ prog(story) }}</span></div>
         <p v-if="open && story.lore" class="lore">„{{ story.lore }}“</p>
@@ -162,8 +178,8 @@ watch(() => tut.value && isDone(tut.value, props.ctx), (d, old) => {
         <div class="bar"><div :style="{ width: pct(story) + '%' }" /></div>
         <div class="row">
           <span class="rw">🎁 {{ rewardText(story.reward) }}</span>
-          <button v-if="isDone(story, ctx)" class="claim sm" :disabled="!!busy" @click="claim(story)">Abholen</button>
-          <button v-else-if="story.hint && story.target" class="show sm" @click="show(story)">👉</button>
+          <button v-if="isDone(story, ctx)" class="claim sm" :disabled="!!busy" @click.stop="claim(story)">Abholen</button>
+          <button v-else-if="story.hint && story.target" class="show sm" @click.stop="show(story)">👉</button>
         </div>
       </div>
 
@@ -171,14 +187,14 @@ watch(() => tut.value && isDone(tut.value, props.ctx), (d, old) => {
         <SternenrufCard :uid="uid" :now="now" :claimed="ruf" />
         <div class="daily">
           <div class="dh">☀️ Tagesmissionen <span>neu in {{ fmtDur(nextReset(now) - now) }}</span></div>
-          <div v-for="d in dailies" :key="d.id" :class="['dq', { done: dDone(d), got: dClaimed(d.id) }]">
+          <div v-for="d in dailies" :key="d.id" :class="['dq', 'go', { done: dDone(d), got: dClaimed(d.id) }]" @click="go(navForDaily(d.key))">
             <div class="row"><strong>{{ d.title }}</strong><span class="pg">{{ dCount(d) }} / {{ d.goal }}</span></div>
             <p class="desc">{{ d.desc }}</p>
             <div class="bar"><div :style="{ width: dCount(d) / d.goal * 100 + '%' }" /></div>
             <div class="row">
               <span class="rw">🎁 {{ rewardText({ ...dailyReward(ctx.s), chronit: dailyChronit() }) }}</span>
               <span v-if="dClaimed(d.id)" class="got">✓</span>
-              <button v-else-if="dDone(d)" class="claim sm" :disabled="!!busy" @click="claimD(d.id, d.title)">Abholen</button>
+              <button v-else-if="dDone(d)" class="claim sm" :disabled="!!busy" @click.stop="claimD(d.id, d.title)">Abholen</button>
             </div>
           </div>
           <div :class="['chest', { ready: bonusReady, got: dClaimed(DAILY_BONUS) }]">
@@ -196,14 +212,14 @@ watch(() => tut.value && isDone(tut.value, props.ctx), (d, old) => {
 
         <div class="daily">
           <div class="dh week">📅 Wochenaufträge <span>neu in {{ fmtDur(nextWeek(now) - now) }}</span></div>
-          <div v-for="d in weeklies" :key="d.id" :class="['dq', 'wq', { done: wDone(d), got: wClaimed(d.id) }]">
+          <div v-for="d in weeklies" :key="d.id" :class="['dq', 'wq', 'go', { done: wDone(d), got: wClaimed(d.id) }]" @click="go(navForDaily(d.key))">
             <div class="row"><strong>{{ d.title }}</strong><span class="pg">{{ wCount(d) }} / {{ d.goal }}</span></div>
             <p class="desc">{{ d.desc }}</p>
             <div class="bar"><div :style="{ width: wCount(d) / d.goal * 100 + '%' }" /></div>
             <div class="row">
               <span class="rw">🎁 {{ rewardText({ ...weeklyReward(ctx.s), chronit: weeklyChronit() }) }}</span>
               <span v-if="wClaimed(d.id)" class="got">✓</span>
-              <button v-else-if="wDone(d)" class="claim sm" :disabled="!!busy" @click="claimD(d.id, d.title)">Abholen</button>
+              <button v-else-if="wDone(d)" class="claim sm" :disabled="!!busy" @click.stop="claimD(d.id, d.title)">Abholen</button>
             </div>
           </div>
           <div :class="['chest', 'wchest', { ready: wBonusReady, got: wClaimed(WEEKLY_BONUS) }]">
@@ -215,13 +231,13 @@ watch(() => tut.value && isDone(tut.value, props.ctx), (d, old) => {
 
         <div class="dh free">🎯 Freie Missionen <span>{{ doneFree }}/{{ totalFree }}</span></div>
         <ul class="list">
-          <li v-for="q in free" :key="q.id" :class="{ done: isDone(q, ctx) }">
+          <li v-for="q in free" :key="q.id" :class="['go', { done: isDone(q, ctx) }]" @click="go(navForQuest(q))">
             <div class="row"><strong>{{ q.title }}</strong><span class="pg">{{ prog(q) }}</span></div>
             <p class="desc">{{ q.desc }}</p>
             <div class="bar"><div :style="{ width: pct(q) + '%' }" /></div>
             <div class="row">
               <span class="rw">🎁 {{ rewardText(q.reward) }}</span>
-              <button v-if="isDone(q, ctx)" class="claim sm" :disabled="!!busy" @click="claim(q)">Abholen</button>
+              <button v-if="isDone(q, ctx)" class="claim sm" :disabled="!!busy" @click.stop="claim(q)">Abholen</button>
             </div>
           </li>
           <li v-if="!free.length" class="empty">Alle Missionen erfüllt. Neue folgen!</li>
@@ -238,6 +254,7 @@ watch(() => tut.value && isDone(tut.value, props.ctx), (d, old) => {
   background: rgba(8,12,28,0.88); border: 1px solid rgba(255,215,106,0.45); border-radius: 10px; padding: 10px 12px;
   backdrop-filter: blur(6px); box-shadow: 0 0 20px rgba(255,215,106,0.12); overflow: hidden; box-sizing: border-box; }
 .mt.open { max-height: calc(50vh - 40px); overflow-y: auto; }
+.mt.popup { max-height: calc(100vh - 160px); max-height: calc(100dvh - 160px); z-index: 6; box-shadow: 0 18px 50px rgba(0,0,0,0.55); }
 .mt.ready { border-color: #7dffb0; box-shadow: 0 0 24px rgba(125,255,176,0.35); }
 .mt.flash { animation: flash 0.8s ease-out 3; }
 @keyframes flash { 50% { box-shadow: 0 0 40px rgba(125,255,176,0.8); transform: scale(1.02); } }
@@ -292,6 +309,9 @@ button { background: linear-gradient(180deg, rgba(40,52,110,0.85), rgba(22,30,70
 .pips i.on { background: linear-gradient(135deg, #ff9a5a, #ffd76a); color: #2a1404; font-weight: 700; }
 .pips i.big { outline: 1px solid rgba(255,215,106,0.6); }
 .dice { border-color: #c9b6ff; color: #e0d4ff; font-size: 12px; }
+.go { cursor: pointer; transition: background .2s, border-color .2s; }
+.go:hover { background-color: rgba(127,227,255,0.08); }
+.minbtn.x { display: grid; place-items: center; width: 26px !important; height: 26px; }
 .minbtn { position: absolute; top: 4px; right: 6px; width: 22px !important; height: 22px; padding: 0 !important; line-height: 1; border-radius: 6px; z-index: 2; }
 .mt.mini { padding: 6px 10px; cursor: pointer; }
 .pill { display: flex; align-items: center; gap: 7px; white-space: nowrap; overflow: hidden; }
@@ -299,12 +319,14 @@ button { background: linear-gradient(180deg, rgba(40,52,110,0.85), rgba(22,30,70
 @media (max-width: 760px) {
   .mt { top: 100px; bottom: auto; left: 6px; right: 54px; width: auto; padding: 7px 10px; }
   .mt.open { max-height: 45vh; }
+  .mt.popup { top: 76px; right: 6px; max-height: calc(100dvh - 90px); }
   .cur .rw, .story .lore { display: none; }
 }
 @media (max-height: 520px) {
-  .mt { top: 46px; bottom: auto; left: auto; right: 6px; width: 46vw; }
+  /* Unter der Rohstoffleiste (die sitzt im Querformat oben rechts) */
+  .mt { top: 92px; bottom: auto; left: auto; right: 6px; width: 46vw; }
   .mt.mini { width: auto; max-width: 46vw; }
-  .mt.open, .mt:not(.mini) { max-height: calc(100vh - 110px); overflow-y: auto; }
+  .mt.open, .mt:not(.mini) { max-height: calc(100vh - 150px); overflow-y: auto; }
   .desc { margin-bottom: 4px; }
 }
 </style>

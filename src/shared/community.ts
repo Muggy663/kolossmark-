@@ -52,6 +52,26 @@ export interface ChangelogEntry { version: string; date: string; items: string[]
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.44.0', date: '2026-12-15',
+    items: [
+      '🚀 Alle Flotten fliegen doppelt so schnell. Ein typischer Raubzug dauert jetzt knapp eine Stunde statt zwei',
+      '🗼 Der Leerenturm kämpft mit deiner ganzen Flotte, auch mit Schiffen, die gerade unterwegs sind',
+      '🧬 Ausrüstung muss jetzt erst erforscht werden: Chitinplatten brauchen Panzerhaut, Plasmadrüsen Klingenkiefer, Strömungsflossen Sternenstrom, Frachtnetze Frachtmagen',
+      '🐋 Kolonien kommen später: die erste ab Kolossherz 8, weitere ab 11, 14 und 18. Bestehende Kolonien bleiben',
+      '📋 Nach der Einweisung stecken die Missionen hinter dem neuen Knopf „Missionen“ oben. Jede Mission lässt sich antippen und führt direkt dorthin, wo man sie erledigt',
+      '📜 Neue Berichte zeigen eine Zahl am Tab „Berichte“',
+      '🏗 Gebäude in der Stadt antippen: die Karte zeigt jetzt Wirkung, Kosten und Bauzeit und baut direkt aus. Ausbauen erscheint nur, wenn Bauplatz oder Warteschlange frei sind. Die Karte schließt mit ✕, Escape oder einem Tipp daneben',
+      '⚠ Fehler wie „zu wenig Rohstoffe“ erscheinen sofort oben als Meldung, fehlende Rohstoffe stehen direkt an der Gebäudekarte',
+      '🖼 Stadt, System und Galaxie sehen gleich aus: Rohstoffleiste oben, Ticker darunter',
+      '📱 Groß gezogen deckt das Basisfenster auf dem Handy alles bis zur oberen Leiste ab',
+      '🔨 Der Hammer an „Rohstoffe“, „Flotte“ usw. zeigt, wo gerade gebaut wird',
+      '☄ Asteroidenfeld: Der Jäger fliegt höher, darunter ist Platz für den Finger',
+      '🧩 Die Relikt-Puzzles sind jetzt echte Sechseck-Puzzles, jedes Fragment ein leuchtendes Teil',
+      '🛸 Das Herden-Mutterschiff ist neu aus Blender und wächst mit jeder Stufe: Seitentriebwerke, Hangar, Sensorturm, Flossen und Krone',
+      '✨ Neue Startseite mit Sternenwal in 3D',
+    ],
+  },
+  {
     version: '0.43.0', date: '2026-12-14',
     items: [
       '🌌 Die Galaxie ist jetzt echt 3D: zehntausende funkelnde Sterne in drei Spiralarmen, leuchtende Gasnebel, dunkle Staubbänder und ein glühender Kern. Ziehen dreht die Galaxie, zwei Finger oder das Mausrad zoomen',

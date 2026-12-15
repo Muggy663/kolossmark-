@@ -5,7 +5,7 @@ import { RESOURCE_KEYS, type Resources } from '../../src/shared/economy'
 import { simulate, type BattleResult } from '../../src/shared/combat'
 import { bumpDaily, dayOf, type DailyState } from '../../src/shared/daily'
 import {
-  towerFloor, towerArmy, towerMods, towerSeed, towerState, floorReward, towerSold, soldReady, FAME_FLOORS, TOWER_TRIES,
+  allShips, towerFloor, towerArmy, towerMods, towerSeed, towerState, floorReward, towerSold, soldReady, FAME_FLOORS, TOWER_TRIES,
   type TowerState,
 } from '../../src/shared/tower'
 import { db, playerRef, requireAuth, stateFields, loadPlayer } from './common'
@@ -26,13 +26,15 @@ export const towerFight = onCall(async (req) => {
   const gain: Resources = { erz: 0, kristall: 0, plasma: 0 }
   let chronit = 0
   let written: ReturnType<typeof stateFields> | null = null
+  // Ganze Flotte: auch Schiffe, die gerade unterwegs sind
+  const away = (await db.collection('fleets').where('owner', '==', uid).get()).docs.map((d) => d.data() as { ships?: Record<string, number> })
   await db.runTransaction(async (tx) => {
     const { doc, state } = await loadPlayer(tx, uid, now, req)
     name = doc.name
     const t = towerState((doc as typeof doc & { tower?: TowerState }).tower, now)
     if (t.losses >= TOWER_TRIES) throw new HttpsError('resource-exhausted', 'Für heute sind alle Versuche verbraucht. Morgen öffnet sich der Turm wieder.')
-    const army = towerArmy(state.ships)
-    if (!Object.keys(army).length) throw new HttpsError('failed-precondition', 'Du hast keine Kampfschiffe zu Hause.')
+    const army = towerArmy(allShips(state.ships, away))
+    if (!Object.keys(army).length) throw new HttpsError('failed-precondition', 'Du hast noch keine Kampfschiffe.')
     let lost = false
     for (let i = 0; i < want && !lost; i++) {
       const f = towerFloor(t.best + 1)

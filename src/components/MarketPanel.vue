@@ -2,7 +2,7 @@
 // Spielermarkt: Festpreis und Auktionen mit Sofortkauf – Rohstoffe, Sondergüter und Relikt-Fragmente.
 import { computed, onBeforeUnmount, reactive, ref } from 'vue'
 import { collection, limit, onSnapshot, orderBy, query } from 'firebase/firestore'
-import { api, auth, db, errMsg } from '../firebase'
+import { api, auth, db, errMsg, failMsg } from '../firebase'
 import { GOOD_KEYS, TRADE_KEYS, type GoodKey } from '../shared/frontier'
 import type { PlayerState, ResourceKey } from '../shared/economy'
 import {
@@ -49,7 +49,7 @@ const error = ref('')
 
 async function run(f: () => Promise<unknown>, ok: string) {
   busy.value = true; error.value = ''
-  try { await f(); toast('⚖ Spielermarkt', ok, 'success', 3000); sfx('trade') } catch (e) { error.value = errMsg(e) } finally { busy.value = false }
+  try { await f(); toast('⚖ Spielermarkt', ok, 'success', 3000); sfx('trade') } catch (e) { error.value = failMsg(e) } finally { busy.value = false }
 }
 const create = () => run(() => api.createOffer({
   give: { key: give.value, amount: Math.floor(giveN.value) }, want: { key: want.value, amount: Math.floor(wantN.value) },

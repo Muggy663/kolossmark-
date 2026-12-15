@@ -9,7 +9,7 @@ import { APP_VERSION } from './version'
 import CommunityModal from './components/CommunityModal.vue'
 import ToastHost from './components/ToastHost.vue'
 import { toast } from './toast'
-import { Download, LayoutGrid, GraduationCap, Award, Orbit, Building2, Siren, MessageSquareHeart, Trophy, Volume2, VolumeX, Music, ShieldCheck, MailCheck, CircleHelp, LogOut, Bell, BellOff, Menu, Sparkles, Castle, House, Sun } from 'lucide-vue-next'
+import { Download, LayoutGrid, GraduationCap, Award, Orbit, Building2, Siren, MessageSquareHeart, Trophy, Volume2, VolumeX, Music, ShieldCheck, MailCheck, CircleHelp, LogOut, Bell, BellOff, Menu, Sparkles, Castle, House, Sun, ClipboardList } from 'lucide-vue-next'
 import { notifyOn, enableNotifications, disableNotifications, registerSW, scheduleUpcoming, localNotify, type Upcoming } from './notify'
 import { BUILDINGS } from './shared/economy'
 import { GENES } from './shared/genome'
@@ -55,6 +55,7 @@ import TowerModal from './components/TowerModal.vue'
 import CityView from './components/CityView.vue'
 import GalaxyView from './components/GalaxyView.vue'
 import { mainView, type MainView } from './view'
+import type { QuestNav } from './questNav'
 import type { BuildingKey } from './shared/economy'
 import { soldReady, type TowerState } from './shared/tower'
 
@@ -125,6 +126,15 @@ function setView(v: MainView) { mainView.value = v; mapRef.value?.clearSelection
 function openFromCity(b: BuildingKey | null, tab: string) {
   showBase.value = true
   setTimeout(() => baseRef.value?.openFor(b, tab), 30)
+}
+/** Missionen: während der Einweisung immer sichtbar, danach über den Knopf „Missionen“. */
+const missionsOpen = ref(false)
+const mState = ref({ tut: true, ready: 0 })
+function goQuest(nav: QuestNav) {
+  if (nav.gate) { vorrhOpen.value = true; return }
+  if (nav.tower) { towerOpen.value = true; return }
+  if (nav.view) { setView(nav.view); if (isSmall()) showBase.value = false; return }
+  if (nav.tab) openFromCity(nav.building ?? null, nav.tab)
 }
 const towerShown = computed(() => isExpert(live.value) || (tutDone.value && (live.value?.buildings.werft ?? 0) >= 1))
 async function doInstall() {
@@ -396,6 +406,7 @@ onBeforeUnmount(() => { stopAuth(); stopListeners(); unsubHerd(); unsubRaids(); 
       <button v-if="tutDone || isExpert(live)" class="tb game" :title="`Minispiel des Tages: ${todayGame.name} (noch ${gamesLeft} Runden heute)`" @click="miniOpen = true"><Sparkles :size="16" /><span class="lbl wide">{{ todayGame.name }}</span><span v-if="gamesLeft > 0" class="gbadge">{{ gamesLeft }}</span></button>
       <button v-if="isExpert(live) || (tutDone && (live?.buildings.nervenzentrum ?? 1) >= 3)" class="tb gate" title="Sprungtor nach Vorrh-12" @click="vorrhOpen = true"><Orbit :size="16" /><span class="lbl wide">Vorrh-12</span></button>
       <button v-if="towerShown" class="tb towerbtn" title="Leerenturm: Etage für Etage gegen Echo-Flotten" @click="towerOpen = true"><Castle :size="16" /><span class="lbl wide">Leerenturm</span><span v-if="soldReady(player.tower, now)" class="gbadge">!</span></button>
+      <button v-if="!mState.tut" :class="['tb', 'missionbtn', { on: missionsOpen, ready: mState.ready > 0 }]" title="Missionen" @click="missionsOpen = !missionsOpen"><ClipboardList :size="16" /><span class="lbl wide">Missionen</span><span v-if="mState.ready" class="gbadge">{{ mState.ready }}</span></button>
       <span v-if="nextIncoming" class="alarm" @click="showBase = true"><Siren :size="14" /> {{ fmtDur(nextIncoming.arriveAt - now) }}</span>
       <span v-if="syncError" class="err small">{{ syncError }}</span>
       <span class="grow" />
@@ -432,19 +443,19 @@ onBeforeUnmount(() => { stopAuth(); stopListeners(); unsubHerd(); unsubRaids(); 
         @launched="mapRef?.clearSelection()" />
     </template>
     <CityView v-if="mainView === 'stadt' && live && myColossus" :live="live" :hue="myColossus.hue" :now="now" :tower-best="player.tower?.best ?? 0"
-      :fleets-out="fleets.filter((f) => f.owner === user!.uid).length" @open="openFromCity" @landmark="towerOpen = true" @view="setView" />
+      :fleets-out="fleets.filter((f) => f.owner === user!.uid).length" :quests="player.quests ?? []" @open="openFromCity" @landmark="towerOpen = true" @view="setView" />
     <GalaxyView v-else-if="mainView === 'galaxie'" :warpkern="live?.buildings.warpkern ?? 0" @system="setView('system')" @vorrh="vorrhOpen = true" />
-    <ResourceHud v-if="mainView !== 'system' && live" :live="live" />
-    <BasePanel v-if="showBase && myColossus && live" ref="baseRef" :hide-view="mainView === 'stadt' || small" :hide-res="mainView !== 'system'" :live="live" :now="now" :colossus="myColossus" :belts="belts"
+    <ResourceHud v-if="live" :live="live" />
+    <BasePanel v-if="showBase && myColossus && live" ref="baseRef" :hide-view="mainView === 'stadt' || small" :hide-res="true" :live="live" :now="now" :colossus="myColossus" :belts="belts"
       :fleets="fleets" :reports="reports" :my-id="user.uid" :my-name="player.name"
       :herd="herd" :allies="allies" :all-colossi="colossi" :raids="herdRaids" :quests="player.quests ?? []" :in-herd="!!myHerdId" @replay="replay = $event" @protection="protOpen = true" />
-    <TickerBar :class="{ incity: mainView !== 'system' }" :items="ticker" :now="now" />
+    <TickerBar class="incity" :items="ticker" :now="now" />
     <nav class="viewswitch" aria-label="Ansicht">
       <button :class="{ on: mainView === 'stadt' }" data-view="stadt" @click="setView('stadt')"><House :size="17" /><span>Stadt</span></button>
       <button :class="{ on: mainView === 'system' }" data-view="system" @click="setView('system')"><Sun :size="17" /><span>System</span></button>
       <button :class="{ on: mainView === 'galaxie' }" data-view="galaxie" @click="setView('galaxie')"><Orbit :size="17" /><span>Galaxie</span></button>
     </nav>
-    <MissionTracker v-if="questCtx && !hasTarget" :ctx="questCtx" :claimed="player.quests ?? []" :uid="user.uid" :daily="player.daily" :streak="player.streak" :now="now" :ruf="player.ruf" />
+    <MissionTracker v-if="questCtx && !hasTarget" v-show="mState.tut || missionsOpen" :class="{ popup: !mState.tut && missionsOpen }" :popup="!mState.tut && missionsOpen" @state="mState = $event" @close="missionsOpen = false" @go="goQuest" :ctx="questCtx" :claimed="player.quests ?? []" :uid="user.uid" :daily="player.daily" :streak="player.streak" :now="now" :ruf="player.ruf" />
   </StarMap>
   <VorrhMap v-if="vorrhOpen && player && user" ref="vorrhRef" :now="now" :my-id="user.uid" :fleets="fleets" :warpkern="live?.buildings.warpkern ?? 0" :tamed="tamed" :bosses="bosses" @close="vorrhOpen = false">
     <template #target="{ target }">
@@ -457,7 +468,7 @@ onBeforeUnmount(() => { stopAuth(); stopListeners(); unsubHerd(); unsubRaids(); 
   <BattleReplay v-if="replay" :key="replay.id" :report="replay" @close="replay = null" />
   <CommunityModal v-if="community && user" :my-id="user.uid" @close="community = false" />
   <MentorModal v-if="mentorOpen && player && live" :my-name="player.name" :herz="live.buildings.nervenzentrum" :now="now" :joined-at="player.joinedAt" :mentor-name="player.mentorName" :mentees="player.mentees" @close="mentorOpen = false" />
-  <TowerModal v-if="towerOpen && live && player" v-show="!replay" :live="live" :tower="player.tower" :now="now" :my-name="player.name" @close="towerOpen = false" @replay="replay = $event" />
+  <TowerModal v-if="towerOpen && live && player" v-show="!replay" :live="live" :tower="player.tower" :now="now" :my-name="player.name" :fleets="ownFleets" :my-id="user?.uid" @close="towerOpen = false" @replay="replay = $event" />
   <TitlesModal v-if="titlesOpen && questCtx" :ctx="questCtx" :current="player?.title" @close="titlesOpen = false" />
   <RankingModal v-if="ranking && user" :my-id="user.uid" :my-herd-id="myHerdId" @close="ranking = false" />
   <AdminModal v-if="adminOpen && isAdmin" @close="adminOpen = false" />
@@ -500,6 +511,9 @@ onBeforeUnmount(() => { stopAuth(); stopListeners(); unsubHerd(); unsubRaids(); 
 .tb.gate { color: #9fe8ff; border-color: rgba(127,227,255,0.45); white-space: nowrap; }
 .tb.game { color: #bdf4ff; border-color: rgba(127,227,255,0.5); position: relative; }
 .tb.towerbtn { color: #d2bcff; border-color: rgba(180,140,255,0.5); position: relative; }
+.tb.missionbtn { color: #ffe39a; border-color: rgba(255,215,106,0.5); position: relative; }
+.tb.missionbtn.ready { border-color: rgba(125,255,176,0.8); box-shadow: 0 0 12px rgba(125,255,176,0.35); }
+.tb.missionbtn .gbadge { background: linear-gradient(100deg, #7dffb0, #c8ffdf); }
 .gbadge { position: absolute; top: -5px; right: -5px; min-width: 15px; height: 15px; border-radius: 8px; font-size: 9.5px; display: grid; place-items: center; color: #06081a; background: linear-gradient(100deg, #7fe3ff, #ff9be6); font-weight: 700; }
 .monly { display: none !important; }
 .morebtn { gap: 7px !important; padding-left: 5px !important; }
@@ -526,8 +540,9 @@ onBeforeUnmount(() => { stopAuth(); stopListeners(); unsubHerd(); unsubRaids(); 
   .morebtn { padding-left: 8px !important; }
   .tbmore { right: -2px; width: min(270px, calc(100vw - 16px)); }
 }
-@media (max-width: 379px) { .tb.towerbtn { display: none !important; } }
-@media (min-width: 380px) { .tbmore .towermenu { display: none !important; } }
+/* Handy: Leerenturm wandert ins Menü, damit „Missionen“ in die Leiste passt */
+@media (max-width: 760px) { .tb.towerbtn { display: none !important; } }
+@media (min-width: 761px) { .tbmore .towermenu { display: none !important; } }
 @media (max-height: 520px) { .tbmore { max-height: calc(100dvh - 56px); } }
 /* Ansichtswechsel unten: Stadt · System · Galaxie */
 .viewswitch { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); z-index: 3; display: flex; gap: 4px; padding: 4px; border-radius: 18px;

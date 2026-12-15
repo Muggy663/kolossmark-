@@ -7,7 +7,7 @@ import {
 } from '../shared/frontier'
 import type { PlayerState, ResourceKey } from '../shared/economy'
 import { dayOf } from '../shared/daily'
-import { api, errMsg } from '../firebase'
+import { api, errMsg, failMsg } from '../firebase'
 import { fmt } from '../format'
 import { toast } from '../toast'
 import MarketPanel from './MarketPanel.vue'
@@ -42,7 +42,7 @@ async function doTrade() {
   try {
     const r = await api.trade({ station: stationId.value, from: from.value, to: to.value, amount: Math.floor(amount.value) })
     toast('⚖ Handel abgeschlossen', `${fmt(amount.value)} ${LABEL[from.value]} → ${fmt(r.data.got)} ${LABEL[to.value]}`, 'success', 3500)
-  } catch (e) { error.value = errMsg(e) } finally { busy.value = false }
+  } catch (e) { error.value = failMsg(e) } finally { busy.value = false }
 }
 function swap() { const f = from.value; from.value = to.value; to.value = f }
 const trend = (k: TradeKey) => { const f = stationFactor(stationId.value, k, day.value); return f > 1.1 ? '▲' : f < 0.9 ? '▼' : '•' }
@@ -89,7 +89,6 @@ const trend = (k: TradeKey) => { const f = stationFactor(stationId.value, k, day
       </div>
     </div>
     <button class="go" :disabled="busy || quote < 1 || from === to || have(from) < amount" @click="doTrade">⚖ Handeln</button>
-    <p v-if="error" class="err">{{ error }}</p>
     <FactionsPanel :live="live" />
     <ReplicatorPanel :live="live" />
     <RelicPanel :live="live" />

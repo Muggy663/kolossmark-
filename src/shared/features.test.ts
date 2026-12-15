@@ -221,7 +221,7 @@ describe('Tiefe: Klassen, Membran, Bauplatz, Planeten, Minispiel', () => {
 describe('Kolonien, Markt, Forschungsplatz', () => {
   it('Kolonien liefern Rohstoffe und Slots hängen am Kolossherz', async () => {
     const { colonySlots, colonyOutput } = await import('./colonies')
-    expect(colonySlots(2)).toBe(0); expect(colonySlots(3)).toBe(1); expect(colonySlots(12)).toBe(4)
+    expect(colonySlots(7)).toBe(0); expect(colonySlots(8)).toBe(1); expect(colonySlots(11)).toBe(2); expect(colonySlots(18)).toBe(4)
     const s = newPlayerState(0)
     s.colonies = [{ id: 'w', name: 'W', level: 2, tier: 1, tamedAt: 0 }]
     const c = makePlayerColossus(0, 'x', 'X', 'X')

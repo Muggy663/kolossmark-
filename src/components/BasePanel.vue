@@ -12,7 +12,7 @@ import {
 } from '../shared/economy'
 import type { Belt, Colossus } from '../shared/world'
 import type { Fleet, Report } from '../shared/types'
-import { api, errMsg } from '../firebase'
+import { api, errMsg, failMsg } from '../firebase'
 import { RES_LABEL as labels, fmt, fmtDur } from '../format'
 import WerftTab from './WerftTab.vue'
 import type { HerdRaid } from '../shared/raids'
@@ -34,7 +34,7 @@ import TipBox from './TipBox.vue'
 import { webglOk, notify3dFailed } from '../webgl'
 import { planetsNear, traitOf } from '../shared/planets'
 import { relicBuild, relicProd } from '../shared/relics'
-import { TAME_WINS, COLONY_MAX_LEVEL, colonySlots, colonyOutput, colonyTotal, colonyUpgradeCost, COLONY_MODULES, COLONY_MODULE_KEYS, COLONY_MODULE_MAX, colonyModuleCost, colonyModuleBlock, colonyModuleSum, COLONY_LAUNCH_LEVEL, type ColonyModuleKey } from '../shared/colonies'
+import { TAME_WINS, COLONY_MAX_LEVEL, colonySlots, colonyOutput, colonyTotal, colonyUpgradeCost, COLONY_MODULES, COLONY_MODULE_KEYS, COLONY_MODULE_MAX, colonyModuleCost, colonyModuleBlock, colonyModuleSum, COLONY_LAUNCH_LEVEL, COLONY_FIRST_HERZ, type ColonyModuleKey } from '../shared/colonies'
 import { GOODS, GOOD_KEYS } from '../shared/frontier'
 import { kolossTier, buildingCap, BUILDING_UNLOCK, NEWBIE_BOOST } from '../shared/economy'
 // Hauptgebäude zuerst
@@ -153,6 +153,17 @@ const resoPct = computed(() => Math.round((factors.value.reso - 1) * 100))
 const stormShelter = computed(() => alliesInRange(props.colossus, props.allies, props.now, range.value).length)
 const incomingCount = computed(() => props.fleets.filter((f) => f.target === props.myId && f.status === 'outbound').length)
 const ownCount = computed(() => props.fleets.filter((f) => f.owner === props.myId).length)
+/** Berichte seit dem letzten Öffnen des Tabs (pro Gerät gemerkt). */
+const SEEN_KEY = 'km-reports-seen'
+const reportsSeen = ref(Number(localStorage.getItem(SEEN_KEY) ?? 0))
+const unreadReports = computed(() => props.reports.filter((r) => (r.createdAt ?? 0) > reportsSeen.value).length)
+function markReportsSeen() {
+  const newest = Math.max(reportsSeen.value, ...props.reports.map((r) => r.createdAt ?? 0))
+  if (newest > reportsSeen.value) { reportsSeen.value = newest; localStorage.setItem(SEEN_KEY, String(newest)) }
+}
+// Erster Start auf diesem Gerät: alte Berichte nicht als neu zählen
+if (!localStorage.getItem(SEEN_KEY)) watch(() => props.reports.length, (n) => { if (n && !localStorage.getItem(SEEN_KEY)) markReportsSeen() }, { immediate: true })
+watch([tab, () => props.reports.length], () => { if (tab.value === 'berichte') markReportsSeen() })
 // Gebäude in der Stadtansicht angetippt: Karte in der Bauliste zeigen
 const pickedB = ref<BuildingKey | null>(null)
 async function onPick(b: BuildingKey) {
@@ -188,30 +199,34 @@ const queue2Progress = computed(() => {
 async function buySlot() {
   error.value = ''; busy.value = true
   try { await api.buyBuildSlot(); toast('⧗ Zweiter Bauplatz', `Für ${SLOT2_HOURS} h kannst du zwei Gebäude gleichzeitig bauen.`, 'success', 3500) }
-  catch (e) { error.value = errMsg(e) } finally { busy.value = false }
+  catch (e) { error.value = failMsg(e) } finally { busy.value = false }
 }
 async function upModule(id: string, module: ColonyModuleKey) {
   error.value = ''; busy.value = true
-  try { await api.upgradeColonyModule({ id, module }); sfx('build') } catch (e) { error.value = errMsg(e) } finally { busy.value = false }
+  try { await api.upgradeColonyModule({ id, module }); sfx('build') } catch (e) { error.value = failMsg(e) } finally { busy.value = false }
 }
 const modAffordable = (n: number) => { const c = colonyModuleCost(n); return RESOURCE_KEYS.every((k) => props.live.res[k] >= c[k]) }
 async function upColony(id: string) {
   error.value = ''; busy.value = true
-  try { await api.upgradeColony({ id }); sfx('build') } catch (e) { error.value = errMsg(e) } finally { busy.value = false }
+  try { await api.upgradeColony({ id }); sfx('build') } catch (e) { error.value = failMsg(e) } finally { busy.value = false }
 }
 const nearPlanets = computed(() => planetsNear(props.colossus, props.now))
 const qAffordable = (b: BuildingKey) => { const c = queuedCost(props.live, b).cost; return RESOURCE_KEYS.every((k) => props.live.res[k] >= c[k]) }
 async function queueIt(b: BuildingKey) {
   error.value = ''; busy.value = true
   try { await api.queueBuild({ building: b }); sfx('click'); toast('⏳ In der Warteschlange', `${BUILDINGS[b].name} startet, sobald der Bauplatz frei ist.`, 'success', 3000) }
-  catch (e) { error.value = errMsg(e) } finally { busy.value = false }
+  catch (e) { error.value = failMsg(e) } finally { busy.value = false }
 }
 async function unqueue(i: number) {
   error.value = ''; busy.value = true
-  try { await api.unqueueBuild({ index: i }) } catch (e) { error.value = errMsg(e) } finally { busy.value = false }
+  try { await api.unqueueBuild({ index: i }) } catch (e) { error.value = failMsg(e) } finally { busy.value = false }
 }
 const fillOf = (k: (typeof RESOURCE_KEYS)[number]) => Math.min(1, props.live.res[k] / Math.max(1, cap.value))
 
+/** "1.200 Erz · 300 Plasma" – was zum Bezahlen noch fehlt. */
+function lackText(c: Record<(typeof RESOURCE_KEYS)[number], number>) {
+  return RESOURCE_KEYS.filter((k) => props.live.res[k] < c[k]).map((k) => `${fmt(Math.ceil(c[k] - props.live.res[k]))} ${labels[k]}`).join(' · ')
+}
 function affordable(b: BuildingKey) {
   const c = cost(b, props.live.buildings[b] + 1)
   return RESOURCE_KEYS.every((k) => props.live.res[k] >= c[k])
@@ -244,7 +259,7 @@ async function doBuild(b: BuildingKey) {
     setTimeout(() => { if (launching.value?.b === b) launching.value = null }, 1600)
     view.value?.startBuild(b)
     sfx('build')
-  } catch (e) { error.value = errMsg(e) } finally { busy.value = false }
+  } catch (e) { error.value = failMsg(e) } finally { busy.value = false }
 }
 
 // Fertige Ausbauten und geschlüpfte Einheiten feiern
@@ -330,7 +345,7 @@ watch(() => UNIT_KEYS.map(unitCount), (now, old) => {
       <button v-if="tv('flotten')" data-tab="flotten" :class="{ on: tab === 'flotten', alarm: incomingCount }" @click="pickTab('flotten')">
         <i><Navigation :size="16" /></i>Flotten<span v-if="ownCount || incomingCount" class="badge">{{ incomingCount ? '⚠' + incomingCount : ownCount }}</span>
       </button>
-      <button v-if="tv('berichte')" data-tab="berichte" :class="{ on: tab === 'berichte' }" @click="pickTab('berichte')"><i><ScrollText :size="16" /></i>Berichte</button>
+      <button v-if="tv('berichte')" data-tab="berichte" :class="{ on: tab === 'berichte' }" @click="pickTab('berichte')"><i><ScrollText :size="16" /></i>Berichte<span v-if="unreadReports && tab !== 'berichte'" class="badge new" :title="`${unreadReports} neue Berichte`">{{ unreadReports > 9 ? '9+' : unreadReports }}</span></button>
       <button v-if="tv('handel')" data-tab="handel" :class="{ on: tab === 'handel' }" @click="pickTab('handel')"><i><Scale :size="16" /></i>Handel</button>
       <button v-if="tv('herde')" data-tab="herde" :class="{ on: tab === 'herde' }" @click="pickTab('herde')"><i><Users :size="16" /></i>Herde</button>
     </nav>
@@ -372,7 +387,7 @@ watch(() => UNIT_KEYS.map(unitCount), (now, old) => {
         <li><b>Abbrechen</b> gibt die Rohstoffe anteilig zur Restzeit zurück (höchstens 95 %).</li>
       </TipBox>
       <div v-if="visibleCats.length > 1" class="bcats">
-        <button v-for="c in visibleCats" :key="c.key" :class="{ on: bcat === c.key }" @click="bcat = c.key">{{ c.name }}<i v-if="catBusy(c.key)" class="dot" /></button>
+        <button v-for="c in visibleCats" :key="c.key" :class="{ on: bcat === c.key }" @click="bcat = c.key">{{ c.name }}<span v-if="catBusy(c.key)" class="busyico" :title="'Hier wird gerade gebaut'"><Hammer :size="10" :stroke-width="2.6" /></span></button>
       </div>
       <ul class="blist">
         <li v-for="b in catBuildings" :key="b" :data-b="b" :style="{ '--acc': B_ACCENT[b] }" :class="{ launch: launching?.b === b, active: live.queue?.building === b || live.queue2?.building === b, heart: b === 'nervenzentrum', picked: pickedB === b, empty: !live.buildings[b] }">
@@ -399,6 +414,7 @@ watch(() => UNIT_KEYS.map(unitCount), (now, old) => {
           <p v-if="buildingRequirements(b, live.buildings[b] + 1).length" class="reqs">
             <span v-for="q in buildingRequirements(b, live.buildings[b] + 1)" :key="q.building" :class="{ ok: (live.buildings[q.building] ?? 0) >= q.level }">{{ (live.buildings[q.building] ?? 0) >= q.level ? '✓' : '🔒' }} {{ BUILDINGS[q.building].name }} {{ q.level }}</span>
           </p>
+          <p v-if="!lockedBy(b) && live.buildings[b] < capOf(b) && canStart(b) && !affordable(b)" class="lack">Es fehlen: {{ lackText(cost(b, live.buildings[b] + 1)) }}</p>
           <button v-if="lockedBy(b)" disabled>🔒 Benötigt Kolossherz {{ lockedBy(b) }}</button>
           <button v-else-if="missingRequirement(live, b, live.buildings[b] + 1) && !(live.queue?.building === b)" disabled>🔒 Erst {{ BUILDINGS[missingRequirement(live, b, live.buildings[b] + 1)!.building].name }} Stufe {{ missingRequirement(live, b, live.buildings[b] + 1)!.level }}</button>
           <button v-else-if="live.buildings[b] >= capOf(b)" disabled>🔒 Kolossherz ausbauen (Grenze {{ capOf(b) }})</button>
@@ -414,11 +430,11 @@ watch(() => UNIT_KEYS.map(unitCount), (now, old) => {
       </ul>
       <RebirthBox v-if="live.buildings.nervenzentrum >= 12 || live.rebirths" :live="live" />
       <p v-if="hiddenBuildings" class="colhint more">✨ {{ hiddenBuildings }} weitere Gebäude schalten sich mit höherem Kolossherz frei.</p>
-      <template v-if="isExpert(live) || live.buildings.nervenzentrum >= 2 || live.colonies?.length">
+      <template v-if="live.buildings.nervenzentrum >= COLONY_FIRST_HERZ - 1 || live.colonies?.length">
       <h4 class="colh">🐋 Kolonien <span>{{ live.colonies?.length ?? 0 }}/{{ colonySlots(live.buildings.nervenzentrum) }}</span></h4>
       <p v-if="!live.colonies?.length" class="colhint">
         Besiege einen wilden Koloss {{ TAME_WINS }}-mal, dann kannst du ihn im Zielfenster zähmen. Kolonien ziehen ihre eigene Bahn
-        und liefern rund um die Uhr Rohstoffe. Erste Kolonie ab Kolossherz 3, weitere ab 5, 8 und 12.
+        und liefern rund um die Uhr Rohstoffe. Erste Kolonie ab Kolossherz {{ COLONY_FIRST_HERZ }}, weitere ab 11, 14 und 18.
       </p>
       <ul v-else class="clist">
         <li v-for="c in live.colonies" :key="c.id">
@@ -446,7 +462,6 @@ watch(() => UNIT_KEYS.map(unitCount), (now, old) => {
         </li>
       </ul>
       </template>
-      <p v-if="error" class="err">{{ error }}</p>
     </template>
     <GenomeTab v-else-if="tab === 'genom'" :live="live" :now="now" />
     <WerftTab v-else-if="tab === 'werft'" :live="live" :now="now" />
@@ -497,6 +512,7 @@ h2 { margin: 0; color: #ffd76a; letter-spacing: 1px; }
 .tabs button i { font-style: normal; line-height: 0; display: grid; place-items: center; height: 17px; }
 .tabs button.glow { border-color: rgba(125,255,176,0.6); box-shadow: 0 0 8px rgba(125,255,176,0.3); }
 .tabs .badge { position: absolute; top: -4px; right: -3px; background: #3a4a8a; border-radius: 6px; padding: 0 3px; font-size: 9px; }
+.tabs .badge.new { background: linear-gradient(135deg, #ff8ae0, #a99bff); color: #1a0820; font-weight: 700; padding: 0 4px; box-shadow: 0 0 8px rgba(255,138,224,0.6); }
 .stormwarn { margin: -6px 0 10px; font-size: 12px; color: #c9a8ff; background: rgba(120,60,200,0.18); border: 1px solid rgba(180,140,255,0.5); border-radius: 6px; padding: 5px 7px; animation: stormPulse 1.4s infinite alternate; }
 @keyframes stormPulse { to { box-shadow: 0 0 12px rgba(180,140,255,0.45); } }
 .tabs button.on { border-color: var(--gold); color: var(--gold); background: linear-gradient(180deg, rgba(90,70,20,0.75), rgba(40,30,10,0.75)); box-shadow: 0 0 14px rgba(255,215,106,0.3), inset 0 0 10px rgba(255,215,106,0.15); }
@@ -541,6 +557,7 @@ h2 { font-size: 17px; }
 /* ───── Look 2030 ───── */
 .reqs { display: flex; flex-wrap: wrap; gap: 4px 8px; margin: 0 0 6px; font-size: 11px; color: #ffb38a; }
 .reqs .ok { color: var(--mint); }
+.lack { margin: 0 0 6px; font-size: 11.5px; color: #ffb38a; }
 .bq { margin: -4px 0 10px; padding: 7px 9px; border-radius: 12px; border: 1px solid rgba(255,215,106,0.35); background: rgba(80,60,10,0.18); display: grid; gap: 4px; font-size: 12px; }
 .bqh { color: var(--gold); font-weight: 600; font-size: 11.5px; }
 .bqr { display: flex; justify-content: space-between; align-items: center; gap: 6px; }
@@ -553,7 +570,8 @@ h2 { font-size: 17px; }
 .bcats { display: grid; grid-template-columns: repeat(2, 1fr); gap: 4px; margin: 8px 0; }
 .bcats button { position: relative; font-size: 11.5px; padding: 6px 4px !important; border-radius: 11px; background: rgba(20,26,60,0.5); white-space: nowrap; }
 .bcats button.on { border-color: var(--mint); color: #fff; background: linear-gradient(160deg, rgba(125,255,176,0.22), rgba(20,26,60,0.6)); box-shadow: 0 0 14px rgba(125,255,176,0.2); }
-.bcats .dot { position: absolute; top: 4px; right: 5px; width: 6px; height: 6px; border-radius: 50%; background: var(--cyan); box-shadow: 0 0 8px var(--cyan); }
+.bcats .busyico { position: absolute; top: -5px; right: -3px; width: 16px; height: 16px; border-radius: 50%; display: grid; place-items: center; color: #06202a; background: var(--cyan); box-shadow: 0 0 8px var(--cyan); animation: busyPulse 1.6s ease-in-out infinite; }
+@keyframes busyPulse { 50% { box-shadow: 0 0 14px var(--cyan); } }
 .colhint.more { margin: 8px 0 4px; text-align: center; color: #c9b6ff; }
 .clist { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; }
 .clist li { --acc: #c9b6ff; position: relative; border-radius: 14px; padding: 10px 11px; background: linear-gradient(160deg, rgba(60,40,120,0.4), rgba(10,14,34,0.55)); border: 1px solid rgba(201,182,255,0.3); }
@@ -620,7 +638,8 @@ h2 { font-family: var(--display); font-weight: 700; background: linear-gradient(
 @media (max-width: 760px) { .tiles .v { font-size: 14px; } }@media (max-width: 760px) {
   .base { top: auto; left: 6px; right: 6px; width: auto; height: 46vh; bottom: 6px; transition: height .3s; padding: 10px; }
   .base.compact { height: 32vh; }
-  .base.tall { height: calc(100vh - 64px); height: calc(100dvh - 64px); }
+  /* Groß gezogen: deckt alles bis zur oberen Leiste ab (Rohstoffleiste, Missionen, Ticker, Ansichtswahl) */
+  .base.tall { height: calc(100vh - 64px); height: calc(100dvh - 64px); z-index: 7; box-shadow: 0 -20px 60px rgba(0,0,0,0.6); background: linear-gradient(160deg, rgba(16,21,50,0.97), rgba(7,10,26,0.98)); }
   /* Kompakte Karten: Beschreibungen zweizeilig, weniger Innenabstand */
   .blist li { padding: 9px 10px; }
 .blist .desc { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-size: 12px; margin: 2px 0 4px; }

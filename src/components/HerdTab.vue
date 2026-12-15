@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { collection, limit, onSnapshot, orderBy, query, where } from 'firebase/firestore'
-import { api, db, errMsg } from '../firebase'
+import { api, db, errMsg, failMsg } from '../firebase'
 import {
   HERD_COST, HERD_MAX_MEMBERS, RESONANCE_PER_ALLY, RESONANCE_MAX_ALLIES, RESONANCE_RANGE,
   alliesInRange, roleOf, type Herd, type HerdRole,
@@ -60,7 +60,7 @@ const info = ref('')
 const busy = ref(false)
 async function run(fn: () => Promise<unknown>, okText = '') {
   error.value = ''; info.value = ''; busy.value = true
-  try { await fn(); info.value = okText } catch (e) { error.value = errMsg(e) } finally { busy.value = false }
+  try { await fn(); info.value = okText } catch (e) { error.value = failMsg(e) } finally { busy.value = false }
 }
 
 // ── Ohne Herde: Liste und Gründung ──
@@ -325,8 +325,6 @@ function doGrant() {
 
       <button class="leave" :disabled="busy" @click="run(() => api.leaveHerd())">Herde verlassen</button>
     </template>
-
-    <p v-if="error" class="err">{{ error }}</p>
     <p v-if="info" class="ok">{{ info }}</p>
   </div>
 </template>

@@ -5,6 +5,7 @@ import { getAuth, connectAuthEmulator } from 'firebase/auth'
 import { initializeFirestore, connectFirestoreEmulator } from 'firebase/firestore'
 import { getFunctions, connectFunctionsEmulator, httpsCallable } from 'firebase/functions'
 import { setServerTime } from './clock'
+import { toast } from './toast'
 
 // Öffentliche Web-Konfiguration (kein Geheimnis, Zugriff wird über Security Rules geregelt).
 export const app = initializeApp({
@@ -139,4 +140,11 @@ export interface AdminHerdChat {
 export function errMsg(e: unknown): string {
   const m = (e as { message?: string })?.message ?? String(e)
   return m.replace(/^SESSION: /, '').replace(/^Firebase: /, '').replace(/\s*\(.*\)\.?$/, '')
+}
+
+/** Fehler sofort sichtbar machen (Meldung oben), statt nur unten im Fenster, wo man nicht hinscrollt. Gibt den Text zurück. */
+export function failMsg(e: unknown): string {
+  const m = errMsg(e)
+  toast('⚠ Das hat nicht geklappt', m, 'warn', 6500)
+  return m
 }

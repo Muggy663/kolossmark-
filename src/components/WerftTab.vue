@@ -7,8 +7,9 @@ import TipBox from './TipBox.vue'
 import { toast } from '../toast'
 import { breedMult, attackMult, hullMult, shieldMult, cargoMult, GENES, type GeneKey } from '../shared/genome'
 import { Rocket, Shield, Wrench } from 'lucide-vue-next'
-import { MODULES, MODULE_KEYS, MODULE_MAX, moduleCost, moduleWerft, equipAttack, equipHull, equipCargo, type ModuleKey } from '../shared/equipment'
-import { api, errMsg } from '../firebase'
+import { MODULES, MODULE_KEYS, MODULE_MAX, moduleCost, moduleWerft, moduleResearchMissing, equipAttack, equipHull, equipCargo, type ModuleKey } from '../shared/equipment'
+import { GENES as GENE_DEFS } from '../shared/genome'
+import { api, errMsg, failMsg } from '../firebase'
 import { RES_LABEL, fmt, fmtDur } from '../format'
 import { totalHint, herdProjects, shipsAway } from '../away'
 import { herdBreedMult } from '../shared/herds'
@@ -35,7 +36,7 @@ async function order(k: UnitKey) {
     await api.buildUnits({ unit: k, count: n }); amount[k] = 1
     toast(`🥚 ${n}× ${UNITS[k].name} in der Brut`, 'Die Zucht hat begonnen.', 'success', 2500)
   }
-  catch (e) { error.value = errMsg(e) } finally { busy.value = false }
+  catch (e) { error.value = failMsg(e) } finally { busy.value = false }
 }
 
 const owned = (k: UnitKey) => UNITS[k].kind === 'ship'
@@ -59,7 +60,7 @@ const eq = (k: ModuleKey) => props.live.equipment?.[k] ?? 0
 async function upMod(k: ModuleKey) {
   busy.value = true; error.value = ''
   try { await api.upgradeModule({ module: k }); toast(`${MODULES[k].icon} ${MODULES[k].name} Stufe ${eq(k) + 1}`, MODULES[k].effect(eq(k) + 1), 'epic', 3500) }
-  catch (e) { error.value = errMsg(e) } finally { busy.value = false }
+  catch (e) { error.value = failMsg(e) } finally { busy.value = false }
 }
 const CLASS_LABEL: Record<UnitClass, string> = { leicht: 'Leicht', schwer: 'Schwer', turm: 'Turm' }
 const CLASS_COLOR: Record<UnitClass, string> = { leicht: '#7fe3ff', schwer: '#ffb36a', turm: '#c9b6ff' }
@@ -100,7 +101,7 @@ const hCap = computed(() => hangarCapacity(props.live.buildings.hangar))
       <button :class="{ on: view === 'equip' }" @click="view = 'equip'"><Wrench :size="14" /> Ausrüstung</button>
     </div>
     <template v-if="view === 'equip'">
-      <p class="lead">Module wirken auf alle Schiffe (Panzer und Waffen auch auf Türme). Bezahlt wird mit Rohstoffen und Sondergütern aus Raubzügen und Expeditionen.</p>
+      <p class="lead">Module wirken auf alle Schiffe (Panzer und Waffen auch auf Türme). Jedes Modul wird zuerst im Genom erforscht. Bezahlt wird mit Rohstoffen und Sondergütern aus Raubzügen und Expeditionen.</p>
       <ul class="ulist">
         <li v-for="k in MODULE_KEYS" :key="k" :style="{ '--acc': '#ffd76a' }">
           <div class="head"><strong>{{ MODULES[k].icon }} {{ MODULES[k].name }}</strong><span class="own">Stufe {{ eq(k) }}/{{ MODULE_MAX }}</span></div>
@@ -112,7 +113,8 @@ const hCap = computed(() => hangarCapacity(props.live.buildings.hangar))
               <span :style="{ opacity: live.goods.splitter >= moduleCost(eq(k) + 1).splitter ? 1 : 0.45 }">✴ {{ moduleCost(eq(k) + 1).splitter }}</span>
               <span v-if="moduleCost(eq(k) + 1).perlen" :style="{ opacity: live.goods.perlen >= moduleCost(eq(k) + 1).perlen ? 1 : 0.45 }">🔮 {{ moduleCost(eq(k) + 1).perlen }}</span>
             </div>
-            <p v-if="live.buildings.werft < moduleWerft(eq(k) + 1)" class="req">🔒 Benötigt Brutwerft Stufe {{ moduleWerft(eq(k) + 1) }}</p>
+            <p v-if="moduleResearchMissing(k, eq(k) + 1, live.genes)" class="req">🧬 Erst erforschen: {{ GENE_DEFS[moduleResearchMissing(k, eq(k) + 1, live.genes)!.gene as keyof typeof GENE_DEFS].name }} Stufe {{ moduleResearchMissing(k, eq(k) + 1, live.genes)!.level }} (Tab Genom)</p>
+            <p v-else-if="live.buildings.werft < moduleWerft(eq(k) + 1)" class="req">🔒 Benötigt Brutwerft Stufe {{ moduleWerft(eq(k) + 1) }}</p>
             <button v-else class="full" :disabled="busy" @click="upMod(k)">Verbessern (sofort)</button>
           </template>
         </li>
@@ -166,7 +168,7 @@ const hCap = computed(() => hangarCapacity(props.live.buildings.hangar))
       <li><b>Stärken und Schwächen:</b> Manche Einheiten machen gegen leichte Schiffe, schwere Schiffe oder Türme mehr oder weniger Schaden. Mische deine Flotte!</li>
       <li>Leichte Schwärme gegen Nesselfelder sind teuer – schicke Stachelrochen gegen Türme und Lanzen gegen schwere Ziele.</li>
       <li>Gene <b>Klingenkiefer</b>, <b>Schildgewebe</b> und <b>Panzerhaut</b> stärken alle Einheiten. Die Werte oben enthalten deine Gene schon.</li>
-    </TipBox>    <p v-if="error" class="err">{{ error }}</p>
+    </TipBox>
     <TipBox id="zucht" title="Schneller züchten">
       <li><b>Brutwerft ausbauen:</b> jede Stufe beschleunigt die Zucht und schaltet stärkere Einheiten frei.</li>
       <li>Gen <b>Brutinstinkt</b> (Genom): −8 % Zuchtzeit je Stufe.</li>

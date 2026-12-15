@@ -2,7 +2,7 @@
 import { ref } from 'vue'
 import type { PlayerState } from '../shared/economy'
 import { REBIRTH_HERZ, REBIRTH_CHRONIT, rebirthMult } from '../shared/evolution'
-import { api, errMsg } from '../firebase'
+import { api, errMsg, failMsg } from '../firebase'
 import { toast } from '../toast'
 
 const props = defineProps<{ live: PlayerState }>()
@@ -17,7 +17,7 @@ async function go() {
     const r = await api.rebirth({ confirm: 'NEU SCHLÜPFEN' })
     toast('🔥 Wiedergeburt!', `Dein Koloss ist neu geschlüpft – zum ${r.data.rebirths}. Mal. Dauerhaft +${Math.round((rebirthMult(r.data.rebirths) - 1) * 100)} % Produktion.`, 'epic', 9000)
     step.value = 0
-  } catch (e) { error.value = errMsg(e) } finally { busy.value = false }
+  } catch (e) { error.value = failMsg(e) } finally { busy.value = false }
 }
 </script>
 

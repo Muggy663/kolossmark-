@@ -104,10 +104,12 @@ export function unitTime(key: UnitKey, werft: number, worldSpeed: number): numbe
 }
 
 /** Langsamstes Schiff bestimmt das Flottentempo. */
+/** Alle Flotten fliegen so viel schneller als die Grundwerte der Schiffe. */
+export const FLIGHT_MULT = 2
 export function fleetSpeed(ships: Partial<Ships>): number {
   let v = Infinity
   for (const k of SHIP_KEYS) if ((ships[k] ?? 0) > 0) v = Math.min(v, UNITS[k].speed!)
-  return v === Infinity ? 0 : v
+  return v === Infinity ? 0 : v * FLIGHT_MULT
 }
 
 export function fleetCargo(ships: Partial<Ships>, mult = 1): number {

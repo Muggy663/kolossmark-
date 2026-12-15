@@ -11,7 +11,7 @@ import { herdSpeedMult } from '../shared/herds'
 import { shareOfTotal, herdProjects } from '../away'
 import { fmtClock } from '../format'
 import { warpSpeed, chronitCost } from '../shared/economy'
-import { api, errMsg } from '../firebase'
+import { api, errMsg, failMsg } from '../firebase'
 import { sfx } from '../sound'
 import { fmt, fmtDur } from '../format'
 import { totalHint } from '../away'
@@ -49,7 +49,7 @@ const canSpeed = (f: Fleet) => f.nextAt - props.now > 1000 && (f.status === 'ret
 async function speed(f: Fleet) {
   recalling.value = f.id; error.value = ''
   try { const r = await api.speedUpFleet({ fleetId: f.id }); sfx('done'); info.value = `⚡ ${r.data.paid} Chronit eingesetzt – ${f.status === 'returning' ? 'Flotte ist daheim' : 'Flotte ist angekommen'}.` }
-  catch (e) { error.value = errMsg(e) } finally { recalling.value = '' }
+  catch (e) { error.value = failMsg(e) } finally { recalling.value = '' }
 }
 const recalling = ref('')
 const confirmId = ref('')
@@ -57,7 +57,7 @@ async function recall(f: Fleet) {
   if (f.status === 'outbound' && confirmId.value !== f.id) { confirmId.value = f.id; return }
   confirmId.value = ''
   recalling.value = f.id; error.value = ''
-  try { await api.recallFleet({ fleetId: f.id }); sfx('launch') } catch (e) { error.value = errMsg(e) } finally { recalling.value = '' }
+  try { await api.recallFleet({ fleetId: f.id }); sfx('launch') } catch (e) { error.value = failMsg(e) } finally { recalling.value = '' }
 }
 
 // Expedition
@@ -84,7 +84,7 @@ const expPlan = computed(() => {
 async function challenge() {
   busy.value = true; error.value = ''; info.value = ''
   try { await api.challengePirates(); sfx('alarm'); info.value = '☠ Die Piraten haben die Herausforderung angenommen – Einschlag in 10–15 Minuten. Stacheltürme und Schiffe daheim behalten!' }
-  catch (e) { error.value = errMsg(e) } finally { busy.value = false }
+  catch (e) { error.value = failMsg(e) } finally { busy.value = false }
 }
 async function launchExp() {
   busy.value = true; error.value = ''; info.value = ''
@@ -96,7 +96,7 @@ async function launchExp() {
     info.value = '🌌 Die Flotte bricht in die Leere auf!'
     for (const k of SHIP_KEYS) pick[k] = 0
     showExp.value = false
-  } catch (e) { error.value = errMsg(e) } finally { busy.value = false }
+  } catch (e) { error.value = failMsg(e) } finally { busy.value = false }
 }
 </script>
 
@@ -185,7 +185,6 @@ async function launchExp() {
         </button>
       </li>
     </ul>
-    <p v-if="error" class="err">{{ error }}</p>
 
     <TipBox id="flotten" title="Schneller fliegen">
       <li>Gen <b>Sternenstrom</b> (Genom): +8 % Flottentempo je Stufe.</li>

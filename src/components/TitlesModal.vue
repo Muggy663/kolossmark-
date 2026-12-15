@@ -2,7 +2,7 @@
 import { ref } from 'vue'
 import { TITLES, titleEarned } from '../shared/titles'
 import type { QuestContext } from '../shared/quests'
-import { api, errMsg } from '../firebase'
+import { api, errMsg, failMsg } from '../firebase'
 import { toast } from '../toast'
 import { Award, X } from 'lucide-vue-next'
 
@@ -17,7 +17,7 @@ async function wear(id: string, name: string | null) {
     await api.setTitle({ id })
     worn.value = name
     toast('🏅 Ehrentitel', name ? `Du trägst jetzt „${name}“.` : 'Kein Titel mehr sichtbar.', 'success', 3000)
-  } catch (e) { error.value = errMsg(e) } finally { busy.value = '' }
+  } catch (e) { error.value = failMsg(e) } finally { busy.value = '' }
 }
 const pct = (p: [number, number]) => Math.min(100, (p[0] / p[1]) * 100)
 </script>

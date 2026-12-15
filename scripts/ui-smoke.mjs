@@ -238,8 +238,9 @@ async function desktop() {
 
   // Einweisung abschließen (Admin-SDK) und Tagesmissionen ansehen
   await adb.doc(`players/${uid}`).update({ quests: ['e1', 'e2', 'e3', 'e4', 'e5', 'e6', 'e7', 'e8', 'e9', 'e10'] })
-  await page.waitForSelector('.mt .head', { timeout: 30000 })
-  await page.click('.mt .head')
+  // Nach der Einweisung stecken die Missionen hinter dem Knopf „Missionen“
+  await page.waitForSelector('.tb.missionbtn', { timeout: 30000 })
+  await page.click('.tb.missionbtn')
   await page.waitForSelector('.mt .daily .dq', { timeout: 5000 })
   await shot(page, 'desktop-13-daily')
   console.log(`[desktop] Tagesmissionen: ${await page.locator('.mt .dq').count()}`)
@@ -247,7 +248,7 @@ async function desktop() {
   console.log(`[desktop] Sternenruf sichtbar: ${rufOk > 0}`)
   if (!rufOk) errors.push('[desktop] Sternenruf fehlt')
   else await page.locator('.mt .ruf').screenshot({ path: 'test-output/desktop-ruf.png' }).catch(() => {})
-  await page.click('.mt .head')
+  await page.click('.tb.missionbtn')
 
   // Schutz
   await page.click('button.protbtn')
@@ -456,7 +457,9 @@ async function mobile() {
   await shot(page, 'mobile-vorrh')
   await page.click('.vorrh .back').catch(() => {})
   await page.waitForTimeout(400)
-  await page.click('.tb.towerbtn').catch((e) => errors.push(`[mobile] Turm-Knopf: ${e.message}`))
+  // Handy: der Leerenturm steckt im Menü
+  await page.click('.morebtn').catch(() => {})
+  await page.click('.tbmore .towermenu', { timeout: 8000 }).catch((e) => errors.push(`[mobile] Turm-Knopf: ${e.message}`))
   await page.waitForSelector('.modal.tower', { timeout: 8000 }).catch(() => errors.push('[mobile] Leerenturm öffnet nicht'))
   await shot(page, 'mobile-tower')
   await page.$eval('.modal.tower', (el) => el.scrollBy(0, 600)).catch(() => {})

@@ -10,7 +10,7 @@ import { fleetSpeedMult } from '../shared/genome'
 import { herdSpeedMult } from '../shared/herds'
 import { equipSpeed } from '../shared/equipment'
 import { relicSpeed } from '../shared/relics'
-import { api, errMsg } from '../firebase'
+import { api, errMsg, failMsg } from '../firebase'
 import { sfx } from '../sound'
 import { toast } from '../toast'
 import { fmtDur, fmtClock } from '../format'
@@ -44,7 +44,7 @@ async function send() {
     toast('🛡 Verstärkung unterwegs', `${props.target.owner ?? props.target.name} · Ankunft ${plan.value ? fmtClock(plan.value.arriveAt) : ''}, bleibt ${hours.value} h`, 'success', 4000)
     for (const k of SHIP_KEYS) pick[k] = 0
     emit('launched')
-  } catch (e) { error.value = errMsg(e) } finally { busy.value = false }
+  } catch (e) { error.value = failMsg(e) } finally { busy.value = false }
 }
 </script>
 

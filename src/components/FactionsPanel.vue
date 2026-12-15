@@ -2,7 +2,7 @@
 import { computed, ref } from 'vue'
 import { FACTIONS, FACTION_KEYS, REP_LEVELS, REP_NAMES, repLevel, repProgress, tributeRep, TRIBUTE_MIN } from '../shared/factions'
 import type { PlayerState } from '../shared/economy'
-import { api, errMsg } from '../firebase'
+import { api, errMsg, failMsg } from '../firebase'
 import { fmt } from '../format'
 import { toast } from '../toast'
 
@@ -18,7 +18,7 @@ async function pay() {
   try {
     const r = await api.payTribute({ erz: Math.floor(tribute.value.erz || 0), kristall: Math.floor(tribute.value.kristall || 0), plasma: Math.floor(tribute.value.plasma || 0) })
     toast('☠ Tribut angenommen', `Die Piraten grinsen. +${r.data.gained} Ruf.`, 'success', 4000)
-  } catch (e) { error.value = errMsg(e) } finally { busy.value = false }
+  } catch (e) { error.value = failMsg(e) } finally { busy.value = false }
 }
 </script>
 

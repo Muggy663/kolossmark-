@@ -9,7 +9,7 @@ import { fleetSpeedMult } from '../shared/genome'
 import { BOSSES, isBossId, bossHealth, bossReward, isBossAlive, type BossState, type BossId } from '../shared/boss'
 import { estimateWin, type ScoutIntel } from '../shared/frontier'
 import type { Army } from '../shared/combat'
-import { api, errMsg } from '../firebase'
+import { api, errMsg, failMsg } from '../firebase'
 import { sfx } from '../sound'
 import { toast } from '../toast'
 import { fmt, fmtDur, fmtClock } from '../format'
@@ -116,7 +116,7 @@ async function tame() {
     await api.tameColossus({ wildId: props.target.id })
     toast('🐋 Koloss gezähmt!', `${props.target.name} ist jetzt deine Kolonie und liefert Rohstoffe. Ausbauen im Tab „Bauen“.`, 'epic', 6000)
     sfx('reward')
-  } catch (e) { error.value = errMsg(e) } finally { taming.value = false }
+  } catch (e) { error.value = failMsg(e) } finally { taming.value = false }
 }
 
 /** Anteil der verfügbaren Schiffe übernehmen (0 … 1). */
@@ -137,7 +137,7 @@ async function launch() {
     toast(mode.value === 'scout' ? '🛰 Drohnen unterwegs' : isBoss.value ? `🔥 Auf zu ${props.target.name}!` : '⚔ Flotte gestartet', `Ziel: ${props.target.name} · Ankunft ${plan.value ? fmtClock(plan.value.arriveAt) : ''}`, 'success', 3500)
     for (const k of SHIP_KEYS) pick[k] = 0
     emit('launched')
-  } catch (e) { error.value = errMsg(e) } finally { busy.value = false }
+  } catch (e) { error.value = failMsg(e) } finally { busy.value = false }
 }
 </script>
 
@@ -170,7 +170,7 @@ async function launch() {
 
     <!-- Kolonie / Zähmung -->
     <div v-if="tamed" class="colony">🐋 Gezähmt – Kolonie von <b>{{ tamed.tamedName }}</b>. Kolonien kann man nicht überfallen.</div>
-    <div v-else-if="isWild" class="tame">
+    <div v-else-if="isWild && (slots > 0 || coloniesUsed > 0)" class="tame">
       <div class="tbar"><span>Zähmung: {{ Math.min(wildWins ?? 0, TAME_WINS) }}/{{ TAME_WINS }} Siege</span><i :style="{ width: Math.min(1, (wildWins ?? 0) / TAME_WINS) * 100 + '%' }" /></div>
       <p class="thint">Nach {{ TAME_WINS }} Siegen lässt sich der Koloss zähmen ({{ fmt(TAME_COST.res.erz) }} Erz · {{ fmt(TAME_COST.res.kristall) }} Kristall · {{ fmt(TAME_COST.res.plasma) }} Plasma · ✴ {{ TAME_COST.splitter }} · 🔮 {{ TAME_COST.perlen }}). Kolonien: {{ coloniesUsed }}/{{ slots }} (mehr mit höherem Kolossherz).</p>
       <button v-if="canTame" class="tamebtn" :disabled="taming" @click="tame">🐋 Koloss zähmen</button>

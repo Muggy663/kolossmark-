@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { doc, onSnapshot, type Unsubscribe } from 'firebase/firestore'
-import { db, api, errMsg } from '../firebase'
+import { db, api, errMsg, failMsg } from '../firebase'
 import {
   weekId, weekIndex, weekEndAt, weekTheme, themeOf, rufTarget, rufTier, rufMin, rufClaimable,
   RUF_TIERS, RUF_TIER_NAMES, RUF_CHRONIT, type RufDoc,
@@ -45,7 +45,7 @@ async function claim(w = week.value, list = ready.value) {
     const r = await api.claimRuf({ week: w })
     localClaim.value = { ...localClaim.value, [w]: list[list.length - 1] }
     toast('✨ Sternenruf', `Stufe ${r.data.tiers.join(', ')} abgeholt.`, 'epic', 5000)
-  } catch (e) { error.value = errMsg(e) } finally { busy.value = false }
+  } catch (e) { error.value = failMsg(e) } finally { busy.value = false }
 }
 </script>
 

@@ -10,7 +10,7 @@ import { relicSpeed } from '../shared/relics'
 import { herdSpeedMult } from '../shared/herds'
 import { tractorCargo } from '../shared/economy'
 import { planToField, cometAt, cometPos, fieldValue, harvest } from '../shared/fields'
-import { api, errMsg } from '../firebase'
+import { api, errMsg, failMsg } from '../firebase'
 import { fmt, fmtDur, fmtClock } from '../format'
 import { toast } from '../toast'
 import { sfx } from '../sound'
@@ -52,7 +52,7 @@ async function go() {
     toast('♻ Sammler unterwegs', `${props.field.name} · Ankunft ${plan.value ? fmtClock(plan.value.arriveAt) : ''}`, 'success', 3500)
     for (const k of rows) pick[k] = 0
     emit('launched')
-  } catch (e) { error.value = errMsg(e) } finally { busy.value = false }
+  } catch (e) { error.value = failMsg(e) } finally { busy.value = false }
 }
 </script>
 
