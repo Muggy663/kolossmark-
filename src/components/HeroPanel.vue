@@ -4,15 +4,16 @@ import { computed, ref } from 'vue'
 import { Crosshair, Compass, Package, ShieldPlus, Lock } from 'lucide-vue-next'
 import { api, failMsg } from '../firebase'
 import { toast } from '../toast'
-import { sfx } from '../sound'
 import { fmt, RES_LABEL } from '../format'
 import { RESOURCE_KEYS, type PlayerState } from '../shared/economy'
 import { HEROES, HERO_KEYS, HERO_MAX, HERO_UNLOCK_HERZ, HERO_XP, PERKS, PERK_LEVELS, LOGBOOK, heroLevel, heroProgress, heroSlots, recruitCost, canPay, heroEffect, openPerk, perkText, type HeroKey } from '../shared/heroes'
 import { myHeroes, busyHeroes } from '../heroStore'
+import { useConfirmFx } from '../confirmFx'
 
 const props = defineProps<{ live: PlayerState }>()
 const ICON = { ass: Crosshair, navi: Compass, quarti: Package, schild: ShieldPlus } as const
 const busy = ref('')
+const { fx, fire, on } = useConfirmFx()
 const owned = computed(() => HERO_KEYS.filter((k) => myHeroes.value[k]))
 const slots = computed(() => heroSlots(props.live.buildings.nervenzentrum))
 const cost = computed(() => recruitCost(owned.value.length))
@@ -30,15 +31,16 @@ async function pickPerk(k: HeroKey, tier: number, pick: number) {
     const r = await api.choosePerk({ hero: k, tier, pick })
     const perks = [...(myHeroes.value[k]?.perks ?? [])]; perks[tier] = pick
     myHeroes.value = { ...myHeroes.value, [k]: { ...myHeroes.value[k]!, perks } }
-    sfx('reward'); toast(`✨ ${HEROES[k].name}: ${r.data.perk}`, perkText(PERKS[k][tier][pick]), 'success', 4000)
+    fire('h:' + k, null, `✦ ${r.data.perk}`, 'reward'); toast(`✨ ${HEROES[k].name}: ${r.data.perk}`, perkText(PERKS[k][tier][pick]), 'success', 4000)
   } catch (e) { failMsg(e) } finally { busy.value = '' }
 }
 async function recruit(k: HeroKey) {
   busy.value = k
+  const rc = cost.value
   try {
     await api.recruitHero({ hero: k })
     myHeroes.value = { ...myHeroes.value, [k]: { xp: 0 } }
-    sfx('reward')
+    fire('h:' + k, rc?.res ?? null, `🎖 angeworben${rc ? ` · ✴ −${rc.splitter}` : ''}`, 'reward')
     toast(`🎖 ${HEROES[k].name} fliegt für dich`, `${HEROES[k].role}: ${heroEffect(k, 1)}. Wähle sie beim nächsten Flottenstart aus.`, 'epic', 6000)
   } catch (e) { failMsg(e) } finally { busy.value = '' }
 }
@@ -49,7 +51,8 @@ async function recruit(k: HeroKey) {
     <p class="lead">Kommandanten begleiten eine Flotte und verstärken sie. Auf jedem Einsatz sammeln sie Erfahrung, bis Stufe {{ HERO_MAX }}. Wähle sie im Zielfenster beim Start aus.</p>
     <p class="slots">Plätze: <b>{{ owned.length }} / {{ slots }}</b><template v-if="nextSlotHerz"> · weiterer Platz ab Kolossherz {{ nextSlotHerz }}</template></p>
     <ul class="hlist">
-      <li v-for="k in HERO_KEYS" :key="k" :class="{ own: !!myHeroes[k] }" :style="{ '--hc': HEROES[k].color }">
+      <li v-for="k in HERO_KEYS" :key="k" :class="{ own: !!myHeroes[k], 'fx-on': on('h:' + k) }" :style="{ '--hc': HEROES[k].color }">
+        <span v-if="on('h:' + k)" :key="fx!.id" class="fx-float">{{ fx!.text }}</span>
         <div class="por"><component :is="ICON[k]" :size="22" /><span v-if="myHeroes[k]" class="lv">{{ heroLevel(xp(k)) }}</span></div>
         <div class="body">
           <div class="top"><strong>{{ HEROES[k].name }}</strong><span class="role">{{ HEROES[k].role }}</span></div>

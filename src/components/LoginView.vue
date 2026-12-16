@@ -6,7 +6,7 @@ import {
   signInWithEmailAndPassword, createUserWithEmailAndPassword, signInWithPopup,
   GoogleAuthProvider, sendPasswordResetEmail,
 } from 'firebase/auth'
-import { Mail, Lock, Eye, EyeOff, Building2, Rocket, Users, HeartHandshake } from 'lucide-vue-next'
+import { Mail, Lock, Eye, EyeOff, Building2, Rocket, Users, HeartHandshake, Hammer, Swords, Gem } from 'lucide-vue-next'
 import { auth, errMsg } from '../firebase'
 import { APP_VERSION } from '../version'
 import { webglOk } from '../webgl'
@@ -55,6 +55,9 @@ const FEATURES = [
       <section class="pitch">
         <h1>Deine Stadt auf dem Rücken eines <em>Sternenwals</em>.</h1>
         <p class="sub">Ein ruhiges Strategiespiel im Sternsystem Seraph-7. Bauen, züchten, erkunden: in kurzen Runden, wann immer du Zeit hast.</p>
+        <div class="steps" aria-label="So läuft ein Spiel">
+          <span><Hammer :size="15" /> Bauen</span><i /><span><Gem :size="15" /> Züchten</span><i /><span><Swords :size="15" /> Erobern</span>
+        </div>
         <ul class="feats">
           <li v-for="f in FEATURES" :key="f.title"><span class="fi"><component :is="f.icon" :size="18" /></span><div><b>{{ f.title }}</b><small>{{ f.text }}</small></div></li>
         </ul>
@@ -86,6 +89,7 @@ const FEATURES = [
         </p>
       </form>
     </main>
+    <p class="promise">Kostenlos spielbar · ohne Pay-to-Win · ein Spiel für Zwischendurch</p>
     <footer class="foot">Community-Projekt in Entwicklung · Spielstände können in der Alpha zurückgesetzt werden</footer>
   </div>
 </template>
@@ -128,6 +132,20 @@ const FEATURES = [
 .err { margin: 0; color: #ffb0b0; font-size: 13px; padding: 8px 10px; border-radius: 10px; background: rgba(150,40,40,0.25); border: 1px solid rgba(255,120,100,0.35); }
 .info { margin: 0; color: var(--mint); font-size: 13px; }
 .foot { position: relative; z-index: 2; text-align: center; font-size: 11.5px; color: rgba(200,210,255,0.5); padding: 6px 16px 18px; }
+/* Belebung: Karten steigen nacheinander auf, Formular schwebt leicht, Knopf glänzt */
+.steps { display: flex; align-items: center; gap: 10px; margin: -6px 0 16px; font-size: 13px; font-weight: 600; color: #dfe7ff; }
+.steps span { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 999px; background: rgba(30,40,90,0.55); border: 1px solid rgba(150,180,255,0.25); backdrop-filter: blur(10px); }
+.steps i { width: 22px; height: 1px; background: linear-gradient(90deg, rgba(127,227,255,0.7), rgba(255,155,230,0.7)); }
+.feats li { opacity: 0; animation: rise .7s cubic-bezier(.2,.8,.3,1) forwards; }
+.feats li:nth-child(1) { animation-delay: .15s; } .feats li:nth-child(2) { animation-delay: .27s; } .feats li:nth-child(3) { animation-delay: .39s; } .feats li:nth-child(4) { animation-delay: .51s; }
+.pitch h1, .pitch .sub, .steps { animation: rise .8s cubic-bezier(.2,.8,.3,1) both; } .pitch .sub { animation-delay: .08s; } .steps { animation-delay: .12s; }
+.card { animation: rise .9s .2s cubic-bezier(.2,.8,.3,1) both; box-shadow: 0 24px 70px rgba(0,0,0,0.5), 0 0 60px rgba(130,110,255,0.14); }
+.primary { position: relative; overflow: hidden; }
+.primary::after { content: ''; position: absolute; inset: 0; background: linear-gradient(100deg, transparent 25%, rgba(255,255,255,0.45) 50%, transparent 75%); transform: translateX(-120%); animation: shine 3.6s 1.5s ease-in-out infinite; }
+.promise { position: relative; z-index: 2; margin: 0; padding: 8px 16px 0; text-align: center; font-size: 12px; letter-spacing: 0.4px; color: #bdf4ff; opacity: 0.85; }
+@keyframes rise { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+@keyframes shine { 60%, 100% { transform: translateX(120%); } }
+@media (prefers-reduced-motion: reduce) { .feats li, .pitch h1, .pitch .sub, .steps, .card, .primary::after { animation: none; opacity: 1; } }
 @media (max-width: 900px) {
   .veil { background: linear-gradient(180deg, rgba(4,5,12,0.2) 0%, rgba(4,5,12,0.55) 40%, rgba(4,5,12,0.85) 100%); }
   .brand { padding: 16px 18px 0; }

@@ -4,7 +4,7 @@ import { RESOURCE_KEYS, replicatorQuote, replicatorRate, replicatorMax, type Pla
 import { api, errMsg, failMsg } from '../firebase'
 import { RES_LABEL, fmt } from '../format'
 import { toast } from '../toast'
-import { sfx } from '../sound'
+import { useConfirmFx } from '../confirmFx'
 import { Boxes } from 'lucide-vue-next'
 
 const props = defineProps<{ live: PlayerState }>()
@@ -18,19 +18,22 @@ const got = computed(() => replicatorQuote(lv.value, props.live.genes, from.valu
 const rate = computed(() => replicatorRate(lv.value, props.live.genes))
 const busy = ref(false)
 const error = ref('')
+const { fx, fire, on } = useConfirmFx()
 function all() { amount.value = Math.min(max.value, Math.floor(props.live.res[from.value])) }
 async function run() {
   busy.value = true; error.value = ''
   try {
-    await api.replicate({ from: from.value, to: to.value, amount: amt.value })
-    sfx('build')
+    const spent = amt.value, gain = got.value
+    await api.replicate({ from: from.value, to: to.value, amount: spent })
+    fire('rep', null, `−${fmt(spent)} ${RES_LABEL[from.value]}  +${fmt(gain)} ${RES_LABEL[to.value]}`)
     toast('🧊 Replikator', `${fmt(amt.value)} ${RES_LABEL[from.value]} → ${fmt(got.value)} ${RES_LABEL[to.value]}`, 'success', 3200)
   } catch (e) { error.value = failMsg(e) } finally { busy.value = false }
 }
 </script>
 
 <template>
-  <section class="rep">
+  <section :class="['rep', { 'fx-on': on('rep') }]">
+    <span v-if="on('rep')" :key="fx!.id" class="fx-float">{{ fx!.text }}</span>
     <h4><Boxes :size="15" /> Replikator <span v-if="lv">Stufe {{ lv }} · Kurs {{ Math.round(rate * 100) }} %</span></h4>
     <p v-if="!lv" class="hint">Bau den Replikator (Sternenfahrer-Technik, ab Kolossherz 3, braucht Kristallsieb 5 und Genlabor 2).
       Dann wandelst du Rohstoffe direkt an Bord um – ohne Station, aber mit Verlust.</p>

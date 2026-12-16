@@ -5,6 +5,7 @@ import ColossusView from './ColossusView.vue'
 const Colossus3D = defineAsyncComponent(() => import('./Colossus3D.vue'))
 import { toast } from '../toast'
 import { sfx } from '../sound'
+import { useConfirmFx } from '../confirmFx'
 import { UNITS, UNIT_KEYS, type UnitKey } from '../shared/units'
 import {
   BUILDINGS, BUILDING_KEYS, RESOURCE_KEYS, cost, buildTime, capacity, buildingEffect,
@@ -175,17 +176,20 @@ const prod = computed(() => {
   for (const k of RESOURCE_KEYS) p[k] += col[k] + op[k]
   return p
 })
+// Bestätigungseffekt (Außenposten, Kolonien): wie beim Bauen
+const { fx, fire, on } = useConfirmFx()
 // Außenposten
 const opOf = (beltId: string) => props.live.outposts?.find((o) => o.belt === beltId) ?? null
 const opBlock = (beltId: string) => outpostBuildBlock(props.live.outposts, beltId, props.live.buildings.nervenzentrum, props.belts)
 const opAffordable = (level: number) => { const c = outpostCost(level); return RESOURCE_KEYS.every((k) => props.live.res[k] >= c[k]) }
 async function buildOp(belt: string) {
   error.value = ''; busy.value = true
-  try { await api.buildOutpost({ belt }); sfx('build'); toast('🛰 Außenposten steht', 'Er fördert ab jetzt rund um die Uhr. Zieht dein Koloss durch diesen Gürtel, wirkt der Gürtelbonus stärker.', 'success', 5000) } catch (e) { error.value = failMsg(e) } finally { busy.value = false }
+  try { await api.buildOutpost({ belt }); fire('o:' + belt, outpostCost(1), '🛰 gebaut'); toast('🛰 Außenposten steht', 'Er fördert ab jetzt rund um die Uhr. Zieht dein Koloss durch diesen Gürtel, wirkt der Gürtelbonus stärker.', 'success', 5000) } catch (e) { error.value = failMsg(e) } finally { busy.value = false }
 }
 async function upOp(belt: string) {
   error.value = ''; busy.value = true
-  try { await api.upgradeOutpost({ belt }); sfx('build') } catch (e) { error.value = failMsg(e) } finally { busy.value = false }
+  const oc = outpostCost((opOf(belt)?.level ?? 0) + 1), nl = (opOf(belt)?.level ?? 0) + 1
+  try { await api.upgradeOutpost({ belt }); fire('o:' + belt, oc, `⬆ Stufe ${nl}`) } catch (e) { error.value = failMsg(e) } finally { busy.value = false }
 }
 const cap = computed(() => capacity(props.live.buildings.lager))
 const overloaded = computed(() => isOverloaded(props.live))
@@ -243,12 +247,14 @@ async function buySlot() {
 }
 async function upModule(id: string, module: ColonyModuleKey) {
   error.value = ''; busy.value = true
-  try { await api.upgradeColonyModule({ id, module }); sfx('build') } catch (e) { error.value = failMsg(e) } finally { busy.value = false }
+  const mc = colonyModuleCost((props.live.colonies?.find((x) => x.id === id)?.modules?.[module] ?? 0) + 1)
+  try { await api.upgradeColonyModule({ id, module }); fire('c:' + id, mc, '⬆ Gebäude ausgebaut') } catch (e) { error.value = failMsg(e) } finally { busy.value = false }
 }
 const modAffordable = (n: number) => { const c = colonyModuleCost(n); return RESOURCE_KEYS.every((k) => props.live.res[k] >= c[k]) }
 async function upColony(id: string) {
   error.value = ''; busy.value = true
-  try { await api.upgradeColony({ id }); sfx('build') } catch (e) { error.value = failMsg(e) } finally { busy.value = false }
+  const cl = props.live.colonies?.find((x) => x.id === id), uc = colonyUpgradeCost((cl?.level ?? 0) + 1)
+  try { await api.upgradeColony({ id }); fire('c:' + id, uc, `⬆ Stufe ${(cl?.level ?? 0) + 1}`) } catch (e) { error.value = failMsg(e) } finally { busy.value = false }
 }
 const nearPlanets = computed(() => planetsNear(props.colossus, props.now))
 const qAffordable = (b: BuildingKey) => { const c = queuedCost(props.live, b).cost; return RESOURCE_KEYS.every((k) => props.live.res[k] >= c[k]) }
@@ -505,7 +511,8 @@ watch(() => UNIT_KEYS.map(unitCount), (now, old) => {
         und liefern rund um die Uhr Rohstoffe. Erste Kolonie ab Kolossherz {{ COLONY_FIRST_HERZ }}, weitere ab 11, 14 und 18.
       </p>
       <ul v-else class="clist">
-        <li v-for="c in live.colonies" :key="c.id">
+        <li v-for="c in live.colonies" :key="c.id" :class="{ 'fx-on': on('c:' + c.id) }">
+          <span v-if="on('c:' + c.id)" :key="fx!.id" class="fx-float">{{ fx!.text }}</span>
           <div class="head"><strong class="bname"><span class="bico">🐋</span>{{ c.name }}</strong><span class="lvl">Stufe {{ c.level }}<small> / {{ Math.min(COLONY_MAX_LEVEL, live.buildings.nervenzentrum + 2) }}</small></span></div>
           <p class="effect"><span class="now">+{{ fmt(colonyOutput(c).erz) }} Erz · +{{ fmt(colonyOutput(c).kristall) }} Kristall · +{{ fmt(colonyOutput(c).plasma) }} Plasma /h</span></p>
           <p class="colhint">{{ c.level >= COLONY_LAUNCH_LEVEL ? '🚀 Brutbucht offen: Angriffe und Spionage können hier starten (Zielfenster → Start von).' : `🚀 Ab Kolonie-Stufe ${COLONY_LAUNCH_LEVEL} können Flotten von hier starten.` }}</p>
@@ -534,7 +541,8 @@ watch(() => UNIT_KEYS.map(unitCount), (now, old) => {
       <h4 class="colh">🛰 Außenposten <span>{{ live.outposts?.length ?? 0 }}/{{ outpostSlots(live.buildings.nervenzentrum) }}</span></h4>
       <p class="colhint">Ein Außenposten fördert rund um die Uhr den Rohstoff seines Gürtels. Zieht dein Koloss durch diesen Gürtel, steigt der Gürtelbonus dort von ×{{ BELT_BONUS }} auf ×{{ OUTPOST_BELT_BONUS }}. Plätze ab Kolossherz {{ OUTPOST_FIRST_HERZ }}, 9 und 12.</p>
       <ul class="clist oplist">
-        <li v-for="b in belts" :key="b.id" :data-op="b.id" :class="['op', b.resource, { own: !!opOf(b.id) }]">
+        <li v-for="b in belts" :key="b.id" :data-op="b.id" :class="['op', b.resource, { own: !!opOf(b.id), 'fx-on': on('o:' + b.id) }]">
+          <span v-if="on('o:' + b.id)" :key="fx!.id" class="fx-float">{{ fx!.text }}</span>
           <div class="head">
             <strong class="bname"><span class="bico"><Satellite :size="14" /></span>{{ b.name }}</strong>
             <span v-if="opOf(b.id)" class="lvl">Stufe {{ opOf(b.id)!.level }}<small> / {{ outpostCap(live.buildings.nervenzentrum) }}</small></span>

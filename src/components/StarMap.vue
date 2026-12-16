@@ -22,7 +22,8 @@ import { SWARM_COLOSSUS, SWARM_ID } from '../shared/swarm'
 import { PLANET_RANGE, traitOf } from '../shared/planets'
 import { isShielded, isCloaked, isNewbie } from '../shared/protection'
 import { wildLevel } from '../shared/colonies'
-import { Crosshair, Telescope, CloudLightning } from 'lucide-vue-next'
+import { wildVisible, wildUnlocked, wildAbove, wildNextLevel, WILD_TANK_H } from '../shared/wild'
+import { Crosshair, Telescope, CloudLightning, Target } from 'lucide-vue-next'
 import type { Fleet } from '../shared/types'
 
 const props = defineProps<{
@@ -37,6 +38,9 @@ const props = defineProps<{
   bosses?: Partial<Record<BossId, BossState>>
   /** Eigene Außenposten (fester Platz auf dem Gürtel). */
   outposts?: { belt: string; level: number }[]
+  /** Höchste besiegte Wal-Stufe (steuert, welche Wale sichtbar und angreifbar sind) und wann welcher Wal zuletzt überfallen wurde. */
+  wildMax?: number
+  wildRaid?: Record<string, number>
 }>()
 const emit = defineEmits<{ select: [c: Colossus | null]; gate: [] }>()
 const isAlly = (c: Colossus) => !!props.myHerdId && c.herdId === props.myHerdId && c.id !== props.myId
@@ -44,7 +48,31 @@ const isAlly = (c: Colossus) => !!props.myHerdId && c.herdId === props.myHerdId 
 const sys = generateSystem(WORLD_SEED)
 /** Piratenschwarm aktiv? (wird im Zeichenlauf nachgeführt) */
 const swarmActive = ref(false)
-const allColossi = computed(() => [...sys.colossi, ...SERAPH_BOSS_COLOSSI, ...(swarmActive.value ? [SWARM_COLOSSUS] : []), ...props.players])
+// ───── Wal-Kette und Jagd-Filter ─────
+const wildIds = new Set(sys.colossi.map((c) => c.id))
+type Hunt = 'auto' | 'all' | number
+const loadHunt = (): Hunt => { const v = localStorage.getItem('km-hunt'); if (!v || v === 'auto') return 'auto'; if (v === 'all') return 'all'; const n = Number(v); return n >= 1 && n <= 20 ? n : 'auto' }
+const hunt = ref<Hunt>(loadHunt())
+const huntOpen = ref(false)
+function setHunt(h: Hunt) { hunt.value = h; localStorage.setItem('km-hunt', String(h)); huntOpen.value = false }
+const wLevelOf = (c: Colossus) => wildLevel(c)
+/** Höchste Stufe in Seraph-7: höhere Siege (Vorrh-12) zählen für diese Karte nicht, sonst wäre sie leer. */
+const seraphTop = Math.max(...sys.colossi.map((c) => wildLevel(c)))
+const seraphMax = computed(() => props.wildMax == null ? null : Math.min(props.wildMax, seraphTop))
+/** Wal, den der Spieler noch nicht angreifen darf (nur als gedimmtes Ziel sichtbar). */
+const isLockedWild = (c: Colossus) => seraphMax.value != null && wildIds.has(c.id) && !props.tamed?.[c.id] && !wildUnlocked(wLevelOf(c), seraphMax.value)
+const huntShows = (c: Colossus) => {
+  if (seraphMax.value == null || props.tamed?.[c.id]) return true
+  const lv = wLevelOf(c), m = seraphMax.value
+  if (!wildVisible(lv, m)) return false
+  if (hunt.value === 'all') return true
+  if (typeof hunt.value === 'number') return lv === hunt.value
+  return lv >= Math.max(1, m - 1)
+}
+/** Stufen, die es im System gibt und die schon angreifbar sind. */
+const huntLevels = computed(() => [...new Set(sys.colossi.map(wLevelOf))].filter((l) => seraphMax.value != null && (l <= seraphMax.value || l === wildAbove(seraphMax.value))).sort((a, b) => a - b))
+const huntLabel = computed(() => hunt.value === 'auto' ? 'Automatisch' : hunt.value === 'all' ? 'Alle freigeschalteten' : `Stufe ${hunt.value}`)
+const allColossi = computed(() => [...sys.colossi.filter(huntShows), ...SERAPH_BOSS_COLOSSI, ...(swarmActive.value ? [SWARM_COLOSSUS] : []), ...props.players])
 const bossOf = (id: string) => props.bosses?.[id as BossId] ?? (id === 'urkoloss' ? props.boss : null) ?? null
 const meRef = computed(() => props.players.find((c) => c.id === props.myId) ?? sys.colossi[0])
 
@@ -184,6 +212,43 @@ function flushLabels() {
     l.draw(); placed.push(l)
   }
   pendingLabels.length = 0
+}
+/** Nächster Wal der Zielstufe (bei „Automatisch“ die nächste freizuschaltende Stufe, sonst die gewählte). */
+function huntTarget(): Colossus | null {
+  if (seraphMax.value == null) return null
+  let lv = typeof hunt.value === 'number' ? hunt.value : wildNextLevel(seraphMax.value)
+  const me = colossusPos(meRef.value, simTime)
+  for (; lv >= 1; lv--) {
+    let best: Colossus | null = null, bd = Infinity
+    for (const c of sys.colossi) {
+      if (wLevelOf(c) !== lv || props.tamed?.[c.id] || !huntShows(c)) continue
+      const p = colossusPos(c, simTime), d = Math.hypot(p.x - me.x, p.y - me.y)
+      if (d < bd) { bd = d; best = c }
+    }
+    if (best || typeof hunt.value === 'number') return best
+  }
+  return null
+}
+/** Jagdkompass: gestrichelte Linie, Pfeil und Ring zum nächsten Ziel. */
+function drawHuntCompass(ctx: CanvasRenderingContext2D, w: number, h: number) {
+  const t = huntTarget()
+  if (!t || t.id === props.myId) return
+  const a = toScreen(colossusPos(meRef.value, simTime), w, h), b = toScreen(colossusPos(t, simTime), w, h)
+  const pulse = 0.5 + 0.5 * Math.sin(performance.now() / 500), dist = Math.hypot(b.x - a.x, b.y - a.y)
+  if (dist < 8) return
+  ctx.save()
+  ctx.strokeStyle = `rgba(150,255,190,${0.25 + 0.2 * pulse})`; ctx.lineWidth = 1.2; ctx.setLineDash([3, 8])
+  ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke(); ctx.setLineDash([])
+  const ang = Math.atan2(b.y - a.y, b.x - a.x), d = Math.min(64, dist * 0.45)
+  ctx.translate(a.x + Math.cos(ang) * d, a.y + Math.sin(ang) * d); ctx.rotate(ang)
+  ctx.fillStyle = `rgba(150,255,190,${0.65 + 0.3 * pulse})`; ctx.shadowColor = '#8dffc0'; ctx.shadowBlur = 8
+  ctx.beginPath(); ctx.moveTo(9, 0); ctx.lineTo(-5, -6); ctx.lineTo(-2, 0); ctx.lineTo(-5, 6); ctx.closePath(); ctx.fill()
+  ctx.restore()
+  ctx.save(); ctx.strokeStyle = 'rgba(150,255,190,0.85)'; ctx.lineWidth = 2; ctx.shadowColor = '#8dffc0'; ctx.shadowBlur = 10
+  ctx.beginPath(); ctx.arc(b.x, b.y, 24 + 4 * pulse, 0, Math.PI * 2); ctx.stroke()
+  ctx.shadowBlur = 0; ctx.fillStyle = '#8dffc0'; ctx.font = '600 10.5px Inter, system-ui'; ctx.textAlign = 'center'
+  ctx.fillText(`Jagdziel · Stufe ${wLevelOf(t)}`, b.x, b.y - 32)
+  ctx.restore()
 }
 function drawColossus(ctx: CanvasRenderingContext2D, c: Colossus, t: number, w: number, h: number) {
   const p = colossusPos(c, t)
@@ -348,6 +413,19 @@ function drawColossus(ctx: CanvasRenderingContext2D, c: Colossus, t: number, w: 
     ctx.restore()
   }
   if (isCloaked(c)) drawFog(ctx, colossusPos(c, t), w, h, c.size)
+  // Wale: Beute-Tank als kleiner Balken, gesperrte mit Schloss
+  if (seraphMax.value != null && wildIds.has(c.id) && !props.tamed?.[c.id]) {
+    if (isLockedWild(c)) {
+      const lx = s.x, ly = s.y - L * 1.5 - 4
+      ctx.save(); ctx.globalAlpha = 0.9; ctx.strokeStyle = '#c9d4ff'; ctx.lineWidth = 1.6; ctx.fillStyle = '#c9d4ff'
+      ctx.beginPath(); ctx.arc(lx, ly - 4, 3.6, Math.PI, 0); ctx.stroke(); ctx.fillRect(lx - 5, ly - 4, 10, 8)
+      ctx.restore()
+    } else if (cam.zoom > 0.45 || isSel) {
+      const fill = Math.max(0, Math.min(1, (t - (props.wildRaid?.[c.id] ?? 0)) / (WILD_TANK_H * HOUR))), bw = 30, bx = s.x - bw / 2, by = s.y + L * 0.6 + 7
+      ctx.fillStyle = 'rgba(8,12,30,0.78)'; ctx.fillRect(bx - 1, by - 1, bw + 2, 6)
+      ctx.fillStyle = fill >= 0.75 ? '#7dffb0' : fill >= 0.35 ? '#ffd76a' : '#ff8a6a'; ctx.fillRect(bx, by, bw * fill, 4)
+    }
+  }
   if (cam.zoom > 0.45 || isMe || isSel) queueLabel(isMe ? 100 : isSel ? 90 : isBoss || c.id === SWARM_ID ? 70 : ally ? 60 : c.owner ? 50 : props.tamed?.[c.id] ? 40 : 10, () => {
     ctx.fillStyle = isMe ? '#ffd76a' : ally ? '#7dffb0' : wild ? 'rgba(180,190,210,0.5)' : 'rgba(220,230,255,0.85)'
     ctx.font = '11px Inter, system-ui'
@@ -841,7 +919,8 @@ function frame(now: number) {
   drawGate(ctx, now, w, h)
   drawFields(ctx, now, w, h)
   swarmActive.value = eventAt(simTime)?.key === 'piratenschwarm'
-  for (const c of allColossi.value) drawColossus(ctx, c, simTime, w, h)
+  for (const c of allColossi.value) { const dim = isLockedWild(c); if (dim) ctx.globalAlpha = 0.38; drawColossus(ctx, c, simTime, w, h); if (dim) ctx.globalAlpha = 1 }
+  drawHuntCompass(ctx, w, h)
   flushLabels()
   if (threeOn) map3d.value!.render({ w, h, camX: cam.x, camY: cam.y, zoom: cam.zoom, tilt: TILT, planets: framePlanets, bodies: frameBodies })
 
@@ -1071,6 +1150,15 @@ const fmtTime = (t: number) => new Date(t).toLocaleString('de-DE', { weekday: 's
       </template>
       <p v-else>Das ist dein Sternenkoloss.</p>
     </div>
+    <button v-if="seraphMax != null" :class="['huntbtn', { on: huntOpen }]" :title="'Jagd: ' + huntLabel" @click="huntOpen = !huntOpen"><Target :size="17" /></button>
+    <div v-if="huntOpen && seraphMax != null" class="hud huntmenu">
+      <h4>Jagd</h4>
+      <button :class="{ on: hunt === 'auto' }" @click="setHunt('auto')">Automatisch</button>
+      <button :class="{ on: hunt === 'all' }" @click="setHunt('all')">Alle freigeschalteten</button>
+      <div class="hl">Nur diese Stufe:</div>
+      <div class="lvs"><button v-for="n in huntLevels" :key="n" :class="{ on: hunt === n }" @click="setHunt(n)">{{ n }}</button></div>
+      <p class="hn">Nächstes Ziel: Stufe {{ wildNextLevel(wildMax ?? 0) }}<template v-if="wildNextLevel(wildMax ?? 0) > seraphTop"> (in Vorrh-12)</template>. Höhere Wale erscheinen, sobald du sie freischaltest.</p>
+    </div>
     <button class="gps" title="Zu meinem Koloss" @click="focusMe"><Crosshair :size="22" /></button>
     <button class="mapmode" :title="map3dOn ? 'Karte in 2D (spart Akku)' : 'Karte in 3D'" @click="toggleMap3d">{{ map3dOn ? '2D' : '3D' }}</button>
     <div class="hud hint">Ziehen = verschieben · Mausrad/Zwei Finger = zoomen · Klick auf Koloss = Route &amp; Abfangkurs</div>
@@ -1081,6 +1169,16 @@ const fmtTime = (t: number) => new Date(t).toLocaleString('de-DE', { weekday: 's
 .wrap { position: fixed; inset: 0; background: #04050c; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
 .wrap :deep(input), .wrap :deep(textarea) { -webkit-user-select: text; user-select: text; }
 canvas { width: 100%; height: 100%; display: block; touch-action: none; cursor: grab; }
+.huntbtn { position: absolute; right: 118px; bottom: 18px; z-index: 3; width: 40px; height: 36px; border-radius: 12px; display: grid; place-items: center; background: rgba(8,12,30,0.75) !important; border-color: rgba(125,255,176,0.5) !important; color: #8dffc0 !important; }
+.huntbtn.on { box-shadow: 0 0 14px rgba(125,255,176,0.4); }
+.huntmenu { position: absolute; right: 118px; bottom: 62px; z-index: 5; width: 230px; display: grid; gap: 5px; padding: 10px; border-radius: 16px; font-size: 12px; }
+.huntmenu h4 { margin: 0 0 2px; font-family: var(--display); color: #8dffc0; }
+.huntmenu button { padding: 6px 8px; border-radius: 10px; text-align: left; }
+.huntmenu button.on { border-color: #8dffc0; color: #8dffc0; box-shadow: 0 0 10px rgba(125,255,176,0.25); }
+.huntmenu .hl { color: var(--muted); font-size: 11px; margin-top: 2px; }
+.huntmenu .lvs { display: flex; flex-wrap: wrap; gap: 4px; }
+.huntmenu .lvs button { width: 32px; text-align: center; padding: 6px 0; }
+.huntmenu .hn { margin: 2px 0 0; font-size: 11px; color: var(--muted); }
 .mapmode { position: absolute; right: 70px; bottom: 18px; z-index: 3; width: 40px; height: 36px; border-radius: 12px; font-weight: 700; font-size: 12px; background: rgba(8,12,30,0.75) !important; border-color: rgba(170,200,255,0.45) !important; }
 .hud { position: absolute; color: var(--text); font: 13px var(--font);
   background: linear-gradient(160deg, rgba(20,26,60,0.62), rgba(8,11,28,0.72));
@@ -1116,7 +1214,8 @@ canvas { width: 100%; height: 100%; display: block; touch-action: none; cursor: 
 .hint { bottom: 12px; right: 124px; opacity: 0.65; font-size: 11.5px; }
 @media (max-width: 1699px) { .hint { display: none; } }
 .wrap.offmap > canvas, .wrap.offmap .gps, .wrap.offmap .mapmode, .wrap.offmap .hint, .wrap.offmap .preview, .wrap.offmap .prev { display: none !important; }
-@media (max-width: 760px), (max-height: 520px) { .wrap.picking .gps, .wrap.picking .mapmode { display: none; } }
+@media (max-width: 760px), (max-height: 520px) { .wrap.picking .gps, .wrap.picking .mapmode, .wrap.picking .huntbtn, .wrap.picking .huntmenu { display: none; } }
+.wrap.offmap .huntbtn, .wrap.offmap .huntmenu { display: none !important; }
 .gps { position: absolute; right: 14px; bottom: 12px; width: 48px; height: 48px; border-radius: 50%; display: grid; place-items: center; z-index: 3;
   color: #fff !important; border: 1px solid rgba(160,200,255,0.6) !important;
   background: radial-gradient(circle at 35% 30%, rgba(120,170,255,0.9), rgba(60,40,180,0.85)) !important;
@@ -1146,6 +1245,8 @@ select { background: rgba(22,30,70,0.7); color: var(--text); border: 1px solid r
   .preview { top: 104px; white-space: normal; width: 80%; font-size: 12px; }
   .gps { bottom: auto; top: 56px; right: 8px; width: 40px; height: 40px; }
   .mapmode { bottom: auto; top: 102px; right: 8px; width: 40px; height: 32px; font-size: 11px; }
+  .huntbtn { bottom: auto; top: 140px; right: 8px; width: 40px; height: 32px; }
+  .huntmenu { bottom: auto; top: 140px; right: 56px; width: 210px; }
 }
 /* ───────── Handy quer: Panels links/rechts statt übereinander ───────── */
 @media (max-height: 520px) {
@@ -1155,6 +1256,8 @@ select { background: rgba(22,30,70,0.7); color: var(--text); border: 1px solid r
   .panel { top: 46px; right: 6px; left: auto; width: 44vw; max-height: calc(100vh - 54px); }
   .gps { top: auto; bottom: 6px; right: 6px; width: 44px; height: 44px; }
   .mapmode { top: auto; bottom: 10px; right: 58px; width: 38px; height: 34px; }
+  .huntbtn { bottom: 10px; right: 100px; width: 38px; height: 34px; }
+  .huntmenu { bottom: 52px; right: 100px; width: 200px; }
   .preview { top: 46px; }
 }
 </style>

@@ -13,6 +13,7 @@ import { fmtClock, fmtDur } from '../format'
 import type { Colossus } from '../shared/world'
 import type { PlayerState } from '../shared/economy'
 import { fmt } from '../format'
+import { useConfirmFx } from '../confirmFx'
 import HerdChat from './HerdChat.vue'
 import type { HerdRaid } from '../shared/raids'
 import { webglOk } from '../webgl'
@@ -124,6 +125,18 @@ const show3d = ref(webglOk())
 const donate = reactive({ erz: 0, kristall: 0, plasma: 0 })
 const RES_NAME = { erz: 'Erz', kristall: 'Kristall', plasma: 'Plasma' } as const
 const lv = (k: HerdProjectKey) => props.herd?.projects?.[k] ?? 0
+// Bestätigungseffekt für Projekte und Mutterschiff (Kosten kommen aus dem Herdenschatz)
+const { fx, fire, on } = useConfirmFx()
+async function buyProject(k: HerdProjectKey) {
+  const c = herdProjectCost(k, lv(k)), next = lv(k) + 1
+  await run(() => api.buyHerdProject({ project: k }), `${HERD_PROJECTS[k].name} ausgebaut!`)
+  if (!error.value) fire('p:' + k, c, `⬆ Stufe ${next}`)
+}
+async function buyMother() {
+  const c = motherNext.value, first = !motherLv.value, next = motherLv.value + 1
+  await run(() => api.buildMothership(), first ? 'Das Mutterschiff erwacht!' : 'Mutterschiff ausgebaut!')
+  if (!error.value) fire('mother', c, first ? '🛸 erwacht' : `⬆ Stufe ${next}`)
+}
 const affordable = (k: HerdProjectKey) => {
   const c = herdProjectCost(k, lv(k))
   return RESOURCE_KEYS.every((r) => treasury.value[r] >= c[r])
@@ -230,7 +243,8 @@ function doGrant() {
       </form>
 
       <h4>🛸 Herden-Mutterschiff</h4>
-      <div class="mother">
+      <div :class="['mother', { 'fx-on': on('mother') }]">
+        <span v-if="on('mother')" :key="fx!.id" class="fx-float">{{ fx!.text }}</span>
         <Mothership3D v-if="motherLv && show3d" :level="motherLv" @failed="show3d = false" />
         <div v-else-if="motherLv" class="m2d"><span>🛸</span></div>
         <p class="d">{{ motherLv ? `Stufe ${motherLv}/${MOTHER_MAX}` : 'Noch nicht gebaut.' }} Das Mutterschiff produziert Rohstoffe direkt in den Herdenschatz
@@ -240,7 +254,7 @@ function doGrant() {
           <div class="pcost">
             <span v-for="r in RESOURCE_KEYS" :key="r" :class="{ miss: treasury[r] < motherNext[r] }">{{ fmt(motherNext[r]) }} {{ RES_NAME[r] }}</span>
           </div>
-          <button v-if="canManage" :disabled="busy || !motherAffordable" @click="run(() => api.buildMothership(), motherLv ? 'Mutterschiff ausgebaut!' : 'Das Mutterschiff erwacht!')">{{ motherLv ? `Auf Stufe ${motherLv + 1} ausbauen` : 'Mutterschiff bauen' }}</button>
+          <button v-if="canManage" :disabled="busy || !motherAffordable" @click="buyMother">{{ motherLv ? `Auf Stufe ${motherLv + 1} ausbauen` : 'Mutterschiff bauen' }}</button>
           <p v-else class="d">Anführer und Offiziere bauen es aus dem Herdenschatz. Spenden helfen!</p>
         </template>
       </div>
@@ -248,7 +262,8 @@ function doGrant() {
       <h4>Herdenprojekte</h4>
       <p class="d">Projekte wirken für alle Mitglieder. Anführer und Offiziere bauen sie mit dem Herdenschatz aus.</p>
       <ul class="plist">
-        <li v-for="k in HERD_PROJECT_KEYS" :key="k" :class="{ done: lv(k) >= HERD_PROJECT_MAX }">
+        <li v-for="k in HERD_PROJECT_KEYS" :key="k" :class="{ done: lv(k) >= HERD_PROJECT_MAX, 'fx-on': on('p:' + k) }">
+          <span v-if="on('p:' + k)" :key="fx!.id" class="fx-float">{{ fx!.text }}</span>
           <div class="head"><strong>{{ HERD_PROJECTS[k].name }}</strong><span class="plv">Stufe {{ lv(k) }}/{{ HERD_PROJECT_MAX }}</span></div>
           <p class="d">{{ HERD_PROJECTS[k].desc }}</p>
           <div class="peff">Jetzt: {{ lv(k) ? HERD_PROJECTS[k].effect(lv(k)) : 'noch ohne Wirkung' }}<template v-if="lv(k) < HERD_PROJECT_MAX"> ➜ {{ HERD_PROJECTS[k].effect(lv(k) + 1) }}</template></div>
@@ -256,8 +271,7 @@ function doGrant() {
             <div class="pcost">
               <span v-for="r in RESOURCE_KEYS" :key="r" :class="{ miss: treasury[r] < herdProjectCost(k, lv(k))[r] }">{{ fmt(herdProjectCost(k, lv(k))[r]) }} {{ RES_NAME[r] }}</span>
             </div>
-            <button v-if="canManage" :disabled="busy || !affordable(k)"
-              @click="run(() => api.buyHerdProject({ project: k }), `${HERD_PROJECTS[k].name} ausgebaut!`)">Ausbauen</button>
+            <button v-if="canManage" :disabled="busy || !affordable(k)" @click="buyProject(k)">Ausbauen</button>
           </template>
         </li>
       </ul>

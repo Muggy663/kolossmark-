@@ -7,11 +7,13 @@ import QueueActions from './QueueActions.vue'
 import TipBox from './TipBox.vue'
 import { api, errMsg, failMsg } from '../firebase'
 import { RES_LABEL, fmt, fmtDur, lackOf } from '../format'
+import { useConfirmFx } from '../confirmFx'
 
 const props = defineProps<{ live: PlayerState; now: number }>()
 const busy = ref(false)
 const error = ref('')
 const lab = computed(() => props.live.buildings.genlabor)
+const { fx, fire, on } = useConfirmFx()
 
 function canAfford(g: GeneKey) {
   const c = geneCost(g, props.live.genes[g] + 1)
@@ -19,7 +21,8 @@ function canAfford(g: GeneKey) {
 }
 async function go(g: GeneKey) {
   busy.value = true; error.value = ''
-  try { await api.research({ gene: g }) } catch (e) { error.value = failMsg(e) } finally { busy.value = false }
+  const c = geneCost(g, props.live.genes[g] + 1)
+  try { await api.research({ gene: g }); fire('g:' + g, c, '🧬 Forschung läuft') } catch (e) { error.value = failMsg(e) } finally { busy.value = false }
 }
 const branch = ref<BranchKey>((localStorage.getItem('km-branch') as BranchKey) || 'bergbau')
 watch(branch, (b) => localStorage.setItem('km-branch', b))
@@ -73,7 +76,8 @@ const progress = computed(() => {
     <p class="blead">{{ BRANCHES.find((b) => b.key === branch)?.desc }} Gene weiter unten im Zweig brauchen eine Vorstufe.</p>
     <ul class="glist tree">
       <li v-for="(g, gi) in BRANCHES.find((b) => b.key === branch)!.genes" :key="g"
-        :class="{ active: live.research?.gene === g || live.research2?.gene === g, locked: !geneUnlocked(g, live.genes), child: !!GENES[g].requires, root: gi === 0 }">
+        :class="{ active: live.research?.gene === g || live.research2?.gene === g, locked: !geneUnlocked(g, live.genes), child: !!GENES[g].requires, root: gi === 0, 'fx-on': on('g:' + g) }">
+        <span v-if="on('g:' + g)" :key="fx!.id" class="fx-float">{{ fx!.text }}</span>
         <p v-if="GENES[g].requires" :class="['reqline', { ok: geneUnlocked(g, live.genes) }]">
           {{ geneUnlocked(g, live.genes) ? '✓' : '🔒' }} benötigt {{ GENES[GENES[g].requires!.gene].name }} Stufe {{ GENES[g].requires!.level }}
         </p>

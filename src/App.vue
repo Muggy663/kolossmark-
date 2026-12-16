@@ -42,6 +42,7 @@ import TickerBar from './components/TickerBar.vue'
 import { isExpert, expertFlag, setExpert } from './onboarding'
 import type { HerdRaid } from './shared/raids'
 import LoginView from './components/LoginView.vue'
+import LoadingScreen from './components/LoadingScreen.vue'
 import JoinView from './components/JoinView.vue'
 import BasePanel from './components/BasePanel.vue'
 import AttackPanel from './components/AttackPanel.vue'
@@ -60,11 +61,13 @@ import { myHeroes, busyHeroes } from './heroStore'
 import type { HeroKey, Heroes } from './shared/heroes'
 import type { BuildingKey } from './shared/economy'
 import { soldReady, type TowerState } from './shared/tower'
+import { wildMaxOf } from './shared/wild'
 
 type PlayerDoc = PlayerState & {
   swarm?: SwarmProgress
   tower?: TowerState
   wildWins?: Record<string, number>
+  wildHits?: Record<string, { at: number; n: number }>
   name: string; colossusId: string; protectedUntil?: number; herdId?: string | null
   session?: { id: string; at: number; device: string } | null
   quests?: string[]
@@ -116,6 +119,16 @@ function onSelect(c: Colossus | null) {
   else if (!c && baseBeforeSelect !== null) { showBase.value = baseBeforeSelect; baseBeforeSelect = null }
 }
 const loadError = ref('')
+// Ladebildschirm: mindestens kurz sichtbar (kein Aufblitzen), bleibt bis Anmeldung, Spielstand und 3D-Modelle da sind
+const assetsReady = ref(false)
+const minShown = ref(false)
+setTimeout(() => { minShown.value = true }, 1400)
+const bootDone = ref(false)
+watch([authReady, assetsReady, minShown, user, playerLoaded, loadError], () => {
+  if (authReady.value && assetsReady.value && minShown.value && (!user.value || playerLoaded.value || !!loadError.value)) bootDone.value = true
+}, { immediate: true })
+const showLoading = computed(() => !bootDone.value || (!!user.value && !playerLoaded.value && !loadError.value))
+const bootStage = computed<0 | 1 | 2>(() => !authReady.value ? 0 : user.value && !playerLoaded.value ? 1 : 2)
 const syncError = ref('')
 const now = ref(gameNow())
 const community = ref(false)
@@ -173,6 +186,9 @@ function ackAlpha(withTutorial = false) {
 }
 const bossRaw = ref<Partial<Record<BossId, BossState>>>({})
 const tamed = ref<Record<string, { tamedBy: string; tamedName: string }>>({})
+/** Wann ein wilder Wal zuletzt überfallen wurde (für den Beute-Tank) und wie weit der Spieler in der Wal-Kette ist. */
+const wildRaid = ref<Record<string, number>>({})
+const wildMax = computed(() => wildMaxOf(player.value?.wildWins))
 // Alle Urkolosse mit automatischem Wiedererwachen
 const bosses = computed(() => Object.fromEntries(BOSS_IDS.map((id) => [id, effectiveBoss(bossRaw.value[id], now.value, id)])) as Record<BossId, BossState>)
 const boss = computed(() => bosses.value.urkoloss)
@@ -182,6 +198,7 @@ const claimed = ref(false)
 async function claim() {
   try {
     const r = await api.claimSession({ device: DEVICE })
+    claimedAt.value = now.value
     claimed.value = true
     const b = r.data.bonus
     const w = r.data.welcome
@@ -198,8 +215,12 @@ async function claim() {
     sessionLost.value = false
   } catch (e) { syncError.value = errMsg(e) }
 }
+// Beim Neustart zeigt der Spielstand kurz noch die Sitzung vom letzten Start. Ohne diese Schonfrist blitzte die Sperre „anderes Gerät“ eine Sekunde auf.
+const claimedAt = ref(0)
+const sessionSeen = ref(false)
+watch(() => player.value?.session?.id, (id) => { if (id === SESSION_ID) sessionSeen.value = true }, { immediate: true })
 const otherDevice = computed(() => sessionLost.value ||
-  (claimed.value && !!player.value?.session && player.value.session.id !== SESSION_ID))
+  (claimed.value && !!player.value?.session && player.value.session.id !== SESSION_ID && (sessionSeen.value || now.value - claimedAt.value > 8000)))
 
 let unsubs: Unsubscribe[] = []
 let claiming = false
@@ -263,8 +284,9 @@ function subscribe(u: User) {
   // Gezähmte Kolosse (Kolonien) aller Spieler
   unsubs.push(onSnapshot(collection(db, 'world', WORLD_ID, 'wild'), (s) => {
     const m: Record<string, { tamedBy: string; tamedName: string }> = {}
-    for (const d of s.docs) { const x = d.data() as { tamedBy?: string; tamedName?: string }; if (x.tamedBy) m[d.id] = { tamedBy: x.tamedBy, tamedName: x.tamedName ?? '?' } }
-    tamed.value = m
+    const raids: Record<string, number> = {}
+    for (const d of s.docs) { const x = d.data() as { tamedBy?: string; tamedName?: string; lastRaidAt?: number }; if (x.tamedBy) m[d.id] = { tamedBy: x.tamedBy, tamedName: x.tamedName ?? '?' }; if (x.lastRaidAt) raids[d.id] = x.lastRaidAt }
+    tamed.value = m; wildRaid.value = raids
   }, () => {}))
   // Trümmerfelder und Kometen-Reste
   unsubs.push(onSnapshot(collection(db, 'world', WORLD_ID, 'fields'), (s) => { fields.value = s.docs.map((d) => ({ ...(d.data() as Omit<MapField, 'id'>), id: d.id })) }, () => {}))
@@ -399,12 +421,11 @@ onBeforeUnmount(() => { stopAuth(); stopListeners(); unsubHerd(); unsubRaids(); 
 </script>
 
 <template>
-  <div v-if="!authReady" class="screen"><p class="loading">Verbinde mit Seraph-7 …</p></div>
+  <LoadingScreen v-if="showLoading" :stage="bootStage" @assets="assetsReady = true" />
   <LoginView v-else-if="!user" />
   <div v-else-if="loadError" class="screen"><p class="err">Fehler: {{ loadError }}</p></div>
-  <div v-else-if="!playerLoaded" class="screen"><p class="loading">Lade Spielstand …</p></div>
   <JoinView v-else-if="!player" />
-  <StarMap v-else :players="colossi" :my-id="user.uid" :fleets="fleets" :my-herd-id="myHerdId" :boss="boss" :bosses="bosses" :tamed="tamed"
+  <StarMap v-else :players="colossi" :my-id="user.uid" :fleets="fleets" :my-herd-id="myHerdId" :boss="boss" :bosses="bosses" :tamed="tamed" :wild-max="wildMax" :wild-raid="wildRaid"
     ref="mapRef" :panel-open="showBase" :paused="vorrhOpen" :offmap="mainView !== 'system'" :fields="fields" :outposts="live?.outposts" @select="onSelect" @gate="vorrhOpen = true">
     <template #toolbar>
       <button :class="['tb', 'basebtn', { on: showBase }]" title="Basis" @click="showBase = !showBase"><Building2 :size="16" /><span class="lbl">Basis</span></button>
@@ -444,7 +465,7 @@ onBeforeUnmount(() => { stopAuth(); stopListeners(); unsubHerd(); unsubRaids(); 
     <template #target="{ target }">
       <DefendPanel v-if="myHerdId && target.herdId === myHerdId && live && myColossus" :target="target" :home="myColossus" :live="live" :now="now" @launched="mapRef?.clearSelection()" />
       <AttackPanel v-else-if="live && myColossus" :target="target" :home="myColossus" :live="live" :now="now"
-        :boss="bosses[target.id as BossId] ?? null" :my-herd-id="myHerdId" :my-id="user.uid" :intel="intelFor(target.id)" :swarm-wins="swarmWins(player.swarm, now)" :wild-wins="player.wildWins?.[target.id] ?? 0" :tamed="tamed[target.id] ?? null" :raids="herdRaids"
+        :boss="bosses[target.id as BossId] ?? null" :my-herd-id="myHerdId" :my-id="user.uid" :intel="intelFor(target.id)" :swarm-wins="swarmWins(player.swarm, now)" :wild-wins="player.wildWins?.[target.id] ?? 0" :tamed="tamed[target.id] ?? null" :raids="herdRaids" :wild-max="wildMax" :wild-hit="player.wildHits?.[target.id] ?? null" :wild-raid-at="wildRaid[target.id] ?? 0"
         @launched="mapRef?.clearSelection()" />
     </template>
     <CityView v-if="mainView === 'stadt' && live && myColossus" :live="live" :hue="myColossus.hue" :now="now" :tower-best="player.tower?.best ?? 0"
@@ -462,10 +483,10 @@ onBeforeUnmount(() => { stopAuth(); stopListeners(); unsubHerd(); unsubRaids(); 
     </nav>
     <MissionTracker v-if="questCtx && !hasTarget" v-show="mState.tut || missionsOpen" :class="{ popup: !mState.tut && missionsOpen }" :popup="!mState.tut && missionsOpen" @state="mState = $event" @close="missionsOpen = false" @go="goQuest" :ctx="questCtx" :claimed="player.quests ?? []" :uid="user.uid" :daily="player.daily" :streak="player.streak" :now="now" :ruf="player.ruf" />
   </StarMap>
-  <VorrhMap v-if="vorrhOpen && player && user" ref="vorrhRef" :now="now" :my-id="user.uid" :fleets="fleets" :warpkern="live?.buildings.warpkern ?? 0" :tamed="tamed" :bosses="bosses" @close="vorrhOpen = false">
+  <VorrhMap v-if="vorrhOpen && player && user" ref="vorrhRef" :now="now" :my-id="user.uid" :fleets="fleets" :warpkern="live?.buildings.warpkern ?? 0" :tamed="tamed" :bosses="bosses" :wild-max="wildMax" @close="vorrhOpen = false">
     <template #target="{ target }">
       <AttackPanel v-if="live && myColossus" :target="target" :home="myColossus" :live="live" :now="now"
-        :boss="bosses[target.id as BossId] ?? null" :my-herd-id="myHerdId" :my-id="user.uid" :intel="intelFor(target.id)" :wild-wins="player.wildWins?.[target.id] ?? 0" :tamed="tamed[target.id] ?? null" :raids="herdRaids"
+        :boss="bosses[target.id as BossId] ?? null" :my-herd-id="myHerdId" :my-id="user.uid" :intel="intelFor(target.id)" :wild-wins="player.wildWins?.[target.id] ?? 0" :tamed="tamed[target.id] ?? null" :raids="herdRaids" :wild-max="wildMax" :wild-hit="player.wildHits?.[target.id] ?? null" :wild-raid-at="wildRaid[target.id] ?? 0"
         @launched="vorrhRef?.clearSelection()" />
     </template>
   </VorrhMap>

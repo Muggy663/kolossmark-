@@ -12,27 +12,35 @@ export const MAX_FLIGHT_H = 48
 /** Herdenverteidigung: so lange bleibt eine Verstärkung beim Verbündeten (Stunden). */
 export const DEFEND_HOURS = [2, 8, 24]
 
-/** Verteidigung eines wilden Kolosses. Hängt nur von seiner ID ab. */
+/** Wachstum der Wal-Verteidigung je Stufe (Anzahl der Einheiten). Die Kampfkraft wächst etwa mit dem Quadrat.
+ * Bis Stufe 9 steil, danach flacher (WILD_G_LATE), damit die Stufen 10–20 für einen voll ausgebauten Koloss erreichbar bleiben. */
+export const WILD_G = 2.15
+export const WILD_G_LATE = 1.6
+const wildScale = (L: number) => L <= 9 ? Math.pow(WILD_G, L - 1) : Math.pow(WILD_G, 8) * Math.pow(WILD_G_LATE, L - 9)
+/** Verteidigung eines wilden Kolosses. Hängt nur von seiner ID ab. Die Stufe (1–20) bestimmt Menge und Mischung. */
 export function wildDefense(c: Colossus): Army {
   const r = rng(hashSeed(c.id))
-  const L = wildLevel(c)                                 // 1..10: ab Stufe 4 kommen Plasma, Nesseln und Membranen dazu
-  const v = c.id.startsWith('v-') ? 2 : 1
-  const n = (x: number) => Math.round(x * v)
+  const L = wildLevel(c)
+  const g = (from: number) => wildScale(L) / wildScale(from)
+  const n = (x: number) => Math.max(1, Math.round(x))
   return {
-    stachel: n(4 + Math.floor(r() * 6) + (L - 1) * 9),
-    ...(L >= 3 ? { membran: n((L - 2) * 1.5) } : {}),
-    ...(L >= 4 ? { plasmawerfer: n((L - 3) * 2 + Math.floor(r() * 3)) } : {}),
-    ...(L >= 5 ? { nessel: n((L - 4) * 3) } : {}),
-    ...(L >= 7 ? { sporenkanone: n((L - 6) * 2) } : {}),
+    stachel: n((4 + Math.floor(r() * 6)) * g(1)),
+    ...(L >= 3 ? { membran: n(1.2 * g(3)) } : {}),
+    ...(L >= 4 ? { plasmawerfer: n((2 + Math.floor(r() * 2)) * g(4)) } : {}),
+    ...(L >= 5 ? { nessel: n(3 * g(5)) } : {}),
+    ...(L >= 7 ? { sporenkanone: n(1.5 * g(7)) } : {}),
   }
 }
 
-/** Rohstoffe, die ein wilder Koloss seit dem letzten Raub angesammelt hat. */
+/** Beute-Faktor je Stufe (Rohstoffe wachsen mit der Schwierigkeit). */
+export const WILD_LOOT_G = 1.55
+export const WILD_LOOT_G_LATE = 1.3
+const lootScale = (L: number) => L <= 9 ? Math.pow(WILD_LOOT_G, L - 1) : Math.pow(WILD_LOOT_G, 8) * Math.pow(WILD_LOOT_G_LATE, L - 9)
+/** Rohstoffe, die ein wilder Koloss seit dem letzten Raub angesammelt hat (Tank füllt sich in 24 h). */
 export function wildResources(c: Colossus, lastRaidAt: number, now: number): Resources {
   const L = wildLevel(c)
-  const v = c.id.startsWith('v-') ? 2.5 : 1
-  const max = 3500 * Math.pow(1.45, L - 1) * v            // Stufe 1: 3.500 Erz, Stufe 10: rund 99.000
-  const perH = max / 5                                     // nach einem Raub füllt er sich in rund 5 Stunden wieder
+  const max = 3500 * lootScale(L)                          // Stufe 1: 3.500 Erz, Stufe 9: rund 118.000, Stufe 20: rund 2 Mio.
+  const perH = max / 24
   const amount = Math.min(max, ((now - lastRaidAt) / HOUR) * perH)
   return { erz: amount, kristall: amount * 0.6, plasma: amount * 0.25 }
 }

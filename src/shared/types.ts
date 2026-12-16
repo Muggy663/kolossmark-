@@ -57,6 +57,10 @@ export interface Report {
   pirates?: boolean
   /** Kommandant, der die angreifende Flotte geführt hat. */
   hero?: string
+  /** Wilder Wal: Stufe, wie oft heute schon angegriffen (Aufschlag) und ob das Tageslimit die Beute halbiert hat. */
+  wild?: { level: number; repeat: number; soft: boolean }
+  /** Erster Sieg über eine neue Stufe: einmalige Prämie. */
+  firstClear?: { level: number; chronit: number; splitter: number; perlen: number }
   boss?: { damage: number; healthAfter: number; killed?: boolean; reward?: Resources; share?: number; swarm?: boolean; wave?: number; chronit?: number } | null
   /** Herdenangriff: alle beteiligten Flotten mit Beuteanteil. */
   joint?: { name: string; before: Partial<Ships>; after: Partial<Ships>; loot: Resources }[]

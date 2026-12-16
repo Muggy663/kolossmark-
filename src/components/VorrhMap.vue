@@ -7,6 +7,7 @@ const Map3D = defineAsyncComponent(() => import('./Map3D.vue'))
 import { colossusPos, planetPos, type Colossus } from '../shared/world'
 import { VORRH, VORRH_NAME, GATE_VORRH, GATE_WARPKERN, vorrhFleetPos } from '../shared/vorrh'
 import { wildLevel } from '../shared/colonies'
+import { wildVisible } from '../shared/wild'
 import { BOSSES, VORRH_BOSS_IDS, bossHealth, isBossAlive, type BossId, type BossState } from '../shared/boss'
 import type { Fleet } from '../shared/types'
 import { fmtDur } from '../format'
@@ -15,6 +16,8 @@ import { ArrowLeft, Plus, Minus, X } from 'lucide-vue-next'
 const props = defineProps<{
   now: number; myId: string; fleets: Fleet[]; warpkern: number
   tamed?: Record<string, { tamedBy: string; tamedName: string }>
+  /** Höchste besiegte Wal-Stufe: höhere Wale bleiben unsichtbar. */
+  wildMax?: number
   bosses?: Partial<Record<BossId, BossState>>
 }>()
 const emit = defineEmits<{ close: [] }>()
@@ -160,7 +163,7 @@ function frame() {
     ctx.fillStyle = f.status === 'returning' ? '#7dffb0' : '#ffb36a'; ctx.shadowColor = ctx.fillStyle; ctx.shadowBlur = 10
     ctx.beginPath(); ctx.arc(a.x, a.y, 4, 0, Math.PI * 2); ctx.fill(); ctx.shadowBlur = 0
   }
-  for (const c of VORRH.colossi) drawWhale(ctx, c, t, selected.value?.id === c.id)
+  for (const c of shownWhales()) drawWhale(ctx, c, t, selected.value?.id === c.id)
   // Uralte in Vorrh-12
   for (const id of VORRH_BOSS_IDS) {
     const c = BOSSES[id].colossus, st = props.bosses?.[id]
@@ -179,6 +182,8 @@ function frame() {
   raf = requestAnimationFrame(frame)
 }
 
+/** Wal-Kette: Wale ab zwei Stufen über dem eigenen Fortschritt bleiben unsichtbar. */
+const shownWhales = () => VORRH.colossi.filter((c) => !c.id.startsWith('v-wild') || props.wildMax == null || wildVisible(wildLevel(c), props.wildMax))
 // Bedienung: ziehen, Mausrad/Knöpfe zum Zoomen, antippen zum Auswählen
 let drag: { x: number; y: number; moved: number } | null = null
 // Zwei Finger: zoomen und mitziehen. Jeder Finger wird einzeln verfolgt, damit nichts springt.
@@ -219,7 +224,7 @@ function up(e: PointerEvent) {
   if (!wasClick || !canvas.value) return
   const r = canvas.value.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top
   let best: Colossus | null = null, bd = 34
-  for (const c of [...VORRH.colossi, ...VORRH_BOSS_IDS.map((id) => BOSSES[id].colossus)]) {
+  for (const c of [...shownWhales(), ...VORRH_BOSS_IDS.map((id) => BOSSES[id].colossus)]) {
     const s = toScreen(colossusPos(c, props.now)), d = Math.hypot(s.x - x, s.y - y)
     if (d < bd) { bd = d; best = c }
   }

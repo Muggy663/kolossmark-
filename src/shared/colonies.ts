@@ -50,10 +50,10 @@ export function colonySlots(herz: number) {
 export const wildTier = (size: number) => Math.max(0, Math.floor((size - 10) / 2.5))
 /**
  * Stufe eines wilden Kolosses (1–10): je größer, desto stärker die Verteidigung und desto reicher die Beute.
- * Seraph-7 (Größe 10–20) deckt 1–10 ab, Vorrh-12 (Größe 18–28) beginnt bei 7.
+ * Seraph-7 (Größe 10–20) deckt 1–10 ab, Vorrh-12 (Größe 20–27) hat die Stufen 10–20. Die Leiter reicht bewusst weit über den aktuellen Spielstand hinaus.
  */
 export function wildLevel(c: { id: string; size: number }): number {
-  if (c.id.startsWith('v-')) return Math.max(7, Math.min(10, 7 + Math.round((c.size - 18) * 0.3)))
+  if (c.id.startsWith('v-')) return Math.max(10, Math.min(20, 10 + Math.round((c.size - 20) * 1.5)))   // Vorrh-Wale sind 20–26,7 groß
   return Math.max(1, Math.min(10, Math.round(1 + (c.size - 10) * 0.9)))
 }
 

@@ -105,6 +105,7 @@ await rejects(call('launchFleet', { target: uidA, ships: { jaeger: 1 } }), 'Angr
 await rejects(call('launchFleet', { target: uidB, ships: { jaeger: 1 } }), 'Neulingsschutz greift', 'Neulingsschutz')
 await rejects(call('launchFleet', { target: 'wild0', ships: { jaeger: 999 } }), 'zu viele Schiffe abgelehnt', 'genug')
 await rejects(call('launchFleet', { target: 'wild0', ships: {} }), 'leere Flotte abgelehnt')
+await rejects(call('launchFleet', { target: 'wild0', ships: { jaeger: 5 } }), 'Wal-Kette: Stufe 8 ist ohne Fortschritt gesperrt', 'gesperrt')
 
 // PvE: schwächster wilder Koloss (Stufe 1); die großen sind seit v0.50 deutlich härter
 const r1 = await call('launchFleet', { target: 'wild4', ships: { jaeger: 80, frachter: 4 } })
@@ -122,6 +123,9 @@ ok(f2?.status === 'returning' && f2.reportId, 'Kampf ausgewertet, Flotte kehrt z
 const rep = (await getDoc(doc(db, 'reports', f2.reportId))).data()
 ok(rep.battle.winner === 'attacker', `Kampfbericht lesbar, Sieger: ${rep.battle.winner}, ${rep.battle.rounds.length} Runden`)
 ok(rep.loot.erz > 0, `Beute: ${rep.loot.erz} Erz, ${rep.loot.kristall} Kristall, ${rep.loot.plasma} Plasma`)
+ok(rep.firstClear?.level === 1 && rep.wild?.level === 1 && rep.wild?.repeat === 0, `Erstsieg Stufe 1 mit Prämie: ${JSON.stringify(rep.firstClear)}`)
+const paW = (await getDoc(doc(db, 'players', uidA))).data()
+ok(paW.wildHits?.wild4?.n === 1 && paW.wildDay?.n === 1, 'Angriff auf den Wal gezählt (Wiederkehrer und Tageslimit)')
 
 await adb.doc(`fleets/${fleetId}`).update({ nextAt: Date.now() - 1000, returnAt: Date.now() - 1000 })
 const erzBefore = (await getDoc(doc(db, 'players', uidA))).data().res.erz
@@ -645,6 +649,8 @@ const jWild = libWorld.generateSystem(libWorld.WORLD_SEED).colossi[3]
 await adb.doc(`world/seraph7/wild/${jWild.id}`).set({ tamedBy: null }, { merge: true })
 await adb.doc(`players/${uidA}`).update({ 'ships.lanze': 60, lastUpdate: Date.now() })
 await adb.doc(`players/${uidB}`).update({ 'ships.lanze': 60, lastUpdate: Date.now() })
+// Wal-Kette: Stufe 3 setzt Siege über Stufe 1 und 2 voraus
+for (const u of [uidA, uidB]) await adb.doc(`players/${u}`).update({ 'wildWins.wild4': 1, 'wildWins.wild12': 1 })
 const jl = await call('launchFleet', { target: jWild.id, ships: { lanze: 60 } })
 const raidDoc = await adb.doc(`herds/${jHerd}/raids/${jl.data.fleetId}`).get()
 ok(raidDoc.exists && raidDoc.data().ownerName === `Nova${rnd}`, 'Herdenangriff für die Herde angekündigt')
@@ -682,8 +688,10 @@ ok(hvF?.status === 'returning' && hvF.loot.erz > 0 && field.res.erz < 9000, `Tr�
 await adb.doc(`fleets/${hv.data.fleetId}`).delete()
 await adb.doc(`players/${uidA}`).update({ ships: shipsBeforeH, lastUpdate: Date.now() })
 
-// Angriff unterwegs abbrechen
-const af = await call('launchFleet', { target: libWorld.generateSystem(libWorld.WORLD_SEED).colossi[0].id, ships: { jaeger: 3 } })
+// Angriff unterwegs abbrechen (Wal-Kette: Fortschritt für diesen Wal vorgeben)
+const afWild = libWorld.generateSystem(libWorld.WORLD_SEED).colossi[0]
+await adb.doc(`players/${uidA}`).update({ [`wildWins.${afWild.id}`]: 1 })
+const af = await call('launchFleet', { target: afWild.id, ships: { jaeger: 3 } })
 await call('recallFleet', { fleetId: af.data.fleetId })
 const afd = (await adb.doc(`fleets/${af.data.fleetId}`).get()).data()
 ok(afd?.status === 'returning' && !afd.reportId && afd.returnAt <= afd.launchAt + 2 * (Date.now() - afd.launchAt) + 60_000, `Angriff auf dem Hinweg abgebrochen, Flotte kehrt um (${afd?.status})`)
@@ -781,6 +789,7 @@ await rejects(call('claimRuf', { week: 'w1' }), 'alte Woche abgelehnt', 'vorbei'
 // Sprungtor nach Vorrh-12
 const libVorrh = requireFn('./lib/src/shared/vorrh.js')
 const vw = libVorrh.VORRH_COLOSSI[0]
+await adb.doc(`players/${uidA}`).update({ [`wildWins.${vw.id}`]: 1 })   // Wal-Kette: Vorrh-Wale sind erst nach Fortschritt angreifbar
 const shipsBeforeV = (await adb.doc(`players/${uidA}`).get()).data().ships
 await adb.doc(`players/${uidA}`).update({ 'buildings.warpkern': 0, 'ships.lanze': 300, lastUpdate: Date.now() })
 await rejects(call('launchFleet', { target: vw.id, ships: { lanze: 300 } }), 'Vorrh-12 braucht Warpkern 3', 'Warpkern')

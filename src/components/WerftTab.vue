@@ -14,6 +14,7 @@ import { MODULES, MODULE_KEYS, MODULE_MAX, moduleCost, moduleWerft, moduleResear
 import { GENES as GENE_DEFS } from '../shared/genome'
 import { api, errMsg, failMsg } from '../firebase'
 import { RES_LABEL, fmt, fmtDur, lackOf } from '../format'
+import { useConfirmFx } from '../confirmFx'
 import { totalHint, herdProjects, shipsAway } from '../away'
 import { herdBreedMult } from '../shared/herds'
 import { eventBreedMult } from '../shared/events'
@@ -32,11 +33,14 @@ function maxAffordable(k: UnitKey) {
   return Math.max(0, m)
 }
 
+const { fx, fire, on } = useConfirmFx()
 async function order(k: UnitKey) {
   const n = Math.floor(amount[k] || 1)
   error.value = ''; busy.value = true
+  const uc = UNITS[k].cost, total = { erz: uc.erz * n, kristall: uc.kristall * n, plasma: uc.plasma * n }
   try {
     await api.buildUnits({ unit: k, count: n }); amount[k] = 1
+    fire('u:' + k, total, `🥚 ${n}× in der Brut`)
     toast(`🥚 ${n}× ${UNITS[k].name} in der Brut`, 'Die Zucht hat begonnen.', 'success', 2500)
   }
   catch (e) { error.value = failMsg(e) } finally { busy.value = false }
@@ -64,7 +68,8 @@ const shownUnits = computed<UnitKey[]>(() => view.value === 'ships' ? SHIP_CATS.
 const eq = (k: ModuleKey) => props.live.equipment?.[k] ?? 0
 async function upMod(k: ModuleKey) {
   busy.value = true; error.value = ''
-  try { await api.upgradeModule({ module: k }); toast(`${MODULES[k].icon} ${MODULES[k].name} Stufe ${eq(k) + 1}`, MODULES[k].effect(eq(k) + 1), 'epic', 3500) }
+  const mc = moduleCost(eq(k) + 1)
+  try { await api.upgradeModule({ module: k }); fire('m:' + k, mc.res, `✴ −${mc.splitter}${mc.perlen ? ` · 🔮 −${mc.perlen}` : ''}`); toast(`${MODULES[k].icon} ${MODULES[k].name} Stufe ${eq(k) + 1}`, MODULES[k].effect(eq(k) + 1), 'epic', 3500) }
   catch (e) { error.value = failMsg(e) } finally { busy.value = false }
 }
 const CLASS_LABEL: Record<UnitClass, string> = { leicht: 'Leicht', schwer: 'Schwer', turm: 'Turm' }
@@ -111,7 +116,8 @@ const hCap = computed(() => hangarCapacity(props.live.buildings.hangar))
     <template v-else-if="view === 'equip'">
       <p class="lead">Module wirken auf alle Schiffe (Panzer und Waffen auch auf Türme). Jedes Modul wird zuerst im Genom erforscht. Bezahlt wird mit Rohstoffen und Sondergütern aus Raubzügen und Expeditionen.</p>
       <ul class="ulist">
-        <li v-for="k in MODULE_KEYS" :key="k" :style="{ '--acc': '#ffd76a' }">
+        <li v-for="k in MODULE_KEYS" :key="k" :class="{ 'fx-on': on('m:' + k) }" :style="{ '--acc': '#ffd76a' }">
+          <span v-if="on('m:' + k)" :key="fx!.id" class="fx-float">{{ fx!.text }}</span>
           <div class="head"><strong>{{ MODULES[k].icon }} {{ MODULES[k].name }}</strong><span class="own">Stufe {{ eq(k) }}/{{ MODULE_MAX }}</span></div>
           <p class="desc">{{ MODULES[k].desc }}</p>
           <p class="vs">Jetzt: {{ eq(k) ? MODULES[k].effect(eq(k)) : 'keine Wirkung' }}<template v-if="eq(k) < MODULE_MAX"> ➜ {{ MODULES[k].effect(eq(k) + 1) }}</template></p>
@@ -137,7 +143,8 @@ const hCap = computed(() => hangarCapacity(props.live.buildings.hangar))
     <div v-if="view === 'ships'" class="scats"><button v-for="c in SHIP_CATS" :key="c.key" :class="{ on: scat === c.key }" @click="setScat(c.key)">{{ c.name }}</button></div>
     <p class="lead">{{ view === 'ships' ? 'Schiffe fliegen Angriffe, Expeditionen und Verstärkungen und verteidigen daheim mit.' : 'Türme bleiben auf deinem Koloss. 70 % der zerstörten Türme wachsen nach einem Kampf nach.' }}</p>
     <ul class="ulist">
-      <li v-for="k in shownUnits" :key="k" :class="{ locked: !available(k) }" :style="{ '--acc': CLASS_COLOR[UNITS[k].cls] }">
+      <li v-for="k in shownUnits" :key="k" :class="{ locked: !available(k), 'fx-on': on('u:' + k) }" :style="{ '--acc': CLASS_COLOR[UNITS[k].cls] }">
+        <span v-if="on('u:' + k)" :key="fx!.id" class="fx-float">{{ fx!.text }}</span>
         <div class="head">
           <strong>{{ UNITS[k].name }}</strong>
           <span class="own">{{ fmt(owned(k)) }} vorhanden <small v-if="UNITS[k].kind === 'ship'">{{ totalHint(owned(k), k as ShipKey) }}</small></span>

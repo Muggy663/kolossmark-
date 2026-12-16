@@ -6,6 +6,8 @@ import {
 import { herdBreedMult, herdSpeedMult, motherBossMult } from '../../src/shared/herds'
 import { relicSpeed, relicHull, rollFragment } from '../../src/shared/relics'
 import { HEROES, isHeroKey, heroMult, heroXpGain, type HeroKey, type Heroes } from '../../src/shared/heroes'
+import { wildMaxOf, wildUnlocked, wildBelow, wildRepeatCount, wildRepeatMult, wildDayCount, WILD_DAY_SOFT, firstClearReward, type WildHit, type WildDay } from '../../src/shared/wild'
+import { wildLevel } from '../../src/shared/colonies'
 import { equipHull, equipAttack, equipSpeed, equipCargo, MODULE_KEYS, MODULE_MAX, MODULES, moduleCost, moduleWerft, moduleResearchMissing, type ModuleKey } from '../../src/shared/equipment'
 import { eventAt, eventBreedMult, eventRaidCargoMult, eventSplitterMult } from '../../src/shared/events'
 import { SWARM_ID, SWARM_COLOSSUS, SWARM_MAX_WAVES, swarmArmy, swarmReward, swarmWins, type SwarmProgress } from '../../src/shared/swarm'
@@ -460,6 +462,8 @@ export const launchFleet = onCall(async (req) => {
         }
         target = bossDef!.colossus
       } else if (wild) {
+        const wl = wildLevel(wild), wMax = wildMaxOf((doc as typeof doc & { wildWins?: Record<string, number> }).wildWins)
+        if (mission === 'attack' && !wildUnlocked(wl, wMax)) throw new HttpsError('failed-precondition', `Dieser Wal ist noch gesperrt. Besiege erst einen Wal der Stufe ${wildBelow(wl)}.`)
         const tamed = (await tx.get(wildRef(targetId))).data()?.tamedBy as string | undefined
         if (tamed) throw new HttpsError('failed-precondition', tamed === uid ? 'Das ist deine eigene Kolonie.' : 'Dieser Koloss ist gezähmt und gehört einem anderen Kommandanten.')
         target = wild
@@ -858,6 +862,8 @@ async function processFleet(fleetId: string) {
     let defenderName = f.targetName
     let applyDefender: (end: Army, rebuilt: Army, loot: Resources, winner: string) => void
     let defenderHull = 1
+let wildInfo: { level: number; repeat: number; soft: boolean } | null = null
+let firstClear: { level: number; chronit: number; splitter: number; perlen: number } | null = null
     let defenderAttack = 1
     let defenderShield = 1
     let towerMods: { defenderTowerHull?: number; defenderTowerAttack?: number; defenderRebuild?: number } = {}
@@ -942,6 +948,15 @@ async function processFleet(fleetId: string) {
       }
       defenderArmy = wildDefense(wild)
       defenderRes = boostWild(wildResources(wild, lastRaidAt, f.arriveAt), f.arriveAt)
+      {
+        // Wiederkehrer: derselbe Wal am selben Tag wieder angegriffen ist stärker; ab dem 9. Angriff am Tag gibt es nur halbe Beute
+        const wd = attackerDoc as (PlayerDoc & { wildHits?: Record<string, WildHit>; wildDay?: WildDay }) | undefined
+        const rep = wildRepeatCount(wd?.wildHits?.[f.target], f.arriveAt)
+        const soft = wildDayCount(wd?.wildDay, dayOf(f.arriveAt)) >= WILD_DAY_SOFT
+        defenderHull = defenderAttack = wildRepeatMult(rep)
+        if (soft) defenderRes = { erz: defenderRes.erz * 0.5, kristall: defenderRes.kristall * 0.5, plasma: defenderRes.plasma * 0.5 }
+        wildInfo = { level: wildLevel(wild), repeat: rep, soft }
+      }
       applyDefender = (_end, _rebuilt, loot) => {
         const total = defenderRes.erz || 1
         const left = Math.max(0, 1 - loot.erz / total)
@@ -1046,6 +1061,16 @@ async function processFleet(fleetId: string) {
       // Relikt-Fragment: 35 % bei Siegen über wilde Kolosse, 60 % bei Piratenschwarm-Wellen
       fragment = won && (f.targetKind === 'wild' || f.targetKind === 'swarm') ? rollFragment(fleetId, f.targetKind === 'swarm' ? 0.6 : 0.35) : null
       if (won && f.targetKind === 'wild') tx.set(playerRef(f.owner), { wildWins: { [f.target]: FieldValue.increment(1) }, ...(isVorrhId(f.target) ? { stats: { vorrhRaids: FieldValue.increment(1) }, rep: { sternenfahrer: FieldValue.increment(REP.vorrhWin) } } : {}) }, { merge: true })
+      if (f.targetKind === 'wild') {
+        const wd = attackerDoc as (PlayerDoc & { wildHits?: Record<string, WildHit>; wildDay?: WildDay; wildWins?: Record<string, number> }) | undefined
+        const lv = wildLevel(wildById.get(f.target)!), day = dayOf(f.arriveAt)
+        tx.set(playerRef(f.owner), { wildHits: { [f.target]: { at: f.arriveAt, n: wildRepeatCount(wd?.wildHits?.[f.target], f.arriveAt) + 1 } }, wildDay: { day, n: wildDayCount(wd?.wildDay, day) + 1 } }, { merge: true })
+        if (won && lv > wildMaxOf(wd?.wildWins)) {
+          const rw = firstClearReward(lv)
+          firstClear = { level: lv, ...rw }
+          tx.set(playerRef(f.owner), { chronit: FieldValue.increment(rw.chronit), goods: { splitter: FieldValue.increment(rw.splitter), ...(rw.perlen ? { perlen: FieldValue.increment(rw.perlen) } : {}) } }, { merge: true })
+        }
+      }
       if (fragment) tx.set(playerRef(f.owner), { fragments: { [fragment]: FieldValue.increment(1) } }, { merge: true })
       let daily = bumpDaily(attackerDoc?.daily, now, 'battles')
       if (statKey === 'raidsWon') daily = bumpDaily(daily, now, 'raids')
@@ -1092,6 +1117,8 @@ async function processFleet(fleetId: string) {
       targetKind: f.targetKind,
       pirates: npc,
       ...(f.hero ? { hero: f.hero } : {}),
+      ...(wildInfo ? { wild: wildInfo } : {}),
+      ...(firstClear ? { firstClear } : {}),
       battle,
       loot,
       goods: goods ?? defenderGoods,

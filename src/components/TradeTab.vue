@@ -10,6 +10,7 @@ import { dayOf } from '../shared/daily'
 import { api, errMsg, failMsg } from '../firebase'
 import { fmt } from '../format'
 import { toast } from '../toast'
+import { useConfirmFx } from '../confirmFx'
 import MarketPanel from './MarketPanel.vue'
 import RelicPanel from './RelicPanel.vue'
 import ReplicatorPanel from './ReplicatorPanel.vue'
@@ -36,11 +37,13 @@ const have = (k: TradeKey) => GOOD_KEYS.includes(k as GoodKey) ? props.live.good
 const quote = computed(() => Math.floor(tradeQuote(stationId.value, from.value, to.value, Math.floor(amount.value || 0), day.value, atBazaar.value) * nomadBonus(props.live.rep, atBazaar.value, TRADE_FEE)))
 const busy = ref(false)
 const error = ref('')
+const { fx, fire, on } = useConfirmFx()
 
 async function doTrade() {
   busy.value = true; error.value = ''
   try {
     const r = await api.trade({ station: stationId.value, from: from.value, to: to.value, amount: Math.floor(amount.value) })
+    fire('trade', null, `−${fmt(amount.value)} ${LABEL[from.value]}  +${fmt(r.data.got)} ${LABEL[to.value]}`)
     toast('⚖ Handel abgeschlossen', `${fmt(amount.value)} ${LABEL[from.value]} → ${fmt(r.data.got)} ${LABEL[to.value]}`, 'success', 3500)
   } catch (e) { error.value = failMsg(e) } finally { busy.value = false }
 }
@@ -73,7 +76,8 @@ const trend = (k: TradeKey) => { const f = stationFactor(stationId.value, k, day
       </tr>
     </table>
 
-    <div class="form">
+    <div :class="['form', { 'fx-on': on('trade') }]">
+      <span v-if="on('trade')" :key="fx!.id" class="fx-float">{{ fx!.text }}</span>
       <div class="side">
         <label>Gib</label>
         <select v-model="from"><option v-for="k in TRADE_KEYS" :key="k" :value="k">{{ LABEL[k] }}</option></select>

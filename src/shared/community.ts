@@ -52,6 +52,22 @@ export interface ChangelogEntry { version: string; date: string; items: string[]
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.51.0', date: '2026-12-15',
+    items: [
+      '🐋 Wal-Kette: Wilde Wale haben jetzt 20 Stufen. Seraph-7 hat Stufe 1 bis 9, Vorrh-12 die Stufen 10 bis 20. Ein Wal ist erst angreifbar, wenn du einen Wal der Stufe davor besiegt hast',
+      '🗺 Die Karte zeigt nur, was du angreifen darfst: deine Stufen, dazu die nächste als gedimmtes Ziel mit Schloss. Höhere Wale tauchen erst auf, wenn du sie freischaltest',
+      '🎯 Neu: Jagd-Knopf auf der Karte. „Automatisch“ zeigt die Wale rund um deinen Fortschritt, du kannst auch nur eine Stufe oder alle freigeschalteten anzeigen. Ein Jagdkompass mit Pfeil und Ring führt dich zum nächsten Ziel',
+      '⚖ Die Wale werden von Stufe zu Stufe deutlich stärker und geben mehr Beute: Stufe 1 rund 3.500 Erz, Stufe 9 rund 118.000, Stufe 20 über 2 Millionen. Ab Stufe 10 wird es sehr hart, damit auch ein voll ausgebauter Koloss noch Ziele hat',
+      '⛽ Beute-Tank: Ein Wal füllt sich in 24 Stunden wieder auf. Ein kleiner Balken am Wal zeigt, wie voll er ist (grün = voll). Wer zu früh wiederkommt, bekommt nur den Teil, der nachgewachsen ist',
+      '🔁 Kein Dauerfarmen: Greifst du denselben Wal am selben Tag noch einmal an, ist er stärker (+15 % je Angriff). Ab dem 9. Angriff auf Wale an einem Tag gibt es nur halbe Beute',
+      '🏆 Der erste Sieg über eine neue Stufe gibt einmalig eine Prämie: Chronit, Sternensplitter und ab Stufe 4 Leerenperlen',
+      '✨ Die Bestätigungsanimation vom Bauen (Karte leuchtet auf, die Kosten steigen als Text hoch) gibt es jetzt überall: beim Forschen, Züchten, bei Ausrüstung, Kolonien, Außenposten, Kommandanten, Herdenprojekten, Mutterschiff, Handel und Replikator',
+      '⏳ Neuer Ladebildschirm beim Start mit Fortschrittsbalken, Tipps und Vorladen der 3D-Modelle. Stadt, Karte und Kampf starten danach ohne Nachladen',
+      '🔧 Behoben: Beim App-Start blitzte kurz ein Fenster („Du spielst auf einem anderen Gerät“) auf. Es erscheint jetzt nur noch, wenn wirklich ein anderes Gerät übernommen hat',
+      '✨ Die Startseite ist lebendiger: Karten steigen nacheinander auf und der Anmelde-Knopf glänzt',
+    ],
+  },
+  {
     version: '0.50.0', date: '2026-12-15',
     items: [
       '🐋 Wilde Wale haben jetzt Stufen von 1 bis 10 (auf der Karte und im Zielfenster zu sehen). Je höher die Stufe, desto stärker die Verteidigung mit Stacheln, Membranen, Plasmawerfern, Nesseln und Sporenkanonen, und desto mehr Beute: Stufe 1 gibt rund 3.500 Erz, Stufe 9 rund 68.000 Erz',

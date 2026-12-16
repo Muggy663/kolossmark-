@@ -16,7 +16,8 @@ import { toast } from '../toast'
 import { fmt, fmtDur, fmtClock } from '../format'
 import { totalHint, herdProjects, shareOfTotal } from '../away'
 import { SWARM_ID, SWARM_MAX_WAVES, swarmArmy, swarmReward } from '../shared/swarm'
-import { TAME_WINS, TAME_COST, colonySlots, launchColonies, COLONY_LAUNCH_LEVEL } from '../shared/colonies'
+import { TAME_WINS, TAME_COST, colonySlots, launchColonies, COLONY_LAUNCH_LEVEL, wildLevel } from '../shared/colonies'
+import { wildUnlocked, wildBelow, wildRepeatCount, wildRepeatMult, WILD_TANK_H, firstClearReward } from '../shared/wild'
 import { herdSpeedMult } from '../shared/herds'
 import { equipSpeed } from '../shared/equipment'
 import { relicSpeed } from '../shared/relics'
@@ -31,6 +32,10 @@ const props = defineProps<{
   intel?: { intel: ScoutIntel; at: number } | null
   swarmWins?: number
   wildWins?: number
+  /** Höchste besiegte Wal-Stufe, letzter Angriff auf diesen Wal und wann er zuletzt überfallen wurde. */
+  wildMax?: number
+  wildHit?: { at: number; n: number } | null
+  wildRaidAt?: number
   tamed?: { tamedBy: string; tamedName: string } | null
   raids?: HerdRaid[]
 }>()
@@ -112,7 +117,14 @@ const topDamage = computed(() => {
   return Object.entries(b.damage).sort((a, c) => c[1] - a[1]).slice(0, 5)
     .map(([uid, d]) => ({ uid, name: b.names[uid] ?? '?', pct: (d / sum) * 100 }))
 })
-const canAttack = computed(() => (!isBoss.value || (herdOk.value && herzOk.value && bossAlive.value)) && !props.tamed)
+const wLvl = computed(() => isWild.value ? wildLevel(props.target) : 0)
+const wildLocked = computed(() => isWild.value && props.wildMax != null && !wildUnlocked(wLvl.value, props.wildMax))
+const repeatN = computed(() => wildRepeatCount(props.wildHit, props.now))
+const tankPct = computed(() => Math.round(Math.max(0, Math.min(1, (props.now - (props.wildRaidAt ?? 0)) / (WILD_TANK_H * 3_600_000))) * 100))
+const firstClearNew = computed(() => isWild.value && props.wildMax != null && wLvl.value > props.wildMax && !wildLocked.value)
+const wildBelowOf = wildBelow
+const fcr = computed(() => firstClearReward(wLvl.value))
+const canAttack = computed(() => (!isBoss.value || (herdOk.value && herzOk.value && bossAlive.value)) && !props.tamed && !wildLocked.value)
 // Zähmen
 const slots = computed(() => colonySlots(props.live.buildings.nervenzentrum))
 const coloniesUsed = computed(() => props.live.colonies?.length ?? 0)
@@ -185,6 +197,13 @@ async function launch() {
       <p class="thint">Nach {{ TAME_WINS }} Siegen lässt sich der Koloss zähmen ({{ fmt(TAME_COST.res.erz) }} Erz · {{ fmt(TAME_COST.res.kristall) }} Kristall · {{ fmt(TAME_COST.res.plasma) }} Plasma · ✴ {{ TAME_COST.splitter }} · 🔮 {{ TAME_COST.perlen }}). Kolonien: {{ coloniesUsed }}/{{ slots }} (mehr mit höherem Kolossherz).</p>
       <button v-if="canTame" class="tamebtn" :disabled="taming" @click="tame">🐋 Koloss zähmen</button>
     </div>
+    <div v-if="isWild && !tamed" class="wildinfo">
+      <p class="wl">🐋 Stufe {{ wLvl }} · Beute-Tank {{ tankPct }} %</p>
+      <p v-if="wildLocked" class="gatelock">🔒 Gesperrt: Besiege erst einen Wal der Stufe {{ wildBelow(wLvl) }}.</p>
+      <p v-else-if="repeatN > 0" class="need">⚠ Heute schon angegriffen: Der Wal ist {{ Math.round((wildRepeatMult(repeatN) - 1) * 100) }} % stärker.</p>
+      <p v-else-if="tankPct < 40" class="need">Der Tank ist erst zu {{ tankPct }} % gefüllt, die Beute fällt kleiner aus.</p>
+      <p v-if="firstClearNew" class="gen">🏆 Erster Sieg über Stufe {{ wLvl }}: einmalig ⧗ {{ fcr.chronit }} · ✴ {{ fcr.splitter }}<template v-if="fcr.perlen"> · ◉ {{ fcr.perlen }}</template></p>
+    </div>
     <p v-if="known" class="intel">
       🔎 {{ known.source }}: {{ Object.entries(known.army).filter(([, n]) => n).map(([k, n]) => `${fmt(n as number)}× ${UNITS[k as keyof typeof UNITS].name}`).join(', ') || 'keine Abwehr' }}
     </p>
@@ -254,6 +273,8 @@ async function launch() {
 .raid.on { border-color: rgba(125,255,176,0.6); }
 .raid.late { border-color: rgba(255,106,106,0.6); }
 .raid .warn { color: #ffb0b0; } .raid .okay { color: var(--mint); }
+.wildinfo { display: grid; gap: 4px; margin: 4px 0; }
+.wildinfo .wl { margin: 0; font-size: 12px; color: #8dffc0; font-weight: 600; }
 .gatelock { margin: 0; font-size: 12px; color: #ffb0b0; padding: 6px 8px; border-radius: 10px; border: 1px solid rgba(255,106,106,0.4); background: rgba(80,10,20,0.3); }
 .origin { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
 .origin select { flex: 1; min-width: 0; background: #0d1430; color: #fff; border: 1px solid #3a4a8a; border-radius: 6px; padding: 4px; font-size: 12px; }

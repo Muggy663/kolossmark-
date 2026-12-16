@@ -70,7 +70,10 @@ const levelHint = ['', 'Nur Rohstoffe sichtbar. Die Abwehr siehst du ab 3 Drohne
             {{ r.pirates ? 'Geraubt' : r.joint ? 'Dein Beuteanteil' : 'Beute' }} {{ fmt(myLoot(r).erz) }} / {{ fmt(myLoot(r).kristall) }} / {{ fmt(myLoot(r).plasma) }}
           </div>
           <div v-if="goodsText(r.goods)" class="goods">{{ goodsText(r.goods) }}</div>
-          <div v-if="r.boss?.swarm" class="boss">☠ Welle {{ r.boss.wave }} des Mutterschiffs besiegt · +{{ r.boss.chronit }} ⧗ Chronit · die nächste Welle ist stärker</div>
+          <div v-if="r.firstClear" class="fclear">🏆 Erster Sieg über Stufe {{ r.firstClear.level }}! Prämie: ⧗ {{ r.firstClear.chronit }} · ✴ {{ r.firstClear.splitter }}<template v-if="r.firstClear.perlen"> · ◉ {{ r.firstClear.perlen }}</template></div>
+      <div v-if="r.wild && r.wild.repeat > 0" class="wnote">⚠ Stufe {{ r.wild.level }}: Wal war nach dem letzten Angriff heute stärker.</div>
+      <div v-if="r.wild?.soft" class="wnote">Tageslimit erreicht: nur halbe Beute.</div>
+      <div v-if="r.boss?.swarm" class="boss">☠ Welle {{ r.boss.wave }} des Mutterschiffs besiegt · +{{ r.boss.chronit }} ⧗ Chronit · die nächste Welle ist stärker</div>
           <div v-else-if="r.boss" class="boss">
             <template v-if="r.boss.killed">🔥 URALTER ERLEGT! Dein Anteil: {{ ((r.boss.share ?? 0) * 100).toFixed(1) }} %</template>
             <template v-else>🔥 {{ fmt(r.boss.damage) }} Schaden · Urkoloss bei {{ (r.boss.healthAfter * 100).toFixed(1) }} %</template>
@@ -160,6 +163,8 @@ const levelHint = ['', 'Nur Rohstoffe sichtbar. Die Abwehr siehst du ab 3 Drohne
 .scout { color: #7fe3ff; } .warnx { color: #ff8a8a; } .exp { color: #c9b6ff; }
 .time { opacity: 0.6; font-size: 11px; }
 .loot { color: #7dffb0; }
+.fclear { color: #ffd76a; font-weight: 600; }
+.wnote { color: #ffb38a; font-size: 12px; }
 .goods { color: #e0d4ff; }
 .row { opacity: 0.9; margin-top: 2px; }
 .chance { margin-top: 3px; color: #ffd76a; }

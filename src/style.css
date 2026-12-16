@@ -83,6 +83,18 @@ h1, h2, h3 { font-family: var(--display); letter-spacing: 1px; }
   filter: drop-shadow(0 0 22px rgba(150, 170, 255, 0.45));
 }
 @keyframes shimmer { to { background-position: 200% center; } }
+/* Bestätigungseffekt für Aktionen (Forschen, Züchten, Verbessern, Anwerben …): Karte leuchtet auf, Kosten steigen als Text hoch.
+   Gleiche Wirkung wie beim Bauen; Steuerung über src/confirmFx.ts. */
+.fx-on { position: relative; animation: fxLaunch 1.2s ease-out; }
+@keyframes fxLaunch {
+  0% { box-shadow: 0 0 0 0 rgba(255,215,106,0.9); border-color: #ffd76a; transform: scale(1); }
+  15% { transform: scale(1.03); }
+  100% { box-shadow: 0 0 0 18px rgba(255,215,106,0); transform: scale(1); }
+}
+.fx-float { position: absolute; right: 10px; top: 6px; z-index: 3; color: #ff9a7a; font-weight: 700; font-size: 12px; pointer-events: none; text-shadow: 0 0 6px #000;
+  animation: fxFloat 1.5s ease-out forwards; }
+@keyframes fxFloat { from { opacity: 1; transform: translateY(0); } to { opacity: 0; transform: translateY(-34px); } }
+@media (prefers-reduced-motion: reduce) { .fx-on { animation: none; } }
 /* nur die Start-/Beitrittskarte: sonst färbt das die Kärtchen in Flotten und Herde ein */
 form.card > p.tag { margin: 0 0 6px; text-align: center; opacity: 0.8; font-size: 14px; }
 .card .alpha { margin: -2px 0 8px; text-align: center; font-size: 11px; color: #ffc4f0; background: rgba(122,42,106,0.25);

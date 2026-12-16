@@ -1,7 +1,7 @@
 // Rauchtest gegen die Live-Seite. Legt ein Testkonto an und gibt am Ende uid + Name aus,
 // damit die Testdaten wieder entfernt werden können.
 import { chromium } from 'playwright'
-import { mkdirSync } from 'node:fs'
+import { mkdirSync, readFileSync, existsSync } from 'node:fs'
 
 const APP_URL = process.argv[2] ?? 'https://kolossmark.vercel.app/'
 mkdirSync('test-output', { recursive: true })
@@ -18,6 +18,20 @@ page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`))
 
 let ok = false
 try {
+  // Version prüfen: liefert die Live-Seite wirklich den lokal gebauten Stand (dist)? Vercel braucht nach dem Push einen Moment.
+  const localMain = existsSync('dist/index.html') ? (readFileSync('dist/index.html', 'utf8').match(/assets\/index-[A-Za-z0-9_-]+\.js/) ?? [])[0] : null
+  if (localMain) {
+    let liveMain = null
+    for (let i = 0; i < 16; i++) {
+      const html = await (await fetch(APP_URL + '?v=' + Date.now(), { cache: 'no-store' })).text()
+      liveMain = (html.match(/assets\/index-[A-Za-z0-9_-]+\.js/) ?? [])[0] ?? null
+      if (liveMain === localMain) break
+      console.log(`Live liefert noch ${liveMain}, erwartet ${localMain}. Warte auf Vercel ...`)
+      await new Promise((r) => setTimeout(r, 20000))
+    }
+    if (liveMain !== localMain) throw new Error(`Live-Version stimmt nicht: ${liveMain} statt ${localMain}`)
+    console.log(`Live-Version stimmt mit dem lokalen Build überein: ${localMain}`)
+  }
   const resp = await page.goto(APP_URL)
   console.log(`HTTP ${resp.status()}`)
   console.log(`Header X-Content-Type-Options: ${resp.headers()['x-content-type-options']}`)

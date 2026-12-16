@@ -150,11 +150,11 @@ describe('Missionen', () => {
     const a = wildResources(w, T0, T0 + HOUR).erz
     const b = wildResources(w, T0, T0 + 2 * HOUR).erz
     expect(b).toBeGreaterThan(a)
-    // Beute wächst mit der Stufe: Stufe 1 rund 3.500, Stufe 10 rund 99.000 Erz
+    // Beute wächst mit der Stufe: Stufe 1 rund 3.500, Stufe 9 rund 118.000 Erz
     const top = [...wilds].sort((p, q) => q.size - p.size)[0], low = [...wilds].sort((p, q) => p.size - q.size)[0]
     expect(wildResources(low, 0, T0).erz).toBeLessThanOrEqual(5000)
     expect(wildResources(top, 0, T0).erz).toBeGreaterThan(wildResources(low, 0, T0).erz * 10)
-    expect(wildResources(top, 0, T0).erz).toBeLessThanOrEqual(110000)
+    expect(wildResources(top, 0, T0).erz).toBeLessThanOrEqual(130000)
   })
 
   it('kleinster wilder Koloss ist mit ~20 Jägern besiegbar', () => {
@@ -172,7 +172,7 @@ describe('Wal-Stufen', () => {
       const lv = wildLevel(c)
       expect(lv).toBeGreaterThanOrEqual(1); expect(lv).toBeLessThanOrEqual(10)
       const val = (wildDefense(c).stachel ?? 0)
-      expect(val).toBeGreaterThanOrEqual(4 + (lv - 1) * 9)
+      expect(val).toBeGreaterThanOrEqual(4 * Math.pow(2, lv - 1))
       lastArmy = val
     }
     expect(lastArmy).toBeGreaterThan(wildDefense(list[0]).stachel ?? 0)
