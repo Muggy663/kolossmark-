@@ -552,7 +552,7 @@ watch(() => UNIT_KEYS.map(unitCount), (now, old) => {
       </template>
       <template v-if="live.buildings.nervenzentrum >= OUTPOST_FIRST_HERZ - 1 || live.outposts?.length">
       <h4 class="colh">🛰 Außenposten <span>{{ live.outposts?.length ?? 0 }}/{{ outpostSlots(live.buildings.nervenzentrum) }}</span></h4>
-      <p class="colhint">Ein Außenposten sammelt den Rohstoff seines Gürtels als Vorrat (bis {{ OUTPOST_STOCK_H }} Stunden) und liefert ihn, sobald dein Koloss durch diesen Gürtel zieht. Dort steigt auch der Gürtelbonus von ×{{ BELT_BONUS }} auf ×{{ OUTPOST_BELT_BONUS }}. Plane deine Bahn mit dem Fernrohr. Plätze ab Kolossherz {{ OUTPOST_FIRST_HERZ }}, 9 und 12.</p>
+      <p class="colhint">Ein Außenposten sammelt den Rohstoff seines Gürtels als Vorrat (bis {{ OUTPOST_STOCK_H }} Stunden) und liefert ihn, sobald dein Koloss durch diesen Gürtel zieht. Dort steigt auch der Gürtelbonus von ×{{ BELT_BONUS }} auf ×{{ OUTPOST_BELT_BONUS }}. Plane deine Bahn mit dem Fernrohr. Plätze ab Kolossherz {{ OUTPOST_FIRST_HERZ }}, 9 und 12. Andere Kommandanten sehen ihn auf der Karte und können ihn plündern. Tippe ihn dort an und stationiere Schiffe als Besatzung.</p>
       <ul class="clist oplist">
         <li v-for="b in belts" :key="b.id" :data-op="b.id" :class="['op', b.resource, { own: !!opOf(b.id), 'fx-on': on('o:' + b.id) }]">
           <span v-if="on('o:' + b.id)" :key="fx!.id" class="fx-float">{{ fx!.text }}</span>

@@ -52,6 +52,12 @@ export interface ChangelogEntry { version: string; date: string; items: string[]
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.60.0', date: '2026-12-16',
+    items: [
+      '💡 Im Außenposten-Menü steht jetzt, dass andere Kommandanten deinen Posten sehen und plündern können, und wie du mit einer Besatzung dagegenhältst',
+    ],
+  },
+  {
     version: '0.59.0', date: '2026-12-16',
     items: [
       '⚠ Angriffe auf deine Außenposten siehst du jetzt rechtzeitig: Die anrückende Flotte erscheint wie ein Angriff auf deinen Koloss in der Flottenliste und löst den Alarm vor dem Einschlag aus',
