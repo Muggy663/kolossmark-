@@ -7,11 +7,14 @@ import type { Colony } from '../../src/shared/colonies'
 import { HIBERNATE_AFTER, ARCHIVE_AFTER, WAKE_PROTECTION, RESTORE_PROTECTION, dormantStage, lastSeenOf, altName } from '../../src/shared/dormant'
 import { db, worldRef, playerRef, colossusRef, stateFields, loadPlayer, type PlayerDoc } from './common'
 import { getHerd, removeMember } from './herds'
+import { outpostRef, writePublicOutposts } from './outposts'
+import { outpostId, type Outpost } from '../../src/shared/outposts'
 
 type Dormant = PlayerDoc & {
   dormant?: 'sleep' | 'archived'; dormantAt?: number; archivedAt?: number
   archivedColossus?: Record<string, unknown>; archivedColonies?: Colony[]; archivedSession?: unknown
   colonies?: Colony[]; protectedUntil?: number
+  outposts?: Outpost[]; archivedOutposts?: Outpost[]
 }
 const nameRef = (name: string) => db.doc(`names/${name.toLowerCase()}`)
 const wildRef = (id: string) => worldRef.collection('wild').doc(id)
@@ -51,13 +54,20 @@ export async function archivePlayer(uid: string, now: number): Promise<boolean> 
       if (herd) removeMember(tx, herd, uid)            // Führung geht weiter oder die leere Herde löst sich auf
       for (const c of d.colonies ?? []) tx.set(wildRef(c.id), { tamedBy: FieldValue.delete(), tamedName: FieldValue.delete(), tamedAt: FieldValue.delete() }, { merge: true })
       if (nSnap.exists && nSnap.data()?.uid === uid) tx.delete(nameRef(d.name))
+      for (const o of d.outposts ?? []) tx.delete(outpostRef(outpostId(uid, o.belt)))
       tx.update(playerRef(uid), {
         dormant: 'archived', archivedAt: now, archivedColossus: cSnap.exists ? cSnap.data() : null, archivedColonies: d.colonies ?? [],
         archivedSession: d.session ?? null, session: FieldValue.delete(), colonies: [], herdId: null,
+        archivedOutposts: d.outposts ?? [], outposts: [],
       })
       if (cSnap.exists) tx.delete(colossusRef(uid))
       did = true
     })
+    if (did) {
+      // Besatzungen an den Außenposten kehren heim
+      const snap = await db.collection('fleets').where('target', '>=', `op:${uid}:`).where('target', '<', `op:${uid};`).get()
+      for (const f of snap.docs.filter((x) => x.data().status === 'stationed')) await f.ref.update({ nextAt: Date.now() }).catch(() => {})
+    }
   } catch (e) { logger.warn(`Archivierung für ${uid} fehlgeschlagen`, e) }
   return did
 }
@@ -119,8 +129,10 @@ export async function wakeDormant(uid: string): Promise<'sleep' | 'archived' | n
     const until = now + RESTORE_PROTECTION
     tx.set(colossusRef(uid), { ...d.archivedColossus, name: free, owner: free, herdId: null, herdTag: null, cloakedSince: null, hibernating: false, shieldUntil: 0, protectedUntil: until })
     tx.set(nameRef(free), { uid })
+    writePublicOutposts(tx, uid, free, d.archivedOutposts ?? [])
     for (const c of kept) tx.set(wildRef(c.id), { tamedBy: uid, tamedName: free, tamedAt: now }, { merge: true })
     tx.update(playerRef(uid), {
+      outposts: d.archivedOutposts ?? [], archivedOutposts: FieldValue.delete(),
       name: free, colonies: kept, cloakedSince: null, lastUpdate: now, protectedUntil: until,
       dormant: FieldValue.delete(), archivedAt: FieldValue.delete(), archivedColossus: FieldValue.delete(), archivedColonies: FieldValue.delete(), archivedSession: FieldValue.delete(),
     })

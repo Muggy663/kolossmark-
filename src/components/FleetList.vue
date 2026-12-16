@@ -48,7 +48,7 @@ function progress(f: Fleet) {
 }
 
 /** Beschleunigen erlaubt: eigene Flüge außer Angriffe/Spionage gegen Spieler. */
-const canSpeed = (f: Fleet) => f.nextAt - props.now > 1000 && (f.status === 'returning' || (f.status === 'outbound' && (f.targetKind !== 'player' || f.mission === 'defend')))
+const canSpeed = (f: Fleet) => f.nextAt - props.now > 1000 && (f.status === 'returning' || (f.status === 'outbound' && ((f.targetKind !== 'player' && f.targetKind !== 'outpost') || f.mission === 'defend')))
 async function speed(f: Fleet) {
   recalling.value = f.id; error.value = ''
   try { const r = await api.speedUpFleet({ fleetId: f.id }); sfx('done'); info.value = `⚡ ${r.data.paid} Chronit eingesetzt – ${f.status === 'returning' ? 'Flotte ist daheim' : 'Flotte ist angekommen'}.` }

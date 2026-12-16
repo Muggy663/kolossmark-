@@ -9,6 +9,7 @@ import {
   FEEDBACK_CATEGORIES, FEEDBACK_TITLE_MAX, FEEDBACK_TEXT_MAX, FEEDBACK_PER_DAY,
 } from '../../src/shared/community'
 import { wakeDormant } from './dormant'
+import { syncPublicOutposts } from './outposts'
 import { dayOf, loginStreakBonus } from '../../src/shared/daily'
 
 /** Macht dieses Gerät zum aktiven Gerät. Andere Geräte werden dadurch abgemeldet. */
@@ -19,6 +20,7 @@ export const claimSession = onCall(async (req) => {
   const device = String(req.data?.device ?? '').slice(0, 60)
   const ref = playerRef(uid)
   const woke = await wakeDormant(uid)   // Winterschlaf beenden bzw. Archiv wiederherstellen
+  await syncPublicOutposts(uid).catch(() => {})   // Außenposten aus älteren Versionen öffentlich eintragen
   let bonus: { streak: number; chronit: number; erz: number; herd: number } | null = null
   let welcome: WelcomeGift | null = null
   let review: Record<string, number> | null = null

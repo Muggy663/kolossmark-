@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { outpostPos } from '../shared/outposts'
+import { outpostPos, type OutpostPublic } from '../shared/outposts'
 import { drawShip, drawTrail } from '../sprites2d'
 import { SHIP_KEYS as SHIP_ORDER, type ShipKey } from '../shared/units'
 import { onMounted, onBeforeUnmount, ref, computed, watch, defineAsyncComponent } from 'vue'
@@ -39,6 +39,8 @@ const props = defineProps<{
   bosses?: Partial<Record<BossId, BossState>>
   /** Eigene Außenposten (fester Platz auf dem Gürtel). */
   outposts?: { belt: string; level: number; stock?: number }[]
+  /** Alle Außenposten (öffentlich): eigene, Herde und fremde. */
+  pubOutposts?: OutpostPublic[]
   /** Höchste besiegte Wal-Stufe (steuert, welche Wale sichtbar und angreifbar sind) und wann welcher Wal zuletzt überfallen wurde. */
   wildMax?: number
   wildRaid?: Record<string, number>
@@ -85,6 +87,7 @@ watch(() => !!selected.value && !!phoneMq?.matches, (on) => document.body.classL
 onBeforeUnmount(() => document.body.classList.remove('km-sheet'))
 // Felder: Trümmer aus Kämpfen und der gerade durchziehende Komet
 const selField = ref<MapField | null>(null)
+const selOutpost = ref<OutpostPublic | null>(null)
 const mapFields = computed<MapField[]>(() => {
   const list = [...(props.fields ?? [])].filter((f) => f.until > simNow.value)
   const c = cometAt(simNow.value)
@@ -96,7 +99,7 @@ const mapFields = computed<MapField[]>(() => {
   }
   return list
 })
-watch(selected, (s) => { if (s) selField.value = null })
+watch(selected, (s) => { if (s) { selField.value = null; selOutpost.value = null } })
 // 3D-Ebene unter der Karte (abschaltbar)
 const Map3D = defineAsyncComponent(() => import('./Map3D.vue'))
 const map3dOn = ref(localStorage.getItem('km-3dmap') !== '0' && webglOk())
@@ -940,6 +943,37 @@ function frame(now: number) {
     } }))
   }
 
+  // Fremde Außenposten und die der Herde
+  for (const o of props.pubOutposts ?? []) {
+    if (o.owner === props.myId) continue
+    const owner = props.players.find((c) => c.id === o.owner)
+    if (!owner || isCloaked(owner)) continue
+    const b = sys.belts.find((x) => x.id === o.belt)
+    if (!b) continue
+    const ally = isAlly(owner)
+    const s = toScreen(o.pos, w, h), col = ally ? '#7dffb0' : '#ff9a9a'
+    ctx.save(); ctx.translate(s.x, s.y)
+    ctx.shadowColor = col; ctx.shadowBlur = 8
+    ctx.fillStyle = 'rgba(8,12,30,0.85)'; ctx.strokeStyle = col; ctx.lineWidth = 1.3
+    ctx.beginPath(); ctx.arc(0, 0, 4.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke()
+    ctx.rotate(now / 5000)
+    ctx.fillStyle = col; ctx.globalAlpha = 0.7
+    ctx.fillRect(-13, -2, 7, 4); ctx.fillRect(6, -2, 7, 4)
+    ctx.restore()
+    if (cam.zoom >= 0.5 || selOutpost.value?.id === o.id) {
+      const label = `${o.ownerName} · Außenposten ${o.level}`
+      queueLabel(21, () => ({ x: s.x - label.length * 3, y: s.y + 9, w: label.length * 6, h: 14, draw: () => {
+        ctx.fillStyle = col; ctx.globalAlpha = 0.85; ctx.font = '600 10px Inter, system-ui'; ctx.textAlign = 'center'
+        ctx.fillText(label, s.x, s.y + 19); ctx.globalAlpha = 1
+      } }))
+    }
+  }
+  if (selOutpost.value) {
+    const s = toScreen(selOutpost.value.pos, w, h)
+    ctx.save(); ctx.strokeStyle = 'rgba(255,255,255,0.7)'; ctx.setLineDash([3, 4]); ctx.lineWidth = 1.2
+    ctx.beginPath(); ctx.arc(s.x, s.y, 14 + Math.sin(now / 300) * 1.5, 0, Math.PI * 2); ctx.stroke(); ctx.restore()
+  }
+
   // Routen
   drawRoute(ctx, meRef.value, simTime, w, h, 24, 'rgba(255,215,106,0.5)')
   if (selected.value && selected.value.id !== meRef.value.id) {
@@ -1088,8 +1122,20 @@ function onUp(e: PointerEvent) {
     if (!best) {
       let bf: MapField | null = null, bfd = 26 / cam.zoom
       for (const fl of mapFields.value) { const d = Math.hypot(fl.pos.x - wp.x, fl.pos.y - wp.y); if (d < bfd) { bf = fl; bfd = d } }
-      if (bf) { drag = null; selected.value = null; selField.value = bf; return }
+      if (bf) { drag = null; selected.value = null; selOutpost.value = null; selField.value = bf; return }
     }
+    // Außenposten antippen (eigene, Herde, fremde)
+    if (!best) {
+      let bo: OutpostPublic | null = null, bod = 26 / cam.zoom
+      for (const o of props.pubOutposts ?? []) {
+        const owner = props.players.find((c) => c.id === o.owner)
+        if (!owner || (o.owner !== props.myId && isCloaked(owner))) continue
+        const d = Math.hypot(o.pos.x - wp.x, o.pos.y - wp.y)
+        if (d < bod) { bo = o; bod = d }
+      }
+      if (bo) { drag = null; selected.value = null; selField.value = null; selOutpost.value = bo; return }
+    }
+    selOutpost.value = null
     selField.value = null
     // Kein Koloss getroffen, aber das Sprungtor: Vorrh-12 öffnen
     if (!best && Math.hypot(GATE_SERAPH.x - wp.x, GATE_SERAPH.y - wp.y) < 30 / cam.zoom) { drag = null; selected.value = null; emit('gate'); return }
@@ -1126,7 +1172,7 @@ function focusMe() {
   cam.x = p.x - sx / cam.zoom
   cam.y = p.y - sy / (cam.zoom * tk())
 }
-defineExpose({ focusMe, clearSelection: () => { selected.value = null; selField.value = null } })
+defineExpose({ focusMe, clearSelection: () => { selected.value = null; selField.value = null; selOutpost.value = null } })
 watch(selected, (s) => emit('select', s))
 function resetTime() { timeScale.value = 1; previewOffset = 0; simTime = gameNow() }
 // Zurück auf Echtzeit = auch zurück zum Jetzt-Zeitpunkt
@@ -1143,7 +1189,7 @@ const fmtTime = (t: number) => new Date(t).toLocaleString('de-DE', { weekday: 's
 </script>
 
 <template>
-  <div :class="['wrap', { picking: !!selected || !!selField || !!selPlanet, offmap }]">
+  <div :class="['wrap', { picking: !!selected || !!selField || !!selOutpost || !!selPlanet, offmap }]">
     <Map3D v-if="map3dOn && !offmap" ref="map3d" @failed="map3dOn = false; notify3dFailed()" />
     <canvas
       ref="canvas"
@@ -1190,6 +1236,11 @@ const fmtTime = (t: number) => new Date(t).toLocaleString('de-DE', { weekday: 's
       <button class="close" @click="selField = null">×</button>
       <h3>{{ selField.kind === 'comet' ? '☄' : '♻' }} {{ selField.name }}</h3>
       <slot name="field" :field="selField" />
+    </div>
+    <div v-if="selOutpost && !selected && !selField" class="hud panel">
+      <button class="close" @click="selOutpost = null">×</button>
+      <h3>🛰 Außenposten · Stufe {{ selOutpost.level }}</h3>
+      <slot name="outpost" :outpost="selOutpost" />
     </div>
     <div v-if="selected" class="hud panel big">
       <button class="close" @click="selected = null">×</button>

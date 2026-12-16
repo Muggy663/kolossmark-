@@ -41,6 +41,18 @@ export function nextBeltPass(c: Colossus, belt: Belt, from: number, horizonH = 2
   }
   return null
 }
+/** Öffentlicher Eintrag in world/seraph7/outposts, damit andere Kommandanten den Außenposten sehen. */
+export interface OutpostPublic { id: string; owner: string; ownerName: string; belt: string; level: number; pos: { x: number; y: number }; builtAt: number }
+/** Ziel-ID eines Außenpostens: op:UID:GÜRTEL. */
+export const outpostId = (uid: string, belt: string) => `op:${uid}:${belt}`
+export function parseOutpostId(id: string | undefined | null): { uid: string; belt: string } | null {
+  const m = /^op:([^:]+):([^:]+)$/.exec(id ?? '')
+  return m ? { uid: m[1], belt: m[2] } : null
+}
+/** Wachdrohnen: jeder Außenposten verteidigt sich selbst, fällt aber ohne stationierte Flotte schnell. */
+export const outpostBaseDefense = (level: number): { jaeger: number } => ({ jaeger: Math.round(6 * Math.pow(level, 1.5)) })
+/** So lange bleibt eine stationierte Flotte am Außenposten, bevor sie heimkehrt. */
+export const OUTPOST_GUARD_MS = 30 * 24 * HOUR
 export const hasOutpost = (list: Outpost[] | null | undefined, beltId: string | undefined) => !!beltId && !!list?.some((o) => o.belt === beltId)
 /** Summe aller Außenposten pro Stunde. */
 export function outpostTotal(list: Outpost[] | null | undefined, belts: Belt[]): Res {

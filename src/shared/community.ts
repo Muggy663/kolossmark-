@@ -52,6 +52,14 @@ export interface ChangelogEntry { version: string; date: string; items: string[]
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.56.0', date: '2026-12-16',
+    items: [
+      '🛰 Außenposten sind jetzt auf der Karte für alle sichtbar. Tippe einen an: Eigene und Herdenposten bekommen eine Besatzung, fremde kannst du angreifen',
+      '🛡 Besatzung: Stationiere Schiffe an deinem Außenposten oder dem eines Herdenmitglieds. Sie kämpfen mit, bis du sie zurückrufst. Dazu hat jeder Außenposten Wachdrohnen, die mit der Stufe wachsen',
+      '⚔ Ein Angriff plündert bis zur Hälfte des Vorrats, begrenzt durch den Laderaum. Der Außenposten bleibt stehen. Schildkuppel, Tarnnebel und Neulingsschutz des Besitzers schützen ihn, und der Besitzer wird gewarnt',
+    ],
+  },
+  {
     version: '0.55.0', date: '2026-12-16',
     items: [
       '🌙 Winterschlaf: Wer 14 Tage nicht mehr kommt, dessen Koloss legt sich im Tarnnebel schlafen. Er ist nicht angreifbar und produziert langsamer. Beim nächsten Login wacht er auf und hat einen Tag Schutz',

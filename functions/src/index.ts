@@ -28,6 +28,7 @@ import {
   type PlayerDoc,
 } from './common'
 import { bumpDaily, dayOf } from '../../src/shared/daily'
+import { parseOutpostId, outpostPos, outpostBaseDefense, OUTPOST_GUARD_MS, type Outpost } from '../../src/shared/outposts'
 import { isShielded, isCloaked } from '../../src/shared/protection'
 import { sendPushes, type Push } from './push'
 import {
@@ -88,7 +89,7 @@ interface FleetDoc {
   ownerName: string
   ownerHerd?: string | null
   target: string               // Spieler-UID, Wild-ID oder 'urkoloss'
-  targetKind: 'player' | 'wild' | 'boss' | 'void' | 'swarm' | 'field'
+  targetKind: 'player' | 'wild' | 'boss' | 'void' | 'swarm' | 'field' | 'outpost'
   targetName: string
   ships: Ships
   speed: number
@@ -370,7 +371,7 @@ export const launchFleet = onCall(async (req) => {
   }
   if (mission === 'scout' && !ships.spaeher) throw new HttpsError('invalid-argument', 'Schicke mindestens eine Späherdrohne.')
   if (mission === 'expedition' && !EXPEDITION_HOURS.includes(hours)) throw new HttpsError('invalid-argument', 'Ungültige Expeditionsdauer.')
-  if (mission === 'defend' && !DEFEND_HOURS.includes(hours)) throw new HttpsError('invalid-argument', 'Ungültige Dauer für die Verstärkung.')
+  if (mission === 'defend' && !parseOutpostId(targetId) && !DEFEND_HOURS.includes(hours)) throw new HttpsError('invalid-argument', 'Ungültige Dauer für die Verstärkung.')
   if (targetId === uid) throw new HttpsError('invalid-argument', 'Du kannst deinen eigenen Koloss nicht angreifen.')
 
   const active = await fleets.where('owner', '==', uid).count().get()
@@ -395,11 +396,15 @@ export const launchFleet = onCall(async (req) => {
     const isSwarm = targetId === SWARM_ID
     if (isSwarm && mission !== 'attack') throw new HttpsError('invalid-argument', 'Das Mutterschiff kann man nur angreifen.')
     if (isSwarm && eventAt(now)?.key !== 'piratenschwarm') throw new HttpsError('failed-precondition', 'Das Mutterschiff ist gerade nicht im System. Es kommt beim nächsten Piratenschwarm (montags).')
-    const isPlayer = mission !== 'expedition' && mission !== 'harvest' && !wild && !isBoss && !isSwarm
+    const opT = parseOutpostId(targetId)
+    if (opT && mission !== 'attack' && mission !== 'defend') throw new HttpsError('invalid-argument', 'Zu einem Außenposten gehen nur Angriffe und Besatzung.')
+    const isPlayer = mission !== 'expedition' && mission !== 'harvest' && !wild && !isBoss && !isSwarm && !opT
     // Einsammeln: Trümmerfeld oder Komet
     const fieldSnap = mission === 'harvest' && targetId.startsWith('d-') ? await tx.get(fieldRef(targetId)) : null
-    if (mission === 'defend' && !isPlayer) throw new HttpsError('invalid-argument', 'Verstärkung geht nur an Kolosse deiner Herde.')
+    if (mission === 'defend' && !isPlayer && !opT) throw new HttpsError('invalid-argument', 'Verstärkung geht nur an Kolosse deiner Herde.')
     const targetCol = isPlayer ? await tx.get(colossusRef(targetId)) : null
+    const opOwnerSnap = opT ? await tx.get(playerRef(opT.uid)) : null
+    const opColSnap = opT ? await tx.get(colossusRef(opT.uid)) : null
     const bossSnap = isBoss ? await tx.get(bossRefOf(targetId as BossId)) : null
     const leaderSnap = joinId ? await tx.get(fleets.doc(joinId)) : null
     const { doc, colossus, state, herd } = await loadPlayer(tx, uid, now, req)
@@ -455,6 +460,30 @@ export const launchFleet = onCall(async (req) => {
       if (!hp || hp.arriveAt > until) throw new HttpsError('failed-precondition', 'Das Feld ist verschwunden, bevor deine Flotte ankäme. Nimm schnellere Schiffe.')
       fleet = { ...base, target: targetId, targetKind: 'field', targetName: comet && comet.id === targetId ? comet.name : fd!.name,
         speed, arriveAt: hp.arriveAt, point: hp.point, nextAt: hp.arriveAt }
+    } else if (opT) {
+      // Außenposten: fester Punkt im Gürtel. Angriff gegen fremde, Besatzung für eigene und Herdenmitglieder.
+      if (fromId) throw new HttpsError('invalid-argument', 'Außenposten fliegt man nur vom eigenen Koloss aus an.')
+      const od = opOwnerSnap?.data() as (PlayerDoc & { outposts?: Outpost[]; dormant?: string }) | undefined
+      const oc = opColSnap?.data() as (Colossus & { protectedUntil?: number; herdId?: string | null }) | undefined
+      if (!od || !oc || od.dormant === 'archived' || !od.outposts?.some((x) => x.belt === opT.belt)) throw new HttpsError('not-found', 'Dieser Außenposten existiert nicht mehr.')
+      const mineOp = opT.uid === uid
+      const sameHerd = !!doc.herdId && oc.herdId === doc.herdId
+      if (mission === 'defend') {
+        if (!mineOp && !sameHerd) throw new HttpsError('failed-precondition', 'Besatzung stationierst du nur an eigenen Außenposten und an denen deiner Herde.')
+      } else {
+        if (mineOp) throw new HttpsError('invalid-argument', 'Das ist dein eigener Außenposten.')
+        if (sameHerd) throw new HttpsError('failed-precondition', 'Außenposten deiner eigenen Herde kannst du nicht angreifen.')
+        if (isCloaked(oc)) throw new HttpsError('failed-precondition', 'Dieser Außenposten liegt im Tarnnebel.')
+        if (isShielded(oc, now)) throw new HttpsError('failed-precondition', 'Eine Schildkuppel schützt diesen Außenposten.')
+        if ((oc.protectedUntil ?? 0) > now) throw new HttpsError('failed-precondition', 'Dieser Außenposten steht noch unter Neulingsschutz.')
+      }
+      const opPos = outpostPos(opT.uid, opT.belt, system.belts)!
+      const speed = fleetSpeed(ships) * sMult
+      const hp = planToField(colossusPos(colossus, now), now, speed, () => opPos)
+      if (!hp) throw new HttpsError('failed-precondition', 'Der Außenposten ist von hier aus nicht erreichbar.')
+      if (leader && hp.arriveAt > leader.arriveAt) throw new HttpsError('failed-precondition', 'Zu langsam: Deine Flotte käme nach dem Einschlag an.')
+      fleet = { ...base, target: targetId, targetKind: 'outpost', targetName: `Außenposten von ${od.name}`, speed, arriveAt: hp.arriveAt, point: hp.point, nextAt: hp.arriveAt, ...(mission === 'defend' ? { hours: 0 } : {}) }
+      if (leader) Object.assign(fleet, { arriveAt: leader.arriveAt, point: leader.point, nextAt: leader.arriveAt + JOINT_FALLBACK_MS, jointId: joinId })
     } else {
       let target: Colossus
       if (isBoss) {
@@ -530,16 +559,24 @@ export const launchFleet = onCall(async (req) => {
     const update: { [k: string]: object | number | null } = stateFields(state)
     // Wer andere Spieler angreift, verliert seinen Neulingsschutz
     // Wer einen Spieler angreift, verliert seine Schildkuppel
-    if (mission === 'attack' && isPlayer && isShielded(colossus, now)) {
+    if (mission === 'attack' && (isPlayer || !!opT) && isShielded(colossus, now)) {
       update.shieldUntil = 0
       tx.update(colossusRef(uid), { shieldUntil: 0 })
     }
-    if (mission === 'attack' && isPlayer && (doc.protectedUntil ?? 0) > now) {
+    if (mission === 'attack' && (isPlayer || !!opT) && (doc.protectedUntil ?? 0) > now) {
       update.protectedUntil = 0
       tx.update(colossusRef(uid), { protectedUntil: 0 })
     }
     tx.update(playerRef(uid), update)
-    if (mission === 'defend') incoming = { uid: targetId, title: '🛡 Verstärkung im Anflug', body: `${doc.name} schickt dir Schiffe zur Verteidigung.`, tag: 'defend' }
+    if (mission === 'defend' && !(opT && opT.uid === uid)) incoming = { uid: opT ? opT.uid : targetId, title: opT ? '🛡 Besatzung für deinen Außenposten' : '🛡 Verstärkung im Anflug', body: `${doc.name} schickt dir Schiffe zur Verteidigung.`, tag: 'defend' }
+    if (mission === 'attack' && opT) {
+      incoming = { uid: opT.uid, title: '⚠ Außenposten im Visier!', body: `${doc.name} greift deinen Außenposten an.`, tag: 'attack' }
+      const hid = (opColSnap?.data() as { herdId?: string | null } | undefined)?.herdId
+      if (hid) {
+        const at = new Date(fleet.arriveAt).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Berlin' })
+        herdAlarm = { herdId: hid, text: `⚠ Ein Außenposten von ${(opOwnerSnap?.data() as { name?: string } | undefined)?.name ?? 'der Herde'} wird von ${doc.name} angegriffen. Einschlag um ${at} Uhr.` }
+      }
+    }
     if (mission === 'attack' && isPlayer) {
       incoming = { uid: targetId, title: '⚠ Angriff im Anflug!', body: `Ein Kommandant greift deinen Koloss an.`, tag: 'attack' }
       const t = targetCol?.data() as (Colossus & { herdId?: string | null }) | undefined
@@ -668,6 +705,19 @@ async function resolveHarvest(tx: Transaction, ref: FirebaseFirestore.DocumentRe
 
 /** Verstärkung kommt beim Verbündeten an und bleibt dort stationiert. */
 async function arriveDefend(tx: Transaction, ref: FirebaseFirestore.DocumentReference, f: FleetDoc, out: Push[]) {
+  const opT = f.targetKind === 'outpost' ? parseOutpostId(f.target) : null
+  if (opT) {
+    // Besatzung am Außenposten: bleibt bis zum Rückruf (höchstens 30 Tage)
+    const [oSnap, uSnap, hSnap] = await Promise.all([tx.get(playerRef(opT.uid)), tx.get(playerRef(f.owner)), tx.get(colossusRef(f.owner))])
+    const od = oSnap.data() as (PlayerDoc & { outposts?: Outpost[]; dormant?: string }) | undefined
+    const me = uSnap.data() as PlayerDoc | undefined
+    const ok = !!od && od.dormant !== 'archived' && !!od.outposts?.some((x) => x.belt === opT.belt) && (opT.uid === f.owner || (!!me?.herdId && od.herdId === me.herdId))
+    if (!ok) { sendHome(tx, ref, f, hSnap.data() as Colossus | undefined, { ...emptyShips(), ...f.ships }, null, null, ''); return }
+    const until = f.arriveAt + OUTPOST_GUARD_MS
+    tx.update(ref, { status: 'stationed', nextAt: until, returnAt: until })
+    if (opT.uid !== f.owner) out.push({ uid: opT.uid, title: '🛡 Besatzung eingetroffen', body: `${f.ownerName} sichert deinen Außenposten.`, tag: 'defend' })
+    return
+  }
   const [allySnap, ownerSnap, homeSnap] = await Promise.all([tx.get(playerRef(f.target)), tx.get(playerRef(f.owner)), tx.get(colossusRef(f.owner))])
   const ally = allySnap.data() as PlayerDoc | undefined
   const owner = ownerSnap.data() as PlayerDoc | undefined
@@ -734,7 +784,7 @@ export const speedUpFleet = onCall(async (req) => {
     if (f.status === 'stationed') throw new HttpsError('failed-precondition', 'Stationierte Verstärkungen fliegen gerade nicht.')
     if (f.system === 'vorrh') throw new HttpsError('failed-precondition', 'Den Sprung durchs Tor kann man nicht beschleunigen.')
     if (f.status === 'outbound' && (f.jointId || joined)) throw new HttpsError('failed-precondition', 'Ein Herdenangriff schlägt gemeinsam ein – er lässt sich nicht beschleunigen.')
-    if (f.status === 'outbound' && f.targetKind === 'player' && f.mission !== 'defend') {
+    if (f.status === 'outbound' && (f.targetKind === 'player' || f.targetKind === 'outpost') && f.mission !== 'defend') {
       throw new HttpsError('failed-precondition', 'Angriffe und Spionage gegen Spieler lassen sich nicht beschleunigen – der Verteidiger braucht seine Vorwarnzeit.')
     }
     const remaining = f.nextAt - now
@@ -863,6 +913,7 @@ async function processFleet(fleetId: string) {
     let defenderName = f.targetName
     let applyDefender: (end: Army, rebuilt: Army, loot: Resources, winner: string) => void
     let defenderHull = 1
+    let defUid = f.target
 let wildInfo: { level: number; repeat: number; soft: boolean } | null = null
 let firstClear: { level: number; chronit: number; splitter: number; perlen: number } | null = null
     let defenderAttack = 1
@@ -964,6 +1015,48 @@ let firstClear: { level: number; chronit: number; splitter: number; perlen: numb
         const since = Math.min(f.arriveAt - lastRaidAt, 30 * 24 * 3_600_000)
         tx.set(wildRef(f.target), { lastRaidAt: f.arriveAt - since * left }, { merge: true })
       }
+    } else if (f.targetKind === 'outpost') {
+      const op = parseOutpostId(f.target)!
+      defUid = op.uid
+      const oSnap = await tx.get(playerRef(op.uid))
+      const od = oSnap.data() as (PlayerDoc & { outposts?: Outpost[]; dormant?: string }) | undefined
+      const gSnap = await tx.get(fleets.where('target', '==', f.target).where('status', '==', 'stationed'))
+      guards = gSnap.docs.filter((g) => (g.data() as FleetDoc).mission === 'defend').map((g) => ({ ref: g.ref, f: g.data() as FleetDoc, after: {} }))
+      let why: string | null = !od || od.dormant === 'archived' || !od.outposts?.some((x) => x.belt === op.belt) ? 'Dieser Außenposten existiert nicht mehr.' : null
+      const d = why ? null : await loadPlayer(tx, op.uid, now)
+      if (d && isCloaked(d.colossus)) why = 'Das Ziel ist im Tarnnebel verschwunden.'
+      else if (d && isShielded(d.colossus, now)) why = 'Die Flotte prallte an einer Schildkuppel ab.'
+      if (why || !d) {
+        const rr = reports.doc()
+        tx.set(rr, { kind: 'blocked', participants: [...new Set(group.map((x) => x.f.owner))], createdAt: f.arriveAt, attackerName: f.ownerName, defenderName: f.targetName, targetKind: 'outpost', text: why ?? 'Ziel nicht erreichbar.' })
+        sendHome(tx, fSnap.ref, f, attackerCol, { ...emptyShips(), ...f.ships }, null, null, rr.id)
+        releaseMembers(rr.id); closeRaid()
+        return
+      }
+      const o = d.state.outposts!.find((x) => x.belt === op.belt)!
+      const resKey = system.belts.find((b) => b.id === op.belt)!.resource
+      defenderName = `${f.targetName} · Stufe ${o.level}`
+      const baseArmy: Army = { ...outpostBaseDefense(o.level) }
+      defenderArmy = { ...baseArmy }
+      for (const g of guards) for (const k of SHIP_KEYS) if (g.f.ships[k]) defenderArmy[k] = (defenderArmy[k] ?? 0) + g.f.ships[k]
+      defenderRes = { erz: 0, kristall: 0, plasma: 0, [resKey]: o.stock ?? 0 }
+      defenderHull = hullMult(d.state.genes) * relicHull(d.state.relics) * equipHull(d.state.equipment)
+      defenderAttack = attackMult(d.state.genes) * equipAttack(d.state.equipment)
+      defenderShield = shieldMult(d.state.genes)
+      applyDefender = (end, _rebuilt, loot) => {
+        // Verluste: die Wachdrohnen sind kostenlos, nur die stationierten Flotten verlieren Schiffe
+        for (const k of SHIP_KEYS) {
+          const total = defenderArmy[k] ?? 0, left = end[k] ?? 0
+          const r = total ? left / total : 0
+          for (const g of guards) g.after[k] = Math.floor((g.f.ships[k] ?? 0) * r)
+        }
+        for (const g of guards) {
+          if (countUnits(g.after)) tx.update(g.ref, { ships: { ...emptyShips(), ...g.after } })
+          else tx.delete(g.ref)
+        }
+        o.stock = Math.max(0, (o.stock ?? 0) - loot[resKey])
+        tx.update(playerRef(op.uid), stateFields(d.state))
+      }
     } else {
       const d = await loadPlayer(tx, f.target, now)
       // Stationierte Verstärkungen der Herde kämpfen mit
@@ -1055,7 +1148,7 @@ let firstClear: { level: number; chronit: number; splitter: number; perlen: numb
     if (!npc) {
       // Statistik für Missionen
       const bossDealt = (bossNote as { damage?: number } | null)?.damage ?? 0
-      const statKey = f.targetKind === 'boss' ? (bossDealt > 0 ? 'bossHits' : null) : won ? (f.targetKind === 'wild' ? 'raidsWon' : f.targetKind === 'swarm' ? 'swarmWins' : 'pvpWon') : null
+      const statKey = f.targetKind === 'boss' ? (bossDealt > 0 ? 'bossHits' : null) : won ? (f.targetKind === 'wild' ? 'raidsWon' : f.targetKind === 'swarm' ? 'swarmWins' : f.targetKind === 'outpost' ? 'outpostRaids' : 'pvpWon') : null
       tx.set(playerRef(f.owner), {
         stats: { battles: FieldValue.increment(1), ...(statKey ? { [statKey]: FieldValue.increment(1) } : {}) },
       }, { merge: true })
@@ -1109,8 +1202,8 @@ let firstClear: { level: number; chronit: number; splitter: number; perlen: numb
     const reportRef = reports.doc()
     tx.set(reportRef, {
       kind: 'battle',
-      participants: f.targetKind === 'player'
-        ? [...new Set([...(npc ? [] : [f.owner]), f.target, ...guards.map((g) => g.f.owner), ...members.map((m) => m.f.owner)])]
+      participants: f.targetKind === 'player' || f.targetKind === 'outpost'
+        ? [...new Set([...(npc ? [] : [f.owner]), defUid, ...guards.map((g) => g.f.owner), ...members.map((m) => m.f.owner)])]
         : [...new Set([f.owner, ...members.map((m) => m.f.owner)])],
       createdAt: f.arriveAt,
       attackerName: f.ownerName,
@@ -1141,7 +1234,7 @@ let firstClear: { level: number; chronit: number; splitter: number; perlen: numb
     if (!npc) mine.push({ uid: f.owner, title: `⚔ Kampfbericht: ${verdict}`, body: `Gegen ${defenderName}`, tag: 'report' })
     for (const m of members) mine.push({ uid: m.f.owner, title: `⚔ Herdenangriff: ${verdict}`, body: `Mit ${f.ownerName} gegen ${defenderName}`, tag: 'report' })
     for (const g of guards) mine.push({ uid: g.f.owner, title: '🛡 Deine Verstärkung hat gekämpft', body: `Bei ${defenderName} gegen ${f.ownerName}`, tag: 'report' })
-    if (f.targetKind === 'player') mine.push({ uid: f.target, title: won ? '💥 Dein Koloss wurde angegriffen' : '🛡 Angriff abgewehrt!', body: `Angreifer: ${f.ownerName}`, tag: 'report' })
+    if (f.targetKind === 'player' || f.targetKind === 'outpost') mine.push({ uid: defUid, title: won ? (f.targetKind === 'outpost' ? '💥 Dein Außenposten wurde geplündert' : '💥 Dein Koloss wurde angegriffen') : '🛡 Angriff abgewehrt!', body: `Angreifer: ${f.ownerName}`, tag: 'report' })
   })
   await sendPushes(mine)
   for (const e of fameEvents) await fameFirst(e.key, e.text)

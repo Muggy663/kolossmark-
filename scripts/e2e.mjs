@@ -81,7 +81,8 @@ const requireFn = createRequire(new URL('../functions/package.json', import.meta
 const admin = requireFn('firebase-admin/app')
 const { getFirestore: adminDb } = requireFn('firebase-admin/firestore')
 admin.initializeApp({ projectId: 'kolossmark' })
-const libDorm = requireFn('./lib/functions/src/dormant.js')   // vor der ersten Firestore-Nutzung laden (setzt die Firestore-Einstellungen)
+const libDorm = requireFn('./lib/functions/src/dormant.js')
+const libOp = requireFn('./lib/functions/src/outposts.js')   // vor der ersten Firestore-Nutzung laden (setzt die Firestore-Einstellungen)
 const adb = adminDb()
 const uidB = auth.currentUser.uid
 await call('joinWorld', { name: `Kraal${rnd}`, colossusName: 'Dornrücken' })
@@ -751,6 +752,60 @@ await rejects(call('buildOutpost', { belt: 'b1' }), 'zweiter Außenposten erst a
 await call('upgradeOutpost', { belt: 'b0' })
 const opA = (await adb.doc(`players/${uidA}`).get()).data()
 ok(opA.outposts?.length === 1 && opA.outposts[0].level === 2 && opA.res.erz < 90000 - 6000 - 10000, `Außenposten gebaut und auf Stufe ${opA.outposts?.[0]?.level} ausgebaut`)
+// Verteidigbare Außenposten: öffentlicher Eintrag, Besatzung, Angriff, Beute
+{
+  const opId = `op:${uidA}:b0`
+  const pubRef = adb.doc(`world/seraph7/outposts/${opId}`)
+  await adb.doc(`world/seraph7/colossi/${uidA}`).update({ shieldUntil: 0, cloakedSince: null, protectedUntil: 0 })
+  await adb.doc(`players/${uidA}`).update({ cloakedSince: null })
+  ok((await pubRef.get()).exists && (await pubRef.get()).data().level === 2, 'Außenposten ist öffentlich eingetragen (Stufe 2)')
+  await pubRef.delete()
+  await libOp.syncPublicOutposts(uidA)
+  ok((await pubRef.get()).exists, 'Abgleich trägt fehlende öffentliche Außenposten nach')
+  for (const d of (await adb.collection('fleets').where('owner', '==', uidA).get()).docs) await d.ref.delete()
+  await adb.doc(`players/${uidA}`).update({ 'ships.jaeger': 200, 'ships.frachter': 5, protectedUntil: 0, 'outposts': [{ belt: 'b0', level: 2, builtAt: Date.now(), stock: 100000 }], lastUpdate: Date.now() })
+  await rejects(call('launchFleet', { target: opId, ships: { jaeger: 10 } }), 'eigenen Außenposten angreifen abgelehnt', 'eigener')
+  await rejects(call('launchFleet', { target: 'op:nobody:b0', ships: { jaeger: 10 }, mission: 'defend' }), 'Besatzung an fremdem unbekanntem Außenposten abgelehnt', 'nicht mehr')
+  const gl = await call('launchFleet', { target: opId, ships: { jaeger: 100 }, mission: 'defend' })
+  const glDoc = (await adb.doc(`fleets/${gl.data.fleetId}`).get()).data()
+  ok(glDoc.targetKind === 'outpost' && glDoc.mission === 'defend' && glDoc.status === 'outbound', 'Besatzung fliegt zum Außenposten')
+  await adb.doc(`fleets/${gl.data.fleetId}`).update({ arriveAt: Date.now() - 1000, nextAt: Date.now() - 1000 })
+  await call('sync')
+  const glAfter = (await adb.doc(`fleets/${gl.data.fleetId}`).get()).data()
+  ok(glAfter.status === 'stationed' && glAfter.nextAt > Date.now() + 20 * 86_400_000, 'Besatzung ist stationiert (bis zum Rückruf)')
+
+  // Angreifer D
+  await signOut(auth)
+  const du = await createUserWithEmailAndPassword(auth, `d${rnd}@test.de`, 'geheim123')
+  const uidD = du.user.uid
+  await call('joinWorld', { name: `Raub${rnd}`, colossusName: 'Raeuber' })
+  await adb.doc(`players/${uidD}`).update({ 'ships.jaeger': 2500, 'ships.frachter': 400, protectedUntil: 0, lastUpdate: Date.now() })
+  await adb.doc(`world/seraph7/colossi/${uidD}`).update({ protectedUntil: 0 })
+  const stockBefore = (await adb.doc(`players/${uidA}`).get()).data().outposts[0].stock
+  // schwacher Angriff scheitert an Besatzung und Wachdrohnen
+  const wk = await call('launchFleet', { target: opId, ships: { jaeger: 15 } })
+  await adb.doc(`fleets/${wk.data.fleetId}`).update({ arriveAt: Date.now() - 1000, nextAt: Date.now() - 1000 })
+  await call('sync')
+  const wkRep = (await adb.collection('reports').where('participants', 'array-contains', uidA).get()).docs.map((d) => d.data()).find((r) => r.targetKind === 'outpost')
+  ok(wkRep?.battle?.winner === 'defender' && wkRep.loot.erz === 0, 'Schwacher Angriff auf den Außenposten scheitert')
+  ok((await adb.doc(`players/${uidA}`).get()).data().outposts[0].stock >= stockBefore, 'Vorrat blieb unberührt')
+  // starker Angriff gewinnt und plündert einen Teil des Vorrats
+  const st = await call('launchFleet', { target: opId, ships: { jaeger: 2400, frachter: 400 } })
+  await adb.doc(`fleets/${st.data.fleetId}`).update({ arriveAt: Date.now() - 1000, nextAt: Date.now() - 1000 })
+  await call('sync')
+  const reps = (await adb.collection('reports').where('participants', 'array-contains', uidA).get()).docs.map((d) => d.data()).filter((r) => r.targetKind === 'outpost' && r.kind === 'battle')
+  const stRep = reps.find((r) => r.battle.winner === 'attacker')
+  ok(!!stRep && stRep.loot.erz > 0 && stRep.loot.erz <= stockBefore * 0.5 + 1, `Starker Angriff plündert höchstens die Hälfte des Vorrats (${stRep?.loot?.erz} Erz)`)
+  const aAfter = (await adb.doc(`players/${uidA}`).get()).data()
+  ok(aAfter.outposts[0].stock <= stockBefore - stRep.loot.erz + 1 && aAfter.outposts[0].level === 2, 'Vorrat sank, Außenposten blieb stehen')
+  ok(!(await adb.doc(`fleets/${gl.data.fleetId}`).get()).exists || (await adb.doc(`fleets/${gl.data.fleetId}`).get()).data().ships.jaeger < 100, 'Besatzung hat Verluste')
+  // geschützte Ziele
+  await adb.doc(`world/seraph7/colossi/${uidA}`).update({ shieldUntil: Date.now() + 3_600_000 })
+  await rejects(call('launchFleet', { target: opId, ships: { jaeger: 5 } }), 'Schildkuppel schützt den Außenposten', 'Schildkuppel')
+  await adb.doc(`world/seraph7/colossi/${uidA}`).update({ shieldUntil: 0 })
+  for (const d of (await adb.collection('fleets').where('target', '>=', 'op:').where('target', '<', 'op;').get()).docs) await d.ref.delete()
+  await asA()
+}
 await adb.doc(`players/${uidA}`).update({ 'buildings.nervenzentrum': herzBeforeOp, outposts: [], lastUpdate: Date.now() })
 // Replikator (Sternenfahrer-Technik)
 const resBeforeRep = (await adb.doc(`players/${uidA}`).get()).data().res

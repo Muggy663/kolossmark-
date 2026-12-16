@@ -38,6 +38,8 @@ import StarMap from './components/StarMap.vue'
 import VorrhMap from './components/VorrhMap.vue'
 import { canInstall, installed, isIos, installApp } from './pwa'
 import HarvestPanel, { type MapField } from './components/HarvestPanel.vue'
+import OutpostPanel from './components/OutpostPanel.vue'
+import type { OutpostPublic } from './shared/outposts'
 import TickerBar from './components/TickerBar.vue'
 import { isExpert, expertFlag, setExpert } from './onboarding'
 import type { HerdRaid } from './shared/raids'
@@ -108,6 +110,8 @@ window.addEventListener('resize', () => { small.value = isSmall() })
 let baseBeforeSelect: boolean | null = null
 const vorrhOpen = ref(false)
 const fields = ref<MapField[]>([])
+const pubOutposts = ref<OutpostPublic[]>([])
+const isHerdmate = (uid: string) => !!myHerdId.value && (colossi.value.find((c) => c.id === uid) as (Colossus & { herdId?: string | null }) | undefined)?.herdId === myHerdId.value
 const ticker = ref<{ text: string; at: number }[]>([])
 const vorrhRef = ref<{ clearSelection: () => void } | null>(null)
 /** Zielfenster offen: Missionsleiste ausblenden, damit sie nicht unter dem Fenster hervorschaut. */
@@ -293,6 +297,7 @@ function subscribe(u: User) {
     tamed.value = m; wildRaid.value = raids
   }, () => {}))
   // Trümmerfelder und Kometen-Reste
+  unsubs.push(onSnapshot(collection(db, 'world', WORLD_ID, 'outposts'), (s) => { pubOutposts.value = s.docs.map((d) => d.data() as OutpostPublic) }, () => {}))
   unsubs.push(onSnapshot(collection(db, 'world', WORLD_ID, 'fields'), (s) => { fields.value = s.docs.map((d) => ({ ...(d.data() as Omit<MapField, 'id'>), id: d.id })) }, () => {}))
   // Ereignis-Ticker
   unsubs.push(onSnapshot(query(collection(db, 'world', WORLD_ID, 'ticker'), orderBy('at', 'desc'), limit(8)), (s) => { ticker.value = s.docs.map((d) => d.data() as { text: string; at: number }) }, () => {}))
@@ -430,7 +435,7 @@ onBeforeUnmount(() => { stopAuth(); stopListeners(); unsubHerd(); unsubRaids(); 
   <div v-else-if="loadError" class="screen"><p class="err">Fehler: {{ loadError }}</p></div>
   <JoinView v-else-if="!player" />
   <StarMap v-else :players="colossi" :my-id="user.uid" :fleets="fleets" :my-herd-id="myHerdId" :boss="boss" :bosses="bosses" :tamed="tamed" :wild-max="wildMax" :wild-raid="wildRaid"
-    ref="mapRef" :panel-open="showBase" :paused="vorrhOpen" :offmap="mainView !== 'system'" :fields="fields" :outposts="live?.outposts" @select="onSelect" @gate="vorrhOpen = true">
+    ref="mapRef" :panel-open="showBase" :paused="vorrhOpen" :offmap="mainView !== 'system'" :fields="fields" :outposts="live?.outposts" :pub-outposts="pubOutposts" @select="onSelect" @gate="vorrhOpen = true">
     <template #toolbar>
       <button :class="['tb', 'basebtn', { on: showBase }]" title="Basis" @click="showBase = !showBase"><Building2 :size="16" /><span class="lbl">Basis</span></button>
       <button v-if="tutDone || isExpert(live)" class="tb game" :title="`Minispiel des Tages: ${todayGame.name} (noch ${gamesLeft} Runden heute)`" @click="miniOpen = true"><Sparkles :size="16" /><span class="lbl wide">{{ todayGame.name }}</span><span v-if="gamesLeft > 0" class="gbadge">{{ gamesLeft }}</span></button>
@@ -462,6 +467,11 @@ onBeforeUnmount(() => { stopAuth(); stopListeners(); unsubHerd(); unsubRaids(); 
         <button class="tb" @click="showBase = true; startTutorial()"><CircleHelp :size="16" /><span class="mlbl">Einführung &amp; Hilfe</span></button>
         <button class="tb logout" @click="signOut(auth)"><LogOut :size="16" /><span class="mlbl">Abmelden</span></button>
       </div>
+    </template>
+    <template #outpost="{ outpost }">
+      <OutpostPanel v-if="live && myColossus" :outpost="outpost" :home="myColossus" :live="live" :now="now" :mine="outpost.owner === user?.uid"
+        :ally="isHerdmate(outpost.owner)"
+        :garrison="ownFleets.filter((f) => f.target === outpost.id && f.status !== 'returning' && f.mission === 'defend')" @launched="mapRef?.clearSelection()" />
     </template>
     <template #field="{ field }">
       <HarvestPanel v-if="live && myColossus" :field="field" :home="myColossus" :live="live" :now="now" @launched="mapRef?.clearSelection()" />
