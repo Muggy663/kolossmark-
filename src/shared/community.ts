@@ -52,6 +52,14 @@ export interface ChangelogEntry { version: string; date: string; items: string[]
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.55.0', date: '2026-12-16',
+    items: [
+      '🌙 Winterschlaf: Wer 14 Tage nicht mehr kommt, dessen Koloss legt sich im Tarnnebel schlafen. Er ist nicht angreifbar und produziert langsamer. Beim nächsten Login wacht er auf und hat einen Tag Schutz',
+      '📦 Archiv: Nach 90 Tagen ohne Login wird der Spielstand sicher abgelegt. Koloss, Name und Kolonien werden auf der Karte frei. Beim nächsten Login wird alles wiederhergestellt, mit drei Tagen Schutz',
+      '🏆 Archivierte Spieler tauchen nicht mehr in den Ranglisten auf',
+    ],
+  },
+  {
     version: '0.54.0', date: '2026-12-16',
     items: [
       '🏅 Neue freie Missionen für die Wal-Kette: Besiege einen Wal der Stufe 3, 5, 7, 9, 12, 16 und 20. Jede Mission gibt Rohstoffe und Chronit, bei der Legende der Leere über 3 Mio. Erz',

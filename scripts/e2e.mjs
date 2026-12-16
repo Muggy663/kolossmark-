@@ -81,6 +81,7 @@ const requireFn = createRequire(new URL('../functions/package.json', import.meta
 const admin = requireFn('firebase-admin/app')
 const { getFirestore: adminDb } = requireFn('firebase-admin/firestore')
 admin.initializeApp({ projectId: 'kolossmark' })
+const libDorm = requireFn('./lib/functions/src/dormant.js')   // vor der ersten Firestore-Nutzung laden (setzt die Firestore-Einstellungen)
 const adb = adminDb()
 const uidB = auth.currentUser.uid
 await call('joinWorld', { name: `Kraal${rnd}`, colossusName: 'Dornrücken' })
@@ -965,6 +966,37 @@ await call('towerFight', { count: 1 })
 const fameTw = (await adb.doc('world/seraph7/meta/fame').get()).data()
 ok(!!fameTw?.firsts?.['tower-10'], 'Ruhmeshalle: erste(r) auf Etage 10')
 
+// Winterschlaf und Archiv
+{
+  const DAYMS = 86_400_000
+  await signOut(auth)
+  const cu = await createUserWithEmailAndPassword(auth, `c${rnd}@test.de`, 'geheim123')
+  const uidC = cu.user.uid
+  const nameC = `Schlaf${rnd}`
+  await call('joinWorld', { name: nameC, colossusName: 'Murmeltier' })
+  await withSession('claimSession', 'geraet-schlaf001', { device: 'PC' })
+  await adb.doc(`players/${uidC}`).update({ 'session.at': Date.now() - 15 * DAYMS })
+  const r1 = await libDorm.sweepDormant(Date.now())
+  const pS = (await adb.doc(`players/${uidC}`).get()).data()
+  const cS = (await adb.doc(`world/seraph7/colossi/${uidC}`).get()).data()
+  ok(r1.slept >= 1 && pS.dormant === 'sleep' && !!cS.cloakedSince && cS.hibernating === true, 'Winterschlaf nach 15 Tagen: Tarnnebel und Markierung gesetzt')
+  const w1 = await withSession('claimSession', 'geraet-schlaf002', { device: 'PC' })
+  const pW = (await adb.doc(`players/${uidC}`).get()).data()
+  const cW = (await adb.doc(`world/seraph7/colossi/${uidC}`).get()).data()
+  ok(w1.data.woke === 'sleep' && !pW.dormant && !cW.cloakedSince && !cW.hibernating && pW.protectedUntil > Date.now(), 'Login weckt den Koloss auf und gibt Schutz')
+  await adb.doc(`players/${uidC}`).update({ 'session.at': Date.now() - 100 * DAYMS })
+  const r2 = await libDorm.sweepDormant(Date.now())
+  const pA = (await adb.doc(`players/${uidC}`).get()).data()
+  const cA = await adb.doc(`world/seraph7/colossi/${uidC}`).get()
+  const nA = await adb.doc(`names/${nameC.toLowerCase()}`).get()
+  ok(r2.archived >= 1 && pA.dormant === 'archived' && !cA.exists && !nA.exists && !!pA.archivedColossus && !pA.session, 'Archiv nach 100 Tagen: Koloss und Name frei, Spielstand gesichert')
+  const w2 = await withSession('claimSession', 'geraet-schlaf003', { device: 'PC' })
+  const pR = (await adb.doc(`players/${uidC}`).get()).data()
+  const cR = await adb.doc(`world/seraph7/colossi/${uidC}`).get()
+  const nR = await adb.doc(`names/${nameC.toLowerCase()}`).get()
+  ok(w2.data.woke === 'archived' && !pR.dormant && cR.exists && nR.exists && pR.name === nameC && pR.protectedUntil > Date.now(), 'Login stellt den Spielstand aus dem Archiv wieder her')
+  await asA()
+}
 // Koloss-Evolution und Wiedergeburt (zum Schluss – setzt A zurück)
 await adb.doc(`players/${uidA}`).update({ 'buildings.genlabor': 5, 'genes.panzerhaut': 6, 'res.erz': 1e6, 'res.kristall': 1e6, 'res.plasma': 1e6, research: null, research2: null, lastUpdate: Date.now() })
 await call('research', { gene: 'klingenkiefer' })

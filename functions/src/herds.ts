@@ -15,7 +15,7 @@ const tagRef = (tag: string) => db.doc(`herdTags/${tag}`)
 const herdNameRef = (name: string) => db.doc(`herdNames/${name.toLowerCase()}`)
 const requestRef = (herdId: string, uid: string) => herdRef(herdId).collection('requests').doc(uid)
 
-async function getHerd(tx: Transaction, id: string): Promise<Herd> {
+export async function getHerd(tx: Transaction, id: string): Promise<Herd> {
   const s = await tx.get(herdRef(id))
   if (!s.exists) throw new HttpsError('not-found', 'Herde nicht gefunden.')
   return { ...(s.data() as Omit<Herd, 'id'>), id: s.id }
@@ -41,7 +41,7 @@ function addMember(tx: Transaction, h: Herd, uid: string, name: string) {
 }
 
 /** Entfernt ein Mitglied. Gibt die Führung weiter oder löst die Herde auf, wenn sie leer wird. */
-function removeMember(tx: Transaction, h: Herd, uid: string) {
+export function removeMember(tx: Transaction, h: Herd, uid: string) {
   const rest = h.members.filter((m) => m !== uid)
   setMembership(tx, uid, null)
   if (!rest.length) {

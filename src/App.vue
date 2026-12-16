@@ -211,6 +211,8 @@ async function claim() {
       const parts = Object.entries(rv).filter(([k]) => L[k]).map(([k, v]) => `${Math.round(v).toLocaleString('de-DE')} ${L[k]}`)
       if (parts.length) toast('📅 Deine Woche', parts.join(' · '), 'info', 10000)
     }
+    if (r.data.woke === 'sleep') toast('🌙 Aus dem Winterschlaf erwacht', 'Dein Koloss war im Tarnnebel verborgen. Ein Tag Schutz ist aktiv.', 'epic', 9000)
+    else if (r.data.woke === 'archived') toast('📦 Spielstand wiederhergestellt', 'Dein Koloss wurde aus dem Archiv geholt. Drei Tage Schutz sind aktiv.', 'epic', 10000)
     if (w) toast(`🐋 Willkommen zurück, Kommandant!`, `Du warst ${w.days} Tage weg. Die Herde hat an dich gedacht: +${w.chronit} Chronit · +${w.erz.toLocaleString('de-DE')} Erz · +${w.kristall.toLocaleString('de-DE')} Kristall · +${w.plasma.toLocaleString('de-DE')} Plasma`, 'epic', 9000)
     if (b) toast(`🔥 Tagesserie: ${b.streak} ${b.streak === 1 ? 'Tag' : 'Tage'}`, `Willkommen zurück! +${b.chronit} Chronit${b.herd ? ` (davon ${b.herd} vom Resonanzchor)` : ''} · +${b.erz.toLocaleString('de-DE')} Erz`, 'epic', 6000)
     api.adminStatus().then((r) => { isAdmin.value = r.data.admin; needsVerify.value = !!r.data.needsVerify }).catch(() => {})

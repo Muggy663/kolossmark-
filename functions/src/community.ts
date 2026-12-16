@@ -8,6 +8,7 @@ import { weekId } from '../../src/shared/sternenruf'
 import {
   FEEDBACK_CATEGORIES, FEEDBACK_TITLE_MAX, FEEDBACK_TEXT_MAX, FEEDBACK_PER_DAY,
 } from '../../src/shared/community'
+import { wakeDormant } from './dormant'
 import { dayOf, loginStreakBonus } from '../../src/shared/daily'
 
 /** Macht dieses Gerät zum aktiven Gerät. Andere Geräte werden dadurch abgemeldet. */
@@ -17,6 +18,7 @@ export const claimSession = onCall(async (req) => {
   if (!/^[a-z0-9-]{8,64}$/i.test(id)) throw new HttpsError('invalid-argument', 'Ungültige Sitzung.')
   const device = String(req.data?.device ?? '').slice(0, 60)
   const ref = playerRef(uid)
+  const woke = await wakeDormant(uid)   // Winterschlaf beenden bzw. Archiv wiederherstellen
   let bonus: { streak: number; chronit: number; erz: number; herd: number } | null = null
   let welcome: WelcomeGift | null = null
   let review: Record<string, number> | null = null
@@ -66,7 +68,7 @@ export const claimSession = onCall(async (req) => {
     }
     tx.update(ref, update)
   })
-  return { ok: true, now: Date.now(), bonus, welcome, review }
+  return { ok: true, now: Date.now(), bonus, welcome, review, woke }
 })
 
 const feedback = db.collection('feedback')
