@@ -106,8 +106,8 @@ await rejects(call('launchFleet', { target: uidB, ships: { jaeger: 1 } }), 'Neul
 await rejects(call('launchFleet', { target: 'wild0', ships: { jaeger: 999 } }), 'zu viele Schiffe abgelehnt', 'genug')
 await rejects(call('launchFleet', { target: 'wild0', ships: {} }), 'leere Flotte abgelehnt')
 
-// PvE: wilder Koloss
-const r1 = await call('launchFleet', { target: 'wild0', ships: { jaeger: 80, frachter: 4 } })
+// PvE: schwächster wilder Koloss (Stufe 1); die großen sind seit v0.50 deutlich härter
+const r1 = await call('launchFleet', { target: 'wild4', ships: { jaeger: 80, frachter: 4 } })
 const fleetId = r1.data.fleetId
 const f1 = (await getDoc(doc(db, 'fleets', fleetId))).data()
 ok(f1?.status === 'outbound' && f1.arriveAt > Date.now(), `Flotte unterwegs, Ankunft in ${((f1.arriveAt - Date.now()) / 60000).toFixed(1)} min`)

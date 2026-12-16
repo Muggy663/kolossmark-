@@ -6,7 +6,7 @@ import type { MapFrame } from './Map3D.vue'
 const Map3D = defineAsyncComponent(() => import('./Map3D.vue'))
 import { colossusPos, planetPos, type Colossus } from '../shared/world'
 import { VORRH, VORRH_NAME, GATE_VORRH, GATE_WARPKERN, vorrhFleetPos } from '../shared/vorrh'
-import { wildTier } from '../shared/colonies'
+import { wildLevel } from '../shared/colonies'
 import { BOSSES, VORRH_BOSS_IDS, bossHealth, isBossAlive, type BossId, type BossState } from '../shared/boss'
 import type { Fleet } from '../shared/types'
 import { fmtDur } from '../format'
@@ -75,7 +75,7 @@ function drawWhale(ctx: CanvasRenderingContext2D, c: Colossus, t: number, sel: b
   if (!label) return
   const wide = scale() > 0.25
   ctx.font = `600 ${wide ? 11 : 9.5}px Inter, system-ui, sans-serif`
-  ctx.fillText(tm ? `🐋 ${c.name}${wide ? ` · Kolonie von ${tm.tamedName}` : ''}` : wide ? `${c.name} · Klasse ${wildTier(c.size)}` : c.name, s.x, s.y - L - 6)
+  ctx.fillText(tm ? `🐋 ${c.name}${wide ? ` · Kolonie von ${tm.tamedName}` : ''}` : wide ? `${c.name} · Stufe ${wildLevel(c)}` : c.name, s.x, s.y - L - 6)
 }
 
 function frame() {
@@ -181,16 +181,41 @@ function frame() {
 
 // Bedienung: ziehen, Mausrad/Knöpfe zum Zoomen, antippen zum Auswählen
 let drag: { x: number; y: number; moved: number } | null = null
-function down(e: PointerEvent) { drag = { x: e.clientX, y: e.clientY, moved: 0 }; (e.target as HTMLElement).setPointerCapture?.(e.pointerId) }
+// Zwei Finger: zoomen und mitziehen. Jeder Finger wird einzeln verfolgt, damit nichts springt.
+const pointers = new Map<number, { x: number; y: number }>()
+let pinch: { d: number; zoom: number; mx: number; my: number } | null = null
+const two = () => { const [a, b] = [...pointers.values()]; return { d: Math.hypot(a.x - b.x, a.y - b.y) || 1, mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2 } }
+function down(e: PointerEvent) {
+  pointers.set(e.pointerId, { x: e.clientX, y: e.clientY })
+  ;(e.target as HTMLElement).setPointerCapture?.(e.pointerId)
+  if (pointers.size === 2) { const t = two(); pinch = { d: t.d, zoom: cam.zoom, mx: t.mx, my: t.my }; drag = null }
+  else if (pointers.size === 1) drag = { x: e.clientX, y: e.clientY, moved: 0 }
+}
 function move(e: PointerEvent) {
+  if (!pointers.has(e.pointerId)) return
+  pointers.set(e.pointerId, { x: e.clientX, y: e.clientY })
+  if (pinch && pointers.size >= 2) {
+    const t = two()
+    cam.zoom = Math.min(5, Math.max(0.6, pinch.zoom * (t.d / pinch.d)))
+    cam.x -= (t.mx - pinch.mx) / scale(); cam.y -= (t.my - pinch.my) / (scale() * tk())
+    pinch.mx = t.mx; pinch.my = t.my
+    return
+  }
   if (!drag) return
   const dx = e.clientX - drag.x, dy = e.clientY - drag.y
   drag.moved += Math.abs(dx) + Math.abs(dy); drag.x = e.clientX; drag.y = e.clientY
   cam.x -= dx / scale(); cam.y -= dy / (scale() * tk())
 }
+function end(e: PointerEvent) {
+  pointers.delete(e.pointerId)
+  if (pointers.size < 2) pinch = null
+  // Ein Finger bleibt liegen: ab hier wieder normal ziehen, ohne Sprung
+  if (pointers.size === 1) { const [p] = [...pointers.values()]; drag = { x: p.x, y: p.y, moved: 99 } }
+}
 function up(e: PointerEvent) {
-  const wasClick = drag && drag.moved < 8
-  drag = null
+  const wasClick = !!drag && drag.moved < 8 && pointers.size === 1 && !pinch
+  end(e)
+  if (pointers.size === 0) drag = null
   if (!wasClick || !canvas.value) return
   const r = canvas.value.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top
   let best: Colossus | null = null, bd = 34
@@ -211,7 +236,7 @@ const nextArrival = computed(() => myFleets.value.filter((f) => f.status === 'ou
 <template>
   <div class="vorrh">
     <Map3D v-if="map3dOn" ref="map3d" system="vorrh" @failed="map3dOn = false" />
-    <canvas ref="canvas" @pointerdown="down" @pointermove="move" @pointerup="up" @pointercancel="drag = null" @wheel="wheel" />
+    <canvas ref="canvas" @pointerdown="down" @pointermove="move" @pointerup="up" @pointercancel="end" @wheel="wheel" />
     <header class="vbar">
       <button class="back" @click="emit('close')"><ArrowLeft :size="16" /> Seraph-7</button>
       <div class="title"><strong>🌀 {{ VORRH_NAME }}</strong><small>Hinter dem Sprungtor · nur Flotten reisen hierher</small></div>
@@ -223,7 +248,7 @@ const nextArrival = computed(() => myFleets.value.filter((f) => f.status === 'ou
     <aside v-if="selected" class="vpanel">
       <button class="close" title="Schließen" @click="selected = null"><X :size="16" /></button>
       <h3>{{ selected.name }}</h3>
-      <p class="sub">{{ selected.id.startsWith('v-wild') ? `Wilder Koloss · Klasse ${wildTier(selected.size)}` : 'Uralter' }} · {{ VORRH_NAME }}</p>
+      <p class="sub">{{ selected.id.startsWith('v-wild') ? `Wilder Koloss · Stufe ${wildLevel(selected)}` : 'Uralter' }} · {{ VORRH_NAME }}</p>
       <slot name="target" :target="selected" />
     </aside>
   </div>

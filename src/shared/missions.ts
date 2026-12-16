@@ -3,6 +3,7 @@ import { colossusPos, intercept, rng, HOUR, GATE_SERAPH, type Colossus, type Vec
 import { hashSeed, type Army } from './combat'
 import { fleetSpeed, type Ships } from './units'
 import type { Resources } from './economy'
+import { wildLevel } from './colonies'
 
 /** Neue Spieler sind so lange vor Angriffen geschützt (endet früher, wenn sie selbst Spieler angreifen). */
 export const PROTECTION_MS = 3 * 24 * HOUR
@@ -14,22 +15,24 @@ export const DEFEND_HOURS = [2, 8, 24]
 /** Verteidigung eines wilden Kolosses. Hängt nur von seiner ID ab. */
 export function wildDefense(c: Colossus): Army {
   const r = rng(hashSeed(c.id))
-  const tier = Math.floor((c.size - 10) / 2.5)          // 0..3 (Vorrh-12: bis 7), größere Kolosse sind stärker
+  const L = wildLevel(c)                                 // 1..10: ab Stufe 4 kommen Plasma, Nesseln und Membranen dazu
   const v = c.id.startsWith('v-') ? 2 : 1
+  const n = (x: number) => Math.round(x * v)
   return {
-    stachel: (4 + Math.floor(r() * 6) + tier * 8) * v,
-    ...(tier >= 2 ? { membran: (tier - 1) * v } : {}),
-    ...(tier >= 3 ? { plasmawerfer: (2 + Math.floor(r() * 3)) * v } : {}),
-    ...(v > 1 ? { nessel: tier * 4, sporenkanone: Math.max(0, tier - 4) } : {}),
+    stachel: n(4 + Math.floor(r() * 6) + (L - 1) * 9),
+    ...(L >= 3 ? { membran: n((L - 2) * 1.5) } : {}),
+    ...(L >= 4 ? { plasmawerfer: n((L - 3) * 2 + Math.floor(r() * 3)) } : {}),
+    ...(L >= 5 ? { nessel: n((L - 4) * 3) } : {}),
+    ...(L >= 7 ? { sporenkanone: n((L - 6) * 2) } : {}),
   }
 }
 
 /** Rohstoffe, die ein wilder Koloss seit dem letzten Raub angesammelt hat. */
 export function wildResources(c: Colossus, lastRaidAt: number, now: number): Resources {
-  const tier = Math.max(0, Math.floor((c.size - 10) / 2.5))
+  const L = wildLevel(c)
   const v = c.id.startsWith('v-') ? 2.5 : 1
-  const max = (3000 + tier * 4000) * v
-  const perH = (600 + tier * 500) * v
+  const max = 3500 * Math.pow(1.45, L - 1) * v            // Stufe 1: 3.500 Erz, Stufe 10: rund 99.000
+  const perH = max / 5                                     // nach einem Raub füllt er sich in rund 5 Stunden wieder
   const amount = Math.min(max, ((now - lastRaidAt) / HOUR) * perH)
   return { erz: amount, kristall: amount * 0.6, plasma: amount * 0.25 }
 }

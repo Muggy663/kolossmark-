@@ -52,6 +52,17 @@ export interface ChangelogEntry { version: string; date: string; items: string[]
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.50.0', date: '2026-12-15',
+    items: [
+      '🐋 Wilde Wale haben jetzt Stufen von 1 bis 10 (auf der Karte und im Zielfenster zu sehen). Je höher die Stufe, desto stärker die Verteidigung mit Stacheln, Membranen, Plasmawerfern, Nesseln und Sporenkanonen, und desto mehr Beute: Stufe 1 gibt rund 3.500 Erz, Stufe 9 rund 68.000 Erz',
+      '⚖ Die großen Wale sind deutlich härter geworden. Stufe 9 braucht zum Beispiel rund 200 Jäger und 30 Lanzenkreuzer, Stufe 1 fällt mit 6 Jägern. Vorrh-12 beginnt bei Stufe 7',
+      '🛡 Neulingsschutz ist jetzt auf der Karte zu sehen: ein grüner, gestrichelter Ring mit kleinem Schild um den Wal, und im Zielfenster steht „Neulingsschutz“. Die blaue Blase bleibt der gekaufte Schild',
+      '🌀 Vorrh-12: Mit zwei Fingern kannst du jetzt zoomen und die Karte mitschieben, ohne dass die Anzeige springt',
+      '💰 Im großen Fenster auf dem Handy bleibt eine schmale Rohstoffleiste oben stehen',
+      '❗ Bei Genom und Werft steht jetzt wie beim Bauen, was zu einer Forschung oder Zucht noch fehlt',
+    ],
+  },
+  {
     version: '0.49.0', date: '2026-12-15',
     items: [
       '📱 Auf dem Handy gibt es kein halbes Fenster mehr: Unten liegt eine schmale Leiste mit Bauplatz, Forschung, Angriffswarnung und kleinen Kästen für Bauen, Werft, Flotten und Co. Ein Tipp auf einen Kasten öffnet das Fenster ganz bis zur oberen Leiste, der Pfeil klappt es wieder ein',

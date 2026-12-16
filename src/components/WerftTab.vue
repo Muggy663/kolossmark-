@@ -13,7 +13,7 @@ import { HERO_UNLOCK_HERZ } from '../shared/heroes'
 import { MODULES, MODULE_KEYS, MODULE_MAX, moduleCost, moduleWerft, moduleResearchMissing, equipAttack, equipHull, equipCargo, type ModuleKey } from '../shared/equipment'
 import { GENES as GENE_DEFS } from '../shared/genome'
 import { api, errMsg, failMsg } from '../firebase'
-import { RES_LABEL, fmt, fmtDur } from '../format'
+import { RES_LABEL, fmt, fmtDur, lackOf } from '../format'
 import { totalHint, herdProjects, shipsAway } from '../away'
 import { herdBreedMult } from '../shared/herds'
 import { eventBreedMult } from '../shared/events'
@@ -162,7 +162,8 @@ const hCap = computed(() => hangarCapacity(props.live.buildings.hangar))
         </div>
         <p v-if="live.buildings.werft < UNITS[k].werft" class="req">🔒 Benötigt Brutwerft Stufe {{ UNITS[k].werft }}</p>
         <p v-else-if="geneMissing(k)" class="req">🔒 Benötigt Gen {{ GENES[UNITS[k].gene!.key as GeneKey].name }} Stufe {{ UNITS[k].gene!.level }}</p>
-        <div v-else class="row">
+        <p v-else-if="maxAffordable(k) < 1" class="lack">Es fehlen: {{ lackOf(live.res, UNITS[k].cost) }}</p>
+        <div v-if="!(live.buildings.werft < UNITS[k].werft) && !geneMissing(k)" class="row">
           <input v-model.number="amount[k]" type="number" min="1" :max="MAX_ORDER" placeholder="1" inputmode="numeric" />
           <button class="mini" @click="amount[k] = Math.max(1, maxAffordable(k))">max {{ maxAffordable(k) }}</button>
           <button :disabled="busy || maxAffordable(k) < 1" @click="order(k)">Züchten</button>
@@ -244,4 +245,5 @@ h4 { font-family: var(--display); }
 .ulist li .vs { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 @media (max-width: 760px) { .ulist li { min-height: 0; } .ulist li > button, .ulist li > .buy { margin-top: 8px; } }
 @media (max-width: 760px) { .ulist li .desc, .ulist li p.d { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-size: 12px; } .ulist li { padding: 9px 10px 10px 12px; } }
+.lack { margin: 0 0 6px; font-size: 11.5px; color: #ffb38a; }
 </style>

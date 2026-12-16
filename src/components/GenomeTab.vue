@@ -6,7 +6,7 @@ import { relayResearch, RESOURCE_KEYS, WORLD_SPEED, speedCost, refundShare, hasL
 import QueueActions from './QueueActions.vue'
 import TipBox from './TipBox.vue'
 import { api, errMsg, failMsg } from '../firebase'
-import { RES_LABEL, fmt, fmtDur } from '../format'
+import { RES_LABEL, fmt, fmtDur, lackOf } from '../format'
 
 const props = defineProps<{ live: PlayerState; now: number }>()
 const busy = ref(false)
@@ -96,6 +96,7 @@ const progress = computed(() => {
           </template>
           <span>⏱ {{ fmtDur(geneTime(g, live.genes[g] + 1, Math.max(1, lab), WORLD_SPEED) * relayResearch(live.buildings.subraum) * (GENES[g].branch === 'technik' ? sternResearchMult(live.rep) : 1)) }}</span>
         </div>
+        <p v-if="geneUnlocked(g, live.genes) && live.genes[g] < GENES[g].maxLevel && live.genes[g] < geneCap(g, lab) && lackOf(live.res, geneCost(g, live.genes[g] + 1))" class="lack">Es fehlen: {{ lackOf(live.res, geneCost(g, live.genes[g] + 1)) }}</p>
         <button :disabled="busy || !geneUnlocked(g, live.genes) || !canResearch(g) || !lab || live.genes[g] >= geneCap(g, lab) || !canAfford(g)" @click="go(g)">
           {{ !geneUnlocked(g, live.genes) ? 'Gesperrt' : live.genes[g] >= GENES[g].maxLevel ? 'Voll entwickelt'
             : live.genes[g] >= geneCap(g, lab) ? `Genlabor ${Math.ceil((live.genes[g] + 1) / 2)} nötig`
@@ -160,4 +161,5 @@ h4 { font-family: var(--display); }
 .slot2 { display: flex; align-items: center; gap: 8px; font-size: 11.5px; color: #bdf4ff; margin: 6px 0 8px; padding: 6px 8px; border-radius: 12px; border: 1px dashed rgba(127,227,255,0.35); }
 .slot2 span { flex: 1; } .slot2 button { white-space: nowrap; border-radius: 9px; padding: 5px 8px; font-size: 11.5px; }
 @media (max-width: 760px) { .glist .desc { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-size: 12px; } .blead { font-size: 11.5px; } }
+.lack { margin: 0 0 6px; font-size: 11.5px; color: #ffb38a; }
 </style>

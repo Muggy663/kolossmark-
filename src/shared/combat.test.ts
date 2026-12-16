@@ -3,6 +3,7 @@ import { simulate, plunder, hashSeed, MAX_ROUNDS, RETREAT_AT } from './combat'
 import { newPlayerState, orderUnits, resolve, cloneState } from './economy'
 import { unitTime, fleetSpeed, fleetCargo, UNITS, FLIGHT_MULT } from './units'
 import { wildDefense, wildResources, planFlight, planReturn } from './missions'
+import { wildLevel } from './colonies'
 import { generateSystem, makePlayerColossus, colossusPos, dist, HOUR, WORLD_SEED } from './world'
 
 const T0 = Date.UTC(2025, 0, 1)
@@ -149,12 +150,36 @@ describe('Missionen', () => {
     const a = wildResources(w, T0, T0 + HOUR).erz
     const b = wildResources(w, T0, T0 + 2 * HOUR).erz
     expect(b).toBeGreaterThan(a)
-    expect(wildResources(w, 0, T0).erz).toBeLessThanOrEqual(15000)
+    // Beute wächst mit der Stufe: Stufe 1 rund 3.500, Stufe 10 rund 99.000 Erz
+    const top = [...wilds].sort((p, q) => q.size - p.size)[0], low = [...wilds].sort((p, q) => p.size - q.size)[0]
+    expect(wildResources(low, 0, T0).erz).toBeLessThanOrEqual(5000)
+    expect(wildResources(top, 0, T0).erz).toBeGreaterThan(wildResources(low, 0, T0).erz * 10)
+    expect(wildResources(top, 0, T0).erz).toBeLessThanOrEqual(110000)
   })
 
   it('kleinster wilder Koloss ist mit ~20 Jägern besiegbar', () => {
     const weakest = [...wilds].sort((a, b) => a.size - b.size)[0]
     const r = simulate({ jaeger: 25 }, wildDefense(weakest), 1)
     expect(r.winner).toBe('attacker')
+  })
+})
+
+describe('Wal-Stufen', () => {
+  it('Stufe steigt mit der Größe, Verteidigung und Beute wachsen mit', () => {
+    const list = [...wilds].sort((a, b) => a.size - b.size)
+    let lastArmy = 0
+    for (const c of list) {
+      const lv = wildLevel(c)
+      expect(lv).toBeGreaterThanOrEqual(1); expect(lv).toBeLessThanOrEqual(10)
+      const val = (wildDefense(c).stachel ?? 0)
+      expect(val).toBeGreaterThanOrEqual(4 + (lv - 1) * 9)
+      lastArmy = val
+    }
+    expect(lastArmy).toBeGreaterThan(wildDefense(list[0]).stachel ?? 0)
+    expect(wildLevel(list[list.length - 1])).toBeGreaterThan(wildLevel(list[0]))
+  })
+  it('der stärkste Seraph-Wal braucht deutlich mehr als 25 Jäger', () => {
+    const top = [...wilds].sort((a, b) => b.size - a.size)[0]
+    expect(simulate({ jaeger: 25 }, wildDefense(top), 1).winner).toBe('defender')
   })
 })

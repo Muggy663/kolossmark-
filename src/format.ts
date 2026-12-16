@@ -17,3 +17,8 @@ export function stardate(t: number): string {
   const d = (t - Date.UTC(2026, 0, 1)) / 86_400_000
   return (47000 + d * 2.74).toFixed(1).replace('.', ',')
 }
+
+/** „Es fehlen: 1.200 Erz · 300 Plasma“ – leer, wenn alles da ist. */
+export function lackOf(have: Record<'erz' | 'kristall' | 'plasma', number>, need: Partial<Record<'erz' | 'kristall' | 'plasma', number>>): string {
+  return (['erz', 'kristall', 'plasma'] as const).filter((k) => (need[k] ?? 0) > have[k]).map((k) => `${fmt(Math.ceil((need[k] ?? 0) - have[k]))} ${RES_LABEL[k]}`).join(' · ')
+}

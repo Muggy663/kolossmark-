@@ -370,6 +370,10 @@ watch(() => UNIT_KEYS.map(unitCount), (now, old) => {
       </button>
     </nav>
     <div v-show="!compact" class="pbody">
+    <div v-if="tall && isPhone" class="miniRes" title="Deine Rohstoffe">
+      <span v-for="k in RESOURCE_KEYS" :key="k" :class="['mr', k, { full: live.res[k] >= cap }]"><small>{{ labels[k] }}</small><b>{{ fmt(live.res[k]) }}</b></span>
+      <span class="mr chr"><small>⧗</small><b>{{ live.chronit }}</b></span>
+    </div>
     <div v-show="!compact && !hideView" class="viewwrap">
       <Colossus3D v-if="use3D && !hideView" ref="view" :live="live" :hue="colossus.hue" :now="now" :storm="factors.storm" @pick="onPick" @failed="use3D = false; notify3dFailed()" />
       <ColossusView v-else-if="!hideView" ref="view" :live="live" :hue="colossus.hue" :now="now" :storm="factors.storm" @pick="onPick" />
@@ -590,6 +594,13 @@ h2 { margin: 0; color: #ffd76a; letter-spacing: 1px; }
 .minirow .mq.idle { color: var(--gold); }
 .minirow .mq.gen { color: var(--mint); }
 .minirow .mq.alarm { color: #ff8a8a; font-weight: 700; }
+.miniRes { display: flex; gap: 6px; margin: 0 0 8px; padding: 5px 6px; border-radius: 12px; font-size: 11.5px;
+  background: rgba(9,13,32,0.7); border: 1px solid rgba(150,180,255,0.18); }
+.miniRes .mr { flex: 1; display: flex; align-items: baseline; justify-content: center; gap: 4px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.miniRes .mr small { font-size: 9.5px; text-transform: uppercase; letter-spacing: 0.3px; opacity: 0.85; }
+.miniRes .mr b { font-family: var(--display); font-size: 12.5px; }
+.miniRes .erz small { color: #e0a878; } .miniRes .kristall small { color: #7fe3ff; } .miniRes .plasma small { color: #ff8ae0; } .miniRes .chr small { color: #9fe8ff; }
+.miniRes .mr.full b { color: #ffb38a; }
 .minitabs { display: grid; gap: 5px; margin-top: 7px; }
 .minitabs button { position: relative; display: grid; justify-items: center; gap: 2px; padding: 7px 0 6px !important; border-radius: 12px !important; font-size: 10px; font-weight: 600; color: #dfe7ff;
   background: linear-gradient(160deg, rgba(40,52,110,0.55), rgba(14,18,44,0.7)) !important; border: 1px solid rgba(150,180,255,0.22) !important; touch-action: manipulation; }

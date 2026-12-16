@@ -48,6 +48,14 @@ export function colonySlots(herz: number) {
   return herz >= 18 ? 4 : herz >= 14 ? 3 : herz >= 11 ? 2 : herz >= COLONY_FIRST_HERZ ? 1 : 0
 }
 export const wildTier = (size: number) => Math.max(0, Math.floor((size - 10) / 2.5))
+/**
+ * Stufe eines wilden Kolosses (1–10): je größer, desto stärker die Verteidigung und desto reicher die Beute.
+ * Seraph-7 (Größe 10–20) deckt 1–10 ab, Vorrh-12 (Größe 18–28) beginnt bei 7.
+ */
+export function wildLevel(c: { id: string; size: number }): number {
+  if (c.id.startsWith('v-')) return Math.max(7, Math.min(10, 7 + Math.round((c.size - 18) * 0.3)))
+  return Math.max(1, Math.min(10, Math.round(1 + (c.size - 10) * 0.9)))
+}
 
 /** Produktion einer Kolonie pro Stunde. */
 export function colonyOutput(c: Pick<Colony, 'level' | 'tier'> & Partial<Pick<Colony, 'modules'>>): ColonyRes {

@@ -15,5 +15,7 @@ export const CLOAK_MIN = 48 * HOUR
 export const CLOAK_PRODUCTION = 0.25
 
 export const isShielded = (c: Pick<Colossus, 'shieldUntil'>, t: number) => (c.shieldUntil ?? 0) > t
+/** Neulingsschutz (3 Tage nach dem Start, endet früher, sobald der Spieler selbst einen Spieler angreift). */
+export const isNewbie = (c: Pick<Colossus, 'protectedUntil'>, t: number) => (c.protectedUntil ?? 0) > t
 export const isCloaked = (c: Pick<Colossus, 'cloakedSince'>) => c.cloakedSince != null && c.cloakedSince > 0
 export const cloakEndsEarliest = (since: number) => since + CLOAK_MIN

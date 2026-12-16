@@ -20,7 +20,8 @@ import { fmtDur } from '../format'
 import { eventAt, nextEvent } from '../shared/events'
 import { SWARM_COLOSSUS, SWARM_ID } from '../shared/swarm'
 import { PLANET_RANGE, traitOf } from '../shared/planets'
-import { isShielded, isCloaked } from '../shared/protection'
+import { isShielded, isCloaked, isNewbie } from '../shared/protection'
+import { wildLevel } from '../shared/colonies'
 import { Crosshair, Telescope, CloudLightning } from 'lucide-vue-next'
 import type { Fleet } from '../shared/types'
 
@@ -334,6 +335,18 @@ function drawColossus(ctx: CanvasRenderingContext2D, c: Colossus, t: number, w: 
     ctx.beginPath(); ctx.arc(s.x, s.y, r, ph, ph + 1.2); ctx.stroke()
     ctx.beginPath(); ctx.arc(s.x, s.y, r, ph + Math.PI, ph + Math.PI + 0.7); ctx.stroke()
   }
+  // Neulingsschutz: goldgrüner gestrichelter Ring mit kleinem Schild darüber (anders als die blaue Schildkuppel)
+  if (c.owner && isNewbie(c, t) && !isCloaked(c)) {
+    const r = L * 1.45, ph = performance.now() / 2600, pulse = 0.55 + 0.25 * Math.sin(performance.now() / 700)
+    ctx.save(); ctx.strokeStyle = `rgba(150,255,190,${pulse})`; ctx.lineWidth = 1.4; ctx.setLineDash([5, 5]); ctx.lineDashOffset = -ph * 40
+    ctx.shadowColor = 'rgba(125,255,176,0.8)'; ctx.shadowBlur = 8
+    ctx.beginPath(); ctx.arc(s.x, s.y, r, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([])
+    // Wappen: kleiner Schild am oberen Rand
+    const sx = s.x, sy = s.y - r - 1
+    ctx.shadowBlur = 0; ctx.fillStyle = 'rgba(10,30,24,0.9)'; ctx.strokeStyle = '#8dffc0'; ctx.lineWidth = 1.2
+    ctx.beginPath(); ctx.moveTo(sx - 5, sy - 6); ctx.lineTo(sx + 5, sy - 6); ctx.lineTo(sx + 5, sy); ctx.quadraticCurveTo(sx + 5, sy + 4, sx, sy + 6); ctx.quadraticCurveTo(sx - 5, sy + 4, sx - 5, sy); ctx.closePath(); ctx.fill(); ctx.stroke()
+    ctx.restore()
+  }
   if (isCloaked(c)) drawFog(ctx, colossusPos(c, t), w, h, c.size)
   if (cam.zoom > 0.45 || isMe || isSel) queueLabel(isMe ? 100 : isSel ? 90 : isBoss || c.id === SWARM_ID ? 70 : ally ? 60 : c.owner ? 50 : props.tamed?.[c.id] ? 40 : 10, () => {
     ctx.fillStyle = isMe ? '#ffd76a' : ally ? '#7dffb0' : wild ? 'rgba(180,190,210,0.5)' : 'rgba(220,230,255,0.85)'
@@ -345,7 +358,7 @@ function drawColossus(ctx: CanvasRenderingContext2D, c: Colossus, t: number, w: 
     if (isSwarm) { ctx.fillStyle = '#ff7ae0'; ctx.font = 'bold 12px Inter, system-ui' }
     const tm = props.tamed?.[c.id]
     if (tm) { ctx.fillStyle = tm.tamedBy === props.myId ? '#7dffb0' : '#c9b6ff' }
-    const label = c.owner ? `${tag}${c.name} · ${c.owner}${c.title ? ` · ${c.title.slice(0, 22)}` : ''}${c.rebirths ? ` · 🔥${c.rebirths}` : ''}` : isBoss ? `🔥 ${c.name}` : isSwarm ? `☠ ${c.name}` : tm ? `🐋 ${c.name} · Kolonie von ${tm.tamedName}` : c.name
+    const label = c.owner ? `${tag}${c.name} · ${c.owner}${c.title ? ` · ${c.title.slice(0, 22)}` : ''}${c.rebirths ? ` · 🔥${c.rebirths}` : ''}` : isBoss ? `🔥 ${c.name}` : isSwarm ? `☠ ${c.name}` : tm ? `🐋 ${c.name} · Kolonie von ${tm.tamedName}` : `${c.name} · Stufe ${wildLevel(c)}`
     const ly = s.y - L * 1.45 - 6
     const tw = ctx.measureText(label).width + 14
     const font = ctx.font, fill = ctx.fillStyle
@@ -1045,7 +1058,7 @@ const fmtTime = (t: number) => new Date(t).toLocaleString('de-DE', { weekday: 's
     <div v-if="selected" class="hud panel">
       <button class="close" @click="selected = null">×</button>
       <h3>{{ selected.name }}</h3>
-      <p class="who">{{ selected.owner ? 'Kommandant: ' + selected.owner : 'Wilder Koloss (herrenlos)' }}</p>
+      <p class="who">{{ selected.owner ? 'Kommandant: ' + selected.owner + (isNewbie(selected, simNow) ? ' · 🛡 Neulingsschutz' : '') : 'Wilder Koloss · Stufe ' + wildLevel(selected) + ' (herrenlos)' }}</p>
       <p class="orb">Bahnradius ≈ {{ Math.round(selected.baseRadius) }} · Umlauf {{ Math.abs(Math.round(selected.periodH)) }} h</p>
       <template v-if="selected.id !== meRef.id">
         <slot name="target" :target="selected">
