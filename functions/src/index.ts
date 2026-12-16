@@ -106,6 +106,7 @@ interface FleetDoc {
   gateAt?: number              // Ankunft am Tor in Seraph-7 (Hinflug)
   exitAt?: number              // Austritt in Vorrh-12 (Hinflug)
   returnGateAt?: number        // Austritt in Seraph-7 (Rückflug)
+  targetOwner?: string         // Besitzer des Ziels (bei Außenposten), damit er anrückende Flotten sieht
   jointId?: string             // Herdenangriff: ID der Anführer-Flotte, der sich diese Flotte angeschlossen hat
   hero?: HeroKey               // begleitender Kommandant
   originName?: string
@@ -482,7 +483,7 @@ export const launchFleet = onCall(async (req) => {
       const hp = planToField(colossusPos(colossus, now), now, speed, () => opPos)
       if (!hp) throw new HttpsError('failed-precondition', 'Der Außenposten ist von hier aus nicht erreichbar.')
       if (leader && hp.arriveAt > leader.arriveAt) throw new HttpsError('failed-precondition', 'Zu langsam: Deine Flotte käme nach dem Einschlag an.')
-      fleet = { ...base, target: targetId, targetKind: 'outpost', targetName: `Außenposten von ${od.name}`, speed, arriveAt: hp.arriveAt, point: hp.point, nextAt: hp.arriveAt, ...(mission === 'defend' ? { hours: 0 } : {}) }
+      fleet = { ...base, target: targetId, targetKind: 'outpost', targetOwner: opT.uid, targetName: `Außenposten von ${od.name}`, speed, arriveAt: hp.arriveAt, point: hp.point, nextAt: hp.arriveAt, ...(mission === 'defend' ? { hours: 0 } : {}) }
       if (leader) Object.assign(fleet, { arriveAt: leader.arriveAt, point: leader.point, nextAt: leader.arriveAt + JOINT_FALLBACK_MS, jointId: joinId })
     } else {
       let target: Colossus

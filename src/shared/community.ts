@@ -52,6 +52,13 @@ export interface ChangelogEntry { version: string; date: string; items: string[]
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.59.0', date: '2026-12-16',
+    items: [
+      '⚠ Angriffe auf deine Außenposten siehst du jetzt rechtzeitig: Die anrückende Flotte erscheint wie ein Angriff auf deinen Koloss in der Flottenliste und löst den Alarm vor dem Einschlag aus',
+      '🛡 Stationierte Besatzung ist auf der Karte sichtbar: Ein grüner Ring um den Außenposten und die Schiffszahl im Namen',
+    ],
+  },
+  {
     version: '0.58.0', date: '2026-12-16',
     items: [
       '🏆 Splitterjagd-Bestenliste repariert: Sie zählte nur bis 45 Punkte, danach blieb dein erster Wert stehen. Jetzt zählt die echte Punktzahl, und dein bester Wert des Tages bleibt erhalten',

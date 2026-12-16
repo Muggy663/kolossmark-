@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { outpostPos, type OutpostPublic } from '../shared/outposts'
+import { outpostPos, outpostId, type OutpostPublic } from '../shared/outposts'
 import { drawShip, drawTrail } from '../sprites2d'
-import { SHIP_KEYS as SHIP_ORDER, type ShipKey } from '../shared/units'
+import { SHIP_KEYS as SHIP_ORDER, countUnits, type ShipKey } from '../shared/units'
 import { onMounted, onBeforeUnmount, ref, computed, watch, defineAsyncComponent } from 'vue'
 import type { MapFrame } from './Map3D.vue'
 import { webglOk, notify3dFailed } from '../webgl'
@@ -936,7 +936,13 @@ function frame(now: number) {
     ctx.fillRect(-15, -2.5, 8, 5); ctx.fillRect(7, -2.5, 8, 5)
     ctx.globalAlpha = 1; ctx.shadowBlur = 0
     ctx.restore()
-    const label = `Außenposten · Stufe ${o.level}${o.stock ? ` · Vorrat ${o.stock >= 1000 ? Math.round(o.stock / 1000) + ' k' : Math.round(o.stock)}` : ''}`
+    // Besatzung: stationierte eigene Schiffe, dazu ein Schutzring
+    const garrison = (props.fleets ?? []).filter((f) => f.target === outpostId(props.myId, o.belt) && f.status === 'stationed').reduce((a, f) => a + countUnits(f.ships), 0)
+    if (garrison) {
+      ctx.save(); ctx.strokeStyle = 'rgba(125,255,176,0.75)'; ctx.lineWidth = 1.4; ctx.shadowColor = '#7dffb0'; ctx.shadowBlur = 8
+      ctx.beginPath(); ctx.arc(s.x, s.y, 11, 0, Math.PI * 2); ctx.stroke(); ctx.restore()
+    }
+    const label = `Außenposten · Stufe ${o.level}${o.stock ? ` · Vorrat ${o.stock >= 1000 ? Math.round(o.stock / 1000) + ' k' : Math.round(o.stock)}` : ''}${garrison ? ` · 🛡 ${garrison}` : ''}`
     queueLabel(22, () => ({ x: s.x - label.length * 3, y: s.y + 10, w: label.length * 6, h: 14, draw: () => {
       ctx.fillStyle = col; ctx.font = '600 10.5px Inter, system-ui'; ctx.textAlign = 'center'
       ctx.fillText(label, s.x, s.y + 20)

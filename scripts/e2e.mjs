@@ -807,6 +807,9 @@ ok(opA.outposts?.length === 1 && opA.outposts[0].level === 2 && opA.res.erz < 90
   await adb.doc(`world/seraph7/colossi/${uidA}`).update({ shieldUntil: Date.now() + 3_600_000 })
   await rejects(call('launchFleet', { target: opId, ships: { jaeger: 5 } }), 'Schildkuppel schützt den Außenposten', 'Schildkuppel')
   await adb.doc(`world/seraph7/colossi/${uidA}`).update({ shieldUntil: 0 })
+  await asA()
+  const incOp = await getDocs(query(collection(db, 'fleets'), where('targetOwner', '==', uidA)))
+  ok(incOp.docs.some((d) => d.data().owner !== uidA), 'Besitzer sieht fremde Flotten, die seinen Außenposten angreifen')
   for (const d of (await adb.collection('fleets').where('target', '>=', 'op:').where('target', '<', 'op;').get()).docs) await d.ref.delete()
   await asA()
 }

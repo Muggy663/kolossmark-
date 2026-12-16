@@ -16,7 +16,8 @@ service cloud.firestore {
     match /fleets/{id} {
       // resource == null: Abfrage eines (z. B. gerade aufgelösten) nicht vorhandenen Dokuments
       allow read: if signedIn() && (resource == null
-        || resource.data.owner == request.auth.uid || resource.data.target == request.auth.uid);
+        || resource.data.owner == request.auth.uid || resource.data.target == request.auth.uid
+        || resource.data.get('targetOwner', null) == request.auth.uid);
       allow write: if false;
     }
     function me() { return get(/databases/$(database)/documents/players/$(request.auth.uid)).data; }

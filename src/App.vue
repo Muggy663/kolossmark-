@@ -92,7 +92,9 @@ const player = ref<PlayerDoc | null>(null)
 const playerLoaded = ref(false)
 const colossi = ref<Colossus[]>([])
 const ownFleets = ref<Fleet[]>([])
-const incomingFleets = ref<Fleet[]>([])
+const incomingDirect = ref<Fleet[]>([])
+const incomingOp = ref<Fleet[]>([])   // Flotten zu meinen Außenposten (Angriff oder Besatzung)
+const incomingFleets = computed(() => [...incomingDirect.value, ...incomingOp.value])
 const reports = ref<Report[]>([])
 const replay = ref<Report | null>(null)
 const herd = ref<Herd | null>(null)
@@ -240,7 +242,7 @@ watch(user, (u) => {
   stopListeners()
   player.value = null
   playerLoaded.value = false
-  colossi.value = []; ownFleets.value = []; incomingFleets.value = []; reports.value = []
+  colossi.value = []; ownFleets.value = []; incomingDirect.value = []; incomingOp.value = []; reports.value = []
   claimed.value = false
   if (u) subscribe(u)
 })
@@ -313,7 +315,8 @@ function subscribe(u: User) {
   const asFleets = (s: { docs: { id: string; data: () => unknown }[] }) =>
     s.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<Fleet, 'id'>) }))
   unsubs.push(onSnapshot(query(collection(db, 'fleets'), where('owner', '==', u.uid)), (s) => { ownFleets.value = asFleets(s); setAwayFrom(ownFleets.value) }, onErr))
-  unsubs.push(onSnapshot(query(collection(db, 'fleets'), where('target', '==', u.uid)), (s) => { incomingFleets.value = asFleets(s) }, onErr))
+  unsubs.push(onSnapshot(query(collection(db, 'fleets'), where('target', '==', u.uid)), (s) => { incomingDirect.value = asFleets(s) }, onErr))
+  unsubs.push(onSnapshot(query(collection(db, 'fleets'), where('targetOwner', '==', u.uid)), (s) => { incomingOp.value = asFleets(s) }, onErr))
   unsubs.push(onSnapshot(query(collection(db, 'reports'), where('participants', 'array-contains', u.uid),
     orderBy('createdAt', 'desc'), limit(25)), (s) => {
     reports.value = s.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<Report, 'id'>) }))
