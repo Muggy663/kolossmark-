@@ -1,12 +1,15 @@
 // Außenposten in den Gürteln von Seraph-7: je Gürtel einer, liefert rund um die Uhr dessen Rohstoff.
-// Zieht der eigene Koloss durch einen Gürtel mit eigenem Außenposten, steigt der Gürtelbonus (Versorgung).
-import type { Belt } from './world'
+// Der Außenposten sammelt einen Vorrat (bis OUTPOST_STOCK_H Stunden) und liefert ihn, sobald der eigene Koloss durch den Gürtel zieht.
+// Dort steigt zusätzlich der Gürtelbonus (Versorgung). So zählt die Flugbahn des Kolosses.
+import { colossusPos, HOUR, type Belt, type Colossus } from './world'
 
 export interface Outpost {
   /** Gürtel-ID (b0 Erz, b1 Kristall, b2 Plasma). */
   belt: string
   level: number
   builtAt: number
+  /** Vorrat im Rohstoff des Gürtels, wartet auf den nächsten Durchzug. */
+  stock?: number
 }
 type Res = { erz: number; kristall: number; plasma: number }
 
@@ -26,6 +29,17 @@ export const outpostOutput = (res: keyof Res, level: number) => Math.round(BASE[
 export function outpostCost(level: number): Res {
   const f = Math.pow(1.7, level - 1)
   return { erz: Math.round(6000 * f), kristall: Math.round(4000 * f), plasma: Math.round(1500 * f) }
+}
+/** So viele Stunden Förderung passen in den Vorrat. */
+export const OUTPOST_STOCK_H = 72
+export const outpostCapStock = (res: keyof Res, level: number) => outpostOutput(res, level) * OUTPOST_STOCK_H
+/** Nächster Zeitpunkt, an dem der Koloss im Band des Gürtels steht (Suche in 15-Minuten-Schritten, höchstens 10 Tage). */
+export function nextBeltPass(c: Colossus, belt: Belt, from: number, horizonH = 240): number | null {
+  for (let t = from; t <= from + horizonH * HOUR; t += 15 * 60_000) {
+    const p = colossusPos(c, t), r = Math.hypot(p.x, p.y)
+    if (r >= belt.inner && r <= belt.outer) return t
+  }
+  return null
 }
 export const hasOutpost = (list: Outpost[] | null | undefined, beltId: string | undefined) => !!beltId && !!list?.some((o) => o.belt === beltId)
 /** Summe aller Außenposten pro Stunde. */

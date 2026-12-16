@@ -38,7 +38,7 @@ const props = defineProps<{
   tamed?: Record<string, { tamedBy: string; tamedName: string }>
   bosses?: Partial<Record<BossId, BossState>>
   /** Eigene Außenposten (fester Platz auf dem Gürtel). */
-  outposts?: { belt: string; level: number }[]
+  outposts?: { belt: string; level: number; stock?: number }[]
   /** Höchste besiegte Wal-Stufe (steuert, welche Wale sichtbar und angreifbar sind) und wann welcher Wal zuletzt überfallen wurde. */
   wildMax?: number
   wildRaid?: Record<string, number>
@@ -933,7 +933,7 @@ function frame(now: number) {
     ctx.fillRect(-15, -2.5, 8, 5); ctx.fillRect(7, -2.5, 8, 5)
     ctx.globalAlpha = 1; ctx.shadowBlur = 0
     ctx.restore()
-    const label = `Außenposten · Stufe ${o.level}`
+    const label = `Außenposten · Stufe ${o.level}${o.stock ? ` · Vorrat ${o.stock >= 1000 ? Math.round(o.stock / 1000) + ' k' : Math.round(o.stock)}` : ''}`
     queueLabel(22, () => ({ x: s.x - label.length * 3, y: s.y + 10, w: label.length * 6, h: 14, draw: () => {
       ctx.fillStyle = col; ctx.font = '600 10.5px Inter, system-ui'; ctx.textAlign = 'center'
       ctx.fillText(label, s.x, s.y + 20)

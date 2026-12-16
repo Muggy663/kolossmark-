@@ -8,7 +8,7 @@ import {
 import { inStorm, stormFactors } from './storm'
 import { planetFactors } from './planets'
 import { colonyTotal, type Colony } from './colonies'
-import { outpostTotal, hasOutpost, OUTPOST_BELT_BONUS, type Outpost } from './outposts'
+import { outpostOutput, outpostCapStock, hasOutpost, OUTPOST_BELT_BONUS, type Outpost } from './outposts'
 import { relicProd, relicBuild, relicBreed } from './relics'
 import { emptyGoods, type Goods } from './frontier'
 import { CLOAK_PRODUCTION } from './protection'
@@ -199,7 +199,7 @@ export function cloneState(s: PlayerState): PlayerState {
     fragments: { ...(s.fragments ?? {}) },
     rep: { ...(s.rep ?? {}) },
     colonies: (s.colonies ?? []).map((c) => ({ id: c.id, name: c.name, level: c.level, tier: c.tier, tamedAt: c.tamedAt, ...(c.modules ? { modules: { ...c.modules } } : {}) })),
-    outposts: (s.outposts ?? []).map((o) => ({ belt: o.belt, level: o.level, builtAt: o.builtAt })),
+    outposts: (s.outposts ?? []).map((o) => ({ belt: o.belt, level: o.level, builtAt: o.builtAt, ...(o.stock ? { stock: o.stock } : {}) })),
     goods: { ...fresh.goods, ...(s.goods ?? {}) },
     chronit: s.chronit ?? START_CHRONIT,
     cloakedSince: s.cloakedSince ?? null,
@@ -300,19 +300,26 @@ export function produce(
   const range = RESONANCE_RANGE + rangeBonus(genes)
   const resist = stormResist(genes)
   const gained: Resources = { erz: 0, kristall: 0, plasma: 0 }
+  // Außenposten sammeln Vorrat und liefern ihn beim Durchzug durch ihren Gürtel (Arbeitskopie, am Ende zurückgeschrieben)
+  const ops = (state.outposts ?? []).map((o) => ({ ...o }))
   for (let t = from; t < to; t += SAMPLE) {
     const dtH = (Math.min(SAMPLE, to - t)) / HOUR
     const f = productionFactors(c, belts, t, allies, range, resist)
     const boost = t < (state.boostUntil ?? 0) ? NEWBIE_BOOST : 1
     const supply = outpostSupply(state, f.belt)
     for (const k of RESOURCE_KEYS) gained[k] += base[k] * dtH * gene * f[k] * resGeneMult(genes, k) * boost * (f.belt?.resource === k ? supply : 1)
+    for (const o of ops) {
+      const b = belts.find((x) => x.id === o.belt)
+      if (!b) continue
+      o.stock = Math.min(outpostCapStock(b.resource, o.level), (o.stock ?? 0) + outpostOutput(b.resource, o.level) * dtH)
+      if (f.belt?.id === b.id) { gained[b.resource] += o.stock; o.stock = 0 }
+    }
   }
+  if (state.outposts) state.outposts = ops
   // Kolonien liefern unabhängig vom Ort (im Tarnnebel gedrosselt)
   const col = colonyTotal(state.colonies)
   const colF = (Math.max(0, to - from) / HOUR) * (state.cloakedSince ? CLOAK_PRODUCTION : 1)
   for (const k of RESOURCE_KEYS) gained[k] += col[k] * colF
-  const op = outpostTotal(state.outposts, belts)
-  for (const k of RESOURCE_KEYS) gained[k] += op[k] * colF
   return gained
 }
 /** Versorgung: eigener Außenposten im aktuellen Gürtel hebt den Gürtelbonus von ×3 auf ×4. */

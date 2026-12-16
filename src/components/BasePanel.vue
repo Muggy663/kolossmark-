@@ -22,7 +22,7 @@ import ReportList from './ReportList.vue'
 import HerdTab from './HerdTab.vue'
 import { alliesInRange, RESONANCE_RANGE, type Herd } from '../shared/herds'
 import { productionFactors, outpostSupply } from '../shared/economy'
-import { OUTPOST_FIRST_HERZ, OUTPOST_BELT_BONUS, outpostSlots, outpostCap, outpostOutput, outpostCost, outpostTotal, outpostBuildBlock } from '../shared/outposts'
+import { OUTPOST_FIRST_HERZ, OUTPOST_BELT_BONUS, OUTPOST_STOCK_H, outpostSlots, outpostCap, outpostOutput, outpostCapStock, outpostCost, outpostBuildBlock, nextBeltPass } from '../shared/outposts'
 import { productionMult, rangeBonus, stormResist, resGeneMult, GENES, GENE_KEYS } from '../shared/genome'
 import GenomeTab from './GenomeTab.vue'
 import QueueActions from './QueueActions.vue'
@@ -172,19 +172,32 @@ const prod = computed(() => {
   for (const k of RESOURCE_KEYS) p[k] *= factors.value[k] * g * resGeneMult(props.live.genes, k)
   const sup = outpostSupply(props.live, factors.value.belt)
   if (factors.value.belt) p[factors.value.belt.resource] *= sup
-  const col = colonyTotal(props.live.colonies), op = outpostTotal(props.live.outposts, props.belts)
-  for (const k of RESOURCE_KEYS) p[k] += col[k] + op[k]
+  const col = colonyTotal(props.live.colonies)
+  for (const k of RESOURCE_KEYS) p[k] += col[k]
   return p
 })
 // Bestätigungseffekt (Außenposten, Kolonien): wie beim Bauen
 const { fx, fire, on } = useConfirmFx()
+// Außenposten: Vorrat und nächster Durchzug (einmal pro Minute neu gesucht)
+const passEta = ref<Record<string, number | null>>({})
+watch(() => [Math.floor(props.now / 60000), props.live.outposts?.length ?? 0], () => {
+  const m: Record<string, number | null> = {}
+  for (const o of props.live.outposts ?? []) { const b = props.belts.find((x) => x.id === o.belt); if (b) m[o.belt] = nextBeltPass(props.colossus, b, props.now) }
+  passEta.value = m
+}, { immediate: true })
+const passText = (beltId: string) => {
+  if (belt.value?.id === beltId) return 'Dein Koloss steht gerade im Gürtel: Der Vorrat wird geliefert.'
+  const t = passEta.value[beltId]
+  return t == null ? 'In den nächsten 10 Tagen zieht dein Koloss nicht durch diesen Gürtel.' : `Nächste Lieferung in etwa ${fmtDur(t - props.now)}, wenn dein Koloss durch den Gürtel zieht.`
+}
+const stockPct = (beltId: string, resource: 'erz' | 'kristall' | 'plasma') => { const o = props.live.outposts?.find((x) => x.belt === beltId); return o ? Math.min(100, ((o.stock ?? 0) / outpostCapStock(resource, o.level)) * 100) : 0 }
 // Außenposten
 const opOf = (beltId: string) => props.live.outposts?.find((o) => o.belt === beltId) ?? null
 const opBlock = (beltId: string) => outpostBuildBlock(props.live.outposts, beltId, props.live.buildings.nervenzentrum, props.belts)
 const opAffordable = (level: number) => { const c = outpostCost(level); return RESOURCE_KEYS.every((k) => props.live.res[k] >= c[k]) }
 async function buildOp(belt: string) {
   error.value = ''; busy.value = true
-  try { await api.buildOutpost({ belt }); fire('o:' + belt, outpostCost(1), '🛰 gebaut'); toast('🛰 Außenposten steht', 'Er fördert ab jetzt rund um die Uhr. Zieht dein Koloss durch diesen Gürtel, wirkt der Gürtelbonus stärker.', 'success', 5000) } catch (e) { error.value = failMsg(e) } finally { busy.value = false }
+  try { await api.buildOutpost({ belt }); fire('o:' + belt, outpostCost(1), '🛰 gebaut'); toast('🛰 Außenposten steht', 'Er sammelt jetzt Vorrat und liefert ihn, sobald dein Koloss durch diesen Gürtel zieht. Dort wirkt auch der Gürtelbonus stärker.', 'success', 5000) } catch (e) { error.value = failMsg(e) } finally { busy.value = false }
 }
 async function upOp(belt: string) {
   error.value = ''; busy.value = true
@@ -539,7 +552,7 @@ watch(() => UNIT_KEYS.map(unitCount), (now, old) => {
       </template>
       <template v-if="live.buildings.nervenzentrum >= OUTPOST_FIRST_HERZ - 1 || live.outposts?.length">
       <h4 class="colh">🛰 Außenposten <span>{{ live.outposts?.length ?? 0 }}/{{ outpostSlots(live.buildings.nervenzentrum) }}</span></h4>
-      <p class="colhint">Ein Außenposten fördert rund um die Uhr den Rohstoff seines Gürtels. Zieht dein Koloss durch diesen Gürtel, steigt der Gürtelbonus dort von ×{{ BELT_BONUS }} auf ×{{ OUTPOST_BELT_BONUS }}. Plätze ab Kolossherz {{ OUTPOST_FIRST_HERZ }}, 9 und 12.</p>
+      <p class="colhint">Ein Außenposten sammelt den Rohstoff seines Gürtels als Vorrat (bis {{ OUTPOST_STOCK_H }} Stunden) und liefert ihn, sobald dein Koloss durch diesen Gürtel zieht. Dort steigt auch der Gürtelbonus von ×{{ BELT_BONUS }} auf ×{{ OUTPOST_BELT_BONUS }}. Plane deine Bahn mit dem Fernrohr. Plätze ab Kolossherz {{ OUTPOST_FIRST_HERZ }}, 9 und 12.</p>
       <ul class="clist oplist">
         <li v-for="b in belts" :key="b.id" :data-op="b.id" :class="['op', b.resource, { own: !!opOf(b.id), 'fx-on': on('o:' + b.id) }]">
           <span v-if="on('o:' + b.id)" :key="fx!.id" class="fx-float">{{ fx!.text }}</span>
@@ -552,6 +565,8 @@ watch(() => UNIT_KEYS.map(unitCount), (now, old) => {
               <span class="now">+{{ fmt(outpostOutput(b.resource, opOf(b.id)!.level)) }} {{ labels[b.resource] }}/h</span>
               <template v-if="opOf(b.id)!.level < outpostCap(live.buildings.nervenzentrum)"><span class="arrow">➜</span><span class="up">+{{ fmt(outpostOutput(b.resource, opOf(b.id)!.level + 1)) }} {{ labels[b.resource] }}/h</span></template>
             </p>
+            <div class="opstock"><span>Vorrat {{ fmt(opOf(b.id)!.stock ?? 0) }} / {{ fmt(outpostCapStock(b.resource, opOf(b.id)!.level)) }}</span><i><i :style="{ width: stockPct(b.id, b.resource) + '%' }" /></i></div>
+            <p class="colhint">{{ passText(b.id) }}</p>
             <template v-if="opOf(b.id)!.level < outpostCap(live.buildings.nervenzentrum)">
               <div class="cost"><span v-for="k in RESOURCE_KEYS" :key="k" :class="k" :style="{ opacity: live.res[k] >= outpostCost(opOf(b.id)!.level + 1)[k] ? 1 : 0.45 }">{{ labels[k] }} {{ fmt(outpostCost(opOf(b.id)!.level + 1)[k]) }}</span></div>
               <button :disabled="busy || !opAffordable(opOf(b.id)!.level + 1)" @click="upOp(b.id)">Ausbauen auf {{ opOf(b.id)!.level + 1 }} (sofort)</button>
@@ -724,6 +739,9 @@ h2 { font-size: 17px; }
 .oplist li.op.kristall { --acc: #7fe3ff; } .oplist li.op.plasma { --acc: #ff8ae0; }
 .oplist li.op .bico { color: var(--acc); background: color-mix(in srgb, var(--acc) 14%, transparent); border: 1px solid color-mix(in srgb, var(--acc) 35%, transparent); }
 .oplist li.op.own { box-shadow: inset 3px 0 0 var(--acc); }
+.opstock { display: grid; gap: 4px; margin: 4px 0 2px; font-size: 11.5px; color: var(--muted); }
+.opstock > i { display: block; height: 5px; border-radius: 3px; background: rgba(255,255,255,0.08); overflow: hidden; }
+.opstock > i > i { display: block; height: 100%; border-radius: 3px; background: linear-gradient(90deg, var(--acc), #fff); transition: width .6s cubic-bezier(.2,.8,.3,1); }
 .dim { position: absolute; top: 8px; right: 8px; z-index: 2; font-size: 11px; font-weight: 700; padding: 3px 9px; border-radius: 9px; background: rgba(8,12,30,0.75); border-color: rgba(170,200,255,0.45); }
 .base { background: linear-gradient(160deg, rgba(20,26,60,0.72), rgba(8,11,28,0.82)); backdrop-filter: blur(18px) saturate(1.5); -webkit-backdrop-filter: blur(18px) saturate(1.5);
   border-radius: 20px; box-shadow: 0 18px 50px rgba(0,0,0,0.45), inset 0 1px 0 rgba(255,255,255,0.06); width: 320px; }

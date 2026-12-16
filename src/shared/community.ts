@@ -52,6 +52,14 @@ export interface ChangelogEntry { version: string; date: string; items: string[]
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.53.0', date: '2026-12-16',
+    items: [
+      '🛰 Außenposten neu gedacht: Sie sammeln jetzt einen Vorrat (bis 72 Stunden Förderung) und liefern ihn, sobald dein Koloss durch ihren Gürtel zieht. Deine Flugbahn zählt, plane sie mit dem Fernrohr',
+      '📊 Im Bauen-Tab zeigt jeder Außenposten seinen Vorrat als Balken und wann dein Koloss das nächste Mal durch den Gürtel zieht. Auf der Karte steht der Vorrat am Satelliten',
+      '⚠ Bestehende Außenposten starten mit leerem Vorrat und füllen sich ab jetzt',
+    ],
+  },
+  {
     version: '0.52.0', date: '2026-12-16',
     items: [
       '📱 Tippst du auf dem Handy einen Wal an, öffnet sich das Fenster groß bis zur oberen Leiste, genau wie beim Bauen. Mit „Angreifen“ oder dem ✕ schließt es sich wieder',

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { outpostSlots, outpostCap, outpostOutput, outpostCost, outpostTotal, outpostBuildBlock, hasOutpost } from './outposts'
+import { outpostSlots, outpostCap, outpostOutput, outpostCost, outpostTotal, outpostBuildBlock, hasOutpost, outpostCapStock, nextBeltPass, OUTPOST_STOCK_H } from './outposts'
 import { generateSystem, WORLD_SEED } from './world'
 import { newPlayerState, produce, outpostSupply, type PlayerState } from './economy'
 import type { Colossus } from './world'
@@ -38,13 +38,34 @@ describe('Außenposten', () => {
     expect(outpostSupply(s, sys.belts[1])).toBe(1)
     expect(outpostSupply(s, null)).toBe(1)
   })
-  it('fließt in die Produktion ein', () => {
-    const c: Colossus = { ...sys.colossi[0], id: 'me' }
-    const a: PlayerState = newPlayerState(0)
-    a.boostUntil = 0
-    const b: PlayerState = { ...a, outposts: [{ belt: 'b2', level: 2, builtAt: 0 }] }
-    const H = 3_600_000
-    const ga = produce(a, c, sys.belts, 0, H), gb = produce(b, c, sys.belts, 0, H)
-    expect(gb.plasma - ga.plasma).toBeGreaterThanOrEqual(outpostOutput('plasma', 2) - 1)
+  it('sammelt Vorrat außerhalb des Gürtels und liefert ihn beim Durchzug', () => {
+    const H = 3_600_000, belt = sys.belts[2]
+    const mk = (radius: number): Colossus => ({ ...sys.colossi[0], id: 'me', baseRadius: radius, wobble: 0, periodH: 100000, phase: 0 })
+    const fresh = (): PlayerState => ({ ...newPlayerState(0), boostUntil: 0, outposts: [{ belt: belt.id, level: 2, builtAt: 0 }] })
+    const none: PlayerState = { ...newPlayerState(0), boostUntil: 0 }
+    // außerhalb aller Gürtel: nichts geliefert, der Vorrat wächst
+    const a = fresh()
+    const away = produce(a, mk(100), sys.belts, 0, 10 * H), base = produce(none, mk(100), sys.belts, 0, 10 * H)
+    expect(away.plasma).toBeCloseTo(base.plasma, 3)
+    expect(a.outposts![0].stock).toBeCloseTo(outpostOutput('plasma', 2) * 10, 0)
+    // danach eine Stunde im Gürtel: der gesamte Vorrat wird geliefert (plus Gürtelbonus und Versorgung)
+    const inBelt = mk((belt.inner + belt.outer) / 2)
+    const got = produce(a, inBelt, sys.belts, 10 * H, 11 * H), ref = produce(none, inBelt, sys.belts, 10 * H, 11 * H)
+    expect(got.plasma - ref.plasma).toBeGreaterThanOrEqual(outpostOutput('plasma', 2) * 10)
+    expect(a.outposts![0].stock).toBe(0)
+  })
+  it('der Vorrat ist auf 72 Stunden begrenzt', () => {
+    const belt = sys.belts[0], c: Colossus = { ...sys.colossi[0], id: 'me', baseRadius: 100, wobble: 0, periodH: 100000, phase: 0 }
+    const a: PlayerState = { ...newPlayerState(0), boostUntil: 0, outposts: [{ belt: belt.id, level: 3, builtAt: 0 }] }
+    produce(a, c, sys.belts, 0, 500 * 3_600_000)
+    expect(a.outposts![0].stock).toBeCloseTo(outpostCapStock('erz', 3), 0)
+    expect(OUTPOST_STOCK_H).toBe(72)
+  })
+  it('nächster Durchzug: findet das Band, sonst nichts', () => {
+    const belt = sys.belts[1]
+    const inside: Colossus = { ...sys.colossi[0], baseRadius: (belt.inner + belt.outer) / 2, wobble: 0, periodH: 100000, phase: 0 }
+    const outside: Colossus = { ...inside, baseRadius: 100 }
+    expect(nextBeltPass(inside, belt, 5_000_000)).toBe(5_000_000)
+    expect(nextBeltPass(outside, belt, 5_000_000)).toBeNull()
   })
 })
