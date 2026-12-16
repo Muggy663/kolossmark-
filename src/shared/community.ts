@@ -52,6 +52,12 @@ export interface ChangelogEntry { version: string; date: string; items: string[]
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.57.0', date: '2026-12-16',
+    items: [
+      '🏙 Feinere Stadtgebäude: Der Hangar hat Dachrippen, Landelichter und ein Shuttle auf dem Pad. Lager, Dock, Subraum-Relais und Replikator bekommen Leuchtpfosten, Frachtstapel, Datenfunken und Förderband',
+    ],
+  },
+  {
     version: '0.56.0', date: '2026-12-16',
     items: [
       '🛰 Außenposten sind jetzt auf der Karte für alle sichtbar. Tippe einen an: Eigene und Herdenposten bekommen eine Besatzung, fremde kannst du angreifen',
