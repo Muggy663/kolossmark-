@@ -42,6 +42,8 @@ export interface Colossus {
   herdId?: string | null
   herdTag?: string | null
   protectedUntil?: number
+  /** Kolossherz-Stufe (öffentlich): bestimmt Größe und Aura auf der Karte. */
+  herz?: number
   shieldUntil?: number
   cloakedSince?: number | null
   /** Getragener Ehrentitel (kosmetisch). */

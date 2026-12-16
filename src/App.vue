@@ -127,7 +127,9 @@ const bootDone = ref(false)
 watch([authReady, assetsReady, minShown, user, playerLoaded, loadError], () => {
   if (authReady.value && assetsReady.value && minShown.value && (!user.value || playerLoaded.value || !!loadError.value)) bootDone.value = true
 }, { immediate: true })
-const showLoading = computed(() => !bootDone.value || (!!user.value && !playerLoaded.value && !loadError.value))
+// Wer nie angemeldet war (keine gespeicherte Sitzung), sieht sofort die Startseite. Der Ladebildschirm gehört zum Spielstart.
+const hadSession = (() => { try { return Object.keys(localStorage).some((k) => k.startsWith('firebase:authUser:')) } catch { return false } })()
+const showLoading = computed(() => (hadSession && !bootDone.value) || (!!user.value && !playerLoaded.value && !loadError.value))
 const bootStage = computed<0 | 1 | 2>(() => !authReady.value ? 0 : user.value && !playerLoaded.value ? 1 : 2)
 const syncError = ref('')
 const now = ref(gameNow())

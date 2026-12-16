@@ -376,7 +376,8 @@ async function desktop() {
   await page.click('.viewswitch [data-view=stadt]')
   const cityOk = await page.waitForSelector('.cityview', { timeout: 8000 }).then(() => true, () => false)
   if (!cityOk) errors.push('[desktop] Stadtansicht fehlt')
-  if (!(await page.locator('.cityview .c3d').count())) await page.click('.cityview .cam .dim', { timeout: 5000 }).catch(async (e) => { errors.push('[desktop] Stadt-3D-Knopf: ' + e.message.split('\n').slice(0, 6).join(' | ')); await page.$eval('.cityview .cam .dim', (el) => el.click()).catch(() => {}) })
+  // 3D-Stadt nur einschalten, wenn sie nicht schon läuft (der Startzustand hängt vom gespeicherten 2D/3D-Merker ab)
+  if (!(await page.locator('.cityview .iso canvas').count())) await page.click('.cityview .cam .dim', { timeout: 5000 }).catch(async (e) => { errors.push('[desktop] Stadt-3D-Knopf: ' + e.message.split('\n').slice(0, 6).join(' | ')); await page.$eval('.cityview .cam .dim', (el) => el.click()).catch(() => {}) })
   const tagsOk = await page.waitForSelector('.cityview .tag[data-tag=nervenzentrum]', { timeout: 45000 }).then(() => true, () => false)
   console.log(`[desktop] Stadt 3D mit Namensschildern: ${tagsOk}`)
   if (!tagsOk) errors.push('[desktop] Stadt: keine Namensschilder')
@@ -483,6 +484,20 @@ async function mobile() {
   if (!(h0 > 650 && hMini < 230 && boxes >= 2 && hTall > 650)) errors.push('[mobile] Fenstergrößen-Pfeile stimmen nicht')
   // Wieder einklappen: im großen Fenster liegt die Ansichtswahl darunter
   await page.click('.sizehandle .szbtn.shrink'); await page.waitForTimeout(500)
+  // Ziel-Fenster auf dem Handy: groß bis zur oberen Leiste, mit Schließen-Kreuz
+  const cvb = await page.locator('.wrap > canvas').boundingBox()
+  if (cvb) await page.mouse.click(cvb.x + cvb.width / 2, cvb.y + cvb.height * 0.4)   // eigener Koloss liegt nach dem Start in der Mitte
+  await page.waitForSelector('.panel.big', { timeout: 3000 }).catch(() => {})
+  if ((await page.locator('.panel.big').count()) || (await selectTarget(page))) {
+    const hp = await page.$eval('.panel.big', (el) => Math.round(el.getBoundingClientRect().height)).catch(() => 0)
+    console.log(`[mobile] Ziel-Fenster Höhe: ${hp}`)
+    await shot(page, 'mobile-target')
+    if (hp < 560) errors.push('[mobile] Ziel-Fenster ist nicht groß')
+    await page.click('.panel.big .close').catch(() => errors.push('[mobile] Ziel-Fenster lässt sich nicht schließen'))
+    await page.waitForTimeout(400)
+  } else console.log('[mobile] Ziel-Fenster: kein Ziel gefunden')
+  // Sicherheitshalber schließen: ein offenes Ziel-Fenster würde die Ansichtswahl verdecken
+  await page.locator('.panel.big .close').click({ timeout: 1500 }).catch(() => {})
   await page.click('.tb.gate').catch((e) => errors.push(`[mobile] Sprungtor-Knopf: ${e.message}`))
   await page.waitForSelector('.vorrh canvas', { timeout: 10000 }).catch(() => errors.push('[mobile] Vorrh-12 öffnet nicht'))
   await page.waitForTimeout(800)
@@ -502,7 +517,7 @@ async function mobile() {
   await page.waitForTimeout(800)
   await shot(page, 'mobile-city')
   // Querschnitt in 3D auf dem Handy: Start und ganz herausgezoomt
-  await page.$eval('.cityview .cam .dim', (el) => el.click()).catch(() => {})
+  if (!(await page.locator('.cityview .iso canvas').count())) await page.$eval('.cityview .cam .dim', (el) => el.click()).catch(() => {})
   if (await page.waitForSelector('.cityview .iso canvas', { timeout: 20000 }).then(() => true, () => false)) {
     await page.waitForTimeout(3500)
     await shot(page, 'mobile-city3d')

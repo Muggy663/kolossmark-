@@ -22,6 +22,7 @@ import { SWARM_COLOSSUS, SWARM_ID } from '../shared/swarm'
 import { PLANET_RANGE, traitOf } from '../shared/planets'
 import { isShielded, isCloaked, isNewbie } from '../shared/protection'
 import { wildLevel } from '../shared/colonies'
+import { kolossTier } from '../shared/economy'
 import { wildVisible, wildUnlocked, wildAbove, wildNextLevel, WILD_TANK_H } from '../shared/wild'
 import { Crosshair, Telescope, CloudLightning, Target } from 'lucide-vue-next'
 import type { Fleet } from '../shared/types'
@@ -78,6 +79,10 @@ const meRef = computed(() => props.players.find((c) => c.id === props.myId) ?? s
 
 const canvas = ref<HTMLCanvasElement | null>(null)
 const selected = ref<Colossus | null>(null)
+// Handy hochkant: das Ziel-Fenster füllt den Bereich bis zur oberen Leiste (wie das große Bau-Fenster). Alles darunter wird ausgeblendet.
+const phoneMq = typeof matchMedia !== 'undefined' ? matchMedia('(max-width: 760px)') : null
+watch(() => !!selected.value && !!phoneMq?.matches, (on) => document.body.classList.toggle('km-sheet', on), { immediate: true })
+onBeforeUnmount(() => document.body.classList.remove('km-sheet'))
 // Felder: Trümmer aus Kämpfen und der gerade durchziehende Komet
 const selField = ref<MapField | null>(null)
 const mapFields = computed<MapField[]>(() => {
@@ -250,6 +255,56 @@ function drawHuntCompass(ctx: CanvasRenderingContext2D, w: number, h: number) {
   ctx.fillText(`Jagdziel · Stufe ${wLevelOf(t)}`, b.x, b.y - 32)
   ctx.restore()
 }
+/** Größenfaktor aus dem Kolossherz: Herz 1 = 1, Herz 9 ≈ 1,45, Herz 30 = 2,4. */
+const herzScale = (hz: number) => 1 + Math.min(1.4, 0.055 * (Math.max(1, hz) - 1))
+/**
+ * Aura nach Rang (Wanderer ab Herz 3, Leviathan 5, Titan 8, Uralter 12, Sternengott 16): je höher, desto prächtiger.
+ * Gezeichnet im Körperkoordinatensystem (x = Blickrichtung), funktioniert über der 2D- und der 3D-Karte.
+ */
+function drawHerzAura(ctx: CanvasRenderingContext2D, hz: number, L: number, W: number, size: number, t: number, hue: number, me: boolean) {
+  const tier = kolossTier(hz).level
+  const gold = me ? '255,215,106' : '255,226,150', cold = `hsla(${(hue + 40) % 360},100%,78%,`
+  ctx.save(); ctx.globalCompositeOperation = 'lighter'
+  // Wanderer: weicher Lichtkranz um den Körper
+  const pulse = 0.5 + 0.5 * Math.sin(t / 700)
+  ctx.strokeStyle = `${cold}${0.16 + pulse * 0.1})`; ctx.lineWidth = Math.max(1, size * 0.08)
+  ctx.beginPath(); ctx.ellipse(0, 0, L * 1.18, W * 1.65, 0, 0, Math.PI * 2); ctx.stroke()
+  // Leviathan: leuchtende Rückenplatten
+  if (tier >= 5) {
+    for (let i = 0; i < 6; i++) for (const side of [-1, 1]) {
+      const x = L * 0.55 - i * L * 0.27, a = 0.45 + 0.45 * Math.max(0, Math.sin(t / 450 - i * 0.8))
+      ctx.fillStyle = `${cold}${a})`
+      ctx.beginPath(); ctx.moveTo(x + size * 0.18, side * W * 0.6); ctx.lineTo(x, side * W * 0.6 - size * 0.16); ctx.lineTo(x - size * 0.18, side * W * 0.6); ctx.lineTo(x, side * W * 0.6 + size * 0.16); ctx.closePath(); ctx.fill()
+    }
+  }
+  // Titan: Goldene Hörner am Kopf
+  if (tier >= 8) {
+    ctx.strokeStyle = `rgba(${gold},0.9)`; ctx.lineWidth = Math.max(1.2, size * 0.12); ctx.lineCap = 'round'
+    for (const side of [-1, 1]) for (let k = 0; k < 2; k++) {
+      const bx = L * (0.62 - k * 0.14), by = side * W * (0.62 + k * 0.1)
+      ctx.beginPath(); ctx.moveTo(bx, by); ctx.lineTo(bx + L * 0.2, by + side * W * (0.5 + k * 0.25)); ctx.stroke()
+    }
+  }
+  // Uralter: kreisender Ring mit drei Lichtern
+  if (tier >= 12) {
+    const a = t / 2600
+    ctx.strokeStyle = `rgba(${gold},0.35)`; ctx.lineWidth = 1.2
+    ctx.beginPath(); ctx.ellipse(0, 0, L * 1.55, W * 2.7, 0, 0, Math.PI * 2); ctx.stroke()
+    for (let i = 0; i < 3; i++) {
+      const aa = a + (i * Math.PI * 2) / 3
+      ctx.fillStyle = `rgba(${gold},0.95)`; ctx.beginPath(); ctx.arc(Math.cos(aa) * L * 1.55, Math.sin(aa) * W * 2.7, Math.max(1.2, size * 0.14), 0, Math.PI * 2); ctx.fill()
+    }
+  }
+  // Sternengott: Strahlenkranz
+  if (tier >= 16) {
+    ctx.strokeStyle = `rgba(255,255,255,${0.35 + pulse * 0.3})`; ctx.lineWidth = 1
+    for (let i = 0; i < 12; i++) {
+      const aa = (i / 12) * Math.PI * 2 + t / 6000, r0 = L * 1.7, r1 = L * (2.2 + 0.25 * Math.sin(t / 500 + i))
+      ctx.beginPath(); ctx.moveTo(Math.cos(aa) * r0, Math.sin(aa) * r0 * 0.55); ctx.lineTo(Math.cos(aa) * r1, Math.sin(aa) * r1 * 0.55); ctx.stroke()
+    }
+  }
+  ctx.restore()
+}
 function drawColossus(ctx: CanvasRenderingContext2D, c: Colossus, t: number, w: number, h: number) {
   const p = colossusPos(c, t)
   const ahead = colossusPos(c, t + HOUR * 0.5)
@@ -261,7 +316,8 @@ function drawColossus(ctx: CanvasRenderingContext2D, c: Colossus, t: number, w: 
   // Fremde Kolosse im Tarnnebel: nur ein Nebelschleier
   if (isCloaked(c) && c.id !== props.myId) return drawFog(ctx, colossusPos(c, t), w, h, c.size)
   // Größe wächst gedämpft mit dem Zoom, damit sich Kolosse beim Hineinzoomen nicht überdecken
-  const size = Math.max(isBoss ? 9 : 3.5, c.size * 0.75 * Math.pow(cam.zoom, 0.6))
+  const hz = c.owner ? (c.herz ?? 1) : 1
+  const size = Math.max(isBoss ? 9 : 3.5, c.size * herzScale(hz) * 0.75 * Math.pow(cam.zoom, 0.6))
   if (s.x < -100 || s.y < -100 || s.x > w + 100 || s.y > h + 100) return
   const tnow = performance.now()
   const seed = c.phase * 10
@@ -388,6 +444,7 @@ function drawColossus(ctx: CanvasRenderingContext2D, c: Colossus, t: number, w: 
     ctx.beginPath(); ctx.ellipse(0, 0, L * 1.25, W * 2.2, 0, 0, Math.PI * 2); ctx.stroke()
   }
   }
+  if (c.owner && hz >= 3) drawHerzAura(ctx, hz, L, W, size, tnow, c.hue, isMe)
   ctx.restore()
 
   // Schildkuppel: schimmernde Blase mit wanderndem Glanz
@@ -436,7 +493,7 @@ function drawColossus(ctx: CanvasRenderingContext2D, c: Colossus, t: number, w: 
     if (isSwarm) { ctx.fillStyle = '#ff7ae0'; ctx.font = 'bold 12px Inter, system-ui' }
     const tm = props.tamed?.[c.id]
     if (tm) { ctx.fillStyle = tm.tamedBy === props.myId ? '#7dffb0' : '#c9b6ff' }
-    const label = c.owner ? `${tag}${c.name} · ${c.owner}${c.title ? ` · ${c.title.slice(0, 22)}` : ''}${c.rebirths ? ` · 🔥${c.rebirths}` : ''}` : isBoss ? `🔥 ${c.name}` : isSwarm ? `☠ ${c.name}` : tm ? `🐋 ${c.name} · Kolonie von ${tm.tamedName}` : `${c.name} · Stufe ${wildLevel(c)}`
+    const label = c.owner ? `${tag}${c.name} · ${c.owner}${c.herz ? ` · ${kolossTier(c.herz).icon} Herz ${c.herz}` : ''}${c.title ? ` · ${c.title.slice(0, 22)}` : ''}${c.rebirths ? ` · 🔥${c.rebirths}` : ''}` : isBoss ? `🔥 ${c.name}` : isSwarm ? `☠ ${c.name}` : tm ? `🐋 ${c.name} · Kolonie von ${tm.tamedName}` : `${c.name} · Stufe ${wildLevel(c)}`
     const ly = s.y - L * 1.45 - 6
     const tw = ctx.measureText(label).width + 14
     const font = ctx.font, fill = ctx.fillStyle
@@ -1134,10 +1191,10 @@ const fmtTime = (t: number) => new Date(t).toLocaleString('de-DE', { weekday: 's
       <h3>{{ selField.kind === 'comet' ? '☄' : '♻' }} {{ selField.name }}</h3>
       <slot name="field" :field="selField" />
     </div>
-    <div v-if="selected" class="hud panel">
+    <div v-if="selected" class="hud panel big">
       <button class="close" @click="selected = null">×</button>
       <h3>{{ selected.name }}</h3>
-      <p class="who">{{ selected.owner ? 'Kommandant: ' + selected.owner + (isNewbie(selected, simNow) ? ' · 🛡 Neulingsschutz' : '') : 'Wilder Koloss · Stufe ' + wildLevel(selected) + ' (herrenlos)' }}</p>
+      <p class="who">{{ selected.owner ? 'Kommandant: ' + selected.owner + (selected.herz ? ` · ${kolossTier(selected.herz).icon} ${kolossTier(selected.herz).name}, Herz ${selected.herz}` : '') + (isNewbie(selected, simNow) ? ' · 🛡 Neulingsschutz' : '') : 'Wilder Koloss · Stufe ' + wildLevel(selected) + ' (herrenlos)' }}</p>
       <p class="orb">Bahnradius ≈ {{ Math.round(selected.baseRadius) }} · Umlauf {{ Math.abs(Math.round(selected.periodH)) }} h</p>
       <template v-if="selected.id !== meRef.id">
         <slot name="target" :target="selected">
@@ -1242,6 +1299,8 @@ select { background: rgba(22,30,70,0.7); color: var(--text); border: 1px solid r
   .top { gap: 5px; padding: 5px 6px; top: 6px; left: 6px; right: 6px; border-radius: 14px; }
   :deep(.top button) { padding: 6px 8px; }
   .panel { top: 104px; left: 6px; right: 6px; width: auto; max-height: calc(54vh - 110px); }
+  .panel.big { top: 60px; bottom: 6px; max-height: none; z-index: 7; padding: 14px 14px 18px; background: linear-gradient(160deg, rgba(16,21,50,0.97), rgba(7,10,26,0.98)); }
+  .panel.big h3 { font-size: 20px; padding-right: 34px; }
   .preview { top: 104px; white-space: normal; width: 80%; font-size: 12px; }
   .gps { bottom: auto; top: 56px; right: 8px; width: 40px; height: 40px; }
   .mapmode { bottom: auto; top: 102px; right: 8px; width: 40px; height: 32px; font-size: 11px; }
@@ -1260,4 +1319,8 @@ select { background: rgba(22,30,70,0.7); color: var(--text); border: 1px solid r
   .huntmenu { bottom: 52px; right: 100px; width: 200px; }
   .preview { top: 46px; }
 }
+</style>
+<style>
+/* Ziel-Fenster groß (Handy): Ansichtswahl, Rohstoffe, Missionen, Ticker und das Basis-Fenster darunter ausblenden */
+body.km-sheet .viewswitch, body.km-sheet .hudres, body.km-sheet .mt, body.km-sheet .ticker, body.km-sheet aside.base { visibility: hidden; }
 </style>

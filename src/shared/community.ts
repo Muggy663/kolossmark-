@@ -52,6 +52,16 @@ export interface ChangelogEntry { version: string; date: string; items: string[]
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.52.0', date: '2026-12-16',
+    items: [
+      '📱 Tippst du auf dem Handy einen Wal an, öffnet sich das Fenster groß bis zur oberen Leiste, genau wie beim Bauen. Mit „Angreifen“ oder dem ✕ schließt es sich wieder',
+      '🐋 Dein Koloss wächst sichtbar mit dem Kolossherz: Größe und Aura ändern sich mit dem Rang. Ab Herz 3 ein Lichtkranz, ab 5 leuchtende Rückenplatten, ab 8 goldene Hörner, ab 12 kreisende Lichter, ab 16 ein Strahlenkranz. Das Herz steht auch am Namen und im Fenster anderer Kolosse',
+      '🎨 Die Wale auf der Karte sind feiner: Rückenplatten und leuchtende Punkte an den Flanken',
+      '✨ Die Startseite hat mehr Schwung: ziehende Farbwolken, funkelnde Sterne, Sternschnuppen, ein Laufband mit den Spielthemen und Zahlen zum Spiel',
+      '⏳ Der Ladebildschirm erscheint nur noch für angemeldete Spieler. Wer die Seite zum ersten Mal besucht, sieht sofort die Startseite',
+    ],
+  },
+  {
     version: '0.51.0', date: '2026-12-15',
     items: [
       '🐋 Wal-Kette: Wilde Wale haben jetzt 20 Stufen. Seraph-7 hat Stufe 1 bis 9, Vorrh-12 die Stufen 10 bis 20. Ein Wal ist erst angreifbar, wenn du einen Wal der Stufe davor besiegt hast',

@@ -145,7 +145,7 @@ export const joinWorld = onCall(async (req) => {
     const colossus = makePlayerColossus(index, uid, colossusName, name)
     tx.set(worldRef, { playerCount: index + 1, seed: WORLD_SEED }, { merge: true })
     tx.set(nameRef, { uid })
-    tx.set(colossusRef(uid), { ...colossus, protectedUntil })
+    tx.set(colossusRef(uid), { ...colossus, protectedUntil, herz: 1 })
     tx.set(playerRef(uid), { name, colossusId: uid, protectedUntil, joinedAt: now, ...newPlayerState(now) })
     if (!/^testpilot[a-z0-9]{1,5}$/i.test(name)) tickerAdd(tx, `🐣 Ein neuer Koloss ist geschlüpft: ${colossusName} von ${name}`, now)
   })
@@ -1160,8 +1160,11 @@ export const sync = onCall(async (req) => {
   await processDue(fleets.where('owner', '==', uid))
   await processDue(fleets.where('target', '==', uid))
   await db.runTransaction(async (tx) => {
-    const { state } = await loadPlayer(tx, uid, Date.now(), req)
+    const { state, colossus } = await loadPlayer(tx, uid, Date.now(), req)
     tx.update(playerRef(uid), stateFields(state))
+    // Kolossherz öffentlich machen: Größe und Aura auf der Karte wachsen mit
+    const herz = state.buildings.nervenzentrum
+    if ((colossus as Colossus & { herz?: number }).herz !== herz) tx.update(colossusRef(uid), { herz })
   })
   return { ok: true, now: Date.now() }
 })

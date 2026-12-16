@@ -42,6 +42,9 @@ const FEATURES = [
   { icon: Users, title: 'Herden gründen', text: 'Schwimm mit Freunden im Verbund und erlege gemeinsam die Uralten.' },
   { icon: HeartHandshake, title: 'Fair und kostenlos', text: 'Kein Echtgeld, kein Pay-to-win. Läuft im Browser und als App.' },
 ]
+// Sternenhimmel mit festen Positionen (kein Zufall, damit nichts springt), Zahlen und Laufband
+const STARS = Array.from({ length: 70 }, (_, i) => ({ x: (i * 37.3) % 100, y: (i * 61.7) % 100, s: 1 + (i % 3), d: (i * 0.37) % 5, o: 0.3 + (i % 5) * 0.14 }))
+const TICKER = ['⚔ Kämpfe in 3D', '🐋 20 Wal-Stufen', '🎖 Kommandanten', '🛰 Außenposten', '🌀 Vorrh-12', '🗼 Leerenturm', '👥 Herden', '🧬 Genom', '🛸 Mutterschiff', '🏆 Erstsiege']
 </script>
 
 <template>
@@ -49,6 +52,11 @@ const FEATURES = [
     <LoginHero3D v-if="use3d" @failed="use3d = false" />
     <HeroBackdrop v-else />
     <div class="veil" />
+    <div class="sky" aria-hidden="true">
+      <span class="blob b1" /><span class="blob b2" /><span class="blob b3" />
+      <i v-for="(s, i) in STARS" :key="i" class="st" :style="{ left: s.x + '%', top: s.y + '%', width: s.s + 'px', height: s.s + 'px', animationDelay: s.d + 's', opacity: s.o }" />
+      <b class="shoot s1" /><b class="shoot s2" />
+    </div>
     <header class="brand"><span class="logo">K</span><span class="word">KOLOSSMARK</span><span class="alpha" title="Spielstände können während der Alpha zurückgesetzt werden">Alpha {{ APP_VERSION }}</span></header>
 
     <main class="layout">
@@ -57,6 +65,9 @@ const FEATURES = [
         <p class="sub">Ein ruhiges Strategiespiel im Sternsystem Seraph-7. Bauen, züchten, erkunden: in kurzen Runden, wann immer du Zeit hast.</p>
         <div class="steps" aria-label="So läuft ein Spiel">
           <span><Hammer :size="15" /> Bauen</span><i /><span><Gem :size="15" /> Züchten</span><i /><span><Swords :size="15" /> Erobern</span>
+        </div>
+        <div class="stats">
+          <div><b>20</b><span>Wal-Stufen</span></div><div><b>16</b><span>Gebäude</span></div><div><b>4</b><span>Kommandanten</span></div><div><b>2</b><span>Sternsysteme</span></div>
         </div>
         <ul class="feats">
           <li v-for="f in FEATURES" :key="f.title"><span class="fi"><component :is="f.icon" :size="18" /></span><div><b>{{ f.title }}</b><small>{{ f.text }}</small></div></li>
@@ -89,6 +100,7 @@ const FEATURES = [
         </p>
       </form>
     </main>
+    <div class="marquee" aria-hidden="true"><div class="track"><span v-for="(t, i) in [...TICKER, ...TICKER]" :key="i">{{ t }}</span></div></div>
     <p class="promise">Kostenlos spielbar · ohne Pay-to-Win · ein Spiel für Zwischendurch</p>
     <footer class="foot">Community-Projekt in Entwicklung · Spielstände können in der Alpha zurückgesetzt werden</footer>
   </div>
@@ -145,7 +157,35 @@ const FEATURES = [
 .promise { position: relative; z-index: 2; margin: 0; padding: 8px 16px 0; text-align: center; font-size: 12px; letter-spacing: 0.4px; color: #bdf4ff; opacity: 0.85; }
 @keyframes rise { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
 @keyframes shine { 60%, 100% { transform: translateX(120%); } }
-@media (prefers-reduced-motion: reduce) { .feats li, .pitch h1, .pitch .sub, .steps, .card, .primary::after { animation: none; opacity: 1; } }
+/* Himmel: ziehende Farbwolken, funkelnde Sterne, Sternschnuppen. Nur Deko im Hintergrund, nichts davon liegt unter Knöpfen. */
+.sky { position: fixed; inset: 0; z-index: 1; pointer-events: none; overflow: hidden; }
+.st { position: absolute; border-radius: 50%; background: #dfe8ff; box-shadow: 0 0 6px rgba(190,210,255,0.8); animation: twinkle 4s ease-in-out infinite; }
+.blob { position: absolute; width: 46vmax; height: 46vmax; border-radius: 50%; filter: blur(70px); opacity: 0.32; mix-blend-mode: screen; }
+.b1 { left: -12vmax; top: -10vmax; background: radial-gradient(circle, #5a3ad8, transparent 65%); animation: drift1 26s ease-in-out infinite alternate; }
+.b2 { right: -14vmax; top: 18vh; background: radial-gradient(circle, #1a8ad0, transparent 65%); animation: drift2 32s ease-in-out infinite alternate; }
+.b3 { left: 28vw; bottom: -22vmax; background: radial-gradient(circle, #d04aa8, transparent 65%); opacity: 0.22; animation: drift1 38s ease-in-out infinite alternate-reverse; }
+.shoot { position: absolute; width: 140px; height: 2px; border-radius: 2px; background: linear-gradient(90deg, rgba(255,255,255,0), #fff); opacity: 0; transform: rotate(28deg); }
+.s1 { left: 12%; top: 14%; animation: shoot 9s 2s linear infinite; }
+.s2 { left: 48%; top: 6%; animation: shoot 13s 7s linear infinite; }
+.stats { display: grid; grid-template-columns: repeat(4, auto); justify-content: start; gap: 8px 22px; margin: -2px 0 18px; }
+.stats div { display: grid; line-height: 1.05; }
+.stats b { font: 700 28px var(--display); background: linear-gradient(90deg, #7fe3ff, #a99bff 60%, #ff9be6); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.stats span { font-size: 11px; letter-spacing: 0.6px; text-transform: uppercase; color: #aab6dd; }
+.feats li { transition: transform .3s cubic-bezier(.2,.8,.3,1), border-color .3s, box-shadow .3s; }
+.feats li:hover { transform: translateY(-3px); border-color: rgba(170,200,255,0.5); box-shadow: 0 14px 30px rgba(0,0,0,0.4), 0 0 24px rgba(127,227,255,0.12); }
+.pitch h1 em { background-size: 200% auto; animation: shimmer2 6s linear infinite; }
+.marquee { position: relative; z-index: 2; overflow: hidden; margin: 14px 0 0; padding: 7px 0; border-block: 1px solid rgba(150,180,255,0.14); background: rgba(8,12,30,0.35);
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 10%, #000 90%, transparent); mask-image: linear-gradient(90deg, transparent, #000 10%, #000 90%, transparent); }
+.track { display: flex; width: max-content; gap: 34px; animation: scrollx 40s linear infinite; }
+.track span { white-space: nowrap; font-size: 12.5px; letter-spacing: 0.6px; color: #c8d6ff; }
+@keyframes twinkle { 0%, 100% { transform: scale(0.7); filter: brightness(0.7); } 50% { transform: scale(1.25); filter: brightness(1.4); } }
+@keyframes drift1 { to { transform: translate(8vmax, 6vmax) scale(1.12); } }
+@keyframes drift2 { to { transform: translate(-7vmax, -5vmax) scale(1.1); } }
+@keyframes shoot { 0% { opacity: 0; transform: translate(0, 0) rotate(28deg); } 3% { opacity: 1; } 9% { opacity: 0; transform: translate(320px, 170px) rotate(28deg); } 100% { opacity: 0; transform: translate(320px, 170px) rotate(28deg); } }
+@keyframes shimmer2 { to { background-position: 200% center; } }
+@keyframes scrollx { to { transform: translateX(-50%); } }
+@media (max-width: 900px) { .stats { grid-template-columns: repeat(4, 1fr); gap: 8px 10px; } .stats b { font-size: 22px; } .stats span { font-size: 10px; } }
+@media (prefers-reduced-motion: reduce) { .feats li, .pitch h1, .pitch .sub, .steps, .card, .primary::after, .st, .blob, .shoot, .track, .pitch h1 em { animation: none; opacity: 1; } .shoot { opacity: 0; } }
 @media (max-width: 900px) {
   .veil { background: linear-gradient(180deg, rgba(4,5,12,0.2) 0%, rgba(4,5,12,0.55) 40%, rgba(4,5,12,0.85) 100%); }
   .brand { padding: 16px 18px 0; }
@@ -155,13 +195,15 @@ const FEATURES = [
   .pitch h1 { order: 1; margin: 22vh 0 0; font-size: clamp(26px, 8vw, 36px); text-shadow: 0 4px 24px rgba(0,0,0,0.7); }
   .sub { order: 2; margin: 0; font-size: 14.5px; }
   .card { order: 3; padding: 18px; }
-  .feats { order: 4; grid-template-columns: 1fr; }
+  .stats { order: 4; margin: 4px 0 0; }
+  .steps { order: 5; margin: 0; flex-wrap: wrap; }
+  .feats { order: 6; grid-template-columns: 1fr; }
 }
 @media (max-height: 520px) and (orientation: landscape) {
   .layout { grid-template-columns: minmax(0, 1fr) 340px; gap: 20px; padding: 10px 18px !important; }
   .pitch { display: block; }
   .pitch h1 { margin: 0 0 8px; font-size: 26px; }
   .sub { margin-bottom: 10px; font-size: 13px; }
-  .feats { display: none; }
+  .feats, .stats { display: none; }
 }
 </style>
