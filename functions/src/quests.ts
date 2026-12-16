@@ -4,6 +4,7 @@ import { onCall, HttpsError } from 'firebase-functions/v2/https'
 import { RESOURCE_KEYS } from '../../src/shared/economy'
 import { SHIP_KEYS } from '../../src/shared/units'
 import { QUEST_BY_ID, canClaim, currentTutorial, emptyStats, type PlayerStats } from '../../src/shared/quests'
+import { wildMaxOf } from '../../src/shared/wild'
 import { DAILY_BONUS, WEEKLY_BONUS, canClaimDaily, canClaimWeekly, canReroll, dailyReward, dailyChronit, dailyState, isWeeklyId, weeklyChronit, weeklyReward } from '../../src/shared/daily'
 import { db, playerRef, colossusRef, requireAuth, stateFields, loadPlayer } from './common'
 import { TITLE_BY_ID, titleEarned } from '../../src/shared/titles'
@@ -23,7 +24,7 @@ export const claimQuest = onCall(async (req) => {
     const { doc, state } = await loadPlayer(tx, uid, now, req)
     const d = doc as typeof doc & { stats?: PlayerStats }
     const claimed = d.quests ?? []
-    const err = canClaim(id, claimed, { s: state, stats: { ...emptyStats(), ...(d.stats ?? {}) }, inHerd: !!doc.herdId })
+    const err = canClaim(id, claimed, { s: state, stats: { ...emptyStats(), ...(d.stats ?? {}) }, inHerd: !!doc.herdId, wild: wildMaxOf((doc as typeof doc & { wildWins?: Record<string, number> }).wildWins) })
     if (err) throw new HttpsError('failed-precondition', ERR[err])
     const r = QUEST_BY_ID.get(id)!.reward
     for (const k of RESOURCE_KEYS) state.res[k] += r[k] ?? 0       // darf das Lager überschreiten
@@ -77,7 +78,7 @@ export const setTitle = onCall(async (req) => {
   await db.runTransaction(async (tx) => {
     const { doc, state } = await loadPlayer(tx, uid, Date.now(), req)
     const d = doc as typeof doc & { stats?: PlayerStats }
-    if (def && !titleEarned(def, { s: state, stats: { ...emptyStats(), ...(d.stats ?? {}) }, inHerd: !!doc.herdId })) {
+    if (def && !titleEarned(def, { s: state, stats: { ...emptyStats(), ...(d.stats ?? {}) }, inHerd: !!doc.herdId, wild: wildMaxOf((doc as typeof doc & { wildWins?: Record<string, number> }).wildWins) })) {
       throw new HttpsError('failed-precondition', `Den Titel „${def.name}“ hast du noch nicht verdient (${def.desc}).`)
     }
     tx.update(playerRef(uid), { title: def ? def.name : null })

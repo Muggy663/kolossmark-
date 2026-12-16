@@ -52,6 +52,14 @@ export interface ChangelogEntry { version: string; date: string; items: string[]
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.54.0', date: '2026-12-16',
+    items: [
+      '🏅 Neue freie Missionen für die Wal-Kette: Besiege einen Wal der Stufe 3, 5, 7, 9, 12, 16 und 20. Jede Mission gibt Rohstoffe und Chronit, bei der Legende der Leere über 3 Mio. Erz',
+      '🎯 Im Jagd-Menü steht jetzt, bis zu welcher Stufe du schon gesiegt hast und welche Stufe als Nächstes dran ist (auch in Vorrh-12)',
+      '💡 Der Tipp zu den Außenposten im Ladebildschirm stimmt jetzt mit der neuen Lieferung beim Durchzug überein',
+    ],
+  },
+  {
     version: '0.53.0', date: '2026-12-16',
     items: [
       '🛰 Außenposten neu gedacht: Sie sammeln jetzt einen Vorrat (bis 72 Stunden Förderung) und liefern ihn, sobald dein Koloss durch ihren Gürtel zieht. Deine Flugbahn zählt, plane sie mit dem Fernrohr',

@@ -350,7 +350,7 @@ function intelFor(id: string) {
   return r ? { intel: r.intel!, at: r.createdAt } : null
 }
 const questCtx = computed<QuestContext | null>(() => live.value
-  ? { s: live.value, stats: { ...emptyStats(), ...(player.value?.stats ?? {}) }, inHerd: !!myHerdId.value }
+  ? { s: live.value, stats: { ...emptyStats(), ...(player.value?.stats ?? {}) }, inHerd: !!myHerdId.value, wild: wildMax.value }
   : null)
 const hostile = (f: Fleet) => f.status === 'outbound' && f.mission !== 'defend' && f.owner !== user.value?.uid
 const nextIncoming = computed(() => incomingFleets.value

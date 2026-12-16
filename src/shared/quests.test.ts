@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { QUESTS, TUTORIAL, canClaim, currentTutorial, currentStory, emptyStats, isDone, rewardText } from './quests'
+import { QUESTS, QUEST_BY_ID, TUTORIAL, canClaim, currentTutorial, currentStory, emptyStats, isDone, rewardText } from './quests'
 import { newPlayerState, buildingEffect, buildingOutput, buildingCap, kolossTier, startBuild } from './economy'
 
 const ctx = () => ({ s: newPlayerState(0), stats: emptyStats(), inHerd: false })
@@ -89,5 +89,13 @@ describe('Story', () => {
     expect(canClaim('s1', tut, c)).toBeNull()
     c.stats.expeditions = 1
     expect(canClaim('s3', tut, c)).toBe('locked')
+  })
+  it('Wal-Missionen zählen die höchste besiegte Stufe', () => {
+    const c = { ...ctx(), wild: 5 }
+    const w = (id: string) => QUEST_BY_ID.get(id)!.progress(c)
+    expect(w('f_wild3')).toEqual([3, 3])
+    expect(w('f_wild5')).toEqual([5, 5])
+    expect(w('f_wild9')).toEqual([5, 9])
+    expect(QUEST_BY_ID.get('f_wild20')!.progress({ ...ctx() })).toEqual([0, 20])
   })
 })

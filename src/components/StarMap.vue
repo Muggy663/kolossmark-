@@ -1214,7 +1214,7 @@ const fmtTime = (t: number) => new Date(t).toLocaleString('de-DE', { weekday: 's
       <button :class="{ on: hunt === 'all' }" @click="setHunt('all')">Alle freigeschalteten</button>
       <div class="hl">Nur diese Stufe:</div>
       <div class="lvs"><button v-for="n in huntLevels" :key="n" :class="{ on: hunt === n }" @click="setHunt(n)">{{ n }}</button></div>
-      <p class="hn">Nächstes Ziel: Stufe {{ wildNextLevel(wildMax ?? 0) }}<template v-if="wildNextLevel(wildMax ?? 0) > seraphTop"> (in Vorrh-12)</template>. Höhere Wale erscheinen, sobald du sie freischaltest.</p>
+      <p class="hn">Besiegt bis Stufe {{ wildMax ?? 0 }}. Nächstes Ziel: Stufe {{ wildNextLevel(wildMax ?? 0) }}<template v-if="wildNextLevel(wildMax ?? 0) > seraphTop"> (in Vorrh-12)</template>. Höhere Wale erscheinen, sobald du sie freischaltest.</p>
     </div>
     <button class="gps" title="Zu meinem Koloss" @click="focusMe"><Crosshair :size="22" /></button>
     <button class="mapmode" :title="map3dOn ? 'Karte in 2D (spart Akku)' : 'Karte in 3D'" @click="toggleMap3d">{{ map3dOn ? '2D' : '3D' }}</button>

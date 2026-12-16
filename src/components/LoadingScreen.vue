@@ -19,7 +19,7 @@ const TIPS = [
   'Zieht dein Koloss durch einen Asteroidengürtel, fördert er dort den dreifachen Ertrag.',
   'Die Wale in Seraph-7 haben Stufen. Besiege Stufe 1, dann wird Stufe 2 frei.',
   'Kommandanten sammeln auf Einsätzen Erfahrung und wählen auf Stufe 3, 6 und 9 eine Fähigkeit.',
-  'Ein Außenposten im Gürtel fördert rund um die Uhr, auch wenn du schläfst.',
+  'Ein Außenposten sammelt Vorrat und liefert ihn, sobald dein Koloss durch seinen Gürtel zieht. Plane die Bahn mit dem Fernrohr.',
   'Eine Schildkuppel schützt deinen Koloss, wenn du länger nicht spielst.',
   'Im Leerensturm gibt es weniger Erz und Kristall, dafür mehr Plasma.',
   'Tippe in der Stadt auf ein Gebäude, um Kosten und Ausbau zu sehen.',

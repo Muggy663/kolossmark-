@@ -26,6 +26,8 @@ export interface QuestContext {
   s: PlayerState
   stats: PlayerStats
   inHerd: boolean
+  /** Höchste besiegte Wal-Stufe (Wal-Kette). */
+  wild?: number
 }
 
 export interface Quest {
@@ -174,6 +176,14 @@ export const QUESTS: Quest[] = [
   { id: 'f_tech10', chain: 'frei', title: 'Ingenieur', desc: 'Erforsche insgesamt 10 Stufen Sternenfahrer-Technik.', progress: (c) => [Math.min(['warpfeld', 'phaser', 'schildharmonik', 'replikatormatrix', 'traktorfokus', 'transwarp'].reduce((a, k) => a + ((c.s.genes as Record<string, number>)[k] ?? 0), 0), 10), 10], reward: { erz: 20000, kristall: 20000, plasma: 10000, chronit: 20 } },
   { id: 'f_vorrh10', chain: 'frei', title: 'Torwächter', desc: 'Besiege 10 wilde Kolosse in Vorrh-12.', progress: (c) => [Math.min(c.stats.vorrhRaids ?? 0, 10), 10], reward: { erz: 40000, kristall: 30000, plasma: 20000, chronit: 30 } },
   { id: 'f_sonar1', chain: 'frei', title: 'Lauschposten', desc: 'Errichte ein Sonar (ab Kolossherz 2).', progress: lvl('sonar', 1), reward: { erz: 2500, kristall: 3000, plasma: 800 } },
+  // ── Wal-Kette: Stufen besiegen (Die Stufen 10–20 liegen in Vorrh-12) ──
+  { id: 'f_wild3', chain: 'frei', title: 'Walfänger I', desc: 'Besiege einen Wal der Stufe 3.', hint: 'Karte → Jagd-Knopf, nächstes Ziel folgen', progress: (c) => [Math.min(c.wild ?? 0, 3), 3], reward: { erz: 4000, kristall: 2500, plasma: 800, chronit: 4 } },
+  { id: 'f_wild5', chain: 'frei', title: 'Walfänger II', desc: 'Besiege einen Wal der Stufe 5.', hint: 'Jede Stufe schaltet die nächste frei', progress: (c) => [Math.min(c.wild ?? 0, 5), 5], reward: { erz: 12000, kristall: 7000, plasma: 2500, chronit: 8 } },
+  { id: 'f_wild7', chain: 'frei', title: 'Walfänger III', desc: 'Besiege einen Wal der Stufe 7.', progress: (c) => [Math.min(c.wild ?? 0, 7), 7], reward: { erz: 40000, kristall: 25000, plasma: 9000, chronit: 12 } },
+  { id: 'f_wild9', chain: 'frei', title: 'Herr der Wale', desc: 'Besiege einen Wal der Stufe 9. Damit ist Seraph-7 bezwungen.', progress: (c) => [Math.min(c.wild ?? 0, 9), 9], reward: { erz: 120000, kristall: 70000, plasma: 30000, chronit: 20 } },
+  { id: 'f_wild12', chain: 'frei', title: 'Jenseits des Tores', desc: 'Besiege einen Wal der Stufe 12 in Vorrh-12.', hint: 'Sprungtor auf der Karte, Warpkern ab Stufe 3', progress: (c) => [Math.min(c.wild ?? 0, 12), 12], reward: { erz: 300000, kristall: 180000, plasma: 80000, chronit: 40 } },
+  { id: 'f_wild16', chain: 'frei', title: 'Sternenjäger', desc: 'Besiege einen Wal der Stufe 16.', progress: (c) => [Math.min(c.wild ?? 0, 16), 16], reward: { erz: 900000, kristall: 500000, plasma: 250000, chronit: 80 } },
+  { id: 'f_wild20', chain: 'frei', title: 'Legende der Leere', desc: 'Besiege einen Wal der Stufe 20, den stärksten Wal des Spiels.', progress: (c) => [Math.min(c.wild ?? 0, 20), 20], reward: { erz: 3000000, kristall: 1800000, plasma: 900000, chronit: 200 } },
   { id: 'f_swarm3', chain: 'frei', title: 'Piratenjäger', desc: 'Besiege insgesamt 3 Wellen des Piraten-Mutterschiffs (montags).', progress: (c) => [Math.min(c.stats.swarmWins ?? 0, 3), 3], reward: { erz: 8000, kristall: 6000, plasma: 3000, chronit: 20 } },
   { id: 'f_nessel10', chain: 'frei', title: 'Nesselwald', desc: 'Besitze 10 Nesselfelder gegen Jägerschwärme.', progress: (c) => [Math.min(c.s.defense.nessel ?? 0, 10), 10], reward: { erz: 3000, kristall: 2500 } },
   { id: 'f_def20', chain: 'frei', title: 'Stachelpanzer', desc: 'Besitze 20 Stacheltürme.', progress: (c) => [Math.min(c.s.defense.stachel, 20), 20], reward: { erz: 4000, kristall: 2000 } },

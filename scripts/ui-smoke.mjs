@@ -353,7 +353,8 @@ async function desktop() {
     await page.$eval('.heroes .hlist li .rec', (el) => el.click()).catch(() => {})
     let recOk = await page.waitForSelector('.heroes .hlist li.own', { timeout: 20000 }).then(() => true, () => false)
     // Der Functions-Emulator startet für neue Funktionen manchmal keinen Worker: einmal neu versuchen
-    if (!recOk) { await page.$eval('.heroes .hlist li .rec', (el) => el.click()).catch(() => {}); recOk = await page.waitForSelector('.heroes .hlist li.own', { timeout: 40000 }).then(() => true, () => false) }
+    // Bis zu drei weitere Versuche: der Emulator braucht manchmal mehrere Anläufe, bis er die neue Funktion lädt
+    for (let k = 0; k < 3 && !recOk; k++) { await page.$eval('.heroes .hlist li .rec', (el) => el.click()).catch(() => {}); recOk = await page.waitForSelector('.heroes .hlist li.own', { timeout: 40000 }).then(() => true, () => false) }
     console.log(`[desktop] Kommandant angeworben: ${recOk}`)
     if (!recOk) errors.push('[desktop] Kommandant lässt sich nicht anwerben')
     await page.locator('.heroes').screenshot({ path: 'test-output/desktop-heroes.png' }).catch(() => {})
