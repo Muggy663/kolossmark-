@@ -52,6 +52,13 @@ export interface ChangelogEntry { version: string; date: string; items: string[]
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.58.0', date: '2026-12-16',
+    items: [
+      '🏆 Splitterjagd-Bestenliste repariert: Sie zählte nur bis 45 Punkte, danach blieb dein erster Wert stehen. Jetzt zählt die echte Punktzahl, und dein bester Wert des Tages bleibt erhalten',
+      '🏆 Bist du nicht unter den ersten fünf, steht deine Platzierung als „Du“ darunter. Die Belohnung bleibt unverändert',
+    ],
+  },
+  {
     version: '0.57.0', date: '2026-12-16',
     items: [
       '🏙 Feinere Stadtgebäude: Der Hangar hat Dachrippen, Landelichter und ein Shuttle auf dem Pad. Lager, Dock, Subraum-Relais und Replikator bekommen Leuchtpfosten, Frachtstapel, Datenfunken und Förderband',

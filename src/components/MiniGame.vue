@@ -1,8 +1,8 @@
 <script setup lang="ts">
 // 15 Minispiele für die Wartezeit – jeden Tag ein anderes (gleiches Spiel für alle, gemeinsame Bestenliste).
-import { onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { doc, onSnapshot } from 'firebase/firestore'
-import { api, db, errMsg, failMsg } from '../firebase'
+import { api, auth, db, errMsg, failMsg } from '../firebase'
 import { sfx } from '../sound'
 import { fmt } from '../format'
 import { dayOf } from '../shared/daily'
@@ -28,6 +28,8 @@ const error = ref('')
 const busy = ref(false)
 const foundFrag = ref<string | null>(null)
 const top = ref<{ uid: string; name: string; score: number }[]>([])
+const myUid = auth.currentUser?.uid ?? ''
+const myRank = computed(() => top.value.findIndex((e) => e.uid === myUid))
 const unsubTop = onSnapshot(doc(db, 'minigameTop', dayOf(gameNow())), (s) => { top.value = (s.data()?.list ?? []) as typeof top.value }, () => {})
 
 type Kind = 'shard' | 'gold' | 'jelly' | 'pink' | 'giant' | 'streak' | 'rock'
@@ -398,7 +400,7 @@ onBeforeUnmount(() => { cancelAnimationFrame(raf); unsubTop() })
         <p>{{ game.rules }}</p>
         <p class="small">{{ DURATION }} Sekunden. Jeder Punkt bringt etwa eine Minute deiner Produktion, ab 18 Punkten Chronit.
           Noch {{ playsLeft }} von {{ MINIGAME_PLAYS }} Runden heute. Morgen: {{ tomorrow.icon }} {{ tomorrow.name }}.</p>
-        <ol v-if="top.length" class="top"><li v-for="(e, i) in top.slice(0, 5)" :key="e.uid"><span>{{ i + 1 }}. {{ e.name }}</span><b>{{ e.score }}</b></li></ol>
+        <ol v-if="top.length" class="top"><li v-for="(e, i) in top.slice(0, 5)" :key="e.uid" :class="{ me: e.uid === myUid }"><span>{{ i + 1 }}. {{ e.name }}</span><b>{{ e.score }}</b></li><li v-if="myRank >= 5" class="me"><span>{{ myRank + 1 }}. Du</span><b>{{ top[myRank].score }}</b></li></ol>
         <button class="go" :disabled="playsLeft <= 0" @click="start">{{ playsLeft > 0 ? 'Los geht’s' : 'Morgen wieder' }}</button>
       </div>
       <div v-else-if="phase === 'done'" class="over">
@@ -407,7 +409,7 @@ onBeforeUnmount(() => { cancelAnimationFrame(raf); unsubTop() })
         <p v-else-if="result">+{{ fmt(result.res.erz) }} Erz · +{{ fmt(result.res.kristall) }} Kristall · +{{ fmt(result.res.plasma) }} Plasma<template v-if="result.chronit"> · +{{ result.chronit }} ⧗</template></p>
         <p v-if="foundFrag" class="fragf">🧩 Relikt-Fragment: {{ fragName(foundFrag) }}</p>
         <p v-if="error" class="err">{{ error }}</p>
-        <ol v-if="top.length" class="top"><li v-for="(e, i) in top.slice(0, 5)" :key="e.uid"><span>{{ i + 1 }}. {{ e.name }}</span><b>{{ e.score }}</b></li></ol>
+        <ol v-if="top.length" class="top"><li v-for="(e, i) in top.slice(0, 5)" :key="e.uid" :class="{ me: e.uid === myUid }"><span>{{ i + 1 }}. {{ e.name }}</span><b>{{ e.score }}</b></li><li v-if="myRank >= 5" class="me"><span>{{ myRank + 1 }}. Du</span><b>{{ top[myRank].score }}</b></li></ol>
         <button class="go" @click="emit('close')">Weiter</button>
       </div>
     </div>
@@ -434,6 +436,7 @@ canvas { width: 100%; height: 100%; display: block; touch-action: none; cursor: 
 .fragf { color: #ffd76a !important; font-weight: 700; animation: pop .6s cubic-bezier(.2,.8,.3,1); }
 @keyframes pop { from { transform: scale(0.4) rotateY(180deg); opacity: 0; } }
 .top { list-style: none; margin: 0 auto; padding: 8px 12px; min-width: 220px; display: grid; gap: 3px; border-radius: 12px; background: rgba(8,12,30,0.7); border: 1px solid rgba(255,215,106,0.3); font-size: 13px; text-align: left; }
+.top li.me { color: var(--mint); font-weight: 600; }
 .top li { display: flex; justify-content: space-between; gap: 12px; } .top b { color: var(--gold); }
 .top::before { content: 'Bestenliste heute'; font-size: 10px; letter-spacing: 1px; text-transform: uppercase; color: var(--gold); }
 </style>

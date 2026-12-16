@@ -12,7 +12,7 @@ import { db, playerRef, requireAuth, stateFields, loadPlayer } from './common'
 export const claimMinigame = onCall(async (req) => {
   const uid = requireAuth(req)
   const score = Number(req.data?.score)
-  if (!Number.isFinite(score) || score < 0 || score > MINIGAME_MAX_SCORE * 3) throw new HttpsError('invalid-argument', 'Ungültige Punktzahl.')
+  if (!Number.isFinite(score) || score < 0 || score > MINIGAME_MAX_SCORE * 4) throw new HttpsError('invalid-argument', 'Ungültige Punktzahl.')
   let out: ReturnType<typeof minigameReward> | null = null
   let frag: string | null = null
   let written: ReturnType<typeof stateFields> | null = null
@@ -42,7 +42,8 @@ export const claimMinigame = onCall(async (req) => {
       minigame: { day: today, plays: (m?.day === today ? m.plays : 0) + 1, lastAt: now },
     })
     // Tagesbestenliste (beste Runde je Kommandant, Top 10)
-    const s = Math.min(MINIGAME_MAX_SCORE, Math.floor(score))
+    // Die Bestenliste zählt die echte Punktzahl (die Belohnung ist bei MINIGAME_MAX_SCORE gedeckelt)
+    const s = Math.floor(score)
     const list = ((topSnap.data()?.list ?? []) as { uid: string; name: string; score: number }[]).filter((e) => e.uid !== uid || e.score > s)
     if (!list.some((e) => e.uid === uid)) list.push({ uid, name: doc.name, score: s })
     list.sort((a, b) => b.score - a.score)
