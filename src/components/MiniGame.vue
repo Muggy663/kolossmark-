@@ -1,13 +1,14 @@
 <script setup lang="ts">
 // 15 Minispiele für die Wartezeit – jeden Tag ein anderes (gleiches Spiel für alle, gemeinsame Bestenliste).
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { doc, onSnapshot } from 'firebase/firestore'
 import { api, auth, db, errMsg, failMsg } from '../firebase'
 import { sfx } from '../sound'
 import { fmt } from '../format'
 import { dayOf } from '../shared/daily'
 import { gameNow } from '../clock'
-import { MINIGAME_SECONDS, MINIGAME_PLAYS, MINIGAMES, gameOfDay, type MinigameDef } from '../shared/minigame'
+import { MINIGAME_SECONDS, MINIGAME_PLAYS, MINIGAME_MAX_SCORE, MINIGAMES, gameOfDay, type MinigameDef } from '../shared/minigame'
+import { Fx, THEMES, drawBackdrop, drawTimer, drawCombo, facetShard, coin, drawPop, starsFor } from '../minigameFx'
 import { X, Sparkles } from 'lucide-vue-next'
 import { fragName } from '../shared/relics'
 
@@ -18,7 +19,21 @@ const game = ref<MinigameDef>(gameOfDay(dayOf(gameNow())))
 const tomorrow = gameOfDay(dayOf(gameNow() + 86_400_000))
 const DURATION = game.value.key === 'sturmlauf' ? 20 : MINIGAME_SECONDS
 const canvas = ref<HTMLCanvasElement | null>(null)
-const phase = ref<'intro' | 'play' | 'done'>('intro')
+const phase = ref<'intro' | 'ready' | 'play' | 'done'>('intro')
+const count = ref(3)
+const fx = new Fx()
+const theme = THEMES[game.value.key]
+let cd = 0
+/** Angezeigte Punktzahl im Ergebnis: zählt in 0,7 s hoch. */
+const shownScore = ref(0)
+const starCount = computed(() => starsFor(score.value, MINIGAME_MAX_SCORE))
+watch(phase, (p) => {
+  if (p !== 'done') return
+  const to = score.value, t0 = performance.now()
+  const step = () => { const k = Math.min(1, (performance.now() - t0) / 700); shownScore.value = Math.round(to * (1 - Math.pow(1 - k, 3))); if (k < 1 && phase.value === 'done') requestAnimationFrame(step) }
+  shownScore.value = 0; requestAnimationFrame(step)
+  if (to >= MINIGAME_MAX_SCORE * 0.4) setTimeout(() => fx.confetti(W, to >= MINIGAME_MAX_SCORE * 0.7 ? 110 : 60), 250)
+})
 const score = ref(0)
 const combo = ref(0)
 const left = ref(DURATION)
@@ -37,6 +52,8 @@ interface Thing { x: number; y: number; z: number; vx: number; vy: number; r: nu
 interface Pop { x: number; y: number; t: number; text: string; color: string }
 let things: Thing[] = []
 let pops: Pop[] = []
+let readyAt = 0
+const cdStart = () => readyAt
 let raf = 0, startAt = 0, lastSpawn = 0, last = 0, W = 300, H = 400
 const stars = Array.from({ length: 120 }, () => ({ x: Math.random() * 2 - 1, y: Math.random() * 2 - 1, z: Math.random() }))
 const COLORS: Record<string, string> = { shard: '#7fe3ff', gold: '#ffd76a', pink: '#ff8ae0' }
@@ -52,7 +69,10 @@ let seq: number[] = [], showUntil = 0, inputIdx = 0, starPts: { x: number; y: nu
 
 function add(n: number, x: number, y: number, color?: string) {
   score.value = Math.max(0, score.value + n)
-  pops.push({ x, y, t: performance.now(), text: n > 0 ? `+${n}` : `${n}`, color: color ?? (n > 0 ? '#9fe8ff' : '#ff6ad5') })
+  const c = color ?? (n > 0 ? '#9fe8ff' : '#ff6ad5')
+  pops.push({ x, y, t: performance.now(), text: n > 0 ? `+${n}` : `${n}`, color: c })
+  if (n > 0) { fx.burst(x, y, c, 8 + Math.min(14, n * 3), 150); if (n >= 3) fx.ring(x, y, c); navigator.vibrate?.(8) }
+  else { fx.burst(x, y, '#ff5a8a', 10, 130); fx.shake(5, 220); fx.flash('#ff2a6a', 140); navigator.vibrate?.([20, 30, 20]) }
   sfx(n > 0 ? 'click' : 'error')
 }
 
@@ -109,10 +129,17 @@ function newCards() {
 }
 
 function start() {
-  if (props.playsLeft <= 0) return
-  phase.value = 'play'; score.value = 0; combo.value = 0
+  if (props.playsLeft <= 0 || phase.value !== 'intro') return
+  phase.value = 'ready'; readyAt = performance.now(); count.value = 3; score.value = 0; combo.value = 0; things = []; pops = []
+  sfx('click')
+  const tick = () => { count.value--; if (count.value <= 0) begin(); else { sfx('click'); cd = window.setTimeout(tick, 650) } }
+  cd = window.setTimeout(tick, 650)
+}
+function begin() {
+  phase.value = 'play'
   startAt = performance.now(); lastSpawn = 0; last = startAt
   setupGame()
+  fx.ring(W / 2, H / 2, '#9fe8ff', 90)
   sfx('build')
 }
 
@@ -207,16 +234,16 @@ const ringRadius = (r: { born: number; speed: number }, t: number) => Math.min(W
 // ── Zeichnen ──
 function drawShard(ctx: CanvasRenderingContext2D, o: Thing, t: number) {
   const s = o.r * o.z
-  const col = o.kind === 'gold' ? '#ffd76a' : o.kind === 'pink' ? '#ff8ae0' : o.kind === 'giant' ? '#c9b6ff' : '#7fe3ff'
-  ctx.save(); ctx.translate(o.x, o.y); ctx.rotate(o.rot + t / 900)
-  ctx.shadowColor = col; ctx.shadowBlur = 16
-  const g = ctx.createLinearGradient(-s, -s, s, s)
-  g.addColorStop(0, '#ffffff'); g.addColorStop(0.4, col); g.addColorStop(1, o.kind === 'gold' ? '#b8860b' : '#3a3cff')
-  ctx.fillStyle = g
-  ctx.beginPath(); ctx.moveTo(0, -s * 1.3); ctx.lineTo(s * 0.7, 0); ctx.lineTo(0, s * 1.3); ctx.lineTo(-s * 0.7, 0); ctx.closePath(); ctx.fill()
-  ctx.shadowBlur = 0
-  if (o.kind === 'giant') for (let i = 0; i < 3 - o.hp; i++) { ctx.strokeStyle = 'rgba(255,255,255,0.8)'; ctx.beginPath(); ctx.moveTo(-s * 0.3 + i * 6, -s * 0.5); ctx.lineTo(s * 0.2 + i * 4, s * 0.4); ctx.stroke() }
-  ctx.restore()
+  if (o.kind === 'gold') { coin(ctx, o.x, o.y, s * 1.1, t); return }
+  const col = o.kind === 'pink' ? '#ff8ae0' : o.kind === 'giant' ? '#c9b6ff' : '#7fe3ff'
+  const dark = o.kind === 'pink' ? '#8a1f7a' : o.kind === 'giant' ? '#4a3a9a' : '#2a4ad0'
+  const size = o.kind === 'giant' ? s * 1.3 : s
+  facetShard(ctx, o.x, o.y, size, o.rot + t / 900, col, dark, t)
+  if (o.kind === 'giant') {
+    ctx.save(); ctx.translate(o.x, o.y)
+    for (let i = 0; i < 3 - o.hp; i++) { ctx.strokeStyle = 'rgba(255,255,255,0.85)'; ctx.lineWidth = 1.4; ctx.beginPath(); ctx.moveTo(-size * 0.3 + i * 6, -size * 0.6); ctx.lineTo(size * 0.2 + i * 4, size * 0.5); ctx.stroke() }
+    ctx.restore()
+  }
 }
 function drawJelly(ctx: CanvasRenderingContext2D, o: Thing, t: number) {
   const s = o.r * o.z, p = Math.sin(t / 200 + o.born) * 0.12
@@ -259,16 +286,9 @@ function frame() {
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
   const t = performance.now(), dt = Math.min(0.05, (t - last) / 1000); last = t
   const g = game.value.key
-  // Tiefenflug durch Sterne
-  ctx.fillStyle = '#03040d'; ctx.fillRect(0, 0, W, H)
-  const neb = ctx.createRadialGradient(W * 0.5, H * 0.45, 0, W * 0.5, H * 0.45, Math.max(W, H) * 0.7)
-  neb.addColorStop(0, g === 'sturmlauf' ? 'rgba(140,60,255,0.35)' : 'rgba(90,60,200,0.25)'); neb.addColorStop(1, 'transparent'); ctx.fillStyle = neb; ctx.fillRect(0, 0, W, H)
-  for (const st of stars) {
-    st.z -= g === 'sturmlauf' ? 0.012 : 0.004; if (st.z <= 0.02) { st.z = 1; st.x = Math.random() * 2 - 1; st.y = Math.random() * 2 - 1 }
-    const sx = W / 2 + (st.x / st.z) * W * 0.3, sy = H / 2 + (st.y / st.z) * H * 0.3
-    if (sx < 0 || sy < 0 || sx > W || sy > H) continue
-    ctx.fillStyle = `rgba(220,232,255,${Math.min(1, 1.2 - st.z)})`; ctx.beginPath(); ctx.arc(sx, sy, (1 - st.z) * 2, 0, Math.PI * 2); ctx.fill()
-  }
+  const sh = fx.offset(t)
+  ctx.setTransform(dpr, 0, 0, dpr, sh.x * dpr, sh.y * dpr)
+  drawBackdrop(ctx, W, H, t, theme, stars, g === 'sturmlauf' ? 0.012 : 0.004, combo.value >= 8 ? 1 : 0)
 
   if (phase.value === 'play') {
     const el2 = (t - startAt) / 1000
@@ -293,6 +313,10 @@ function frame() {
         ctx.fillStyle = bh; ctx.beginPath(); ctx.arc(W / 2, H / 2, 60, 0, Math.PI * 2); ctx.fill()
       }
       for (const o of [...things].sort((a, b) => a.z - b.z)) {
+        if (o.kind === 'shard' || o.kind === 'gold' || o.kind === 'pink') {
+          ctx.strokeStyle = 'rgba(180,220,255,0.16)'; ctx.lineWidth = o.r * o.z * 0.8; ctx.lineCap = 'round'
+          ctx.beginPath(); ctx.moveTo(o.x, o.y); ctx.lineTo(o.x - o.vx * 0.1, o.y - o.vy * 0.1); ctx.stroke()
+        }
         if (o.kind === 'jelly') drawJelly(ctx, o, t); else if (o.kind === 'streak') drawStreak(ctx, o); else drawShard(ctx, o, t)
       }
       if (g === 'farbwechsel') hud.value = `Ziel: ${target === 'shard' ? 'Blau' : target === 'gold' ? 'Gold' : 'Pink'}`
@@ -370,33 +394,41 @@ function frame() {
       starPts.forEach((p, i) => orbGlow(ctx, p.x * W, p.y * H, i === lit ? 26 : 14, i === lit ? 'rgba(255,215,106,0.95)' : 'rgba(127,227,255,0.45)', i === lit ? 1 : 0.5))
       hud.value = showing ? 'Merken …' : `Nachtippen ${inputIdx}/${seq.length}`
     }
-    if (el2 >= DURATION) void finish()
+    drawTimer(ctx, W, 1 - el2 / DURATION, left.value, t)
+    drawCombo(ctx, W, H, combo.value, t)
+    if (el2 >= DURATION) { fx.flash('#ffffff', 260); fx.ring(W / 2, H / 2, '#ffd76a', 120); void finish() }
   }
-  pops = pops.filter((p) => t - p.t < 700)
-  for (const p of pops) {
-    const k = (t - p.t) / 700
-    ctx.globalAlpha = 1 - k; ctx.fillStyle = p.color; ctx.font = '700 15px "Space Grotesk", Inter, sans-serif'; ctx.textAlign = 'center'
-    ctx.fillText(p.text, p.x, p.y - k * 30)
+  pops = pops.filter((p) => t - p.t < 800)
+  for (const p of pops) drawPop(ctx, p.x, p.y, p.text, p.color, (t - p.t) / 800)
+  fx.update(dt); fx.draw(ctx, W, H, t)
+  if (phase.value === 'ready') {
+    const k = 1 - ((performance.now() - (cdStart())) % 650) / 650
+    ctx.save(); ctx.translate(W / 2, H / 2); ctx.scale(0.8 + k * 0.5, 0.8 + k * 0.5)
+    ctx.globalAlpha = Math.min(1, k * 1.6); ctx.textAlign = 'center'; ctx.textBaseline = 'middle'
+    ctx.font = '800 96px "Space Grotesk", Inter, sans-serif'; ctx.lineWidth = 6; ctx.strokeStyle = 'rgba(2,4,18,0.8)'; ctx.strokeText(String(count.value), 0, 0)
+    ctx.shadowColor = '#9fe8ff'; ctx.shadowBlur = 28; ctx.fillStyle = '#fff'; ctx.fillText(String(count.value), 0, 0)
+    ctx.restore()
   }
-  ctx.globalAlpha = 1
   raf = requestAnimationFrame(frame)
 }
 onMounted(() => { raf = requestAnimationFrame(frame) })
-onBeforeUnmount(() => { cancelAnimationFrame(raf); unsubTop() })
+onBeforeUnmount(() => { cancelAnimationFrame(raf); clearTimeout(cd); unsubTop() })
 </script>
 
 <template>
-  <div class="mg-back" @click.self="phase !== 'play' && emit('close')">
+  <div class="mg-back" @click.self="phase !== 'play' && phase !== 'ready' && emit('close')">
     <div class="mg">
       <header>
         <strong><Sparkles :size="16" /> {{ game.icon }} {{ game.name }}</strong>
         <span v-if="phase === 'play'" class="hud">⏱ {{ left }} s · ✦ {{ score }}<template v-if="combo >= 3"> · Combo {{ combo }}</template><template v-if="hud"> · {{ hud }}</template></span>
-        <button class="x" :disabled="phase === 'play'" title="Schließen" @click="emit('close')"><X :size="16" /></button>
+        <button class="x" :disabled="phase === 'play' || phase === 'ready'" title="Schließen" @click="emit('close')"><X :size="16" /></button>
       </header>
       <canvas ref="canvas" @pointerdown="hit" @pointermove="move" />
       <div v-if="phase === 'intro'" class="over">
         <p class="kicker">Minispiel des Tages · 1 von {{ MINIGAMES.length }}</p>
-        <h3>{{ game.icon }} {{ game.name }}</h3>
+        <div class="bigicon" aria-hidden="true">{{ game.icon }}</div>
+        <h3>{{ game.name }}</h3>
+        <p class="chips"><span>⏱ {{ DURATION }} s</span><span>🎯 {{ playsLeft }} / {{ MINIGAME_PLAYS }} Runden</span><span>⧗ ab 18 Punkten</span></p>
         <p>{{ game.rules }}</p>
         <p class="small">{{ DURATION }} Sekunden. Jeder Punkt bringt etwa eine Minute deiner Produktion, ab 18 Punkten Chronit.
           Noch {{ playsLeft }} von {{ MINIGAME_PLAYS }} Runden heute. Morgen: {{ tomorrow.icon }} {{ tomorrow.name }}.</p>
@@ -404,7 +436,9 @@ onBeforeUnmount(() => { cancelAnimationFrame(raf); unsubTop() })
         <button class="go" :disabled="playsLeft <= 0" @click="start">{{ playsLeft > 0 ? 'Los geht’s' : 'Morgen wieder' }}</button>
       </div>
       <div v-else-if="phase === 'done'" class="over">
-        <h3>✦ {{ score }} Punkte</h3>
+        <h3>✦ {{ shownScore }} Punkte</h3>
+        <div class="starsrow" aria-hidden="true"><span v-for="i in 3" :key="i" :class="{ on: i <= starCount }" :style="{ animationDelay: i * 0.25 + 's' }">★</span></div>
+        <p v-if="myRank === 0 && top.length > 1" class="champ">🏆 Platz 1 heute!</p>
         <p v-if="busy">Wird gutgeschrieben …</p>
         <p v-else-if="result">+{{ fmt(result.res.erz) }} Erz · +{{ fmt(result.res.kristall) }} Kristall · +{{ fmt(result.res.plasma) }} Plasma<template v-if="result.chronit"> · +{{ result.chronit }} ⧗</template></p>
         <p v-if="foundFrag" class="fragf">🧩 Relikt-Fragment: {{ fragName(foundFrag) }}</p>
@@ -433,6 +467,17 @@ canvas { width: 100%; height: 100%; display: block; touch-action: none; cursor: 
 .over .small { font-size: 12px; color: var(--muted); }
 .go { justify-self: center; padding: 11px 26px; border-radius: 14px; font-weight: 700; color: #06081a; border: none; background: linear-gradient(100deg, #7fe3ff, #a99bff 55%, #ff9be6); box-shadow: 0 10px 30px rgba(140,160,255,0.35); }
 .err { color: #ff8a8a; }
+.bigicon { font-size: 58px; line-height: 1; filter: drop-shadow(0 0 18px rgba(150,200,255,0.7)); animation: floaty 3.2s ease-in-out infinite; }
+@keyframes floaty { 50% { transform: translateY(-8px) rotate(4deg); } }
+.chips { display: flex; justify-content: center; flex-wrap: wrap; gap: 6px; }
+.chips span { padding: 3px 10px; border-radius: 999px; font-size: 11.5px; border: 1px solid rgba(150,180,255,0.3); background: rgba(20,26,60,0.6); color: #cfe0ff; }
+.starsrow { display: flex; justify-content: center; gap: 6px; font-size: 34px; color: rgba(255,255,255,0.16); }
+.starsrow span.on { color: #ffd76a; text-shadow: 0 0 16px rgba(255,200,80,0.8); animation: starin .5s cubic-bezier(.2,.8,.3,1) both; }
+@keyframes starin { from { transform: scale(0.2) rotate(-60deg); opacity: 0; } }
+.champ { color: var(--gold) !important; font-weight: 800; }
+.go { position: relative; overflow: hidden; }
+.go::after { content: ''; position: absolute; inset: 0; background: linear-gradient(110deg, transparent 30%, rgba(255,255,255,0.45) 50%, transparent 70%); transform: translateX(-120%); animation: shine 3s ease-in-out infinite; }
+@keyframes shine { 60%, 100% { transform: translateX(120%); } }
 .fragf { color: #ffd76a !important; font-weight: 700; animation: pop .6s cubic-bezier(.2,.8,.3,1); }
 @keyframes pop { from { transform: scale(0.4) rotateY(180deg); opacity: 0; } }
 .top { list-style: none; margin: 0 auto; padding: 8px 12px; min-width: 220px; display: grid; gap: 3px; border-radius: 12px; background: rgba(8,12,30,0.7); border: 1px solid rgba(255,215,106,0.3); font-size: 13px; text-align: left; }

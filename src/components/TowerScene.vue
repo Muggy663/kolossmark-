@@ -21,7 +21,7 @@ const stars = Array.from({ length: 90 }, () => ({ x: Math.random() * 2 - 1, y: M
 const fx = new Fx()
 let raf = 0, last = 0, W = 300, H = 160
 let shown = props.best          // Etage, auf der der Marker gerade steht
-let camPos = props.best + 0.8   // Kamerahöhe (in Etagen)
+let camPos = props.best + 0.6   // Kamerahöhe (in Etagen)
 let queue: number[] = []        // noch zu erklimmende Etagen
 let climbT = 0
 let failUntil = 0
@@ -36,7 +36,7 @@ watch(() => props.resultKey, () => {
 watch(() => props.best, (b) => { if (!queue.length && performance.now() > failUntil) { shown = b } })
 
 const GAP = 30
-const yOf = (f: number) => H * 0.62 - (f - camPos) * GAP
+const yOf = (f: number) => H * 0.5 - (f - camPos) * GAP
 
 function drawSlab(ctx: CanvasRenderingContext2D, f: number, t: number) {
   const y = yOf(f)
@@ -93,13 +93,13 @@ function frame() {
       if (!queue.length) shown = props.best
     }
   }
-  camPos += ((shown + 0.8) - camPos) * Math.min(1, dt * 4.5)
+  camPos += ((shown + 0.6) - camPos) * Math.min(1, dt * 4.5)
 
   // Etagen und Mittelsäule
   const mid = ctx.createLinearGradient(0, 0, 0, H)
   mid.addColorStop(0, 'rgba(170,130,255,0)'); mid.addColorStop(0.5, 'rgba(170,130,255,0.18)'); mid.addColorStop(1, 'rgba(170,130,255,0)')
   ctx.fillStyle = mid; ctx.fillRect(W / 2 - 3, 0, 6, H)
-  for (let f = Math.max(1, Math.floor(camPos) - 4); f <= Math.floor(camPos) + 5; f++) drawSlab(ctx, f, t)
+  for (let f = Math.max(1, Math.floor(camPos) - 5); f <= Math.floor(camPos) + 5; f++) drawSlab(ctx, f, t)
 
   // Marker (dein Wal) auf der erreichten Etage
   const my = shown > 0 ? yOf(shown) - 17 : yOf(1) + 18

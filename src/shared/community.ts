@@ -52,6 +52,15 @@ export interface ChangelogEntry { version: string; date: string; items: string[]
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.64.0', date: '2026-12-17',
+    items: [
+      '🎮 Minispiele sehen jetzt deutlich besser aus: Jedes Spiel hat eigene Farben und Stimmung, Splitter sind facettiert und funkeln, Goldmünzen drehen sich. Treffer lösen Funken und Ringe aus, Fehler schütteln den Bildschirm',
+      '⏱ Neu im Spiel: Countdown 3, 2, 1 vor dem Start, eine Zeitleiste die in den letzten Sekunden rot pulsiert, eine Combo-Anzeige und ein Ergebnis mit hochzählenden Punkten, Sternen und Konfetti',
+      '🗼 Der Leerenturm hat jetzt eine eigene Szene: Die Kamera steigt Etage für Etage nach oben, Siege lassen Funken sprühen, Wächter leuchten rosa, und eine Niederlage flackert rot',
+      '✨ Die Startseite zeigt jetzt die neueste Version mit ihren Neuerungen, das aktuelle Ereignis im System und Zahlen, die direkt aus dem Spiel kommen. Dazu ein Knopf „Kostenlos loslegen“',
+    ],
+  },
+  {
     version: '0.63.0', date: '2026-12-17',
     items: [
       '⚔ Klarere Kampfauswertung: Die Tabelle zeigt für beide Seiten „Vorher“, „Verloren“ und „Übrig“. Statt „1.233 → 1.111“ steht jetzt „−122 verloren, 1.111 übrig“, dazu die Prozente',

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { Castle, X, Swords, Coins, Crown, Play } from 'lucide-vue-next'
+import TowerScene from './TowerScene.vue'
 import { api, errMsg, failMsg } from '../firebase'
 import { toast } from '../toast'
 import { fmt } from '../format'
@@ -17,6 +18,7 @@ const props = defineProps<{ live: PlayerState; tower?: TowerState | null; now: n
 const emit = defineEmits<{ close: []; replay: [Report] }>()
 
 const busy = ref(false)
+const resultKey = ref(0)
 const error = ref('')
 const last = ref<{ floor: number; won: boolean; cleared: number[]; battle: BattleResult; reward: { erz: number; kristall: number; plasma: number; chronit: number } } | null>(null)
 // Nach einem Kampf sofort weiterzeigen, auch bevor der Spielstand neu ankommt
@@ -48,6 +50,7 @@ async function fight(count: number) {
     const r = (await api.towerFight({ count })).data
     last.value = { floor: r.floor, won: r.won, cleared: r.cleared, battle: r.battle, reward: r.reward }
     localBest.value = r.best
+    resultKey.value++
     if (!r.won) localLosses.value = t.value.losses + 1
     if (r.cleared.length) toast('🗼 Leerenturm', r.cleared.length > 1 ? `${r.cleared.length} Etagen bezwungen – jetzt auf Etage ${r.best}.` : `Etage ${r.best} bezwungen.`, 'success', 3500)
   } catch (e) { error.value = failMsg(e) } finally { busy.value = false }
@@ -78,6 +81,7 @@ function watchFight() {
       <h2><Castle :size="19" /> Leerenturm</h2>
       <p class="lead">Ein Turm aus geronnener Leere. Jede Etage spiegelt eine stärkere Echo-Flotte. Deine Schiffe kämpfen gegen Spiegelbilder und gehen dabei <b>nicht verloren</b>. Siege kosten nichts, jede Niederlage verbraucht einen Versuch.</p>
 
+      <TowerScene :best="t.best" :busy="busy" :result-key="resultKey" :result="last ? { won: last.won, cleared: last.cleared, floor: last.floor } : null" />
       <div class="chips">
         <span class="chip gold"><Crown :size="14" /> Höchste Etage <b>{{ t.best }}</b></span>
         <span :class="['chip', { low: tries <= 1 }]"><Swords :size="14" /> Versuche heute <b>{{ tries }} / {{ TOWER_TRIES }}</b></span>

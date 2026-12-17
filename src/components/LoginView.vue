@@ -6,7 +6,12 @@ import {
   signInWithEmailAndPassword, createUserWithEmailAndPassword, signInWithPopup,
   GoogleAuthProvider, sendPasswordResetEmail, sendEmailVerification,
 } from 'firebase/auth'
-import { Mail, Lock, Eye, EyeOff, Building2, Rocket, Users, HeartHandshake, Hammer, Swords, Gem } from 'lucide-vue-next'
+import { Mail, Lock, Eye, EyeOff, Building2, Rocket, Users, HeartHandshake, Hammer, Swords, Gem, Sparkles } from 'lucide-vue-next'
+import { CHANGELOG } from '../shared/community'
+import { eventAt } from '../shared/events'
+import { BUILDING_KEYS } from '../shared/economy'
+import { MINIGAMES } from '../shared/minigame'
+import { HEROES } from '../shared/heroes'
 import { auth, errMsg } from '../firebase'
 import { APP_VERSION } from '../version'
 import { webglOk } from '../webgl'
@@ -39,6 +44,27 @@ const reset = () => {
     info.value = 'E-Mail zum Zurücksetzen wurde gesendet.'
   })
 }
+// Aktuelle Infos: kommen aus dem Spiel selbst, damit die Startseite bei jeder neuen Version von allein stimmt
+const latest = CHANGELOG[0]
+const FACTS = [
+  { n: 20, label: 'Wal-Stufen' }, { n: BUILDING_KEYS.length, label: 'Gebäude' },
+  { n: MINIGAMES.length, label: 'Minispiele' }, { n: Object.keys(HEROES).length, label: 'Kommandanten' },
+]
+const dateDe = (d: string) => new Date(d + 'T12:00:00Z').toLocaleDateString('de-DE', { day: 'numeric', month: 'long' })
+const liveText = (() => {
+  const now = Date.now(), ev = eventAt(now)
+  if (ev) return `${ev.icon} ${ev.name} läuft gerade: ${ev.desc}`
+  const day = 86_400_000, base = Math.floor(now / day) * day
+  for (let k = 1; k <= 7; k++) {
+    const n = eventAt(base + k * day + 3_600_000)
+    if (n) return `Nächstes Ereignis: ${n.icon} ${n.name} am ${new Date(n.startsAt).toLocaleDateString('de-DE', { weekday: 'long' })}`
+  }
+  return 'Im System ist es gerade ruhig.'
+})()
+function startNow() {
+  mode.value = 'register'
+  setTimeout(() => { const f = document.querySelector<HTMLInputElement>('.card input[type=email]'); f?.scrollIntoView({ behavior: 'smooth', block: 'center' }); f?.focus({ preventScroll: true }) }, 60)
+}
 const FEATURES = [
   { icon: Building2, title: 'Stadt auf dem Wal', text: 'Baue Bohrer, Labore und Werften auf dem Rücken deines Sternenkolosses.' },
   { icon: Rocket, title: 'Schwärme züchten', text: 'Schicke Jäger auf Raubzug, erkunde die Leere und erklimme den Leerenturm.' },
@@ -66,12 +92,18 @@ const TICKER = ['⚔ Kämpfe in 3D', '🐋 20 Wal-Stufen', '🎖 Kommandanten', 
       <section class="pitch">
         <h1>Deine Stadt auf dem Rücken eines <em>Sternenwals</em>.</h1>
         <p class="sub">Ein ruhiges Strategiespiel im Sternsystem Seraph-7. Bauen, züchten, erkunden: in kurzen Runden, wann immer du Zeit hast.</p>
+        <button type="button" class="cta" @click="startNow"><Sparkles :size="17" /> Kostenlos loslegen</button>
         <div class="steps" aria-label="So läuft ein Spiel">
           <span><Hammer :size="15" /> Bauen</span><i /><span><Gem :size="15" /> Züchten</span><i /><span><Swords :size="15" /> Erobern</span>
         </div>
         <div class="stats">
-          <div><b>20</b><span>Wal-Stufen</span></div><div><b>16</b><span>Gebäude</span></div><div><b>4</b><span>Kommandanten</span></div><div><b>2</b><span>Sternsysteme</span></div>
+          <div v-for="f in FACTS" :key="f.label"><b>{{ f.n }}</b><span>{{ f.label }}</span></div>
         </div>
+        <div class="news">
+          <div class="nh"><span class="nb">NEU</span><b>Version {{ latest.version }}</b><small>{{ dateDe(latest.date) }}</small></div>
+          <ul><li v-for="(it, i) in latest.items.slice(0, 3)" :key="i">{{ it }}</li></ul>
+        </div>
+        <p class="live"><span class="dot" /> {{ liveText }}</p>
         <ul class="feats">
           <li v-for="f in FEATURES" :key="f.title"><span class="fi"><component :is="f.icon" :size="18" /></span><div><b>{{ f.title }}</b><small>{{ f.text }}</small></div></li>
         </ul>
@@ -201,10 +233,13 @@ const TICKER = ['⚔ Kämpfe in 3D', '🐋 20 Wal-Stufen', '🎖 Kommandanten', 
   .pitch { display: contents; }
   .pitch h1 { order: 1; margin: 22vh 0 0; font-size: clamp(26px, 8vw, 36px); text-shadow: 0 4px 24px rgba(0,0,0,0.7); }
   .sub { order: 2; margin: 0; font-size: 14.5px; }
-  .card { order: 3; padding: 18px; }
-  .stats { order: 4; margin: 4px 0 0; }
-  .steps { order: 5; margin: 0; flex-wrap: wrap; }
-  .feats { order: 6; grid-template-columns: 1fr; }
+  .cta { order: 3; margin: 0; justify-content: center; }
+  .card { order: 4; padding: 18px; }
+  .stats { order: 5; margin: 4px 0 0; }
+  .news { order: 6; margin: 0; max-width: none; }
+  .live { order: 7; margin: 0; max-width: none; }
+  .steps { order: 8; margin: 0; flex-wrap: wrap; }
+  .feats { order: 9; grid-template-columns: 1fr; }
 }
 @media (max-height: 520px) and (orientation: landscape) {
   .layout { grid-template-columns: minmax(0, 1fr) 340px; gap: 20px; padding: 10px 18px !important; }
@@ -213,4 +248,21 @@ const TICKER = ['⚔ Kämpfe in 3D', '🐋 20 Wal-Stufen', '🎖 Kommandanten', 
   .sub { margin-bottom: 10px; font-size: 13px; }
   .feats, .stats { display: none; }
 }
+.cta { display: inline-flex; align-items: center; gap: 8px; margin: 0 0 16px; padding: 12px 24px; border-radius: 16px; border: none; font: 700 15.5px var(--font); color: #06081a; cursor: pointer; position: relative; overflow: hidden;
+  background: linear-gradient(100deg, #7fe3ff, #a99bff 55%, #ff9be6); box-shadow: 0 12px 34px rgba(140,160,255,0.42), 0 0 0 0 rgba(160,170,255,0.5); animation: ctapulse 2.8s ease-in-out infinite; }
+.cta::after { content: ''; position: absolute; inset: 0; background: linear-gradient(110deg, transparent 30%, rgba(255,255,255,0.5) 50%, transparent 70%); transform: translateX(-120%); animation: ctashine 3.6s ease-in-out infinite; }
+@keyframes ctapulse { 50% { box-shadow: 0 14px 40px rgba(140,160,255,0.6), 0 0 0 10px rgba(160,170,255,0); } }
+@keyframes ctashine { 55%, 100% { transform: translateX(120%); } }
+.news { max-width: 520px; margin: 0 0 12px; padding: 10px 14px; border-radius: 16px; border: 1px solid rgba(255,215,106,0.32); background: linear-gradient(160deg, rgba(40,32,80,0.5), rgba(10,14,36,0.55)); backdrop-filter: blur(10px); box-shadow: 0 10px 30px rgba(0,0,0,0.3); }
+.nh { display: flex; align-items: center; gap: 8px; font-size: 13px; }
+.nh b { font-family: var(--display); color: #fff; }
+.nh small { margin-left: auto; color: #aab6dd; }
+.nb { padding: 2px 8px; border-radius: 999px; font: 800 10px var(--font); letter-spacing: 0.8px; color: #1a1204; background: linear-gradient(135deg, #ffe08a, #ffb020); animation: nbpulse 2s ease-in-out infinite; }
+@keyframes nbpulse { 50% { box-shadow: 0 0 14px rgba(255,200,80,0.7); } }
+.news ul { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 4px; }
+.news li { font-size: 12.5px; line-height: 1.4; color: #d3dbf5; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.live { display: flex; align-items: center; gap: 8px; max-width: 520px; margin: 0 0 14px; font-size: 12.5px; color: #cfe0ff; }
+.live .dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: #7dffb0; box-shadow: 0 0 10px #7dffb0; animation: nbpulse 1.6s ease-in-out infinite; }
+@media (max-height: 520px) and (orientation: landscape) { .news, .live { display: none; } }
+@media (prefers-reduced-motion: reduce) { .cta, .cta::after, .nb, .live .dot { animation: none; } }
 </style>
