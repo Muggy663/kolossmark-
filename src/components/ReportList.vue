@@ -10,6 +10,7 @@ import { UNITS, SHIP_KEYS } from '../shared/units'
 import { BUILDINGS } from '../shared/economy'
 import { GENES } from '../shared/genome'
 import { fmt, fmtClock, stardate } from '../format'
+import { summarize } from '../shared/battleSummary'
 
 const props = defineProps<{ reports: Report[]; myName: string }>()
 /** Bei Herdenangriffen zählt der eigene Anteil an der Beute. */
@@ -36,6 +37,11 @@ function outcome(r: Report) {
   if (r.battle.winner === 'draw') return { text: 'Unentschieden', cls: 'draw' }
   const won = (r.battle.winner === 'attacker') === iAttacked
   return won ? { text: 'Sieg', cls: 'win' } : { text: 'Niederlage', cls: 'loss' }
+}
+/** Kurzfassung der Verluste beider Seiten für die Liste. */
+function lossLine(r: Report) {
+  const s = summarize(r, props.myName)
+  return { me: s.me, foe: s.foe, known: s.known }
 }
 const goodsText = (g?: Report['goods']) => GOOD_KEYS.filter((k) => g?.[k]).map((k) => `${GOODS[k].icon} ${g![k]} ${GOODS[k].name}`).join(' · ')
 const armyText = (a?: Record<string, number | undefined>) =>
@@ -65,6 +71,10 @@ const levelHint = ['', 'Nur Rohstoffe sichtbar. Die Abwehr siehst du ab 3 Drohne
             <span class="time" :title="`Sternzeit ${stardate(r.createdAt)}`">{{ fmtClock(r.createdAt) }}</span>
           </div>
           <div>{{ r.attackerName }} → {{ r.defenderName }}</div>
+          <div class="lossline">
+            <span>{{ lossLine(r).known ? 'Du' : r.attackerName }}: <b class="lostc">−{{ fmt(lossLine(r).me.lost) }}</b> von {{ fmt(lossLine(r).me.before) }}</span>
+            <span>{{ lossLine(r).known ? 'Gegner' : r.defenderName }}: <b class="lostc">−{{ fmt(lossLine(r).foe.lost) }}</b> von {{ fmt(lossLine(r).foe.before) }}</span>
+          </div>
           <div v-if="r.joint" class="joint">⚔ Herdenangriff mit {{ r.joint.map((j) => j.name).join(', ') }}</div>
           <div v-if="myLoot(r).erz + myLoot(r).kristall + myLoot(r).plasma > 0" class="loot">
             {{ r.pirates ? 'Geraubt' : r.joint ? 'Dein Beuteanteil' : 'Beute' }} {{ fmt(myLoot(r).erz) }} / {{ fmt(myLoot(r).kristall) }} / {{ fmt(myLoot(r).plasma) }}
@@ -176,4 +186,6 @@ const levelHint = ['', 'Nur Rohstoffe sichtbar. Die Abwehr siehst du ab 3 Drohne
 .boss { color: #ffb36a; margin-top: 2px; }
 .heal { color: #7dffb0; font-size: 12px; margin-top: 2px; }
 small { opacity: 0.6; }
+.lossline { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12px; margin-top: 2px; color: rgba(220,230,255,0.85); }
+.lostc { color: #ff8a8a; }
 </style>

@@ -512,7 +512,7 @@ onBeforeUnmount(() => { stopAuth(); stopListeners(); unsubHerd(); unsubRaids(); 
     </template>
   </VorrhMap>
   <MiniGame v-if="miniOpen && player" :plays-left="gamesLeft" @close="miniOpen = false" />
-  <BattleReplay v-if="replay" :key="replay.id" :report="replay" @close="replay = null" />
+  <BattleReplay v-if="replay" :key="replay.id" :report="replay" :my-name="player?.name" @close="replay = null" />
   <CommunityModal v-if="community && user" :my-id="user.uid" @close="community = false" />
   <MentorModal v-if="mentorOpen && player && live" :my-name="player.name" :herz="live.buildings.nervenzentrum" :now="now" :joined-at="player.joinedAt" :mentor-name="player.mentorName" :mentees="player.mentees" @close="mentorOpen = false" />
   <TowerModal v-if="towerOpen && live && player" v-show="!replay" :live="live" :tower="player.tower" :now="now" :my-name="player.name" :fleets="ownFleets" :my-id="user?.uid" @close="towerOpen = false" @replay="replay = $event" />

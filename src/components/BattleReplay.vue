@@ -6,13 +6,14 @@ import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { SkipForward, RotateCcw, X } from 'lucide-vue-next'
 import { rng } from '../shared/world'
 import { hashSeed, type Army } from '../shared/combat'
-import { UNITS, UNIT_KEYS, type UnitKey } from '../shared/units'
+import { UNITS, UNIT_KEYS, DEFENSE_KEYS, type UnitKey } from '../shared/units'
 import type { Report } from '../shared/types'
 import { fmt } from '../format'
+import { summarize } from '../shared/battleSummary'
 import type { Battle3D, B3Shot } from '../battle3d'
 import { HEROES, isHeroKey } from '../shared/heroes'
 
-const props = defineProps<{ report: Report }>()
+const props = defineProps<{ report: Report; myName?: string }>()
 const emit = defineEmits<{ close: [] }>()
 
 const canvas = ref<HTMLCanvasElement | null>(null)
@@ -544,11 +545,17 @@ function toggle3d() {
 onMounted(() => { raf = requestAnimationFrame(frame); if (mode3d.value) void init3d() })
 onBeforeUnmount(() => { cancelAnimationFrame(raf); b3?.dispose(); b3 = null })
 
-const rows = computed(() => UNIT_KEYS.filter((k) => b.attackerStart[k] || b.defenderStart[k]).map((k) => ({
-  k, name: UNITS[k].name,
-  a0: b.attackerStart[k] ?? 0, a1: b.attackerEnd[k] ?? 0,
-  d0: b.defenderStart[k] ?? 0, d1: b.defenderEnd[k] ?? 0, rb: b.defenderRebuilt[k] ?? 0,
-})))
+/** Verlustaufstellung beider Seiten, die eigene zuerst. */
+const summary = computed(() => summarize(props.report, props.myName ?? ''))
+const sides = computed(() => [summary.value.me, summary.value.foe])
+const sideTitle = (x: { mine: boolean; attacker: boolean; name: string }) => x.mine ? (x.attacker ? 'Deine Angriffsflotte' : 'Deine Verteidigung') : x.name
+const isTower = (k: UnitKey) => (DEFENSE_KEYS as string[]).includes(k)
+const pct = (a: number, b: number) => b ? Math.round((a / b) * 100) : 0
+const myResult = computed(() => {
+  if (!summary.value.known) return null
+  if (b.winner === 'draw') return { text: 'Unentschieden', cls: 'draw' }
+  return (b.winner === 'attacker') === summary.value.iAttacked ? { text: 'Sieg', cls: 'win' } : { text: 'Niederlage', cls: 'loss' }
+})
 const winnerTitle = computed(() => b.retreat === 'attacker' ? 'Rückzug!' : b.winner === 'attacker' ? 'Durchbruch!' : b.winner === 'defender' ? 'Abgewehrt!' : 'Patt')
 const winnerText = computed(() => b.retreat === 'attacker' ? `${props.report.attackerName} dreht ab – ${props.report.defenderName} hält stand`
   : (b.winner === 'attacker' ? `${props.report.attackerName} siegt` : b.winner === 'defender' ? `${props.report.defenderName} hält stand` : 'Unentschieden') + (b.points ? ' (nach Punkten)' : ''))
@@ -568,21 +575,30 @@ const winnerText = computed(() => b.retreat === 'attacker' ? `${props.report.att
       </div>
       <div class="acts">
         <button v-if="finished" @click="replay"><RotateCcw :size="14" /> Nochmal ansehen</button>
+        <span v-if="finished && myResult" :class="['badge', myResult.cls]">{{ myResult.text }}</span>
         <span v-if="finished" class="res">{{ winnerText }}</span>
       </div>
-      <table>
-        <thead><tr><th>Einheit</th><th>Angreifer</th><th>Verteidiger</th></tr></thead>
-        <tbody>
-          <tr v-for="row in rows" :key="row.k">
-            <td>{{ row.name }}</td>
-            <td>{{ row.a0 ? `${fmt(row.a0)} → ${fmt(row.a1)}` : '–' }}</td>
-            <td>
-              {{ row.d0 ? `${fmt(row.d0)} → ${fmt(row.d1)}` : '–' }}
-              <span v-if="row.rb" class="rb">(+{{ row.rb }} regeneriert)</span>
-            </td>
-          </tr>
-        </tbody>
-      </table>
+      <p class="legend"><b>Vorher</b> = vor dem Kampf · <b class="lostc">Verloren</b> = zerstört · <b class="leftc">Übrig</b> = danach noch da</p>
+      <div class="sides">
+        <section v-for="x in sides" :key="x.name + x.attacker" :class="['side', { mine: x.mine }]">
+          <h4>{{ sideTitle(x) }}</h4>
+          <p class="tot">
+            <span class="lostc">−{{ fmt(x.lost) }}</span> verloren von {{ fmt(x.before) }} ({{ pct(x.lost, x.before) }} %) · <span class="leftc">{{ fmt(x.left) }}</span> übrig
+            <span v-if="x.back" class="rb"> · schon abgezogen: {{ fmt(x.back) }} gerettet (repariert oder neu gebaut)</span>
+          </p>
+          <table>
+            <thead><tr><th>Einheit</th><th>Vorher</th><th>Verloren</th><th>Übrig</th></tr></thead>
+            <tbody>
+              <tr v-for="row in x.rows" :key="row.key">
+                <td>{{ UNITS[row.key].name }}</td>
+                <td>{{ fmt(row.before) }}</td>
+                <td :class="row.lost ? 'lostc' : 'zero'">{{ row.lost ? '−' + fmt(row.lost) : '0' }}<small v-if="row.back" class="rb">{{ fmt(row.back) }} {{ isTower(row.key) ? 'neu gebaut' : 'repariert' }}</small></td>
+                <td class="leftc">{{ fmt(row.left) }}</td>
+              </tr>
+            </tbody>
+          </table>
+        </section>
+      </div>
       <p v-if="report.loot.erz + report.loot.kristall + report.loot.plasma > 0" class="loot">
         Beute: {{ fmt(report.loot.erz) }} Erz · {{ fmt(report.loot.kristall) }} Kristall · {{ fmt(report.loot.plasma) }} Plasma
       </p>
@@ -606,10 +622,25 @@ canvas { width: 100%; aspect-ratio: 16 / 9; display: block; position: relative; 
 .acts button { display: inline-flex; align-items: center; gap: 6px; }
 .res { font-weight: 700; color: var(--gold); }
 h3 .hero { margin-left: 10px; font: 600 12px var(--font); color: #ffb38a; }
-table { width: 100%; border-collapse: collapse; margin-top: 10px; }
-th, td { text-align: left; padding: 4px 6px; border-bottom: 1px solid rgba(120,160,255,0.15); }
+.legend { margin: 10px 0 0; font-size: 12px; color: rgba(215,225,255,0.8); }
+.sides { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 6px; }
+.side { padding: 8px 10px; border-radius: 12px; border: 1px solid rgba(120,160,255,0.18); background: rgba(8,12,30,0.4); min-width: 0; }
+.side.mine { border-color: rgba(125,255,176,0.45); }
+.side h4 { margin: 0; font: 700 13px var(--display); color: #fff; }
+.tot { margin: 3px 0 4px; font-size: 12px; }
+table { width: 100%; border-collapse: collapse; margin-top: 4px; }
+th, td { text-align: left; padding: 3px 4px; border-bottom: 1px solid rgba(120,160,255,0.15); font-size: 12px; }
 th { color: #9fb4ff; font-weight: 600; }
+th:nth-child(n+2), td:nth-child(n+2) { text-align: right; }
+.lostc { color: #ff8a8a; font-weight: 700; }
+.leftc { color: var(--mint); font-weight: 700; }
+td small.rb { display: block; font-weight: 500; font-size: 10.5px; }
+.zero { color: rgba(200,210,255,0.4); }
+.badge { padding: 3px 10px; border-radius: 20px; font-weight: 800; font-size: 12px; border: 1px solid; }
+.badge.win { color: var(--mint); border-color: rgba(125,255,176,0.6); }
+.badge.loss { color: #ff8a8a; border-color: rgba(255,138,138,0.6); }
+.badge.draw { color: var(--gold); border-color: rgba(255,215,106,0.6); }
 .rb { color: var(--mint); font-size: 11px; }
 .loot { color: var(--mint); }
-@media (max-width: 760px) { .modal { padding: 10px; } .round span { display: none; } }
+@media (max-width: 760px) { .modal { padding: 10px; } .round span { display: none; } .sides { grid-template-columns: 1fr; } }
 </style>

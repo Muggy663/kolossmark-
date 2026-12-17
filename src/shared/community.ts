@@ -52,6 +52,15 @@ export interface ChangelogEntry { version: string; date: string; items: string[]
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.63.0', date: '2026-12-17',
+    items: [
+      '⚔ Klarere Kampfauswertung: Die Tabelle zeigt für beide Seiten „Vorher“, „Verloren“ und „Übrig“. Statt „1.233 → 1.111“ steht jetzt „−122 verloren, 1.111 übrig“, dazu die Prozente',
+      '🩹 Reparatur und Wiederaufbau sind sichtbar: Wie viele Schiffe das Heilnest repariert und wie viele Türme neu gebaut wurden, steht direkt in der Zeile und ist schon abgezogen',
+      '🏅 Du siehst sofort, ob es ein Sieg oder eine Niederlage war. Bei einem Herdenangriff siehst du deinen eigenen Anteil statt der ganzen Flotte',
+      '📓 In der Berichteliste steht unter jedem Kampf eine Zeile mit deinen Verlusten und denen des Gegners',
+    ],
+  },
+  {
     version: '0.62.0', date: '2026-12-17',
     items: [
       '🌌 Neuer Weltraum hinter Stadt und Kolossansicht: Der Himmel leuchtet in der Farbe deines Kolosses, mit driftenden Nebeln, Sternen in drei Größen (die hellen funkeln), einer Milchstraße, einer Sonne mit Korona und langsam vorbeiziehenden Asteroiden',
