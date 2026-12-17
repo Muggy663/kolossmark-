@@ -1093,6 +1093,22 @@ ok(!!fameTw?.firsts?.['tower-10'], 'Ruhmeshalle: erste(r) auf Etage 10')
   ok(r3.purged >= 1 && !(await adb.doc(`players/${uidF}`).get()).exists, 'Archiv wird nach einem Jahr endgültig gelöscht')
   await asA()
 }
+// Berufung wählen
+{
+  const herz0 = (await adb.doc(`players/${uidA}`).get()).data().buildings.nervenzentrum
+  await adb.doc(`players/${uidA}`).update({ 'buildings.nervenzentrum': 3, berufung: null, berufungAt: null })
+  await rejects(call('chooseBerufung', { berufung: 'seher' }), 'Berufung erst ab Kolossherz 4', 'Kolossherz 4')
+  await adb.doc(`players/${uidA}`).update({ 'buildings.nervenzentrum': 5 })
+  await rejects(call('chooseBerufung', { berufung: 'dieb' }), 'unbekannte Berufung abgelehnt', 'Unbekannte')
+  await call('chooseBerufung', { berufung: 'bollwerk' })
+  const pb = (await adb.doc(`players/${uidA}`).get()).data(), cb = (await adb.doc(`world/seraph7/colossi/${uidA}`).get()).data()
+  ok(pb.berufung === 'bollwerk' && cb.berufung === 'bollwerk', 'Berufung gewählt und am Koloss sichtbar')
+  await rejects(call('chooseBerufung', { berufung: 'seher' }), 'Wechsel erst nach einer Woche', 'Wechsel')
+  await adb.doc(`players/${uidA}`).update({ berufungAt: Date.now() - 8 * 86_400_000 })
+  await call('chooseBerufung', { berufung: 'seher' })
+  ok((await adb.doc(`players/${uidA}`).get()).data().berufung === 'seher', 'Wechsel nach einer Woche möglich')
+  await adb.doc(`players/${uidA}`).update({ 'buildings.nervenzentrum': herz0 })
+}
 // Koloss-Evolution und Wiedergeburt (zum Schluss – setzt A zurück)
 await adb.doc(`players/${uidA}`).update({ 'buildings.genlabor': 5, 'genes.panzerhaut': 6, 'res.erz': 1e6, 'res.kristall': 1e6, 'res.plasma': 1e6, research: null, research2: null, lastUpdate: Date.now() })
 await call('research', { gene: 'klingenkiefer' })

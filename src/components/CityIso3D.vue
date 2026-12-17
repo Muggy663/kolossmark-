@@ -102,6 +102,12 @@ const fogSprites: THREE.Sprite[] = []
 // ── Kamera: Schrägsicht, verschiebbar, zoombar und drehbar ──
 const YAW = -0.62, PITCH = 0.92
 let tx = 0, tz = 0, gx = 0, gz = 0, dist = 30, gdist = 30, maxD = 60, yaw = YAW, gyaw = YAW
+// Einflug aus dem All und Feier bei Stufenaufstieg
+let flyT = 0
+let flyFrom = { dist: 0, yaw: 0 }, flyTo = { dist: 0, yaw: 0 }
+const lastLv = new Map<string, number>()
+const fxAnims: ((t: number) => boolean)[] = []
+let sparkTex: THREE.Texture | null = null
 const MIN_D = 7
 let baseSpace = -1
 function camAt(x: number, z: number, d: number, yw = yaw) {
@@ -674,6 +680,37 @@ let fogTex: THREE.Texture | null = null
 function disposeTree(o: THREE.Object3D) {
   o.traverse((x) => { const m = x as THREE.Mesh; if (m.geometry && !(m.userData.shared)) m.geometry.dispose() })
 }
+/** Der Wal fliegt beim ersten Öffnen aus großer Höhe heran und dreht sich in die Startansicht. */
+function startFly() {
+  if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return
+  flyTo = { dist: gdist, yaw: gyaw }; flyFrom = { dist: gdist * 2.7, yaw: gyaw + 1.3 }
+  dist = flyFrom.dist; yaw = flyFrom.yaw; flyT = performance.now()
+}
+/** Lichtsäule, Druckwelle und Funken über einem Bauplatz, der gerade eine Stufe gewonnen hat. */
+function plotBurst(x: number, y: number, z: number, color: number, size: number) {
+  if (!sparkTex) sparkTex = radialTexture('rgba(255,255,255,1)')
+  const col = new THREE.Color(color).lerp(new THREE.Color(0xffffff), 0.35)
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(1, 0.07, 8, 56), new THREE.MeshBasicMaterial({ color: col, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }))
+  ring.rotation.x = Math.PI / 2; ring.position.set(x, y + 0.25, z)
+  const beam = new THREE.Mesh(new THREE.CylinderGeometry(size * 0.16, size * 0.24, 7, 16, 1, true), new THREE.MeshBasicMaterial({ color: col, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }))
+  beam.position.set(x, y + 3.5, z)
+  const n = 44, pos = new Float32Array(n * 3), vel = new Float32Array(n * 3)
+  for (let i = 0; i < n; i++) { const a = Math.random() * 6.28, r = Math.random() * size * 0.4; pos.set([x + Math.cos(a) * r, y + 0.4, z + Math.sin(a) * r], i * 3); vel.set([Math.cos(a) * (0.6 + Math.random() * 1.6), 2.2 + Math.random() * 3.2, Math.sin(a) * (0.6 + Math.random() * 1.6)], i * 3) }
+  const pg = new THREE.BufferGeometry(); pg.setAttribute('position', new THREE.BufferAttribute(pos, 3))
+  const pts = new THREE.Points(pg, new THREE.PointsMaterial({ size: 0.22, map: sparkTex, color: col, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }))
+  world.add(ring, beam, pts)
+  const t0 = performance.now()
+  fxAnims.push((t) => {
+    const k = (t - t0) / 1400
+    if (k >= 1) { world.remove(ring, beam, pts); ring.geometry.dispose(); beam.geometry.dispose(); pg.dispose(); (ring.material as THREE.Material).dispose(); (beam.material as THREE.Material).dispose(); (pts.material as THREE.Material).dispose(); return false }
+    ring.scale.setScalar(1 + k * size * 1.6); (ring.material as THREE.MeshBasicMaterial).opacity = (1 - k) * 0.9
+    ;(beam.material as THREE.MeshBasicMaterial).opacity = Math.max(0, 0.55 * (1 - k * 1.3)); beam.scale.set(1 + k * 0.4, 1, 1 + k * 0.4)
+    const a = pg.attributes.position as THREE.BufferAttribute
+    for (let i = 0; i < n; i++) { vel[i * 3 + 1] -= 6 * 0.016; a.setXYZ(i, a.getX(i) + vel[i * 3] * 0.016, a.getY(i) + vel[i * 3 + 1] * 0.016, a.getZ(i) + vel[i * 3 + 2] * 0.016) }
+    a.needsUpdate = true; (pts.material as THREE.PointsMaterial).opacity = 1 - k
+    return true
+  })
+}
 function rebuildPlots() {
   if (!ready) return
   if (plotsGroup) { world.remove(plotsGroup); disposeTree(plotsGroup) }
@@ -685,6 +722,7 @@ function rebuildPlots() {
     const y = topY(p.x, p.z)
     const slot = new THREE.Group(); slot.position.set(p.x, y, p.z); plotsGroup.add(slot)
     const st = p.b ? roomState(p.b) : { lv: 1, q: null, lock: 0 }
+    if (p.b && !st.lock) { const old = lastLv.get(p.b); if (old !== undefined && st.lv > old) plotBurst(p.x, y, p.z, ACCENT[p.b], p.size); lastLv.set(p.b, st.lv) }
     const acc = p.b ? ACCENT[p.b] : p.lm === 'turm' ? 0xb48cff : p.lm === 'dock' ? 0x7fe3ff : 0xffb36a
     let height = 1.6
     if (st.lock) {
@@ -958,10 +996,16 @@ function frame() {
   if (!renderer || document.hidden) return
   const t = performance.now()
   if (++tagFrame % 30 === 0 && readBaseSpace() !== baseSpace) resize()
-  tx += (gx - tx) * 0.16; tz += (gz - tz) * 0.16; dist += (gdist - dist) * 0.16; yaw += (gyaw - yaw) * 0.2
+  if (flyT) {
+    const k = Math.min(1, (t - flyT) / 3400), e = 1 - Math.pow(1 - k, 3)
+    gdist = flyFrom.dist + (flyTo.dist - flyFrom.dist) * e; gyaw = flyFrom.yaw + (flyTo.yaw - flyFrom.yaw) * e
+    if (k >= 1) flyT = 0
+  }
+  tx += (gx - tx) * 0.16; tz += (gz - tz) * 0.16; dist += (gdist - dist) * (flyT ? 0.5 : 0.16); yaw += (gyaw - yaw) * (flyT ? 0.5 : 0.2)
   camAt(tx, tz, dist)
   for (const f of anim) f(t)
   for (const f of plotAnims) f(t)
+  for (let i = fxAnims.length - 1; i >= 0; i--) if (!fxAnims[i](t)) fxAnims.splice(i, 1)
   skinMat.emissiveIntensity = props.storm ? 0.8 + Math.random() * 0.5 : 0.55
   sky?.update(t, camera, { storm: props.storm, now: props.now })
   // Tageslauf: das Umgebungslicht schwankt sanft (aus der Spielzeit)
@@ -1085,6 +1129,7 @@ onMounted(async () => {
   addOwnKoloss()
   ready = true
   rebuildPlots()
+  if (!sessionStorage.getItem('km-fly')) { sessionStorage.setItem('km-fly', '1'); startFly() }
 })
 watch(() => [PLOTS.map((p) => p.b ? props.live.buildings[p.b] : 0).join(), props.live.buildings.nervenzentrum, props.live.queue?.building, props.live.queue2?.building, props.live.queue?.finishAt, props.live.queue2?.finishAt].join('|'), () => rebuildPlots())
 watch(() => Object.values(props.live.ships).reduce((a, b) => a + (b ?? 0), 0), () => { if (ready) rebuildPlots() })

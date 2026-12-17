@@ -8,6 +8,10 @@ import { api, auth, db, errMsg, SESSION_ID, DEVICE, sessionLost, afterMutation }
 import { APP_VERSION } from './version'
 import CommunityModal from './components/CommunityModal.vue'
 import ToastHost from './components/ToastHost.vue'
+import CelebrateHost from './components/CelebrateHost.vue'
+import { celebrate } from './celebrate'
+import type { BerufungKey } from './shared/berufung'
+import { kolossTier } from './shared/economy'
 import { toast } from './toast'
 import { FileText, Download, LayoutGrid, GraduationCap, Award, Orbit, Building2, Siren, MessageSquareHeart, Trophy, Volume2, VolumeX, Music, ShieldCheck, MailCheck, CircleHelp, LogOut, Bell, BellOff, Menu, Sparkles, Castle, House, Sun, ClipboardList } from 'lucide-vue-next'
 import { notifyOn, enableNotifications, disableNotifications, registerSW, scheduleUpcoming, localNotify, type Upcoming } from './notify'
@@ -357,6 +361,10 @@ watch(myHerdId, (id) => {
 })
 // Lokale Vorschau. Die verbindlichen Werte berechnet der Server.
 const live = computed(() => player.value && myColossus.value ? resolve(player.value, myColossus.value, belts, now.value, allies.value) : null)
+const berufungOf = computed(() => (player.value as { berufung?: BerufungKey } | null)?.berufung ?? null)
+const berufungAtOf = computed(() => (player.value as { berufungAt?: number } | null)?.berufungAt)
+// Kolossherz steigt: große Feier mit Konfetti und Druckwellen
+watch(() => live.value?.buildings.nervenzentrum, (n, o) => { if (o && n && n > o) celebrate('level', `Kolossherz ${n}!`, `${kolossTier(n).icon} ${kolossTier(n).name}`) })
 /** Neuester Spionagebericht zu einem Ziel. */
 function intelFor(id: string) {
   const r = reports.value.find((x) => x.kind === 'scout' && x.target === id && x.intel)
@@ -494,7 +502,7 @@ onBeforeUnmount(() => { stopAuth(); stopListeners(); unsubHerd(); unsubRaids(); 
     <GalaxyView v-else-if="mainView === 'galaxie'" :warpkern="live?.buildings.warpkern ?? 0" @system="setView('system')" @vorrh="vorrhOpen = true" />
     <ResourceHud v-if="live" :live="live" />
     <BasePanel v-if="showBase && myColossus && live" ref="baseRef" :hide-view="mainView === 'stadt' || small" :hide-res="true" :live="live" :now="now" :colossus="myColossus" :belts="belts"
-      :fleets="fleets" :reports="reports" :my-id="user.uid" :my-name="player.name"
+      :fleets="fleets" :reports="reports" :my-id="user.uid" :my-name="player.name" :berufung="berufungOf" :berufung-at="berufungAtOf"
       :herd="herd" :allies="allies" :all-colossi="colossi" :raids="herdRaids" :quests="player.quests ?? []" :in-herd="!!myHerdId" @replay="replay = $event" @protection="protOpen = true" />
     <TickerBar class="incity" :items="ticker" :now="now" />
     <nav class="viewswitch" aria-label="Ansicht">
@@ -522,6 +530,7 @@ onBeforeUnmount(() => { stopAuth(); stopListeners(); unsubHerd(); unsubRaids(); 
   <ProtectionModal v-if="protOpen && live && myColossus" :live="live" :colossus="myColossus" :now="now"
     :cooldown-until="player?.shieldCooldownUntil" :protected-until="player?.protectedUntil" @close="protOpen = false" />
   <ToastHost />
+    <CelebrateHost />
     <LegalModal />
     <AccountModal v-if="accountOpen && user" @close="accountOpen = false" />
   <TutorialOverlay v-if="user && player && alphaAck && tutorial.active && !otherDevice" :live="live" :in-herd="!!myHerdId" />

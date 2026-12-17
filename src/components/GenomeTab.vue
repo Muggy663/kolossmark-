@@ -8,8 +8,10 @@ import TipBox from './TipBox.vue'
 import { api, errMsg, failMsg } from '../firebase'
 import { RES_LABEL, fmt, fmtDur, lackOf } from '../format'
 import { useConfirmFx } from '../confirmFx'
+import BerufungCard from './BerufungCard.vue'
+import type { BerufungKey } from '../shared/berufung'
 
-const props = defineProps<{ live: PlayerState; now: number }>()
+const props = defineProps<{ live: PlayerState; now: number; berufung?: BerufungKey | null; berufungAt?: number }>()
 const busy = ref(false)
 const error = ref('')
 const lab = computed(() => props.live.buildings.genlabor)
@@ -46,6 +48,7 @@ const progress = computed(() => {
 
 <template>
   <div class="genome">
+    <BerufungCard :herz="live.buildings.nervenzentrum" :current="berufung" :changed-at="berufungAt" :now="now" />
     <p v-if="lab === 0" class="note">
       🧬 Baue ein <strong>Genlabor</strong> (Tab „Bauen“), um das Genom deines Kolosses zu entschlüsseln.
       Gene verändern den Koloss selbst – dauerhaft.

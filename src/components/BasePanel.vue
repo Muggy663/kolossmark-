@@ -25,6 +25,7 @@ import { productionFactors, outpostSupply } from '../shared/economy'
 import { OUTPOST_FIRST_HERZ, OUTPOST_BELT_BONUS, OUTPOST_STOCK_H, outpostSlots, outpostCap, outpostOutput, outpostCapStock, outpostCost, outpostBuildBlock, nextBeltPass } from '../shared/outposts'
 import { productionMult, rangeBonus, stormResist, resGeneMult, GENES, GENE_KEYS } from '../shared/genome'
 import GenomeTab from './GenomeTab.vue'
+import type { BerufungKey } from '../shared/berufung'
 import QueueActions from './QueueActions.vue'
 import { Shield, CloudFog, Hammer, Dna, Rocket, Navigation, ScrollText, Scale, Users, Pickaxe, Gem, Droplets, Warehouse, Heart, FlaskConical, HeartPulse, Egg, Container, Radar, ChevronUp, ChevronDown, Satellite, Boxes, Magnet, Atom, RadioTower, ShieldHalf, Grid3x3 } from 'lucide-vue-next'
 import { speedCost, refundShare, isOverloaded, OVERLOAD_DECAY, hasSlot2, SLOT2_COST, SLOT2_HOURS, BUILD_QUEUE_MAX, plannedLevel, queuedCost, buildingRequirements, missingRequirement } from '../shared/economy'
@@ -46,7 +47,7 @@ const B_ACCENT: Record<BuildingKey, string> = { erzbohrer: '#ffb36a', kristallsi
 
 const props = defineProps<{
   live: PlayerState; now: number; colossus: Colossus; belts: Belt[]
-  fleets: Fleet[]; reports: Report[]; myId: string; myName: string
+  fleets: Fleet[]; reports: Report[]; myId: string; myName: string; berufung?: BerufungKey | null; berufungAt?: number
   herd: Herd | null; allies: Colossus[]; allColossi: Colossus[]
   raids?: HerdRaid[]
   quests?: string[]; inHerd?: boolean
@@ -583,7 +584,7 @@ watch(() => UNIT_KEYS.map(unitCount), (now, old) => {
       </ul>
       </template>
     </template>
-    <GenomeTab v-else-if="tab === 'genom'" :live="live" :now="now" />
+    <GenomeTab v-else-if="tab === 'genom'" :live="live" :now="now" :berufung="berufung" :berufung-at="berufungAt" />
     <WerftTab v-else-if="tab === 'werft'" :live="live" :now="now" />
     <FleetList v-else-if="tab === 'flotten'" :fleets="fleets" :my-id="myId" :now="now" :live="live" />
     <TradeTab v-else-if="tab === 'handel'" :live="live" :colossus="colossus" :now="now" />

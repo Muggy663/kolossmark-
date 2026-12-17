@@ -28,6 +28,7 @@ import {
   type PlayerDoc,
 } from './common'
 import { bumpDaily, dayOf } from '../../src/shared/daily'
+import { berufungAttack, berufungHull, berufungHealLevels, berufungSonar } from '../../src/shared/berufung'
 import { parseOutpostId, outpostPos, outpostBaseDefense, OUTPOST_GUARD_MS, type Outpost } from '../../src/shared/outposts'
 import { isShielded, isCloaked } from '../../src/shared/protection'
 import { sendPushes, type Push } from './push'
@@ -68,6 +69,7 @@ export * from './heroes'
 export * from './outposts'
 export * from './dormant'
 export * from './account'
+export * from './berufung'
 export { registerPush } from './push'
 
 /** Herdenangriff: höchstens so viele Flotten, angeschlossene warten so lange auf die Anführer-Flotte. */
@@ -438,7 +440,7 @@ export const launchFleet = onCall(async (req) => {
     const sMult = fleetSpeedMult(state.genes, droneOnly) * herdSpeedMult(herd?.projects) * relicSpeed(state.relics) * equipSpeed(state.equipment) * warpSpeed(state.buildings.warpkern) * heroMult(hero, hxp, 'speed')
     const base = {
       owner: uid, ownerName: doc.name, ownerHerd: doc.herdId ?? null, ships, speedMult: sMult,
-      hullMult: hullMult(state.genes) * relicHull(state.relics) * equipHull(state.equipment) * heroMult(hero, hxp, 'hull'), attackMult: attackMult(state.genes) * equipAttack(state.equipment) * heroMult(hero, hxp, 'attack'), shieldMult: shieldMult(state.genes), cargoMult: cargoMult(state.genes) * equipCargo(state.equipment) * tractorCargo(state.buildings.traktor) * heroMult(hero, hxp, 'cargo'), launchAt: now, status: 'outbound' as const,
+      hullMult: hullMult(state.genes) * relicHull(state.relics) * equipHull(state.equipment) * heroMult(hero, hxp, 'hull'), attackMult: attackMult(state.genes) * equipAttack(state.equipment) * heroMult(hero, hxp, 'attack') * berufungAttack((doc as { berufung?: string }).berufung), shieldMult: shieldMult(state.genes), cargoMult: cargoMult(state.genes) * equipCargo(state.equipment) * tractorCargo(state.buildings.traktor) * heroMult(hero, hxp, 'cargo'), launchAt: now, status: 'outbound' as const,
       returnAt: null, loot: null, reportId: null, mission, ...(hero ? { hero } : {}),
     }
     let fleet: FleetDoc
@@ -1042,7 +1044,7 @@ let firstClear: { level: number; chronit: number; splitter: number; perlen: numb
       defenderArmy = { ...baseArmy }
       for (const g of guards) for (const k of SHIP_KEYS) if (g.f.ships[k]) defenderArmy[k] = (defenderArmy[k] ?? 0) + g.f.ships[k]
       defenderRes = { erz: 0, kristall: 0, plasma: 0, [resKey]: o.stock ?? 0 }
-      defenderHull = hullMult(d.state.genes) * relicHull(d.state.relics) * equipHull(d.state.equipment)
+      defenderHull = hullMult(d.state.genes) * relicHull(d.state.relics) * equipHull(d.state.equipment) * berufungHull((d.doc as { berufung?: string }).berufung)
       defenderAttack = attackMult(d.state.genes) * equipAttack(d.state.equipment)
       defenderShield = shieldMult(d.state.genes)
       applyDefender = (end, _rebuilt, loot) => {
@@ -1080,7 +1082,7 @@ let firstClear: { level: number; chronit: number; splitter: number; perlen: numb
       // Deflektorgitter: ein Teil der Vorräte ist vor Plünderung geschützt
       const guard = 1 - deflectorShare(d.state.buildings.deflektor)
       defenderRes = { erz: d.state.res.erz * guard, kristall: d.state.res.kristall * guard, plasma: d.state.res.plasma * guard }
-      defenderHull = hullMult(d.state.genes) * relicHull(d.state.relics) * equipHull(d.state.equipment)
+      defenderHull = hullMult(d.state.genes) * relicHull(d.state.relics) * equipHull(d.state.equipment) * berufungHull((d.doc as { berufung?: string }).berufung)
       defenderAttack = attackMult(d.state.genes) * equipAttack(d.state.equipment)
       defenderShield = shieldMult(d.state.genes)
       towerMods = { defenderTowerHull: towerHullMult(d.state.genes), defenderTowerAttack: towerAttackMult(d.state.genes), defenderRebuild: rebuildBonus(d.state.genes) }
@@ -1099,7 +1101,7 @@ let firstClear: { level: number; chronit: number; splitter: number; perlen: numb
           if (countUnits(g.after)) tx.update(g.ref, { ships: { ...emptyShips(), ...g.after } })
           else tx.delete(g.ref)
         }
-        repaired = repairedShips(ownArmy as Partial<Ships>, ownEnd, d.state.buildings.heilnest ?? 0)
+        repaired = repairedShips(ownArmy as Partial<Ships>, ownEnd, (d.state.buildings.heilnest ?? 0) + berufungHealLevels((d.doc as { berufung?: string }).berufung))
         for (const k of SHIP_KEYS) d.state.ships[k] = (ownEnd[k] ?? 0) + (repaired[k] ?? 0)
         for (const k of DEFENSE_KEYS) d.state.defense[k] = (end[k] ?? 0) + (rebuilt[k] ?? 0)
         for (const k of RESOURCE_KEYS) d.state.res[k] = Math.max(0, d.state.res[k] - loot[k])
@@ -1349,7 +1351,7 @@ export const sonarScan = onCall(async (req) => {
   const lv = ((pSnap.data() as PlayerDoc | undefined)?.buildings as Record<string, number> | undefined)?.sonar ?? 0
   if (!lv || !cSnap.exists) return { ok: true, range: 0, contacts: [] }
   const now = Date.now()
-  const range = sonarRange(lv)
+  const range = sonarRange(lv) * berufungSonar((pSnap.data() as { berufung?: string } | undefined)?.berufung)
   const me = colossusPos(cSnap.data() as Colossus, now)
   const snap = await fleets.where('status', 'in', ['outbound', 'returning']).limit(400).get()
   const docs = snap.docs.map((d) => ({ id: d.id, f: d.data() as FleetDoc })).filter(({ f }) => f.owner !== uid && f.target !== uid)

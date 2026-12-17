@@ -11,6 +11,7 @@ import {
 } from '../shared/daily'
 import { api, errMsg, failMsg } from '../firebase'
 import { toast } from '../toast'
+import { celebrate } from '../celebrate'
 import { fmtDur } from '../format'
 import SternenrufCard from './SternenrufCard.vue'
 
@@ -85,6 +86,7 @@ async function claim(q: Quest) {
     await api.claimQuest({ id: q.id })
     localClaimed.value.push(q.id)
     toast(`🎁 Mission erfüllt: ${q.title}`, rewardText(q.reward), 'epic', 5500)
+    celebrate('mission')
     burst.value++
   } catch (e) {
     const m = errMsg(e)

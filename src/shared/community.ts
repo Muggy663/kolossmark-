@@ -52,6 +52,14 @@ export interface ChangelogEntry { version: string; date: string; items: string[]
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.66.0', date: '2026-12-17',
+    items: [
+      '🧬 Berufungen: Ab Kolossherz 4 wählst du, wofür dein Wal steht. Bollwerk (stärkere Verteidigung), Quellwal (bessere Heilung), Klingenwal (mehr Angriff) oder Seher (größere Sonar-Reichweite). Die erste Wahl ist frei, ein Wechsel geht nach 7 Tagen',
+      '🎬 Beim Start des Spiels fliegt die Kamera in die Stadt ein, und neue Gebäudestufen werden mit Ring, Lichtstrahl und Funken gefeiert',
+      '🎉 Feier-Effekte bei einem neuen Kolossherz und bei abgeschlossenen Missionen',
+    ],
+  },
+  {
     version: '0.65.0', date: '2026-12-17',
     items: [
       '🎮 Die Minispiele sind jetzt in 3D: Kristalle, Goldmünzen, Quallen, Felsen, Karten, Ringe, dein Jäger und das schwarze Loch sind beleuchtete Körper, die sich drehen und funkeln. Wer kein WebGL hat, sieht wie bisher die 2D-Version',
