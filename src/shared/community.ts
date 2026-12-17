@@ -52,6 +52,15 @@ export interface ChangelogEntry { version: string; date: string; items: string[]
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.65.0', date: '2026-12-17',
+    items: [
+      '🎮 Die Minispiele sind jetzt in 3D: Kristalle, Goldmünzen, Quallen, Felsen, Karten, Ringe, dein Jäger und das schwarze Loch sind beleuchtete Körper, die sich drehen und funkeln. Wer kein WebGL hat, sieht wie bisher die 2D-Version',
+      '🗼 Der Leerenturm ist jetzt eine echte 3D-Szene: Eine Säule aus leuchtenden Etagen im Weltraum, die Kamera umkreist sie und steigt nach Siegen hinauf. Wächter tragen Stacheln, und Siege senden Funken und Druckwellen aus',
+      '📱 Handy: Fenster scrollen nicht mehr seitwärts (Leerenturm, Ehrentitel, Mentoren, Konto, große Fenster). Die Ranglisten haben ein neues Aussehen mit Platzierungs-Plaketten, und die Spalten stimmen jetzt für Kommandanten, Herden und Leerenturm',
+      '🖼 Die Startseite zeigt jetzt echte Bilder aus dem Spiel: Stadt, Kampf, Sternenkarte, Leerenturm und Minispiel',
+    ],
+  },
+  {
     version: '0.64.0', date: '2026-12-17',
     items: [
       '🎮 Minispiele sehen jetzt deutlich besser aus: Jedes Spiel hat eigene Farben und Stimmung, Splitter sind facettiert und funkeln, Goldmünzen drehen sich. Treffer lösen Funken und Ringe aus, Fehler schütteln den Bildschirm',

@@ -1,0 +1,13 @@
+<!doctype html>
+<html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Kampf (Vorschau)</title></head>
+<body style="margin:0;background:#04050c;color:#dfe7ff"><div id="app"></div>
+<script type="module">
+import { createApp, h } from 'vue'
+import '/src/style.css'
+import R from '/src/components/BattleReplay.vue'
+import { simulate } from '/src/shared/combat.ts'
+localStorage.setItem('km-replay3d', '1')
+const battle = simulate({ jaeger: 120, lanze: 30, wespe: 40, leviathan: 4 }, { jaeger: 60, lanze: 20, stachel: 24, plasmawerfer: 10, sporenkanone: 4, membran: 3 }, 424242)
+const report = { id: 'demo', participants: [], createdAt: Date.now(), attackerName: 'Kira Vell', defenderName: 'Sternwal (Kraal)', targetKind: 'player', battle, loot: { erz: 4200, kristall: 2100, plasma: 600 } }
+createApp({ render: () => h(R, { report, myName: 'Kira Vell', onClose: () => {} }) }).mount('#app')
+</script></body></html>

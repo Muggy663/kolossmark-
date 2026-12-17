@@ -1,0 +1,9 @@
+<!doctype html>
+<html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Minispiel</title></head>
+<body style="margin:0;background:#04050c"><div id="app"></div>
+<script type="module">
+import { createApp, h } from 'vue'
+import '/src/style.css'
+import MiniGame from '/src/components/MiniGame.vue'
+createApp({ render: () => h(MiniGame, { playsLeft: 5, onClose: () => {} }) }).mount('#app')
+</script></body></html>

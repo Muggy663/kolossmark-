@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Stadt-Vorschau</title></head>
+<body style="margin:0;background:#04050c"><div id="app" style="position:fixed;inset:0"></div>
+<script type="module">
+import { createApp, h, ref } from 'vue'
+import '/src/style.css'
+import CityIso3D from '/src/components/CityIso3D.vue'
+import { newPlayerState } from '/src/shared/economy.ts'
+const q = new URLSearchParams(location.search)
+const lv = +(q.get('lv') ?? 8)
+const hue = +(q.get('hue') ?? 120)
+const live = newPlayerState(Date.now())
+Object.assign(live.buildings, { nervenzentrum: lv, erzbohrer: Math.min(lv, 8), kristallsieb: Math.min(lv, 7), plasmazapfer: 5, lager: 5, werft: 4, sonar: 2 })
+const all = q.get('all'); if (all) for (const k of Object.keys(live.buildings)) live.buildings[k] = +all
+Object.assign(live.ships, { jaeger: 40, lanze: 12, leviathan: 2 })
+const view = ref(null)
+createApp({ render: () => h(CityIso3D, { ref: view, live, hue, now: Date.now() }) }).mount('#app')
+window.zoomIn = (n) => { for (let i = 0; i < Math.abs(n); i++) view.value?.zoom(Math.sign(n)) }
+window.rot = () => view.value?.rotate(1)
+</script></body></html>

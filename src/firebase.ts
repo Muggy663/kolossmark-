@@ -104,6 +104,7 @@ export const api = {
   choosePerk: fn<{ hero: string; tier: number; pick: number }, { ok: true; perk: string }>('choosePerk'),
   recallFleet: fn<{ fleetId: string }, { ok: true }>('recallFleet'),
   deleteMyAccount: fn<{ confirm: string }, { ok: true }>('deleteMyAccount'),
+  chooseBerufung: fn<{ berufung: string }, { ok: true; berufung: string }>('chooseBerufung'),
   exportMyData: fn<void, Record<string, unknown>>('exportMyData'),
   speedUpFleet: fn<{ fleetId: string }, { ok: true; paid: number }>('speedUpFleet'),
   deleteReports: fn<{ id?: string; all?: boolean }, { ok: true; removed: number }>('deleteReports'),

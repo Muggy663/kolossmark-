@@ -65,6 +65,14 @@ function startNow() {
   mode.value = 'register'
   setTimeout(() => { const f = document.querySelector<HTMLInputElement>('.card input[type=email]'); f?.scrollIntoView({ behavior: 'smooth', block: 'center' }); f?.focus({ preventScroll: true }) }, 60)
 }
+// Bilder aus dem echten Spiel (erzeugt mit scripts/make-shots.mjs)
+const SHOTS = [
+  { src: '/shots/stadt.jpg', title: 'Deine Stadt auf dem Wal', alt: 'Die 3D-Stadt auf dem Rücken eines Sternenwals', w: 1280, h: 720 },
+  { src: '/shots/kampf.jpg', title: 'Kämpfe in 3D', alt: 'Ein Raumkampf in 3D mit Jägern und Türmen', w: 1280, h: 720 },
+  { src: '/shots/karte.jpg', title: 'Sternenkarte', alt: 'Wale ziehen durch das Sternsystem Seraph-7', w: 1280, h: 720 },
+  { src: '/shots/turm.jpg', title: 'Der Leerenturm', alt: 'Der Leerenturm aus leuchtenden Etagen', w: 1280, h: 720 },
+  { src: '/shots/minispiel.jpg', title: '15 Minispiele', alt: 'Das Minispiel Splitterjagd mit Kristallen und Quallen', w: 522, h: 642 },
+]
 const FEATURES = [
   { icon: Building2, title: 'Stadt auf dem Wal', text: 'Baue Bohrer, Labore und Werften auf dem Rücken deines Sternenkolosses.' },
   { icon: Rocket, title: 'Schwärme züchten', text: 'Schicke Jäger auf Raubzug, erkunde die Leere und erklimme den Leerenturm.' },
@@ -107,6 +115,12 @@ const TICKER = ['⚔ Kämpfe in 3D', '🐋 20 Wal-Stufen', '🎖 Kommandanten', 
         <ul class="feats">
           <li v-for="f in FEATURES" :key="f.title"><span class="fi"><component :is="f.icon" :size="18" /></span><div><b>{{ f.title }}</b><small>{{ f.text }}</small></div></li>
         </ul>
+        <section class="shots" aria-label="Bilder aus dem Spiel">
+          <h2>So sieht es aus</h2>
+          <div class="strip">
+            <figure v-for="x in SHOTS" :key="x.src"><img :src="x.src" :alt="x.alt" :width="x.w" :height="x.h" loading="lazy" decoding="async" /><figcaption>{{ x.title }}</figcaption></figure>
+          </div>
+        </section>
       </section>
 
       <form class="card" @submit.prevent="submit">
@@ -240,6 +254,7 @@ const TICKER = ['⚔ Kämpfe in 3D', '🐋 20 Wal-Stufen', '🎖 Kommandanten', 
   .live { order: 7; margin: 0; max-width: none; }
   .steps { order: 8; margin: 0; flex-wrap: wrap; }
   .feats { order: 9; grid-template-columns: 1fr; }
+  .shots { order: 10; }
 }
 @media (max-height: 520px) and (orientation: landscape) {
   .layout { grid-template-columns: minmax(0, 1fr) 340px; gap: 20px; padding: 10px 18px !important; }
@@ -263,6 +278,14 @@ const TICKER = ['⚔ Kämpfe in 3D', '🐋 20 Wal-Stufen', '🎖 Kommandanten', 
 .news li { font-size: 12.5px; line-height: 1.4; color: #d3dbf5; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .live { display: flex; align-items: center; gap: 8px; max-width: 520px; margin: 0 0 14px; font-size: 12.5px; color: #cfe0ff; }
 .live .dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: #7dffb0; box-shadow: 0 0 10px #7dffb0; animation: nbpulse 1.6s ease-in-out infinite; }
-@media (max-height: 520px) and (orientation: landscape) { .news, .live { display: none; } }
+.shots { max-width: 560px; margin: 14px 0 0; }
+.shots h2 { margin: 0 0 8px; font: 700 12px var(--font); letter-spacing: 1.2px; text-transform: uppercase; color: #aab6dd; }
+.strip { display: flex; gap: 12px; overflow-x: auto; scroll-snap-type: x mandatory; padding-bottom: 8px; -webkit-overflow-scrolling: touch; }
+.strip::-webkit-scrollbar { height: 6px; } .strip::-webkit-scrollbar-thumb { background: rgba(150,180,255,0.3); border-radius: 3px; }
+.strip figure { position: relative; flex: none; margin: 0; scroll-snap-align: start; border-radius: 14px; overflow: hidden; border: 1px solid rgba(150,180,255,0.25); box-shadow: 0 12px 30px rgba(0,0,0,0.4); transition: transform .3s cubic-bezier(.2,.8,.3,1), box-shadow .3s; }
+.strip figure:hover { transform: translateY(-3px); box-shadow: 0 16px 36px rgba(0,0,0,0.5), 0 0 26px rgba(127,227,255,0.18); }
+.strip img { display: block; height: 190px; width: auto; max-width: none; background: #0a0d24; }
+.strip figcaption { position: absolute; left: 0; right: 0; bottom: 0; padding: 22px 12px 8px; font: 700 12.5px var(--display); color: #fff; background: linear-gradient(0deg, rgba(4,5,18,0.85), transparent); }
+@media (max-height: 520px) and (orientation: landscape) { .news, .live, .shots { display: none; } }
 @media (prefers-reduced-motion: reduce) { .cta, .cta::after, .nb, .live .dot { animation: none; } }
 </style>

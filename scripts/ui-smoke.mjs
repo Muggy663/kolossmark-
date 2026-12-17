@@ -17,7 +17,30 @@ for (const fn of ['towerFight', 'claimTowerSold']) await fetch(`http://127.0.0.1
 const browser = await chromium.launch()
 const errors = []
 // Screenshots sind Belege, keine Prüfung: im langsamen Software-Browser nicht abbrechen
-const shot = (page, name) => page.screenshot({ path: `test-output/${name}.png`, timeout: 60000 }).catch((e) => console.log(`[shot] ${name} übersprungen: ${e.message.split('\n')[0]}`))
+/** Auf dem Handy darf kein Fenster seitwärts scrollen oder über den Rand ragen. */
+async function overflowCheck(page, label) {
+  const bad = await page.evaluate(() => {
+    const vw = window.innerWidth, out = []
+    if (document.documentElement.scrollWidth > vw + 1) out.push('Seite scrollt seitwärts (' + document.documentElement.scrollWidth + ' > ' + vw + ')')
+    for (const el of document.querySelectorAll('.modal, .mg, .panel, aside.base, .legal, .acc, .wrap .panel, .overlay > div')) {
+      const r = el.getBoundingClientRect()
+      if (!r.width || getComputedStyle(el).visibility === 'hidden') continue
+      const nm = (el.className && el.className.toString().trim().split(/\s+/).slice(0, 2).join('.')) || el.tagName
+      if (r.right > vw + 1 || r.left < -1) out.push('.' + nm + ' ragt über den Rand')
+      else if (el.scrollWidth > el.clientWidth + 1 && getComputedStyle(el).overflowX !== 'hidden') {
+        const culprits = [...el.querySelectorAll('*')].filter((c) => c.getBoundingClientRect().right > r.right - 1 && c.getBoundingClientRect().width > 0).slice(0, 3).map((c) => c.tagName.toLowerCase() + '.' + String(c.className).trim().split(/\s+/).slice(0, 2).join('.') + ' (' + Math.round(c.getBoundingClientRect().right - r.right) + ')')
+        out.push('.' + nm + ' scrollt seitwärts (' + el.scrollWidth + ' > ' + el.clientWidth + ') durch ' + culprits.join(', '))
+      }
+    }
+    return [...new Set(out)].slice(0, 4)
+  }).catch(() => [])
+  for (const b of bad) errors.push('[Handy] ' + label + ': ' + b)
+}
+const shot = async (page, name) => {
+  await page.screenshot({ path: `test-output/${name}.png`, timeout: 60000 }).catch((e) => console.log(`[shot] ${name} übersprungen: ${e.message.split('\n')[0]}`))
+  const vp = page.viewportSize()
+  if (vp && vp.width <= 900) await overflowCheck(page, name)
+}
 
 async function joinGame(page, tag) {
   // Firestore-WebChannel: abgelaufene Sitzung meldet 400, das SDK verbindet sich selbst neu
@@ -451,6 +474,7 @@ async function mobile() {
   const muid = await joinGame(page, 'mobile')
   await page.waitForTimeout(1200)
   await shot(page, 'mobile-1-game')
+  await page.evaluate(() => { window.__km_marker = 1 })
   // Obere Leiste darf auf schmalen Handys nicht überlaufen
   for (const w of [390, 360]) {
     await page.setViewportSize({ width: w, height: 800 })
@@ -486,6 +510,7 @@ async function mobile() {
   if (!(h0 > 650 && hMini < 230 && boxes >= 2 && hTall > 650)) errors.push('[mobile] Fenstergrößen-Pfeile stimmen nicht')
   // Wieder einklappen: im großen Fenster liegt die Ansichtswahl darunter
   await page.click('.sizehandle .szbtn.shrink'); await page.waitForTimeout(500)
+  { const hAfter = await hOf(); console.log(`[mobile] Nach dem Einklappen: ${hAfter}`); if (hAfter > 300) errors.push(`[mobile] Einklappen ließ das Fenster offen (${hAfter} px)`) }
   // Ziel-Fenster auf dem Handy: groß bis zur oberen Leiste, mit Schließen-Kreuz
   const cvb = await page.locator('.wrap > canvas').boundingBox()
   if (cvb) await page.mouse.click(cvb.x + cvb.width / 2, cvb.y + cvb.height * 0.4)   // eigener Koloss liegt nach dem Start in der Mitte
@@ -514,7 +539,13 @@ async function mobile() {
   await page.$eval('.modal.tower', (el) => el.scrollBy(0, 600)).catch(() => {})
   await shot(page, 'mobile-tower-2')
   await page.click('.modal.tower .close').catch(() => {})
-  await page.click('.viewswitch [data-view=stadt]').catch((e) => errors.push(`[mobile] Ansichtsknopf: ${e.message}`))
+  // Die Einführung kann das große Fenster öffnen (verdeckt die Ansichtswahl): vorher einklappen
+  if (await page.locator('aside.base.tall').count()) { await page.click('.sizehandle .szbtn.shrink', { timeout: 3000 }).catch(() => {}); await page.waitForTimeout(500) }
+  await page.click('.viewswitch [data-view=stadt]', { timeout: 10000 }).catch(async (e) => {
+    errors.push(`[mobile] Ansichtsknopf: ${e.message.split('\n')[0]}`)
+    console.log('[mobile] Zustand:', await page.evaluate(() => JSON.stringify({ marker: !!window.__km_marker, body: document.body.className, base: document.querySelector('aside.base')?.className, tower: !!document.querySelector('.modal.tower'), overlays: [...document.querySelectorAll('.overlay, .mg-back, .acc-back, .legal-back')].map((o) => o.className), vs: (() => { const b = document.querySelector('.viewswitch'); if (!b) return null; const r = b.getBoundingClientRect(); const cs = getComputedStyle(b); return { x: r.x, y: r.y, w: r.width, h: r.height, vis: cs.visibility, disp: cs.display, op: cs.opacity } })() })))
+    await page.screenshot({ path: 'test-output/mobile-fail-ansicht.png' }).catch(() => {})
+  })
   await page.waitForSelector('.cityview', { timeout: 8000 }).catch(() => errors.push('[mobile] Stadtansicht fehlt'))
   await page.waitForTimeout(800)
   await shot(page, 'mobile-city')
@@ -528,6 +559,23 @@ async function mobile() {
     await shot(page, 'mobile-city3d-out')
     await page.$eval('.cityview .cam .dim', (el) => el.click()).catch(() => {})
   } else errors.push('[mobile] 3D-Stadt startet nicht')
+  // Fenster-Rundgang: Menüpunkte öffnen und auf seitliches Scrollen prüfen
+  for (const label of ['Ranglisten', 'Feedback', 'Ehrentitel', 'Mentoren', 'Konto']) {
+    await page.click('.morebtn').catch(() => {})
+    const opened = await page.locator('.tbmore button', { hasText: label }).first().click({ timeout: 4000 }).then(() => true, () => false)
+    if (!opened) { console.log(`[mobile] Menüpunkt ${label} nicht gefunden`); await page.click('.morebtn').catch(() => {}); continue }
+    await page.waitForTimeout(1000)
+    await shot(page, `mobile-fenster-${label}`)
+    await page.locator('.overlay .x, .overlay .close, .acc-back .x, .mg-back .x, .modal .x, .modal .close').first().click({ timeout: 2000 }).catch(() => page.keyboard.press('Escape'))
+    await page.waitForTimeout(400)
+  }
+  if (await page.locator('button.tb.game').first().click({ timeout: 3000 }).then(() => true, () => false)) {
+    await page.waitForSelector('.mg .go', { timeout: 5000 }).catch(() => {})
+    await page.waitForTimeout(600)
+    await shot(page, 'mobile-fenster-Minispiel')
+    await page.click('.mg .x').catch(() => {})
+    await page.waitForTimeout(400)
+  }
   await page.click('.viewswitch [data-view=galaxie]').catch(() => {})
   await page.waitForSelector('.galaxy [data-sys=seraph]', { timeout: 8000 }).catch(() => errors.push('[mobile] Galaxie fehlt'))
   await page.waitForTimeout(600)

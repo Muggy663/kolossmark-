@@ -11,6 +11,8 @@ import { MINIGAME_SECONDS, MINIGAME_PLAYS, MINIGAME_MAX_SCORE, MINIGAMES, gameOf
 import { Fx, THEMES, drawBackdrop, drawTimer, drawCombo, facetShard, coin, drawPop, starsFor } from '../minigameFx'
 import { X, Sparkles } from 'lucide-vue-next'
 import { fragName } from '../shared/relics'
+import { webglOk } from '../webgl'
+import type { Mg3D, Item3D } from '../mg3d'
 
 const props = defineProps<{ playsLeft: number }>()
 const emit = defineEmits<{ close: [] }>()
@@ -19,6 +21,11 @@ const game = ref<MinigameDef>(gameOfDay(dayOf(gameNow())))
 const tomorrow = gameOfDay(dayOf(gameNow() + 86_400_000))
 const DURATION = game.value.key === 'sturmlauf' ? 20 : MINIGAME_SECONDS
 const canvas = ref<HTMLCanvasElement | null>(null)
+const back = ref<HTMLCanvasElement | null>(null)
+const canvas3d = ref<HTMLCanvasElement | null>(null)
+const use3d = ref(false)
+let m3d: Mg3D | null = null
+let sizeKey = ''
 const phase = ref<'intro' | 'ready' | 'play' | 'done'>('intro')
 const count = ref(3)
 const fx = new Fx()
@@ -61,7 +68,7 @@ const COLORS: Record<string, string> = { shard: '#7fe3ff', gold: '#ffd76a', pink
 // ── Spielspezifischer Zustand ──
 let target: 'shard' | 'gold' | 'pink' = 'shard', targetAt = 0
 let orbs: { x: number; y: number; n: number }[] = [], nextOrb = 1
-let cards: { x: number; y: number; w: number; h: number; sym: string; open: boolean; done: boolean }[] = [], openIdx: number[] = [], lockUntil = 0
+let cards: { x: number; y: number; w: number; h: number; sym: string; open: boolean; done: boolean; flip?: number }[] = [], openIdx: number[] = [], lockUntil = 0
 let rx: { state: 'wait' | 'go' | 'cool'; at: number } = { state: 'wait', at: 0 }
 let shipX = 0.5, invulnUntil = 0
 let rings: { born: number; speed: number; hit?: boolean }[] = [], lastRing = 0
@@ -232,6 +239,12 @@ async function finish() {
 const ringRadius = (r: { born: number; speed: number }, t: number) => Math.min(W, H) * 0.5 - ((t - r.born) / 1000) * r.speed
 
 // ── Zeichnen ──
+/** Beschreibung eines fliegenden Objekts für die 3D-Ebene. */
+const thingItem = (o: Thing): Item3D => ({
+  type: o.kind === 'gold' ? 'gold' : o.kind === 'jelly' ? 'jelly' : o.kind === 'streak' ? 'streak' : o.kind === 'rock' ? 'rock' : o.kind === 'giant' ? 'giant' : 'crystal',
+  x: o.x, y: o.y, s: o.r * o.z, rot: o.rot, z: o.z, hp: o.hp, vx: o.vx, vy: o.vy, born: o.born,
+  color: o.kind === 'pink' ? '#ff8ae0' : o.kind === 'giant' ? '#c9b6ff' : '#7fe3ff',
+})
 function drawShard(ctx: CanvasRenderingContext2D, o: Thing, t: number) {
   const s = o.r * o.z
   if (o.kind === 'gold') { coin(ctx, o.x, o.y, s * 1.1, t); return }
@@ -286,9 +299,19 @@ function frame() {
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
   const t = performance.now(), dt = Math.min(0.05, (t - last) / 1000); last = t
   const g = game.value.key
+  const D3 = use3d.value && !!m3d && !!back.value
+  const bctx = D3 ? back.value!.getContext('2d')! : ctx
   const sh = fx.offset(t)
+  if (D3) {
+    const key = W + 'x' + H + 'x' + dpr
+    if (key !== sizeKey) { sizeKey = key; m3d!.resize(W, H, dpr); back.value!.width = Math.round(W * dpr); back.value!.height = Math.round(H * dpr) }
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H)
+    m3d!.shakeX = -sh.x; m3d!.shakeY = sh.y
+    bctx.setTransform(dpr, 0, 0, dpr, sh.x * dpr, sh.y * dpr)
+  }
   ctx.setTransform(dpr, 0, 0, dpr, sh.x * dpr, sh.y * dpr)
-  drawBackdrop(ctx, W, H, t, theme, stars, g === 'sturmlauf' ? 0.012 : 0.004, combo.value >= 8 ? 1 : 0)
+  drawBackdrop(bctx, W, H, t, theme, stars, g === 'sturmlauf' ? 0.012 : 0.004, combo.value >= 8 ? 1 : 0)
+  const items: Item3D[] = []
 
   if (phase.value === 'play') {
     const el2 = (t - startAt) / 1000
@@ -307,12 +330,14 @@ function frame() {
         o.x += o.vx * dt * (g === 'sternschnuppen' ? 1 : o.z); o.y += o.vy * dt; o.rot += 0.01
       }
       things = things.filter((o) => !o.dead && o.x > -80 && o.x < W + 80 && o.y < H + 80 && o.y > -120)
-      if (g === 'schwarmsog') {
+      if (g === 'schwarmsog' && D3) items.push({ type: 'hole', x: W / 2, y: H / 2, s: 60 })
+      else if (g === 'schwarmsog') {
         const bh = ctx.createRadialGradient(W / 2, H / 2, 0, W / 2, H / 2, 60)
         bh.addColorStop(0, '#000'); bh.addColorStop(0.45, '#000'); bh.addColorStop(0.6, 'rgba(255,180,90,0.6)'); bh.addColorStop(1, 'transparent')
         ctx.fillStyle = bh; ctx.beginPath(); ctx.arc(W / 2, H / 2, 60, 0, Math.PI * 2); ctx.fill()
       }
       for (const o of [...things].sort((a, b) => a.z - b.z)) {
+        if (D3) { items.push(thingItem(o)); continue }
         if (o.kind === 'shard' || o.kind === 'gold' || o.kind === 'pink') {
           ctx.strokeStyle = 'rgba(180,220,255,0.16)'; ctx.lineWidth = o.r * o.z * 0.8; ctx.lineCap = 'round'
           ctx.beginPath(); ctx.moveTo(o.x, o.y); ctx.lineTo(o.x - o.vx * 0.1, o.y - o.vy * 0.1); ctx.stroke()
@@ -322,11 +347,20 @@ function frame() {
       if (g === 'farbwechsel') hud.value = `Ziel: ${target === 'shard' ? 'Blau' : target === 'gold' ? 'Gold' : 'Pink'}`
     } else if (g === 'zahlenfolge') {
       ctx.font = '700 15px "Space Grotesk", Inter, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'
-      for (const o of orbs) { orbGlow(ctx, o.x, o.y, 16, o.n === nextOrb ? 'rgba(255,215,106,0.8)' : 'rgba(127,227,255,0.6)'); ctx.fillStyle = '#06081a'; ctx.fillText(String(o.n), o.x, o.y + 1) }
+      for (const o of orbs) {
+        if (D3) items.push({ type: 'orb', x: o.x, y: o.y, s: 17, color: o.n === nextOrb ? '#ffd76a' : '#7fe3ff', lit: o.n === nextOrb })
+        else orbGlow(ctx, o.x, o.y, 16, o.n === nextOrb ? 'rgba(255,215,106,0.8)' : 'rgba(127,227,255,0.6)')
+        ctx.fillStyle = '#06081a'; ctx.fillText(String(o.n), o.x, o.y + 1)
+      }
       hud.value = `Nächste: ${nextOrb}`
     } else if (g === 'memory') {
       ctx.textAlign = 'center'; ctx.textBaseline = 'middle'
       for (const c of cards) {
+        if (D3) {
+          c.flip = (c.flip ?? 0) + ((c.open || c.done ? 1 : 0) - (c.flip ?? 0)) * Math.min(1, dt * 10)
+          items.push({ type: 'card', x: c.x + c.w / 2, y: c.y + c.h / 2, s: 1, w: c.w, h: c.h, sym: c.sym, flip: c.flip, done: c.done })
+          continue
+        }
         const gg = ctx.createLinearGradient(c.x, c.y, c.x + c.w, c.y + c.h)
         gg.addColorStop(0, c.done ? 'rgba(125,255,176,0.35)' : c.open ? 'rgba(127,227,255,0.35)' : 'rgba(60,70,160,0.6)'); gg.addColorStop(1, 'rgba(20,24,60,0.8)')
         ctx.fillStyle = gg; ctx.strokeStyle = c.done ? '#7dffb0' : c.open ? '#7fe3ff' : 'rgba(170,190,255,0.4)'; ctx.lineWidth = 1.5
@@ -338,7 +372,8 @@ function frame() {
       if (rx.state === 'wait' && t >= rx.at) rx = { state: 'go', at: t }
       if (rx.state === 'cool' && t >= rx.at) rx = { state: 'wait', at: t + 1000 + Math.random() * 2200 }
       const lit = rx.state === 'go'
-      orbGlow(ctx, W / 2, H / 2, lit ? 46 : 26, lit ? 'rgba(255,215,106,0.9)' : 'rgba(90,100,180,0.5)', lit ? 1 : 0.4)
+      if (D3) items.push({ type: 'core', x: W / 2, y: H / 2, s: lit ? 46 : 26, color: lit ? '#ffd76a' : '#5a6ad0', lit })
+      else orbGlow(ctx, W / 2, H / 2, lit ? 46 : 26, lit ? 'rgba(255,215,106,0.9)' : 'rgba(90,100,180,0.5)', lit ? 1 : 0.4)
       ctx.fillStyle = '#dfe4f7'; ctx.font = '600 14px Inter, sans-serif'; ctx.textAlign = 'center'
       ctx.fillText(lit ? 'JETZT!' : rx.state === 'wait' ? 'warten …' : '', W / 2, H / 2 + 80)
     } else if (g === 'asteroiden') {
@@ -365,22 +400,29 @@ function frame() {
         }
       }
       things = things.filter((o) => !o.dead && o.y < H + 40)
-      for (const o of things) o.kind === 'rock' ? drawRock(ctx, o) : drawShard(ctx, o, t)
+      for (const o of things) { if (D3) items.push(thingItem(o)); else if (o.kind === 'rock') drawRock(ctx, o); else drawShard(ctx, o, t) }
       // Jäger
-      ctx.save(); ctx.translate(sx, sy); if (t < invulnUntil && Math.floor(t / 100) % 2) ctx.globalAlpha = 0.4
-      ctx.shadowColor = '#7fe3ff'; ctx.shadowBlur = 16; ctx.fillStyle = '#bdf4ff'
-      ctx.beginPath(); ctx.moveTo(0, -18); ctx.lineTo(12, 12); ctx.lineTo(0, 6); ctx.lineTo(-12, 12); ctx.closePath(); ctx.fill()
-      ctx.fillStyle = '#ffb36a'; ctx.beginPath(); ctx.arc(0, 14 + Math.random() * 3, 4, 0, Math.PI * 2); ctx.fill()
-      ctx.restore(); ctx.globalAlpha = 1; ctx.shadowBlur = 0
+      if (D3) items.push({ type: 'ship', x: sx, y: sy, s: 15, alpha: t < invulnUntil ? 0.4 : 1 })
+      else {
+        ctx.save(); ctx.translate(sx, sy); if (t < invulnUntil && Math.floor(t / 100) % 2) ctx.globalAlpha = 0.4
+        ctx.shadowColor = '#7fe3ff'; ctx.shadowBlur = 16; ctx.fillStyle = '#bdf4ff'
+        ctx.beginPath(); ctx.moveTo(0, -18); ctx.lineTo(12, 12); ctx.lineTo(0, 6); ctx.lineTo(-12, 12); ctx.closePath(); ctx.fill()
+        ctx.fillStyle = '#ffb36a'; ctx.beginPath(); ctx.arc(0, 14 + Math.random() * 3, 4, 0, Math.PI * 2); ctx.fill()
+        ctx.restore(); ctx.globalAlpha = 1; ctx.shadowBlur = 0
+      }
     } else if (g === 'herzschlag') {
       const R0 = Math.min(W, H) * 0.12
       if (t - lastRing > Math.max(520, 1100 - el2 * 18)) { lastRing = t; rings.push({ born: t, speed: 140 + el2 * 4 }) }
       const beat = 0.5 + 0.5 * Math.sin(t / 180)
-      orbGlow(ctx, W / 2, H / 2, R0 * (0.85 + beat * 0.1), 'rgba(255,140,200,0.8)')
-      ctx.strokeStyle = 'rgba(255,255,255,0.35)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(W / 2, H / 2, R0, 0, Math.PI * 2); ctx.stroke()
+      if (D3) { items.push({ type: 'core', x: W / 2, y: H / 2, s: R0 * (0.8 + beat * 0.12), color: '#ff8ac8', lit: beat > 0.7 }); items.push({ type: 'ring', x: W / 2, y: H / 2, s: R0, dim: true }) }
+      else {
+        orbGlow(ctx, W / 2, H / 2, R0 * (0.85 + beat * 0.1), 'rgba(255,140,200,0.8)')
+        ctx.strokeStyle = 'rgba(255,255,255,0.35)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(W / 2, H / 2, R0, 0, Math.PI * 2); ctx.stroke()
+      }
       rings = rings.filter((r) => { const rad = ringRadius(r, t); if (rad < R0 - 26 && !r.hit) { combo.value = 0; r.hit = true } return rad > 4 })
       for (const r of rings) {
         const rad = ringRadius(r, t)
+        if (D3) { items.push({ type: 'ring', x: W / 2, y: H / 2, s: Math.max(1, rad), dim: !!r.hit }); continue }
         ctx.strokeStyle = r.hit ? 'rgba(160,170,220,0.25)' : 'rgba(255,215,106,0.9)'; ctx.lineWidth = r.hit ? 2 : 4
         ctx.beginPath(); ctx.arc(W / 2, H / 2, Math.max(1, rad), 0, Math.PI * 2); ctx.stroke()
       }
@@ -391,7 +433,10 @@ function frame() {
       if (t - flashAt < 250) lit = flashStar
       ctx.strokeStyle = 'rgba(170,190,255,0.15)'; ctx.lineWidth = 1
       ctx.beginPath(); starPts.forEach((p, i) => i ? ctx.lineTo(p.x * W, p.y * H) : ctx.moveTo(p.x * W, p.y * H)); ctx.stroke()
-      starPts.forEach((p, i) => orbGlow(ctx, p.x * W, p.y * H, i === lit ? 26 : 14, i === lit ? 'rgba(255,215,106,0.95)' : 'rgba(127,227,255,0.45)', i === lit ? 1 : 0.5))
+      starPts.forEach((p, i) => {
+        if (D3) items.push({ type: 'orb', x: p.x * W, y: p.y * H, s: i === lit ? 24 : 14, color: i === lit ? '#ffd76a' : '#7fe3ff', lit: i === lit })
+        else orbGlow(ctx, p.x * W, p.y * H, i === lit ? 26 : 14, i === lit ? 'rgba(255,215,106,0.95)' : 'rgba(127,227,255,0.45)', i === lit ? 1 : 0.5)
+      })
       hud.value = showing ? 'Merken …' : `Nachtippen ${inputIdx}/${seq.length}`
     }
     drawTimer(ctx, W, 1 - el2 / DURATION, left.value, t)
@@ -401,6 +446,7 @@ function frame() {
   pops = pops.filter((p) => t - p.t < 800)
   for (const p of pops) drawPop(ctx, p.x, p.y, p.text, p.color, (t - p.t) / 800)
   fx.update(dt); fx.draw(ctx, W, H, t)
+  if (D3) m3d!.render(items, t)
   if (phase.value === 'ready') {
     const k = 1 - ((performance.now() - (cdStart())) % 650) / 650
     ctx.save(); ctx.translate(W / 2, H / 2); ctx.scale(0.8 + k * 0.5, 0.8 + k * 0.5)
@@ -411,8 +457,15 @@ function frame() {
   }
   raf = requestAnimationFrame(frame)
 }
-onMounted(() => { raf = requestAnimationFrame(frame) })
-onBeforeUnmount(() => { cancelAnimationFrame(raf); clearTimeout(cd); unsubTop() })
+onMounted(() => {
+  raf = requestAnimationFrame(frame)
+  // 3D-Ebene nachladen (eigener Teil des Pakets); ohne WebGL bleibt die 2D-Darstellung
+  if (webglOk()) void import('../mg3d').then(({ Mg3D: Cls }) => {
+    try { if (!canvas3d.value) return; m3d = new Cls(canvas3d.value, '#7fa8ff'); use3d.value = true } catch { m3d = null; use3d.value = false }
+  }).catch(() => { use3d.value = false })
+})
+onBeforeUnmount(() => { cancelAnimationFrame(raf); clearTimeout(cd); unsubTop(); m3d?.dispose(); m3d = null })
+if (import.meta.env.DEV) (window as unknown as { __mg?: () => unknown }).__mg = () => ({ m3d, use3d: use3d.value, things: things.length })
 </script>
 
 <template>
@@ -423,7 +476,11 @@ onBeforeUnmount(() => { cancelAnimationFrame(raf); clearTimeout(cd); unsubTop() 
         <span v-if="phase === 'play'" class="hud">⏱ {{ left }} s · ✦ {{ score }}<template v-if="combo >= 3"> · Combo {{ combo }}</template><template v-if="hud"> · {{ hud }}</template></span>
         <button class="x" :disabled="phase === 'play' || phase === 'ready'" title="Schließen" @click="emit('close')"><X :size="16" /></button>
       </header>
-      <canvas ref="canvas" @pointerdown="hit" @pointermove="move" />
+      <div class="stage">
+        <canvas ref="back" class="layer" v-show="use3d" />
+        <canvas ref="canvas3d" class="layer" v-show="use3d" />
+        <canvas ref="canvas" class="layer front" @pointerdown="hit" @pointermove="move" />
+      </div>
       <div v-if="phase === 'intro'" class="over">
         <p class="kicker">Minispiel des Tages · 1 von {{ MINIGAMES.length }}</p>
         <div class="bigicon" aria-hidden="true">{{ game.icon }}</div>
@@ -459,7 +516,10 @@ header strong { display: inline-flex; align-items: center; gap: 6px; color: #bdf
 .hud { margin-left: auto; font-variant-numeric: tabular-nums; color: #ffe39a; font-size: 13px; text-align: right; }
 .x { margin-left: auto; padding: 4px 6px; border-radius: 8px; }
 .hud + .x { margin-left: 8px; }
-canvas { width: 100%; height: 100%; display: block; touch-action: none; cursor: crosshair; }
+.stage { position: relative; min-height: 0; }
+.layer { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+canvas { touch-action: none; cursor: crosshair; }
+.layer:not(.front) { pointer-events: none; }
 .over { position: absolute; inset: 52px 0 0; display: grid; place-content: center; text-align: center; gap: 10px; padding: 24px; background: radial-gradient(circle at 50% 40%, rgba(10,14,40,0.6), rgba(4,5,14,0.85)); overflow-y: auto; }
 .over h3 { margin: 0; font-size: 24px; background: linear-gradient(90deg, #fff, #9fe8ff, #c9b6ff); -webkit-background-clip: text; background-clip: text; color: transparent; }
 .over p { margin: 0; color: #dfe4f7; line-height: 1.5; }

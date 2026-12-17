@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Karten-Vorschau</title></head>
+<body style="margin:0;background:#04050c"><div id="app" style="position:fixed;inset:0;isolation:isolate"></div>
+<script type="module">
+import { createApp, h, ref, onMounted } from 'vue'
+import '/src/style.css'
+import Map3D from '/src/components/Map3D.vue'
+const view = ref(null)
+const bodies = [
+  { id: 'me', x: 400, y: 80, ang: 0.4, size: 9, hue: 200, kind: 'me', sel: true },
+  { id: 'a', x: 470, y: 150, ang: 2.2, size: 7, hue: 140, kind: 'ally', sel: false },
+  { id: 'w', x: 330, y: 170, ang: -0.8, size: 6, hue: 30, kind: 'wild', sel: false },
+  { id: 'urkoloss', x: 520, y: 30, ang: 3.6, size: 12, hue: 18, kind: 'boss', sel: false }, { id: 'sternfresser', x: 300, y: 150, ang: 0.3, size: 13, hue: 255, kind: 'boss', sel: false }, { id: 'brutmutter', x: 470, y: 60, ang: 1.3, size: 9, hue: 300, kind: 'boss', sel: false }, { id: 'v-hueter', x: 380, y: 160, ang: 2.3, size: 11, hue: 200, kind: 'boss', sel: false },
+  { id: 'p', x: 300, y: 20, ang: 1.2, size: 8, hue: 280, kind: 'player', sel: false },
+]
+createApp({
+  setup() {
+    onMounted(() => {
+      const loop = () => {
+        const t = performance.now()
+        view.value?.render({ w: innerWidth, h: innerHeight, camX: 410, camY: 90, zoom: 3.2, tilt: 0.8, planets: [{ id: 'pl', x: 250, y: 120, r: 14, color: '#6a8cff' }],
+          bodies: bodies.map((b) => ({ ...b, ang: b.ang + t / 8000 })) })
+        requestAnimationFrame(loop)
+      }
+      loop()
+    })
+    return () => h(Map3D, { ref: view })
+  },
+}).mount('#app')
+</script></body></html>

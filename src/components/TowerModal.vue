@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, defineAsyncComponent, ref } from 'vue'
 import { Castle, X, Swords, Coins, Crown, Play } from 'lucide-vue-next'
-import TowerScene from './TowerScene.vue'
+// 3D-Szene als eigener Teil des Pakets, damit der Turm-Dialog schnell aufgeht
+const TowerScene = defineAsyncComponent(() => import('./TowerScene.vue'))
 import { api, errMsg, failMsg } from '../firebase'
 import { toast } from '../toast'
 import { fmt } from '../format'

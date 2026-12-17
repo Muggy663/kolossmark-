@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Turmszene (Vorschau)</title>
+<style>.big .tscene { height: 100vh !important; margin: 0 !important; border-radius: 0 !important; border: 0 !important; }</style></head>
+<body style="margin:0;background:#04050c"><div id="app"></div>
+<script type="module">
+import { createApp, h, ref } from 'vue'
+import '/src/style.css'
+import TowerScene from '/src/components/TowerScene.vue'
+if (new URLSearchParams(location.search).get('big')) document.body.classList.add('big'); else { document.body.style.padding = '14px'; document.body.style.maxWidth = '560px' }
+const best = ref(8), busy = ref(false), key = ref(0), result = ref(null)
+window.fight = (won, cleared) => { busy.value = false; best.value = won || cleared.length ? cleared[cleared.length - 1] ?? best.value : best.value; result.value = { won, cleared, floor: (cleared[cleared.length - 1] ?? 8) + (won ? 1 : 0) }; key.value++ }
+window.setBusy = (b) => { busy.value = b }
+createApp({ render: () => h(TowerScene, { best: best.value, busy: busy.value, resultKey: key.value, result: result.value }) }).mount('#app')
+</script></body></html>
