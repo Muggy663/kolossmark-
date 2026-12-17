@@ -6,6 +6,7 @@ import * as THREE from 'three'
 import { buildTime, BUILDINGS, TECH_BUILDINGS, type BuildingKey, type PlayerState } from '../shared/economy'
 import type { CityTag, Landmark } from '../view'
 import { ACCENT, glow, makeBuilding as mkBuilding, std } from '../city3d/models'
+import { createSky, type Sky } from '../skyBackdrop'
 
 // full = Stadtansicht im Vollbild: Ziehen verschiebt über den Rücken, Mausrad/zwei Finger zoomen, Namensschilder als Overlay
 const props = defineProps<{ live: PlayerState; hue: number; now: number; storm?: boolean; full?: boolean }>()
@@ -284,6 +285,7 @@ function resize() {
   camera.updateProjectionMatrix()
 }
 
+let sky: Sky | null = null
 function frame() {
   raf = requestAnimationFrame(frame)
   if (!renderer || document.hidden) return
@@ -310,6 +312,7 @@ function frame() {
     return true
   })
   bodyMat.emissiveIntensity = props.storm ? 1.2 + Math.random() * 0.6 : 0.6
+  sky?.update(t, camera, { storm: props.storm, now: props.now })
   renderer.render(scene, camera)
   if (props.full && ++tagFrame % 7 === 0) emitTags()
 }
@@ -382,14 +385,7 @@ onMounted(() => {
   const sun = new THREE.DirectionalLight(0xffe2b0, 1.8); sun.position.set(4, 5, 3); scene.add(sun)
   const rim = new THREE.DirectionalLight(new THREE.Color().setHSL(props.hue / 360, 0.8, 0.6), 1.6); rim.position.set(-5, 2, -4); scene.add(rim)
   // Sterne und ferner Ringplanet
-  const starGeo = new THREE.BufferGeometry()
-  const pts = new Float32Array(900 * 3)
-  for (let i = 0; i < 900; i++) {
-    const v = new THREE.Vector3().randomDirection().multiplyScalar(30 + Math.random() * 20)
-    pts.set([v.x, v.y, v.z], i * 3)
-  }
-  starGeo.setAttribute('position', new THREE.BufferAttribute(pts, 3))
-  scene.add(new THREE.Points(starGeo, new THREE.PointsMaterial({ color: 0xdfe8ff, size: 0.12, sizeAttenuation: true })))
+  sky = createSky(scene, { hue: props.hue, radius: 30, mobile: window.innerWidth < 760, now: props.now })
   const planet = new THREE.Mesh(new THREE.SphereGeometry(1.4, 32, 16), new THREE.MeshStandardMaterial({ color: 0xb06a8a, emissive: 0x2a1838, roughness: 0.8 }))
   planet.position.set(-9, 4, -14); scene.add(planet)
   const pring = new THREE.Mesh(new THREE.RingGeometry(1.9, 2.6, 48), new THREE.MeshBasicMaterial({ color: 0xffd8c0, transparent: true, opacity: 0.35, side: THREE.DoubleSide }))
@@ -411,6 +407,7 @@ watch(() => [[...ORDER, ...TECH_BUILDINGS, 'hangar' as BuildingKey].map((b) => p
 watch(() => Object.values(props.live.ships).reduce((a, b) => a + b, 0), () => { const a = anim.length; void a; rebuildBuildings(); rebuildShips() })
 onBeforeUnmount(() => {
   cancelAnimationFrame(raf); ro?.disconnect()
+  sky?.dispose(); sky = null
   scene?.traverse((o) => { const m = o as THREE.Mesh; m.geometry?.dispose(); const mat = m.material as THREE.Material | THREE.Material[] | undefined; (Array.isArray(mat) ? mat : mat ? [mat] : []).forEach((x) => x.dispose()) })
   renderer?.dispose(); renderer?.domElement.remove(); renderer = null
 })

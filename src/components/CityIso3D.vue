@@ -11,6 +11,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { BUILDING_UNLOCK, buildTime, buildingCap, cost, missingRequirement, RESOURCE_KEYS, type BuildingKey, type PlayerState } from '../shared/economy'
 import type { CityTag, Landmark } from '../view'
 import { ACCENT, glow, std } from '../city3d/models'
+import { createSky, type Sky } from '../skyBackdrop'
 
 const props = defineProps<{ live: PlayerState; hue: number; now: number; storm?: boolean }>()
 const emit = defineEmits<{ pick: [b: BuildingKey]; landmark: [id: Landmark]; tags: [tags: CityTag[]]; failed: [] }>()
@@ -874,15 +875,10 @@ function ownShip(src: THREE.Object3D, len: number) {
   return g
 }
 
+let sky: Sky | null = null
+let hemi: THREE.HemisphereLight | null = null
 function makeBackdrop() {
-  const geo = new THREE.BufferGeometry(), N = 1600, pts = new Float32Array(N * 3)
-  for (let i = 0; i < N; i++) { const v = new THREE.Vector3().randomDirection().multiplyScalar(140 + Math.random() * 40); if (v.y < -20) v.y = -v.y; pts.set([v.x, v.y - 30, v.z], i * 3) }
-  geo.setAttribute('position', new THREE.BufferAttribute(pts, 3))
-  scene.add(new THREE.Points(geo, new THREE.PointsMaterial({ color: 0xdfe8ff, size: 0.8, sizeAttenuation: true, transparent: true, opacity: 0.85 })))
-  for (const [x, y, z, s, col] of [[-60, -40, -80, 160, 'rgba(110,60,210,0.55)'], [70, -50, 30, 170, 'rgba(30,110,200,0.5)'], [0, -70, -10, 140, `hsla(${props.hue},80%,55%,0.4)`]] as [number, number, number, number, string][]) {
-    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: radialTexture(col), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true }))
-    sp.position.set(x, y, z); sp.scale.set(s, s, 1); scene.add(sp)
-  }
+  sky = createSky(scene, { hue: props.hue, radius: 150, mobile: window.innerWidth < 760, now: props.now })
   const planet = new THREE.Mesh(new THREE.SphereGeometry(14, 40, 20), new THREE.MeshStandardMaterial({ color: 0xb06a8a, emissive: 0x2a1838, roughness: 0.8 }))
   planet.position.set(-55, -35, -60); scene.add(planet)
   const pring = new THREE.Mesh(new THREE.RingGeometry(18, 26, 64), new THREE.MeshBasicMaterial({ color: 0xffd8c0, transparent: true, opacity: 0.3, side: THREE.DoubleSide }))
@@ -967,6 +963,9 @@ function frame() {
   for (const f of anim) f(t)
   for (const f of plotAnims) f(t)
   skinMat.emissiveIntensity = props.storm ? 0.8 + Math.random() * 0.5 : 0.55
+  sky?.update(t, camera, { storm: props.storm, now: props.now })
+  // Tageslauf: das Umgebungslicht schwankt sanft (aus der Spielzeit)
+  if (hemi && tagFrame % 30 === 0) hemi.intensity = 1.05 + 0.2 * Math.sin((props.now / 86_400_000) * Math.PI * 2 - 1.2)
   renderer.render(scene, camera)
   if (tagFrame % 7 === 0) emitTags()
 }
@@ -1068,7 +1067,7 @@ onMounted(async () => {
   scene = new THREE.Scene(); scene.background = new THREE.Color(0x05061a)
   if (import.meta.env.DEV) (window as unknown as { __city3dScene?: THREE.Scene }).__city3dScene = scene
   camera = new THREE.PerspectiveCamera(30, 1, 0.5, 600)
-  scene.add(new THREE.HemisphereLight(0xcfd8ff, 0x3a2a50, 1.1))
+  hemi = new THREE.HemisphereLight(0xcfd8ff, 0x3a2a50, 1.1); scene.add(hemi)
   sun = new THREE.DirectionalLight(0xfff0d8, 2.4); sun.position.set(14, 26, 10); sun.castShadow = true
   sun.shadow.mapSize.set(mobile ? 1024 : 2048, mobile ? 1024 : 2048)
   Object.assign(sun.shadow.camera, { left: -22, right: 22, top: 14, bottom: -14, near: 1, far: 70 }); sun.shadow.bias = -0.0008; sun.shadow.normalBias = 0.03
@@ -1092,6 +1091,7 @@ watch(() => Object.values(props.live.ships).reduce((a, b) => a + (b ?? 0), 0), (
 onBeforeUnmount(() => {
   cancelAnimationFrame(raf); ro?.disconnect()
   window.removeEventListener('pointermove', pointerMove); window.removeEventListener('pointerup', pointerUp); window.removeEventListener('pointercancel', pointerUp)
+  sky?.dispose(); sky = null
   scene?.traverse((o) => { const m = o as THREE.Mesh; m.geometry?.dispose() })
   for (const m of tintCache.values()) m.dispose()
   renderer?.dispose(); renderer?.domElement.remove(); renderer = null

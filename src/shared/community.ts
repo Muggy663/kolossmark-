@@ -52,6 +52,15 @@ export interface ChangelogEntry { version: string; date: string; items: string[]
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.62.0', date: '2026-12-17',
+    items: [
+      '🌌 Neuer Weltraum hinter Stadt und Kolossansicht: Der Himmel leuchtet in der Farbe deines Kolosses, mit driftenden Nebeln, Sternen in drei Größen (die hellen funkeln), einer Milchstraße, einer Sonne mit Korona und langsam vorbeiziehenden Asteroiden',
+      '🌠 Alle halbe Minute zieht eine Sternschnuppe vorbei. Beim Drehen der Ansicht bewegen sich die Ebenen unterschiedlich schnell, das gibt Tiefe',
+      '⛈ Im Sturm zucken violette Blitze durch den Nebel. Ein Komet oder ein Piratenschwarm im System ist jetzt auch am Himmel zu sehen',
+      '☀ Das Licht auf der Stadt wechselt sanft mit der Tageszeit',
+    ],
+  },
+  {
     version: '0.61.0', date: '2026-12-17',
     items: [
       '⚖ Impressum, Datenschutzerklärung und Nutzungsbedingungen sind da. Du findest sie auf der Startseite, bei der Namenswahl und im Menü unter „Konto & Datenschutz“',
