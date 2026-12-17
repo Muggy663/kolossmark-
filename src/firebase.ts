@@ -1,6 +1,7 @@
 import type { Fleet } from './shared/types'
 import { ref } from 'vue'
 import { initializeApp } from 'firebase/app'
+import { initializeAppCheck, ReCaptchaV3Provider } from 'firebase/app-check'
 import { getAuth, connectAuthEmulator } from 'firebase/auth'
 import { initializeFirestore, connectFirestoreEmulator } from 'firebase/firestore'
 import { getFunctions, connectFunctionsEmulator, httpsCallable } from 'firebase/functions'
@@ -16,6 +17,10 @@ export const app = initializeApp({
   messagingSenderId: '135941693324',
   appId: '1:135941693324:web:9c019137f8a3c7b8f380a9',
 })
+
+// App Check (Schutz vor Bots): nur aktiv, wenn beim Build VITE_APPCHECK_KEY (reCAPTCHA-v3-Websitekey) gesetzt ist
+const appCheckKey = import.meta.env.VITE_APPCHECK_KEY as string | undefined
+if (appCheckKey && import.meta.env.MODE !== 'emu') initializeAppCheck(app, { provider: new ReCaptchaV3Provider(appCheckKey), isTokenAutoRefreshEnabled: true })
 
 export const auth = getAuth(app)
 // Long-Polling-Erkennung: stabiler in Mobilfunknetzen und nach App-Wechseln
@@ -98,6 +103,8 @@ export const api = {
   recruitHero: fn<{ hero: string }, { ok: true }>('recruitHero'),
   choosePerk: fn<{ hero: string; tier: number; pick: number }, { ok: true; perk: string }>('choosePerk'),
   recallFleet: fn<{ fleetId: string }, { ok: true }>('recallFleet'),
+  deleteMyAccount: fn<{ confirm: string }, { ok: true }>('deleteMyAccount'),
+  exportMyData: fn<void, Record<string, unknown>>('exportMyData'),
   speedUpFleet: fn<{ fleetId: string }, { ok: true; paid: number }>('speedUpFleet'),
   deleteReports: fn<{ id?: string; all?: boolean }, { ok: true; removed: number }>('deleteReports'),
   buyBuildSlot: fn<void, { ok: true }>('buyBuildSlot'),

@@ -9,7 +9,7 @@ import { APP_VERSION } from './version'
 import CommunityModal from './components/CommunityModal.vue'
 import ToastHost from './components/ToastHost.vue'
 import { toast } from './toast'
-import { Download, LayoutGrid, GraduationCap, Award, Orbit, Building2, Siren, MessageSquareHeart, Trophy, Volume2, VolumeX, Music, ShieldCheck, MailCheck, CircleHelp, LogOut, Bell, BellOff, Menu, Sparkles, Castle, House, Sun, ClipboardList } from 'lucide-vue-next'
+import { FileText, Download, LayoutGrid, GraduationCap, Award, Orbit, Building2, Siren, MessageSquareHeart, Trophy, Volume2, VolumeX, Music, ShieldCheck, MailCheck, CircleHelp, LogOut, Bell, BellOff, Menu, Sparkles, Castle, House, Sun, ClipboardList } from 'lucide-vue-next'
 import { notifyOn, enableNotifications, disableNotifications, registerSW, scheduleUpcoming, localNotify, type Upcoming } from './notify'
 import { BUILDINGS } from './shared/economy'
 import { GENES } from './shared/genome'
@@ -20,6 +20,8 @@ import MissionTracker from './components/MissionTracker.vue'
 import RankingModal from './components/RankingModal.vue'
 import TitlesModal from './components/TitlesModal.vue'
 import MentorModal from './components/MentorModal.vue'
+import LegalModal from './components/LegalModal.vue'
+import AccountModal from './components/AccountModal.vue'
 import AdminModal from './components/AdminModal.vue'
 import ProtectionModal from './components/ProtectionModal.vue'
 import type { DailyState, LoginStreak } from './shared/daily'
@@ -181,6 +183,7 @@ const protOpen = ref(false)
 const adminOpen = ref(false)
 const isAdmin = ref(false)
 const needsVerify = ref(false)
+const accountOpen = ref(false)
 async function verifyEmail() {
   if (!auth.currentUser) return
   await sendEmailVerification(auth.currentUser)
@@ -468,7 +471,8 @@ onBeforeUnmount(() => { stopAuth(); stopListeners(); unsubHerd(); unsubRaids(); 
         <button v-if="isAdmin" class="tb adminbtn" @click="adminOpen = true"><ShieldCheck :size="16" /><span class="mlbl">Admin</span></button>
         <button v-else-if="needsVerify" class="tb adminbtn" title="Für Admin-Zugang E-Mail bestätigen" @click="verifyEmail"><MailCheck :size="16" /><span class="mlbl">E-Mail bestätigen</span></button>
         <button class="tb" @click="showBase = true; startTutorial()"><CircleHelp :size="16" /><span class="mlbl">Einführung &amp; Hilfe</span></button>
-        <button class="tb logout" @click="signOut(auth)"><LogOut :size="16" /><span class="mlbl">Abmelden</span></button>
+        <button class="tb" @click="accountOpen = true"><FileText :size="16" /><span class="mlbl">Konto &amp; Datenschutz</span></button>
+          <button class="tb logout" @click="signOut(auth)"><LogOut :size="16" /><span class="mlbl">Abmelden</span></button>
       </div>
     </template>
     <template #outpost="{ outpost }">
@@ -518,6 +522,8 @@ onBeforeUnmount(() => { stopAuth(); stopListeners(); unsubHerd(); unsubRaids(); 
   <ProtectionModal v-if="protOpen && live && myColossus" :live="live" :colossus="myColossus" :now="now"
     :cooldown-until="player?.shieldCooldownUntil" :protected-until="player?.protectedUntil" @close="protOpen = false" />
   <ToastHost />
+    <LegalModal />
+    <AccountModal v-if="accountOpen && user" @close="accountOpen = false" />
   <TutorialOverlay v-if="user && player && alphaAck && tutorial.active && !otherDevice" :live="live" :in-herd="!!myHerdId" />
 
   <!-- Anderes Gerät aktiv -->

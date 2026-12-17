@@ -4,11 +4,12 @@ import { onSchedule } from 'firebase-functions/v2/scheduler'
 import { logger } from 'firebase-functions/v2'
 import { HttpsError } from 'firebase-functions/v2/https'
 import type { Colony } from '../../src/shared/colonies'
-import { HIBERNATE_AFTER, ARCHIVE_AFTER, WAKE_PROTECTION, RESTORE_PROTECTION, dormantStage, lastSeenOf, altName } from '../../src/shared/dormant'
+import { HIBERNATE_AFTER, ARCHIVE_AFTER, PURGE_AFTER_ARCHIVE, WAKE_PROTECTION, RESTORE_PROTECTION, dormantStage, lastSeenOf, altName } from '../../src/shared/dormant'
 import { db, worldRef, playerRef, colossusRef, stateFields, loadPlayer, type PlayerDoc } from './common'
 import { getHerd, removeMember } from './herds'
 import { outpostRef, writePublicOutposts } from './outposts'
 import { outpostId, type Outpost } from '../../src/shared/outposts'
+import { deleteAccountData } from './account'
 
 type Dormant = PlayerDoc & {
   dormant?: 'sleep' | 'archived'; dormantAt?: number; archivedAt?: number
@@ -73,24 +74,29 @@ export async function archivePlayer(uid: string, now: number): Promise<boolean> 
 }
 
 /** Prüft alle Spieler mit alter Sitzung. Gibt zurück, wie viele neu schlafen bzw. archiviert wurden. */
-export async function sweepDormant(now = Date.now()): Promise<{ slept: number; archived: number }> {
+export async function sweepDormant(now = Date.now()): Promise<{ slept: number; archived: number; purged: number }> {
   const [old, mid] = await Promise.all([
     db.collection('players').where('session.at', '<', now - ARCHIVE_AFTER).limit(300).get(),
     db.collection('players').where('session.at', '>=', now - ARCHIVE_AFTER).where('session.at', '<', now - HIBERNATE_AFTER).limit(300).get(),
   ])
-  let slept = 0, archived = 0
+  let slept = 0, archived = 0, purged = 0
   for (const s of old.docs) { if (await archivePlayer(s.id, now)) archived++ }
   for (const s of mid.docs) {
     const d = s.data() as Dormant
     if (d.dormant || dormantStage(lastSeenOf(d), now) !== 'sleep') continue
     if (await hibernatePlayer(s.id, now)) slept++
   }
-  return { slept, archived }
+  // Archivierte Konten nach zwölf Monaten endgültig löschen
+  const dead = await db.collection('players').where('archivedAt', '<', now - PURGE_AFTER_ARCHIVE).limit(20).get()
+  for (const s of dead.docs) {
+    try { await deleteAccountData(s.id); purged++ } catch (e) { logger.warn(`Löschung von ${s.id} fehlgeschlagen`, e) }
+  }
+  return { slept, archived, purged }
 }
 
 export const dormantTick = onSchedule({ schedule: 'every 6 hours', region: 'europe-west3' }, async () => {
   const r = await sweepDormant()
-  if (r.slept || r.archived) logger.info(`Winterschlaf: ${r.slept} schlafen, ${r.archived} archiviert`)
+  if (r.slept || r.archived || r.purged) logger.info(`Winterschlaf: ${r.slept} schlafen, ${r.archived} archiviert, ${r.purged} gelöscht`)
 })
 
 /**

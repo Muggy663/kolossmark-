@@ -7,6 +7,8 @@ import { HOUR } from './world'
 export const DAY = 24 * HOUR
 export const HIBERNATE_AFTER = 14 * DAY
 export const ARCHIVE_AFTER = 90 * DAY
+/** Endgültige Löschung eines archivierten Kontos (Datenschutz: keine unbegrenzte Speicherung). */
+export const PURGE_AFTER_ARCHIVE = 365 * DAY
 /** Schutz nach dem Aufwachen und nach der Wiederherstellung. */
 export const WAKE_PROTECTION = 1 * DAY
 export const RESTORE_PROTECTION = 3 * DAY

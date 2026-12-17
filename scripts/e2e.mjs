@@ -760,7 +760,9 @@ ok(opA.outposts?.length === 1 && opA.outposts[0].level === 2 && opA.res.erz < 90
 {
   const opId = `op:${uidA}:b0`
   const pubRef = adb.doc(`world/seraph7/outposts/${opId}`)
-  await adb.doc(`world/seraph7/colossi/${uidA}`).update({ shieldUntil: 0, cloakedSince: null, protectedUntil: 0 })
+  // Koloss weit außerhalb der Gürtel parken: sonst liefert der Außenposten seinen Vorrat je nach Tageszeit sofort ab
+  const colA0 = (await adb.doc(`world/seraph7/colossi/${uidA}`).get()).data()
+  await adb.doc(`world/seraph7/colossi/${uidA}`).update({ shieldUntil: 0, cloakedSince: null, protectedUntil: 0, baseRadius: 5000, wobble: 0 })
   await adb.doc(`players/${uidA}`).update({ cloakedSince: null })
   ok((await pubRef.get()).exists && (await pubRef.get()).data().level === 2, 'Außenposten ist öffentlich eingetragen (Stufe 2)')
   await pubRef.delete()
@@ -783,7 +785,7 @@ ok(opA.outposts?.length === 1 && opA.outposts[0].level === 2 && opA.res.erz < 90
   const du = await createUserWithEmailAndPassword(auth, `d${rnd}@test.de`, 'geheim123')
   const uidD = du.user.uid
   await call('joinWorld', { name: `Raub${rnd}`, colossusName: 'Raeuber' })
-  await adb.doc(`players/${uidD}`).update({ 'ships.jaeger': 2500, 'ships.frachter': 400, protectedUntil: 0, lastUpdate: Date.now() })
+  await adb.doc(`players/${uidD}`).update({ 'ships.jaeger': 2500, 'ships.frachter': 3000, protectedUntil: 0, lastUpdate: Date.now() })
   await adb.doc(`world/seraph7/colossi/${uidD}`).update({ protectedUntil: 0 })
   const stockBefore = (await adb.doc(`players/${uidA}`).get()).data().outposts[0].stock
   // schwacher Angriff scheitert an Besatzung und Wachdrohnen
@@ -794,7 +796,7 @@ ok(opA.outposts?.length === 1 && opA.outposts[0].level === 2 && opA.res.erz < 90
   ok(wkRep?.battle?.winner === 'defender' && wkRep.loot.erz === 0, 'Schwacher Angriff auf den Außenposten scheitert')
   ok((await adb.doc(`players/${uidA}`).get()).data().outposts[0].stock >= stockBefore, 'Vorrat blieb unberührt')
   // starker Angriff gewinnt und plündert einen Teil des Vorrats
-  const st = await call('launchFleet', { target: opId, ships: { jaeger: 2400, frachter: 400 } })
+  const st = await call('launchFleet', { target: opId, ships: { jaeger: 2400, frachter: 3000 } })
   await adb.doc(`fleets/${st.data.fleetId}`).update({ arriveAt: Date.now() - 1000, nextAt: Date.now() - 1000 })
   await call('sync')
   const reps = (await adb.collection('reports').where('participants', 'array-contains', uidA).get()).docs.map((d) => d.data()).filter((r) => r.targetKind === 'outpost' && r.kind === 'battle')
@@ -810,6 +812,7 @@ ok(opA.outposts?.length === 1 && opA.outposts[0].level === 2 && opA.res.erz < 90
   await asA()
   const incOp = await getDocs(query(collection(db, 'fleets'), where('targetOwner', '==', uidA)))
   ok(incOp.docs.some((d) => d.data().owner !== uidA), 'Besitzer sieht fremde Flotten, die seinen Außenposten angreifen')
+  await adb.doc(`world/seraph7/colossi/${uidA}`).update({ baseRadius: colA0.baseRadius, wobble: colA0.wobble })
   for (const d of (await adb.collection('fleets').where('target', '>=', 'op:').where('target', '<', 'op;').get()).docs) await d.ref.delete()
   await asA()
 }
@@ -1057,6 +1060,37 @@ ok(!!fameTw?.firsts?.['tower-10'], 'Ruhmeshalle: erste(r) auf Etage 10')
   const cR = await adb.doc(`world/seraph7/colossi/${uidC}`).get()
   const nR = await adb.doc(`names/${nameC.toLowerCase()}`).get()
   ok(w2.data.woke === 'archived' && !pR.dormant && cR.exists && nR.exists && pR.name === nameC && pR.protectedUntil > Date.now(), 'Login stellt den Spielstand aus dem Archiv wieder her')
+  await asA()
+}
+// Konto: Daten herunterladen, Konto löschen, Archiv nach zwölf Monaten endgültig löschen
+{
+  const { getAuth: adminAuth } = requireFn('firebase-admin/auth')
+  const DAYMS = 86_400_000
+  await signOut(auth)
+  const eu = await createUserWithEmailAndPassword(auth, `e${rnd}@test.de`, 'geheim123')
+  const uidE = eu.user.uid
+  const nameE = `Weg${rnd}`
+  await call('joinWorld', { name: nameE, colossusName: 'Abschied' })
+  const ex = await call('exportMyData')
+  ok(ex.data.ok && ex.data.spielstand?.name === nameE && !ex.data.spielstand.pushTokens && ex.data.koloss, 'Datenauskunft enthält Spielstand und Koloss')
+  await rejects(call('deleteMyAccount', { confirm: 'nein' }), 'Löschen ohne Bestätigung abgelehnt', 'LÖSCHEN')
+  await call('deleteMyAccount', { confirm: 'löschen' })
+  const gone = !(await adb.doc(`players/${uidE}`).get()).exists && !(await adb.doc(`world/seraph7/colossi/${uidE}`).get()).exists && !(await adb.doc(`names/${nameE.toLowerCase()}`).get()).exists
+  const authGone = await adminAuth().getUser(uidE).then(() => false, () => true)
+  ok(gone && authGone, 'Konto gelöscht: Spielstand, Koloss, Name und Anmeldung sind weg')
+  // Archiv wird nach einem Jahr endgültig gelöscht
+  await signOut(auth)
+  const fu = await createUserWithEmailAndPassword(auth, `f${rnd}@test.de`, 'geheim123')
+  const uidF = fu.user.uid
+  await call('joinWorld', { name: `Alt${rnd}`, colossusName: 'Staub' })
+  await withSession('claimSession', 'geraet-alt00001', { device: 'PC' })
+  await adb.doc(`players/${uidF}`).update({ 'session.at': Date.now() - 100 * DAYMS })
+  await libDorm.sweepDormant(Date.now())
+  const archF = (await adb.doc(`players/${uidF}`).get()).data()
+  ok(archF?.dormant === 'archived', 'Zweites Archivkonto angelegt')
+  await adb.doc(`players/${uidF}`).update({ archivedAt: Date.now() - 400 * DAYMS })
+  const r3 = await libDorm.sweepDormant(Date.now())
+  ok(r3.purged >= 1 && !(await adb.doc(`players/${uidF}`).get()).exists, 'Archiv wird nach einem Jahr endgültig gelöscht')
   await asA()
 }
 // Koloss-Evolution und Wiedergeburt (zum Schluss – setzt A zurück)

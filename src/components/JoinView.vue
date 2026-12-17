@@ -4,6 +4,7 @@ import { ref } from 'vue'
 import { signOut } from 'firebase/auth'
 import { api, auth, errMsg } from '../firebase'
 import { toast } from '../toast'
+import LegalLinks from './LegalLinks.vue'
 
 const name = ref('')
 const colossusName = ref('')
@@ -34,6 +35,7 @@ async function join() {
       <input v-model="colossusName" placeholder="Name deines Kolosses" minlength="3" maxlength="20" required />
       <input v-model="mentor" placeholder="Mentor (optional, Spielername)" maxlength="20" />
       <button type="submit" :disabled="busy">Koloss erwecken</button>
+      <p class="lf"><LegalLinks /></p>
       <p v-if="error" class="err">{{ error }}</p>
       <p class="links"><a href="#" @click.prevent="signOut(auth)">Abmelden</a></p>
     </form>

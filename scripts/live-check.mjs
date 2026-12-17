@@ -40,6 +40,7 @@ try {
   await page.click('text=Neues Konto erstellen')
   await page.fill('input[type=email]', email)
   await page.fill('input[type=password]', password)
+  await page.check('input[data-testid=agree]')
   await page.click('button[type=submit]')
   await page.waitForSelector('text=Koloss erwecken', { timeout: 20000 })
   await page.fill('input[placeholder="Dein Kommandantenname"]', name)

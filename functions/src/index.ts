@@ -67,6 +67,7 @@ export * from './protection'
 export * from './heroes'
 export * from './outposts'
 export * from './dormant'
+export * from './account'
 export { registerPush } from './push'
 
 /** Herdenangriff: höchstens so viele Flotten, angeschlossene warten so lange auf die Anführer-Flotte. */

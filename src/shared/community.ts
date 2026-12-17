@@ -52,6 +52,15 @@ export interface ChangelogEntry { version: string; date: string; items: string[]
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.61.0', date: '2026-12-17',
+    items: [
+      '⚖ Impressum, Datenschutzerklärung und Nutzungsbedingungen sind da. Du findest sie auf der Startseite, bei der Namenswahl und im Menü unter „Konto & Datenschutz“',
+      '🔒 Neu im Menü „Konto & Datenschutz“: „Meine Daten herunterladen“ und „Konto löschen“. Beim Registrieren bestätigst du Alter (ab 16) und Bedingungen, und es geht eine Bestätigungs-E-Mail raus',
+      '🧹 Archivierte Konten werden nach zwölf Monaten endgültig gelöscht',
+      '🅰 Die Schriften kommen jetzt von unserem eigenen Server statt von Google. Dabei wird keine IP-Adresse mehr an Google übertragen',
+    ],
+  },
+  {
     version: '0.60.0', date: '2026-12-16',
     items: [
       '💡 Im Außenposten-Menü steht jetzt, dass andere Kommandanten deinen Posten sehen und plündern können, und wie du mit einer Besatzung dagegenhältst',

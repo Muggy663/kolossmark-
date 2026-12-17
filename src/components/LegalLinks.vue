@@ -1,0 +1,17 @@
+<script setup lang="ts">
+import { openLegal } from '../legal'
+</script>
+
+<template>
+  <span class="legal-links">
+    <a href="#impressum" @click.prevent="openLegal('impressum')">Impressum</a>
+    <a href="#datenschutz" @click.prevent="openLegal('datenschutz')">Datenschutz</a>
+    <a href="#nutzung" @click.prevent="openLegal('nutzung')">Nutzungsbedingungen</a>
+  </span>
+</template>
+
+<style scoped>
+.legal-links { display: inline-flex; gap: 14px; flex-wrap: wrap; justify-content: center; }
+.legal-links a { color: inherit; text-decoration: underline; text-underline-offset: 2px; opacity: 0.85; }
+.legal-links a:hover { opacity: 1; color: var(--cyan); }
+</style>

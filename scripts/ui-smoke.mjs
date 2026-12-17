@@ -31,6 +31,7 @@ async function joinGame(page, tag) {
   await page.click('text=Neues Konto erstellen')
   await page.fill('input[type=email]', `ui${rnd}@test.de`)
   await page.fill('input[type=password]', 'geheim123')
+  await page.check('input[data-testid=agree]')
   await page.click('button[type=submit]')
   await page.waitForSelector('text=Koloss erwecken', { timeout: 30000 })
   await page.fill('input[placeholder="Dein Kommandantenname"]', `Pilot${rnd}`)

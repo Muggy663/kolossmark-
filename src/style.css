@@ -117,3 +117,5 @@ form.card > p.tag { margin: 0 0 6px; text-align: center; opacity: 0.8; font-size
 /* Hervorhebung für Missionshinweise */
 .km-highlight { position: relative; z-index: 5; animation: kmHighlight 0.8s ease-in-out 5 !important; outline: 2px solid var(--gold) !important; outline-offset: 2px; }
 @keyframes kmHighlight { 50% { box-shadow: 0 0 0 6px rgba(255,215,106,0.35), 0 0 24px var(--gold); } }
+
+.lf { margin: 8px 0 0; text-align: center; font-size: 11.5px; color: rgba(200,210,255,0.55); }

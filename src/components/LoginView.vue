@@ -4,12 +4,14 @@ import HeroBackdrop from './HeroBackdrop.vue'
 import { defineAsyncComponent, ref } from 'vue'
 import {
   signInWithEmailAndPassword, createUserWithEmailAndPassword, signInWithPopup,
-  GoogleAuthProvider, sendPasswordResetEmail,
+  GoogleAuthProvider, sendPasswordResetEmail, sendEmailVerification,
 } from 'firebase/auth'
 import { Mail, Lock, Eye, EyeOff, Building2, Rocket, Users, HeartHandshake, Hammer, Swords, Gem } from 'lucide-vue-next'
 import { auth, errMsg } from '../firebase'
 import { APP_VERSION } from '../version'
 import { webglOk } from '../webgl'
+import { openLegal } from '../legal'
+import LegalLinks from './LegalLinks.vue'
 const LoginHero3D = defineAsyncComponent(() => import('./LoginHero3D.vue'))
 
 const mode = ref<'login' | 'register'>('login')
@@ -19,16 +21,17 @@ const showPw = ref(false)
 const error = ref('')
 const info = ref('')
 const busy = ref(false)
+const agree = ref(false)
 const use3d = ref(webglOk())
 
 async function run(fn: () => Promise<unknown>) {
   error.value = ''; info.value = ''; busy.value = true
   try { await fn() } catch (e) { error.value = errMsg(e) } finally { busy.value = false }
 }
-const submit = () => run(() => mode.value === 'login'
+const submit = () => mode.value === 'register' && !agree.value ? (error.value = 'Bitte bestätige zuerst die Nutzungsbedingungen und die Datenschutzerklärung.') : run(() => mode.value === 'login'
   ? signInWithEmailAndPassword(auth, email.value, password.value)
-  : createUserWithEmailAndPassword(auth, email.value, password.value))
-const google = () => run(() => signInWithPopup(auth, new GoogleAuthProvider()))
+  : createUserWithEmailAndPassword(auth, email.value, password.value).then((c) => sendEmailVerification(c.user).catch(() => {})))
+const google = () => mode.value === 'register' && !agree.value ? (error.value = 'Bitte bestätige zuerst die Nutzungsbedingungen und die Datenschutzerklärung.') : run(() => signInWithPopup(auth, new GoogleAuthProvider()))
 const reset = () => {
   if (!email.value) { error.value = 'Gib zuerst deine E-Mail-Adresse ein.'; return }
   return run(async () => {
@@ -86,6 +89,7 @@ const TICKER = ['⚔ Kämpfe in 3D', '🐋 20 Wal-Stufen', '🎖 Kommandanten', 
             :autocomplete="mode === 'login' ? 'current-password' : 'new-password'" minlength="6" required />
           <button type="button" class="eye" :title="showPw ? 'Passwort verbergen' : 'Passwort zeigen'" @click="showPw = !showPw"><EyeOff v-if="showPw" :size="16" /><Eye v-else :size="16" /></button>
         </label>
+        <label v-if="mode === 'register'" class="agree"><input v-model="agree" type="checkbox" data-testid="agree" /><span>Ich bin mindestens 16 Jahre alt und akzeptiere die <a href="#nutzung" @click.prevent="openLegal('nutzung')">Nutzungsbedingungen</a> und die <a href="#datenschutz" @click.prevent="openLegal('datenschutz')">Datenschutzerklärung</a>.</span></label>
         <p v-if="error" class="err" role="alert">{{ error }}</p>
         <p v-if="info" class="info">{{ info }}</p>
         <button type="submit" class="primary" :disabled="busy">{{ mode === 'login' ? 'Anmelden' : 'Konto erstellen und loslegen' }}</button>
@@ -102,7 +106,7 @@ const TICKER = ['⚔ Kämpfe in 3D', '🐋 20 Wal-Stufen', '🎖 Kommandanten', 
     </main>
     <div class="marquee" aria-hidden="true"><div class="track"><span v-for="(t, i) in [...TICKER, ...TICKER]" :key="i">{{ t }}</span></div></div>
     <p class="promise">Kostenlos spielbar · ohne Pay-to-Win · ein Spiel für Zwischendurch</p>
-    <footer class="foot">Community-Projekt in Entwicklung · Spielstände können in der Alpha zurückgesetzt werden</footer>
+    <footer class="foot">Community-Projekt in Entwicklung · Spielstände können in der Alpha zurückgesetzt werden<br /><LegalLinks /></footer>
   </div>
 </template>
 
@@ -143,6 +147,9 @@ const TICKER = ['⚔ Kämpfe in 3D', '🐋 20 Wal-Stufen', '🎖 Kommandanten', 
 .links a { color: var(--cyan); text-decoration: none; }
 .err { margin: 0; color: #ffb0b0; font-size: 13px; padding: 8px 10px; border-radius: 10px; background: rgba(150,40,40,0.25); border: 1px solid rgba(255,120,100,0.35); }
 .info { margin: 0; color: var(--mint); font-size: 13px; }
+.agree { display: flex; gap: 8px; align-items: flex-start; font-size: 12px; line-height: 1.4; color: rgba(215,225,255,0.85); cursor: pointer; }
+.agree input { margin-top: 2px; flex: none; }
+.agree a { color: var(--cyan); }
 .foot { position: relative; z-index: 2; text-align: center; font-size: 11.5px; color: rgba(200,210,255,0.5); padding: 6px 16px 18px; }
 /* Belebung: Karten steigen nacheinander auf, Formular schwebt leicht, Knopf glänzt */
 .steps { display: flex; align-items: center; gap: 10px; margin: -6px 0 16px; font-size: 13px; font-weight: 600; color: #dfe7ff; }

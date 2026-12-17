@@ -1,0 +1,79 @@
+// Konto: Daten herunterladen (DSGVO Art. 15/20) und Konto löschen (Art. 17). Wird auch für die Bereinigung alter Archive genutzt.
+import { onCall, HttpsError } from 'firebase-functions/v2/https'
+import { logger } from 'firebase-functions/v2'
+import { getAuth } from 'firebase-admin/auth'
+import { FieldValue } from 'firebase-admin/firestore'
+import { db, worldRef, playerRef, colossusRef, herdRef, requireAuth } from './common'
+import { getHerd, removeMember } from './herds'
+import { outpostRef } from './outposts'
+import { outpostId, type Outpost } from '../../src/shared/outposts'
+
+type AnyDoc = Record<string, unknown> & { name?: string; herdId?: string | null; colonies?: { id: string }[]; archivedColonies?: { id: string }[]; outposts?: Outpost[]; archivedOutposts?: Outpost[] }
+
+/** Löscht alle Daten eines Spielers (Spielstand, Koloss, Name, Außenposten, Flotten, Berichte-Zuordnung, Feedback, Marktangebote) und das Anmeldekonto. */
+export async function deleteAccountData(uid: string): Promise<void> {
+  const d = (await playerRef(uid).get()).data() as AnyDoc | undefined
+  const colossusExists = (await colossusRef(uid).get()).exists
+  // Herde verlassen (Anführung geht weiter, eine leere Herde löst sich auf); eigene Chatnachrichten entfernen
+  if (d?.herdId && colossusExists) {
+    const msgs = await herdRef(d.herdId).collection('messages').where('uid', '==', uid).limit(500).get()
+    await Promise.all(msgs.docs.map((m) => m.ref.delete()))
+    await db.runTransaction(async (tx) => {
+      const herd = await getHerd(tx, d.herdId as string).catch(() => null)
+      if (herd) removeMember(tx, herd, uid)
+    })
+  }
+  // Kolonien wieder freigeben
+  for (const c of [...(d?.colonies ?? []), ...(d?.archivedColonies ?? [])]) {
+    await worldRef.collection('wild').doc(c.id).set({ tamedBy: FieldValue.delete(), tamedName: FieldValue.delete(), tamedAt: FieldValue.delete() }, { merge: true }).catch(() => {})
+  }
+  // Flotten: eigene löschen, Besatzungen anderer an den eigenen Außenposten heimschicken
+  for (const f of (await db.collection('fleets').where('owner', '==', uid).get()).docs) await f.ref.delete()
+  const guards = await db.collection('fleets').where('target', '>=', `op:${uid}:`).where('target', '<', `op:${uid};`).get()
+  for (const f of guards.docs.filter((x) => x.data().status === 'stationed')) await f.ref.update({ nextAt: Date.now() }).catch(() => {})
+  // Berichte: nur noch für die übrigen Beteiligten sichtbar, reine Eigenberichte werden gelöscht
+  const reps = await db.collection('reports').where('participants', 'array-contains', uid).limit(500).get()
+  for (const r of reps.docs) {
+    const rest = ((r.data().participants ?? []) as string[]).filter((p) => p !== uid)
+    if (rest.length) await r.ref.update({ participants: rest }); else await r.ref.delete()
+  }
+  for (const f of (await db.collection('feedback').where('author', '==', uid).get()).docs) await f.ref.delete()
+  for (const o of (await db.collection('market').where('seller', '==', uid).get()).docs) await o.ref.delete()
+  // Name, öffentliche Außenposten, Koloss, Spielstand
+  if (d?.name) {
+    const n = db.doc(`names/${d.name.toLowerCase()}`)
+    if ((await n.get()).data()?.uid === uid) await n.delete()
+  }
+  for (const o of [...(d?.outposts ?? []), ...(d?.archivedOutposts ?? [])]) await outpostRef(outpostId(uid, o.belt)).delete().catch(() => {})
+  await colossusRef(uid).delete().catch(() => {})
+  await db.recursiveDelete(playerRef(uid))
+  await getAuth().deleteUser(uid).catch((e) => { if (e?.code !== 'auth/user-not-found') logger.warn(`Auth-Konto ${uid} nicht gelöscht`, e) })
+}
+
+export const deleteMyAccount = onCall(async (req) => {
+  const uid = requireAuth(req)
+  if (String(req.data?.confirm ?? '').trim().toUpperCase() !== 'LÖSCHEN') throw new HttpsError('invalid-argument', 'Bitte bestätige mit dem Wort LÖSCHEN.')
+  await deleteAccountData(uid)
+  return { ok: true }
+})
+
+/** Alle zu dir gespeicherten Daten als Auskunft (ohne Push-Schlüssel). */
+export const exportMyData = onCall(async (req) => {
+  const uid = requireAuth(req)
+  const [p, c] = await Promise.all([playerRef(uid).get(), colossusRef(uid).get()])
+  const player = (p.data() ?? {}) as Record<string, unknown>
+  delete player.pushTokens
+  const reps = await db.collection('reports').where('participants', 'array-contains', uid).limit(200).get()
+  const fb = await db.collection('feedback').where('author', '==', uid).limit(200).get()
+  return {
+    ok: true,
+    exportedAt: Date.now(),
+    hinweis: 'Alle zu deinem Konto gespeicherten Daten (Kolossmark). Fragen an muggy89@gmx.de.',
+    uid,
+    konto: { email: req.auth?.token.email ?? null },
+    spielstand: player,
+    koloss: c.data() ?? null,
+    berichte: reps.docs.map((r) => ({ id: r.id, ...r.data() })),
+    feedback: fb.docs.map((r) => ({ id: r.id, ...r.data() })),
+  }
+})
