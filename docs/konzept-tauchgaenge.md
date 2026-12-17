@@ -1,6 +1,18 @@
 # Konzept: Tauchgänge, Berufungen und Beute
 
-Stand: 17.12.2026. Entwurf zur Abnahme. Noch nichts davon ist gebaut.
+Stand: 17.12.2026, Fassung 2. Entwurf zur Abnahme. Noch nichts davon ist gebaut.
+
+## 0. Änderungen gegenüber Fassung 1
+
+Nach nochmaligem Durchdenken gilt:
+
+1. **Kleiner anfangen.** Zuerst nur ein Prototyp: die Einführung „Die Prüfung“, allein mit NPC-Begleitern, mit der Kampf-Engine und den Berufungen. Gruppen, Riss, Brutkammer und Gruppensuche folgen erst, wenn ihr beide den Prototyp gerne spielt (Abschnitt 16).
+2. **Persönliche Beute statt Würfeln.** Jeder bekommt seine eigene Beute. Das ist asynchron einfacher und fairer (Abschnitt 9).
+3. **Aus Version 1 gestrichen:** Sets, wöchentliche Zusatzregeln (Affixe), Raids und Konjunktion. Sie bleiben als spätere Ausbaustufe (Abschnitt 16, Stufe 4).
+4. **Strengere Schutzzeit.** Höchstens 2 Tauchgänge pro Tag und 1 Stunde Obergrenze je Lauf (Abschnitt 5).
+5. **Belohnungen erst messen, dann kürzen,** und dabei die ersten Bauzeiten verkürzen, damit der Anfang nicht zäher wird (Abschnitt 13).
+6. **Gelegenheitsspieler zuerst.** Alles Neue ist optional und kurz (Live-Lauf etwa 12 Minuten). Das Spiel bleibt „ein Spiel für Zwischendurch“.
+7. **Kampfanzeige zuerst.** Die unklare Verlustanzeige („1.233 → 1.111“) ist in Version 0.63 durch eine eindeutige Aufstellung mit „Vorher, Verloren, Übrig“ ersetzt. Die Tauchgang-Protokolle nutzen dieselbe Darstellung.
 
 ## 1. Leitidee
 
@@ -83,19 +95,19 @@ Ein Tauchgang besteht aus Akten (Einführung: 3, Brutkammer: 4, spätere Instanz
 | Tempo | Fenster je Akt | Dauer eines Laufs (4 Akte) |
 |---|---|---|
 | **Live** | 3 Minuten | etwa 12 bis 15 Minuten |
-| **Abend** | 15 Minuten | etwa 60 bis 75 Minuten |
+| **Abend** | 10 Minuten | etwa 40 bis 50 Minuten |
 
 Beide Tempi lösen **sofort** aus, wenn alle Befehle da sind. Ein „gemütliches“ Tempo mit Stunden pro Akt gibt es nicht, weil die Wale sonst zu lange verschwunden wären.
 
 ### 4.7 Beute und Auftauchen
-Am Ende: Beute würfeln (Bedarf, Gier, Passen, 2 Minuten Fenster, NPC passen), Verluste und Reparatur abrechnen, Flotten kehren heim, Wale tauchen auf.
+Am Ende: persönliche Beute, Verluste und Reparatur abrechnen (in der neuen Verlustdarstellung), Flotten kehren heim, Wale tauchen auf.
 
 ### 4.8 Randfälle
 - **Leiter verschwindet** (nicht online): Der Ruf läuft weiter, der nächste Platz in der Reihenfolge der Anmeldung übernimmt die Leitung.
 - **Zu wenige echte Spieler** (z. B. Heldenhaft mit weniger als 2): Der Start ist nicht möglich, die Flotten fliegen heim, nichts geht verloren.
 - **Server-Hänger:** Jeder Akt hat eine feste Frist. Ein Takt prüft jede Minute und holt Versäumtes nach. Jede Auswertung ist idempotent (doppeltes Auslösen ändert nichts).
 - **Konto gelöscht oder archiviert** während des Laufs: Der Platz übernimmt der Autopilot, die Flotte geht verloren und die Beute entfällt.
-- **Harte Obergrenze:** Kein Tauchgang dauert länger als 2 Stunden. Danach endet er mit dem bisherigen Ergebnis.
+- **Harte Obergrenze:** Kein Tauchgang dauert länger als 1 Stunde (Abend-Tempo mit 4 Akten schafft das). Danach endet er mit dem bisherigen Ergebnis.
 
 ## 5. Eintauchen, Schutz und Farm-Schutz
 
@@ -105,7 +117,7 @@ Neuer Zustand am Koloss: `divingUntil` (Zeitstempel der harten Obergrenze) und `
 - **Produktion:** 25 % (wie Tarnnebel), damit Tauchen kein kostenloses Verstecken ist.
 - **Keine Flotten:** Während des Tauchgangs kann der Wal keine anderen Flotten starten.
 - **Nur im Lauf:** In der Sammelphase bleibt der Wal normal angreifbar. Nur die Flotte ist unterwegs.
-- **Missbrauchsschutz:** Man kann nur mit einer Gruppe (auch aus NPC) tauchen. Höchstens 3 Tauchgänge pro Tag, die harte Obergrenze von 2 Stunden und die Wochensperren der Beute (siehe 9) verhindern „Verstecken auf Knopfdruck“. Ein Auto-Auftauchen am Ende der Obergrenze sichert gegen Hänger ab.
+- **Missbrauchsschutz:** Man kann nur mit einer Gruppe (auch aus NPC) tauchen. Höchstens 2 Tauchgänge pro Tag, die harte Obergrenze von 1 Stunde je Lauf und die Wochensperren der Beute (siehe 9) verhindern „Verstecken auf Knopfdruck“. Ein Auto-Auftauchen am Ende der Obergrenze sichert gegen Hänger ab.
 - **Herdenmitglieder und Verteidigung:** Stationierte Verstärkungen an einem eingetauchten Wal werden mit dem Tauchgang nicht aufgerufen. Sie bleiben, wo sie sind.
 
 ## 6. Das Kampfsystem (Gruppen-Engine)
@@ -187,10 +199,10 @@ Die vier Kommandanten sind die ersten Begleiter. Sie sind schon in Namen, Ausseh
 ### 9.2 Beute
 - **Tiefenmarken:** Jeder besiegte Akt-Gegner gibt Marken (Startwert: 3 je Akt, 10 für den Boss). Man tauscht sie bei einem Händler gegen Walzeichen. Wöchentlich begrenzt.
 - **Walzeichen** (Gegenstände): drei Plätze am Wal (Stirnplatte, Flankenzeichen, Herzkristall). Seltenheit in den bekannten Farben: grau, grün, blau, lila, orange. Jedes Teil gibt einen Wert (z. B. +Hülle, +Angriff, +Heilung, +Sensor), von etwa +2 % (grau) bis +12 % (orange).
-- **Sets:** Zwei bzw. drei Teile derselben Instanz geben einen Zusatzeffekt. Die Summe aller Boni ist je Wert auf etwa +30 % gedeckelt, damit nichts außer Kontrolle gerät.
+- **Obergrenze:** Die Summe aller Boni ist je Wert auf etwa +30 % gedeckelt, damit nichts außer Kontrolle gerät. (Sets kommen erst in Stufe 4.)
 - **Nur in Tauchgängen wirksam:** PvP und Raubzüge bleiben unberührt.
 - **Kontogebunden:** nicht handelbar, nicht auf dem Basar.
-- **Würfeln:** Bedarf (nur Teile, die zur Berufung passen), Gier, Passen. Pech-Schutz: Je ausbleibendem Teil steigt die Chance auf das nächste.
+- **Persönliche Beute:** Jeder Spieler würfelt für sich allein (serverseitig, mit Startwert). Kein Wettstreit um Teile. Pech-Schutz: Je ausbleibendem Teil steigt die Chance auf das nächste.
 - **Zierstücke und Titel:** Wal-Skins, Titel („Brutkammer ohne Verluste“), Erfolge mit Punkten.
 - **Keine großen Rohstoffe.** Höchstens eine kleine Versorgung (bis 2 Stunden Produktion).
 
@@ -273,21 +285,24 @@ Neue Ansichten, alle im Design-System (Glas-Flächen, Cyan/Violett/Mint/Gold) un
 
 ## 16. Zeitplan und Aufwand
 
-Schätzung in meinem Arbeitstempo mit Tests und Auslieferung (±50 %).
+Schätzung in meinem Arbeitstempo mit Tests und Auslieferung. Rechne mit mindestens 50 % Aufschlag. Alle Zahlen im Dokument sind Startwerte und noch ungeprüft.
 
 | Stufe | Inhalt | Dauer |
 |---|---|---|
-| **0** | Belohnungen angleichen (mit Tabelle), Einstieg und Aufgabenliste entschlacken | 3 bis 4 Stunden |
-| **1** | Berufungen, Seltenheitsfarben, Erfolge, Walstärke | 5 bis 6 Stunden |
-| **2** | Gruppen-Engine, Tauchgang-System, Einführung „Die Prüfung“, Begleiter | 14 bis 18 Stunden |
-| **3** | Brutkammer, Gruppensuche, Marken und Walzeichen, Raids und Konjunktion | 10 bis 14 Stunden |
+| **0** | Belohnungen messen (Tabelle) und angleichen, Einstieg und Aufgabenliste entschlacken, erste Bauzeiten kürzen. *Kampfanzeige: erledigt in 0.63* | 3 bis 4 Stunden |
+| **1** | Berufungen (nur Auswahl, Passivwerte, Anzeige), Seltenheitsfarben, Erfolge, Walstärke | 4 bis 5 Stunden |
+| **2 (Prototyp)** | Gruppen-Engine, Eintauchen, Einführung „Die Prüfung“ allein mit Begleitern, persönliche Beute, Protokoll | 10 bis 14 Stunden |
+| **Tor** | **Spieltest durch dich und deine Frau.** Entscheidung: weiter, ändern oder aufhören | — |
+| **3** | Riss und Sammeln, Gruppen mit echten Spielern, Brutkammer, Marken und Walzeichen, Gruppensuche | 12 bis 16 Stunden |
+| **4** | Sets, Zusatzregeln, Raids und Konjunktion, weitere Instanzen | 10 bis 14 Stunden |
 
-Zusammen etwa 30 bis 40 Stunden. Stufe 0 bis 2 sind etwa zwei lange Nächte.
+Bis zum Tor sind es etwa 17 bis 23 Stunden statt der ursprünglichen 30 bis 40.
 
-### Abnahmekriterien je Stufe
-- **0:** Tabelle zeigt keine Belohnung über 6 Stunden Produktion. Neulinge erreichen den ersten Sieg in unter 15 Minuten (UI-Test mit Zeitmessung).
+### Abnahmekriterien
+- **0:** Keine Belohnung liegt über 6 Stunden Produktion. Neulinge erreichen den ersten Sieg in unter 15 Minuten (UI-Test mit Zeitmessung).
 - **1:** Berufung wählbar und wirksam, Seltenheit sichtbar, Erfolge zählen.
-- **2:** Ein Neuling spielt „Die Prüfung“ allein bis zum Ende. Der e2e-Test deckt den ganzen Lauf ab.
+- **2:** Ein Neuling spielt „Die Prüfung“ allein bis zum Ende. Der e2e-Test deckt den ganzen Lauf ab. Das Balance-Skript bestätigt die Zielquoten.
+- **Tor:** Beide haben den Prototyp mindestens dreimal gespielt und sagen, ob er Spaß macht. Danach wird entschieden.
 - **3:** Eine Gruppe aus echten Spielern und NPC schafft die Brutkammer. Sperren und Beute stimmen.
 
 ## 17. Risiken und Gegenmaßnahmen
@@ -298,7 +313,7 @@ Zusammen etwa 30 bis 40 Stunden. Stufe 0 bis 2 sind etwa zwei lange Nächte.
 | Zu komplex für Neulinge | Berufung erst ab Herz 4, Einführung, Einsteigeransicht |
 | Balance schwer zu treffen | Simulation vor jedem Release, Werte in einer Tabelle |
 | Missbrauch durch Mehrfachkonten | Kontogebundene Beute, Wochensperren, nur Marken je Konto |
-| Wale zu lange unsichtbar | 2-Stunden-Obergrenze, 3 Tauchgänge pro Tag |
+| Wale zu lange unsichtbar | 1-Stunden-Obergrenze, 2 Tauchgänge pro Tag |
 | Server-Hänger mitten im Lauf | Fristen, Takt, idempotente Auswertung, Obergrenze |
 | Zu viel Umfang auf einmal | Stufen mit eigener Abnahme, Stopp nach jeder Stufe möglich |
 
@@ -314,5 +329,5 @@ Aus vorhandenen Spielstanddaten, ohne zusätzliches Tracking: Anteil, der den er
 | Tempo | Live (3 Minuten) und Abend (15 Minuten), kein gemütliches Tempo |
 | Verhalten der Wale | Der ganze Wal taucht ein und ist währenddessen nicht angreifbar |
 | Sammeln | Riss am Ort des Leiters, Flug höchstens 90 Minuten, Chronit verkürzt |
-| Beute-Stärke | Nur in Tauchgängen wirksam, kontogebunden, Summe gedeckelt |
-| Reihenfolge | Stufe 0, dann 1, dann 2 |
+| Beute-Stärke | Nur in Tauchgängen wirksam, kontogebunden, persönlich gewürfelt, Summe gedeckelt |
+| Reihenfolge | Stufe 0, 1, 2 (Prototyp), dann das Tor (Spieltest), danach erst 3 und 4 |
