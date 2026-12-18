@@ -81,7 +81,7 @@ export interface ActResult {
 
 const H0 = 1000
 const A0 = 100
-const ROLE_BASE: Record<Role, { hull: number; atk: number; heavy: number; hp: string }> = {
+const ROLE_BASE: Record<Role, { hull: number; atk: number; heavy: number }> = {
   waechter: { hull: 1.6, atk: 0.5, heavy: 0.5 },
   heiler: { hull: 1.0, atk: 0.4, heavy: 0.3 },
   schaden: { hull: 0.8, atk: 1.5, heavy: 0.7 },
