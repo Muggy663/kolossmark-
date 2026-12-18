@@ -512,6 +512,22 @@ async function mobile() {
     console.log(`[mobile] Leiste passt bei ${w}px: ${fits}`)
     if (!fits) throw new Error(`Obere Leiste zu breit bei ${w}px`)
   }
+  // Angriffsalarm: Mit einer anfliegenden Flotte muss die Leiste weiter passen
+  {
+    const now0 = Date.now()
+    await adb.doc('fleets/uitest-attack').set({ id: 'uitest-attack', owner: 'fremd-uitest', ownerName: 'Angreifer', target: muid, targetKind: 'player', targetName: 'Ziel', ships: { jaeger: 5 }, speed: 300, launchAt: now0 - 60000, arriveAt: now0 + 45 * 60000, point: { x: 100, y: 100 }, status: 'outbound', returnAt: null, loot: null, nextAt: now0 + 45 * 60000, reportId: null, mission: 'attack', participants: ['fremd-uitest', muid] })
+    await page.waitForSelector('header.top .alarm', { timeout: 15000 }).catch(() => errors.push('[mobile] Angriffsalarm erscheint nicht'))
+    for (const w of [390, 360, 320]) {
+      await page.setViewportSize({ width: w, height: 800 })
+      await page.waitForTimeout(300)
+      const fits = await page.$eval('header.top', (h) => { const r = h.getBoundingClientRect(); return h.scrollWidth <= h.clientWidth + 1 && r.right <= window.innerWidth + 1 && [...h.children].every((c) => c.getBoundingClientRect().right <= r.right + 1) })
+      console.log(`[mobile] Leiste mit Alarm passt bei ${w}px: ${fits}`)
+      if (!fits && w >= 360) errors.push(`[mobile] Obere Leiste mit Angriffsalarm zu breit bei ${w}px`)
+      await shot(page, `mobile-alarm-${w}`)
+    }
+    await page.setViewportSize({ width: 390, height: 844 })
+    await adb.doc('fleets/uitest-attack').delete()
+  }
   await page.click('.morebtn')
   await page.waitForSelector('.tbmore.open', { timeout: 3000 })
   await shot(page, 'mobile-1b-menu')
@@ -610,6 +626,18 @@ async function mobile() {
   await page.waitForTimeout(600)
   await shot(page, 'mobile-galaxy')
   await page.click('.viewswitch [data-view=system]').catch(() => {})
+  // Missionen nach der Einweisung: Knopf in der Leiste, keine doppelte Anzeige
+  {
+    await adb.doc(`players/${muid}`).update({ quests: ['e1', 'e2', 'e3', 'e4', 'e5', 'e6', 'e7', 'e8', 'e9', 'e10'], 'buildings.erzbohrer': 3, lastUpdate: Date.now() })
+    await page.waitForTimeout(1500)
+    await shot(page, 'mobile-missions')
+    const info = await page.evaluate(() => ({ btn: !!document.querySelector('.tb.missionbtn'), pill: !!document.querySelector('.mt.mini') && getComputedStyle(document.querySelector('.mt')).display !== 'none', big: !!document.querySelector('aside.base.tall') }))
+    console.log('[mobile] Missionen nach Einweisung:', JSON.stringify(info))
+    await page.click('.tb.missionbtn').catch(() => {})
+    await page.waitForTimeout(600)
+    await shot(page, 'mobile-missions-open')
+    await page.click('.tb.missionbtn').catch(() => {})
+  }
   // Design-Rundgang: jeden Tab auf dem Handy fotografieren (oben und weiter unten)
   if (process.env.DESIGN_TOUR) {
     await adb.doc(`players/${muid}`).update({ 'buildings.werft': 3, 'buildings.genlabor': 2, 'buildings.nervenzentrum': 4, 'buildings.lager': 2, ships: { jaeger: 40, frachter: 5, lanze: 6 }, res: { erz: 40000, kristall: 30000, plasma: 10000 }, lastUpdate: Date.now() })

@@ -1,7 +1,7 @@
 ﻿// Tauchgang-Engine: Gruppenkampf mit Rollen (Wächter, Heiler, Schaden, Seher).
 // Rein rechnerisch und ohne Zufall: gleiche Eingabe, gleiches Ergebnis. Server und Oberfläche nutzen dieselbe Logik.
 // Werte sind dimensionslos (ein Platz hat etwa 1000 Hülle). Die Flottenstärke des Spielers verschiebt sie nur um etwa +40 % oder −15 %,
-// damit Rollen, Karten und Mechaniken wichtiger sind als nackte Zahlen. Alle Zahlen sind Startwerte (siehe scripts/dungeon-balance.cjs).
+// damit Rollen, Karten und Mechaniken wichtiger sind als nackte Zahlen. Alle Zahlen sind Startwerte (Prüfung in src/shared/dungeon.test.ts, Spieltest steht aus).
 import { UNITS, type UnitKey } from './units'
 import { armyValue } from './boss'
 import type { BerufungKey } from './berufung'
@@ -252,7 +252,7 @@ export const PRUEFUNG: DiveDef = {
   acts: [
     { name: 'Wächter der Brut', lore: 'Ein einzelner Brutwächter versperrt den Weg.', hp: 1500, atk: 260, mech: [] },
     { name: 'Der Panzerschwarm', lore: 'Schwere Panzer schützen den Schwarm vor leichten Waffen.', hp: 2000, atk: 330, mech: ['panzer'] },
-    { name: 'Die Brutwächterin', lore: 'Sie ruft Larven und speit Gift. Lang darf der Kampf nicht dauern.', hp: 2600, atk: 380, mech: ['larven', 'gift', 'wut'] },
+    { name: 'Die Brutwächterin', lore: 'Sie ruft Larven und speit Gift. Lang darf der Kampf nicht dauern.', hp: 2200, atk: 340, mech: ['larven', 'gift', 'wut'] },
   ],
   reward: { chronit: 15, marken: 10, titel: 'Tiefenläufer' },
 }

@@ -321,7 +321,7 @@ button { background: linear-gradient(180deg, rgba(40,52,110,0.85), rgba(22,30,70
 @media (max-width: 760px) {
   .mt { top: 100px; bottom: auto; left: 6px; right: 54px; width: auto; padding: 7px 10px; }
   .mt.open { max-height: 45vh; }
-  .mt.popup { top: 76px; right: 6px; max-height: calc(100dvh - 90px); }
+  .mt.popup { top: 76px; right: 6px; max-height: calc(100dvh - 90px); z-index: 12; }
   .cur .rw, .story .lore { display: none; }
 }
 @media (max-height: 520px) {

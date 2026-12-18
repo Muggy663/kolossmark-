@@ -7,7 +7,7 @@ import { toast } from '../toast'
 import { fmt } from '../format'
 import { BERUFUNGEN, type BerufungKey } from '../shared/berufung'
 import {
-  DIVES, CARDS, ABILITY, MECH_NAME, ROLE_NAME, BERUFUNG_ROLE, DIVE_MAX_PER_DAY, NPC_FOR, ROLES, autopilot, buildPruefungParty,
+  DIVES, CARDS, ABILITY, MECH_NAME, ROLE_NAME, BERUFUNG_ROLE, DIVE_MAX_PER_DAY, autopilot, buildPruefungParty,
   type DiveState, type Role, type Slot,
 } from '../shared/dungeon'
 import type { PlayerState } from '../shared/economy'
@@ -20,7 +20,8 @@ const def = computed(() => DIVES[props.dive?.id ?? 'pruefung'])
 const running = computed(() => !!props.dive && props.dive.over == null && props.dive.until > props.now)
 const finished = computed(() => !!props.dive && !running.value)
 const left = computed(() => Math.max(0, DIVE_MAX_PER_DAY - (props.diveDay?.day === props.today ? props.diveDay.n : 0)))
-const myRole = computed<Role | null>(() => (props.berufung ? BERUFUNG_ROLE[props.berufung] : null))
+// Im Tauchgang zählt die Rolle, mit der man eingetaucht ist (auch wenn die Berufung inzwischen anders ist)
+const myRole = computed<Role | null>(() => (props.dive && props.dive.over == null ? props.dive.slots.find((s) => s.id === props.myId)?.role : null) ?? (props.berufung ? BERUFUNG_ROLE[props.berufung] : null))
 const herz = computed(() => props.live.buildings.nervenzentrum)
 // Vorschau der Gruppe vor dem Eintauchen
 const preview = computed<Slot[]>(() => props.berufung ? buildPruefungParty({ uid: props.myId, name: props.myName, berufung: props.berufung, ships: props.live.ships, herz: herz.value }) : [])
@@ -46,7 +47,10 @@ async function start() {
 async function go(auto: boolean) {
   busy.value = true; error.value = ''
   try {
-    const r = (await api.diveAct(auto ? { auto: true } : { orders: { card: card.value, ability: ability.value } })).data
+    const n0 = props.dive?.acts.length ?? 0
+    const r = (await api.diveAct(auto ? { auto: true, act: actIdx.value } : { act: actIdx.value, orders: { card: card.value, ability: ability.value } })).data
+    // Erst weiter, wenn der neue Stand da ist, damit kein zweiter Klick den alten Akt erneut sendet
+    for (let i = 0; i < 30 && (props.dive?.acts.length ?? 0) <= n0; i++) await new Promise((res) => setTimeout(res, 100))
     if (r.over === 'won') toast('🌊 Prüfung bestanden', 'Dein Wal taucht wieder auf.', 'epic', 4500)
   } catch (e) { error.value = failMsg(e) } finally { busy.value = false }
 }
@@ -54,7 +58,7 @@ async function leave() {
   busy.value = true; error.value = ''
   try { await api.leaveDive() } catch (e) { error.value = failMsg(e) } finally { busy.value = false }
 }
-const overText = computed(() => ({ won: 'Geschafft! Die Prüfung ist bestanden.', lost: 'Die Gruppe ist gefallen. Das kostet nichts, versuche es gleich noch einmal.', left: 'Du bist früher aufgetaucht.', timeout: 'Die Zeit im Riss ist abgelaufen. Dein Wal ist wieder aufgetaucht.' } as Record<string, string>)[props.dive?.over ?? ''] ?? '')
+const overText = computed(() => ({ won: 'Geschafft! Die Prüfung ist bestanden.', lost: 'Die Gruppe ist gefallen. Das kostet keine Schiffe. Ein Versuch zählt aber für das Tageslimit.', left: 'Du bist früher aufgetaucht.', timeout: 'Die Zeit im Riss ist abgelaufen. Dein Wal ist wieder aufgetaucht.' } as Record<string, string>)[props.dive?.over ?? 'timeout'] ?? '')
 </script>
 <template>
   <div class="overlay" @click.self="emit('close')">
@@ -130,7 +134,6 @@ const overText = computed(() => ({ won: 'Geschafft! Die Prüfung ist bestanden.'
         </section>
         <p v-if="error" class="err">{{ error }}</p>
       </template>
-      <span hidden>{{ ROLES.length }}{{ NPC_FOR.waechter.id }}</span>
     </div>
   </div>
 </template>

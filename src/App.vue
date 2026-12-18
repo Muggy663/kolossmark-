@@ -631,6 +631,7 @@ onBeforeUnmount(() => { stopAuth(); stopListeners(); unsubHerd(); unsubRaids(); 
 .avatar { width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; font-size: 12px; font-weight: 800; color: #0a0a18;
   background: linear-gradient(135deg, #ffd76a, #ff8ae0); box-shadow: 0 0 10px rgba(255,190,140,0.5); }
 @media (max-width: 760px), (max-height: 520px) { .lbl, .hide-s { display: none !important; } .alarm { font-size: 12px; } }
+@media (max-width: 400px) { .alarm { font-size: 11px; gap: 2px; } .alarm svg { display: none; } }
 @media (min-width: 761px) { .alarm { min-width: 8ch; } }
 .community { border-color: #ff8ae0 !important; color: #ffc4f0 !important; }
 .adminbtn { border-color: #ff8a3a !important; }

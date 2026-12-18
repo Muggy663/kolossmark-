@@ -82,7 +82,7 @@ export const api = {
   claimQuest: fn<{ id: string }, { ok: true }>('claimQuest'),
   claimDaily: fn<{ id: string }, { ok: true }>('claimDaily'),
   startDive: fn<{ id?: string }, { ok: true }>('startDive'),
-  diveAct: fn<{ orders?: { card: string; ability: boolean }; auto?: boolean }, { ok: true; won: boolean; over: string | null }>('diveAct'),
+  diveAct: fn<{ act?: number; orders?: { card: string; ability: boolean }; auto?: boolean }, { ok: true; won: boolean; over: string | null }>('diveAct'),
   leaveDive: fn<void, { ok: true }>('leaveDive'),
   adminSetTester: fn<{ email: string; on?: boolean }, { ok: true; uid: string }>('adminSetTester'),
   adminStatus: fn<void, { admin: boolean; needsVerify?: boolean }>('adminStatus'),

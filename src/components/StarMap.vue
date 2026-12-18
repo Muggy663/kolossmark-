@@ -1364,6 +1364,11 @@ select { background: rgba(22,30,70,0.7); color: var(--text); border: 1px solid r
   .huntbtn { bottom: auto; top: 140px; right: 8px; width: 40px; height: 32px; }
   .huntmenu { bottom: auto; top: 140px; right: 56px; width: 210px; }
 }
+/* Schmale Handys (360 px und darunter): Leiste enger, damit auch mit Angriffsalarm alles passt */
+@media (max-width: 400px) {
+  .top { gap: 3px; padding: 5px 4px; }
+  :deep(.top button) { padding: 6px 6px; }
+}
 /* ───────── Handy quer: Panels links/rechts statt übereinander ───────── */
 @media (max-height: 520px) {
   .brand strong, .sys, .hint, .prev { display: none; }

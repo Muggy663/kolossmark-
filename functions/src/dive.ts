@@ -1,4 +1,4 @@
-﻿// Tauchgänge: der Wal taucht in einen Riss und kämpft sich mit seinen Begleitern durch mehrere Akte.
+// Tauchgänge: der Wal taucht in einen Riss und kämpft sich mit seinen Begleitern durch mehrere Akte.
 // Der Server rechnet jeden Akt mit der gemeinsamen Engine (src/shared/dungeon.ts). Der Wal ist währenddessen unsichtbar.
 import { onCall, HttpsError } from 'firebase-functions/v2/https'
 import { FieldValue, getFirestore } from 'firebase-admin/firestore'
@@ -31,6 +31,9 @@ export const startDive = onCall(async (req) => {
     if (!isBerufung(d.berufung)) throw new HttpsError('failed-precondition', 'Wähle zuerst eine Berufung für deinen Wal.')
     if (state.cloakedSince) throw new HttpsError('failed-precondition', 'Im Tarnnebel kannst du nicht tauchen.')
     if (active(d.dive, now)) throw new HttpsError('failed-precondition', 'Dein Wal ist schon im Riss.')
+    // Kein Abtauchen vor einem anfliegenden Angriff
+    const inc = await tx.get(getFirestore().collection('fleets').where('target', '==', uid))
+    if (inc.docs.some((x) => { const f = x.data() as { status?: string; mission?: string; owner?: string }; return f.status === 'outbound' && f.mission !== 'defend' && f.owner !== uid })) throw new HttpsError('failed-precondition', 'Es ist ein Angriff auf dich unterwegs. Jetzt kannst du nicht abtauchen.')
     const day = usageDay(now)
     const n = d.diveDay?.day === day ? d.diveDay.n : 0
     if (n >= DIVE_MAX_PER_DAY) throw new HttpsError('failed-precondition', `Heute hast du schon ${DIVE_MAX_PER_DAY} Tauchgänge unternommen. Morgen geht es weiter.`)
@@ -60,6 +63,7 @@ export const diveAct = onCall(async (req) => {
     const d = doc as typeof doc & DiveDoc
     const dive = d.dive
     if (!dive || dive.over != null) throw new HttpsError('failed-precondition', 'Dein Wal ist gerade nicht im Riss.')
+    if (typeof req.data?.act === 'number' && req.data.act !== dive.act) throw new HttpsError('failed-precondition', 'Dieser Akt ist schon gespielt. Die Ansicht wird aktualisiert.')
     const def = DIVES[dive.id]
     if (!def) throw new HttpsError('failed-precondition', 'Unbekannter Tauchgang.')
     if (dive.until <= now) {
@@ -122,6 +126,8 @@ export const adminSetTester = onCall(async (req) => {
   if (!email) throw new HttpsError('invalid-argument', 'E-Mail fehlt.')
   const user = await getAuth().getUserByEmail(email).catch(() => null)
   if (!user) throw new HttpsError('not-found', 'Kein Konto mit dieser E-Mail.')
-  await playerRef(user.uid).set({ tester: req.data?.on !== false }, { merge: true })
+  const snap = await playerRef(user.uid).get()
+  if (!snap.exists) throw new HttpsError('failed-precondition', 'Dieses Konto hat noch keinen Spielstand. Erst beitreten, dann freischalten.')
+  await playerRef(user.uid).update({ tester: req.data?.on !== false })
   return { ok: true, uid: user.uid }
 })

@@ -16,6 +16,9 @@ describe('Tauchgang-Engine', () => {
     expect(rounds(1.4)).toBeLessThan(rounds(1))
     expect(playDive(PRUEFUNG, party('klingenwal', 0.85), dumb(party('klingenwal', 0.85))).won).toBe(false)
   })
+  it('auch ein schwacher Wal schafft die Prüfung mit dem Autopiloten', () => {
+    for (const b of ['bollwerk', 'quellwal', 'klingenwal', 'seher'] as const) expect(playDive(PRUEFUNG, party(b, 0.85)).won).toBe(true)
+  })
   it('gutes Spiel schlägt planloses Spiel', () => {
     const p = party('seher', 0.9)
     const good = playDive(PRUEFUNG, p), bad = playDive(PRUEFUNG, p, dumb(p))

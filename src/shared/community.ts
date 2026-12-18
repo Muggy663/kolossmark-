@@ -52,6 +52,13 @@ export interface ChangelogEntry { version: string; date: string; items: string[]
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.68.1', date: '2026-12-18',
+    items: [
+      '📱 Handy: Die obere Leiste passt jetzt auch bei einem Angriffsalarm auf schmalen Handys, und das Missionsfenster liegt über dem unteren Fenster statt dahinter',
+      '🌊 Tauchgänge (Test): Wer abtaucht, kann nicht mehr vor einem anfliegenden Angriff fliehen, die Berufung lässt sich im Riss nicht wechseln, und die Prüfung ist für schwache Wale freundlicher abgestimmt',
+    ],
+  },
+  {
     version: '0.68.0', date: '2026-12-18',
     items: [
       '🌊 In Vorbereitung: Tauchgänge in einen Riss (nur für Testkonten sichtbar). Die Kampf-Engine, der Server und die Oberfläche der ersten Prüfung sind fertig und werden getestet',

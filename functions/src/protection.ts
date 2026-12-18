@@ -32,8 +32,9 @@ export const startCloak = onCall(async (req) => {
   if (own.data().count > 0) throw new HttpsError('failed-precondition', 'Hole erst alle Flotten heim.')
   await db.runTransaction(async (tx) => {
     const now = Date.now()
-    const { state } = await loadPlayer(tx, uid, now, req)
+    const { doc, state } = await loadPlayer(tx, uid, now, req)
     if (state.cloakedSince) throw new HttpsError('failed-precondition', 'Der Tarnnebel ist bereits aktiv.')
+    { const dv = (doc as { dive?: { over: unknown; until: number } }).dive; if (dv && dv.over == null && dv.until > now) throw new HttpsError('failed-precondition', 'Dein Wal ist im Riss. Der Tarnnebel geht erst danach.') }
     state.cloakedSince = now
     tx.update(playerRef(uid), stateFields(state))
     tx.update(colossusRef(uid), { cloakedSince: now, shieldUntil: 0 })
