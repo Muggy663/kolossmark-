@@ -5,8 +5,9 @@ import { HOUR } from './world'
 export type BerufungKey = 'bollwerk' | 'quellwal' | 'klingenwal' | 'seher'
 export const BERUFUNG_KEYS: BerufungKey[] = ['bollwerk', 'quellwal', 'klingenwal', 'seher']
 export const BERUFUNG_MIN_HERZ = 4
-/** Danach ist ein Wechsel wieder kostenlos möglich. */
+/** Danach ist ein Wechsel wieder kostenlos möglich. Früher kostet er Chronit. */
 export const BERUFUNG_WECHSEL_MS = 7 * 24 * HOUR
+export const BERUFUNG_WECHSEL_CHRONIT = 30
 
 export interface BerufungDef {
   key: BerufungKey
@@ -38,9 +39,14 @@ export const berufungSonar = (b: unknown) => b === 'seher' ? 1.15 : 1
 export function berufungBlock(herz: number, current: unknown, changedAt: number | undefined, now: number, want: BerufungKey): string | null {
   if (herz < BERUFUNG_MIN_HERZ) return `Berufungen gibt es ab Kolossherz ${BERUFUNG_MIN_HERZ}.`
   if (current === want) return 'Diese Berufung hast du schon.'
-  if (current && changedAt && now - changedAt < BERUFUNG_WECHSEL_MS) {
-    const h = Math.ceil((BERUFUNG_WECHSEL_MS - (now - changedAt)) / HOUR)
-    return `Ein Wechsel ist erst in ${h >= 48 ? Math.ceil(h / 24) + ' Tagen' : h + ' Stunden'} wieder möglich.`
-  }
   return null
+}
+/** Chronit-Kosten eines Wechsels: 0 bei der ersten Wahl und nach einer Woche, sonst ein fester Preis. */
+export function berufungWechselKosten(current: unknown, changedAt: number | undefined, now: number): number {
+  return current && changedAt && now - changedAt < BERUFUNG_WECHSEL_MS ? BERUFUNG_WECHSEL_CHRONIT : 0
+}
+/** Wie lange der Wechsel noch kostet, als Text (z. B. "3 Tagen"). */
+export function berufungWartezeit(changedAt: number, now: number): string {
+  const h = Math.max(1, Math.ceil((BERUFUNG_WECHSEL_MS - (now - changedAt)) / HOUR))
+  return h >= 48 ? Math.ceil(h / 24) + ' Tagen' : h + ' Stunden'
 }

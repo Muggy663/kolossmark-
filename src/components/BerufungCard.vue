@@ -1,12 +1,14 @@
 <script setup lang="ts">
-// Berufung des Wals: vier Rollen mit kleinen Vorteilen. Die erste Wahl ist frei, ein Wechsel erst nach einer Woche.
+// Berufung des Wals: vier Rollen mit kleinen Vorteilen. Erste Wahl frei, Wechsel nach einer Woche frei, früher gegen Chronit.
 import { computed, ref } from 'vue'
 import { Shield, HeartPulse, Swords, Eye } from 'lucide-vue-next'
-import { BERUFUNGEN, BERUFUNG_KEYS, BERUFUNG_MIN_HERZ, berufungBlock, type BerufungKey } from '../shared/berufung'
+import { BERUFUNGEN, BERUFUNG_KEYS, BERUFUNG_MIN_HERZ, berufungBlock, berufungWechselKosten, berufungWartezeit, type BerufungKey } from '../shared/berufung'
 import { api, failMsg } from '../firebase'
 import { toast } from '../toast'
 
-const props = defineProps<{ herz: number; current?: BerufungKey | null; changedAt?: number; now: number }>()
+const props = defineProps<{ herz: number; current?: BerufungKey | null; changedAt?: number; now: number; chronit?: number }>()
+const kosten = computed(() => berufungWechselKosten(props.current, props.changedAt, props.now))
+const wartezeit = computed(() => (props.changedAt ? berufungWartezeit(props.changedAt, props.now) : ''))
 const ICONS = { bollwerk: Shield, quellwal: HeartPulse, klingenwal: Swords, seher: Eye }
 const busy = ref(false)
 const error = ref('')
@@ -33,15 +35,15 @@ async function pick(k: BerufungKey) {
     </header>
     <p v-if="!unlocked" class="hint">Mit der Berufung bekommt dein Wal eine Rolle (Wächter, Heiler, Schaden oder Seher) und kleine Vorteile. Später braucht man sie für Gruppeninhalte.</p>
     <p v-else-if="cur" class="hint">{{ cur.plus }}</p>
-    <p v-else class="hint">Wähle die Rolle deines Wals. Die erste Wahl ist frei, ein späterer Wechsel erst nach einer Woche.</p>
+    <p v-else class="hint">Wähle die Rolle deines Wals. Die erste Wahl ist frei. Ein späterer Wechsel ist nach einer Woche kostenlos, früher gegen Chronit.</p>
     <div v-if="open && unlocked" class="grid">
-      <button v-for="k in BERUFUNG_KEYS" :key="k" type="button" :class="['opt', k, { on: current === k }]" :disabled="busy || !!berufungBlock(herz, current, changedAt, now, k)" @click="pick(k)">
+      <button v-for="k in BERUFUNG_KEYS" :key="k" type="button" :class="['opt', k, { on: current === k }]" :disabled="busy || !!berufungBlock(herz, current, changedAt, now, k) || (kosten > 0 && (chronit ?? 0) < kosten)" @click="pick(k)">
         <span class="ic"><component :is="ICONS[k]" :size="20" /></span>
         <b>{{ BERUFUNGEN[k].name }}</b><em>{{ BERUFUNGEN[k].role }}</em>
         <small>{{ BERUFUNGEN[k].desc }}</small>
         <small class="plus">{{ BERUFUNGEN[k].plus }}</small>
       </button>
-      <p v-if="current && berufungBlock(herz, current, changedAt, now, BERUFUNG_KEYS.find((x) => x !== current)!)" class="hint wait">{{ berufungBlock(herz, current, changedAt, now, BERUFUNG_KEYS.find((x) => x !== current)!) }}</p>
+      <p v-if="kosten > 0" class="hint wait">Ein Wechsel kostet jetzt {{ kosten }} Chronit (du hast {{ Math.floor(chronit ?? 0) }}). In {{ wartezeit }} ist er kostenlos.</p>
     </div>
     <p v-if="error" class="err">{{ error }}</p>
   </div>

@@ -52,6 +52,13 @@ export interface ChangelogEntry { version: string; date: string; items: string[]
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.67.0', date: '2026-12-18',
+    items: [
+      '🏆 Die Ranglisten sind neu gestaltet: Die ersten Drei stehen auf einem Treppchen, danach folgt eine übersichtliche Liste mit Bau-, Gen-, Armee- und Raubzug-Werten. Dein eigener Platz ist hervorgehoben und steht oben als Hinweis',
+      '🧬 Die Berufung lässt sich jetzt jederzeit wechseln: nach 7 Tagen kostenlos, früher gegen 30 Chronit',
+    ],
+  },
+  {
     version: '0.66.0', date: '2026-12-17',
     items: [
       '🧬 Berufungen: Ab Kolossherz 4 wählst du, wofür dein Wal steht. Bollwerk (stärkere Verteidigung), Quellwal (bessere Heilung), Klingenwal (mehr Angriff) oder Seher (größere Sonar-Reichweite). Die erste Wahl ist frei, ein Wechsel geht nach 7 Tagen',

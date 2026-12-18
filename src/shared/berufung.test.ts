@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { berufungBlock, berufungHull, berufungAttack, berufungHealLevels, berufungSonar, isBerufung, BERUFUNG_WECHSEL_MS } from './berufung'
+import { berufungBlock, berufungHull, berufungAttack, berufungHealLevels, berufungSonar, isBerufung, berufungWechselKosten, BERUFUNG_WECHSEL_MS, BERUFUNG_WECHSEL_CHRONIT } from './berufung'
 
 describe('Berufungen', () => {
   const now = 10 * BERUFUNG_WECHSEL_MS
@@ -7,9 +7,11 @@ describe('Berufungen', () => {
     expect(berufungBlock(3, null, undefined, now, 'seher')).toMatch(/ab Kolossherz 4/)
     expect(berufungBlock(4, null, undefined, now, 'seher')).toBeNull()
   })
-  it('die erste Wahl ist frei, der Wechsel erst nach einer Woche', () => {
-    expect(berufungBlock(6, 'seher', now - 1000, now, 'bollwerk')).toMatch(/Wechsel/)
-    expect(berufungBlock(6, 'seher', now - BERUFUNG_WECHSEL_MS - 1, now, 'bollwerk')).toBeNull()
+  it('die erste Wahl ist frei, der Wechsel nach einer Woche kostenlos, früher kostet Chronit', () => {
+    expect(berufungWechselKosten(null, undefined, now)).toBe(0)
+    expect(berufungWechselKosten('seher', now - 1000, now)).toBe(BERUFUNG_WECHSEL_CHRONIT)
+    expect(berufungWechselKosten('seher', now - BERUFUNG_WECHSEL_MS - 1, now)).toBe(0)
+    expect(berufungBlock(6, 'seher', now - 1000, now, 'bollwerk')).toBeNull()
     expect(berufungBlock(6, 'seher', now - BERUFUNG_WECHSEL_MS - 1, now, 'seher')).toMatch(/schon/)
   })
   it('wirkt klein und nur bei der passenden Berufung', () => {

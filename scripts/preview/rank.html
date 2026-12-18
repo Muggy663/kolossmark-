@@ -1,0 +1,14 @@
+﻿<!doctype html>
+<html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Rangliste (Vorschau)</title></head>
+<body style="margin:0;background:#04050c"><div id="app"></div>
+<script type="module">
+import { createApp, h } from 'vue'
+import '/src/style.css'
+import RankingModal from '/src/components/RankingModal.vue'
+const names = ['Stephan', 'Kapitän Nemo', 'Luna', 'Astro-Alf', 'Meeresbrise', 'XyloPhonia', 'DerLangeNameMitVielen', 'Ona', 'Pip', 'Zorro']
+const players = names.map((n, i) => ({ uid: 'u' + i, name: n, colossus: ['Gigantor', 'Leviathan', 'Aurelia', 'Boreas'][i % 4], herdTag: i % 3 ? 'WAL' : null, score: 98000 - i * 9100, build: 52000 - i * 4000, genes: 31000 - i * 2500, army: 15000 - i * 1000, raids: 120 - i * 9, tower: i < 6 ? 40 - i * 5 : 0 }))
+const herds = [{ id: 'h1', name: 'Wale der Weite', tag: 'WAL', members: 12, score: 400000, bossKills: 3 }, { id: 'h2', name: 'Sternenfresser', tag: 'STE', members: 7, score: 220000, bossKills: 1 }]
+const demo = { updatedAt: Date.now(), players, herds }
+const q = new URLSearchParams(location.search)
+createApp({ render: () => h(RankingModal, { myId: 'u3', myHerdId: 'h1', demo, key: 1 }) }).mount('#app')
+</script></body></html>

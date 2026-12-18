@@ -48,7 +48,7 @@ const progress = computed(() => {
 
 <template>
   <div class="genome">
-    <BerufungCard :herz="live.buildings.nervenzentrum" :current="berufung" :changed-at="berufungAt" :now="now" />
+    <BerufungCard :herz="live.buildings.nervenzentrum" :current="berufung" :changed-at="berufungAt" :now="now" :chronit="live.chronit" />
     <p v-if="lab === 0" class="note">
       🧬 Baue ein <strong>Genlabor</strong> (Tab „Bauen“), um das Genom deines Kolosses zu entschlüsseln.
       Gene verändern den Koloss selbst – dauerhaft.

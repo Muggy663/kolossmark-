@@ -1,25 +1,25 @@
-<script setup lang="ts">
+﻿<script setup lang="ts">
 import { onBeforeUnmount, ref } from 'vue'
 import { doc, onSnapshot } from 'firebase/firestore'
-import { Trophy, X } from 'lucide-vue-next'
+import { Trophy, X, Hammer, Dna, Rocket, Skull } from 'lucide-vue-next'
 import { db } from '../firebase'
 import { WORLD_ID } from '../shared/world'
 import type { Rankings } from '../shared/ranking'
 import { fmt } from '../format'
 
-const props = defineProps<{ myId: string; myHerdId: string | null }>()
+const props = defineProps<{ myId: string; myHerdId: string | null; demo?: Rankings }>()
 const emit = defineEmits<{ close: [] }>()
 
 const tab = ref<'players' | 'herds' | 'tower' | 'fame'>('players')
 // Ruhmeshalle: Erstleistungen
 const fame = ref<{ text: string; at: number }[]>([])
-const unsubFame = onSnapshot(doc(db, 'world', WORLD_ID, 'meta', 'fame'), (s) => { fame.value = Object.values((s.data()?.firsts ?? {}) as Record<string, { text: string; at: number }>).sort((a, b) => a.at - b.at) })
+const unsubFame = props.demo ? () => {} : onSnapshot(doc(db, 'world', WORLD_ID, 'meta', 'fame'), (s) => { fame.value = Object.values((s.data()?.firsts ?? {}) as Record<string, { text: string; at: number }>).sort((a, b) => a.at - b.at) })
 onBeforeUnmount(() => unsubFame())
 const day = (t: number) => new Date(t).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric' })
 /** Rekorde aus der Rangliste. */
 const best = (key: 'raids' | 'army' | 'genes' | 'build') => data.value?.players.slice().sort((a, b) => b[key] - a[key])[0] ?? null
-const data = ref<Rankings | null>(null)
-const unsub = onSnapshot(doc(db, 'world', WORLD_ID, 'meta', 'rankings'), (s) => { data.value = s.exists() ? (s.data() as Rankings) : null })
+const data = ref<Rankings | null>(props.demo ?? null)
+const unsub = props.demo ? () => {} : onSnapshot(doc(db, 'world', WORLD_ID, 'meta', 'rankings'), (s) => { data.value = s.exists() ? (s.data() as Rankings) : null })
 onBeforeUnmount(() => unsub())
 
 const time = (t: number) => new Date(t).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })
@@ -33,7 +33,7 @@ const myRank = () => (data.value?.players.findIndex((p) => p.uid === props.myId)
       <button class="x" title="Schließen" @click="emit('close')"><X :size="18" /></button>
       <h2><Trophy :size="19" /> Ranglisten · Seraph-7</h2>
       <nav class="tabs">
-        <button :class="{ on: tab === 'players' }" @click="tab = 'players'">Kommandanten</button>
+        <button :class="{ on: tab === 'players' }" @click="tab = 'players'">Spieler</button>
         <button :class="{ on: tab === 'herds' }" @click="tab = 'herds'">Herden</button>
         <button :class="{ on: tab === 'tower' }" data-tab="tower" @click="tab = 'tower'">Leerenturm</button>
         <button :class="{ on: tab === 'fame' }" @click="tab = 'fame'">Ruhmeshalle</button>
@@ -52,18 +52,34 @@ const myRank = () => (data.value?.players.findIndex((p) => p.uid === props.myId)
       </section>
       <p v-else-if="!data" class="empty">Die erste Wertung wird gerade berechnet (alle 15 Minuten).</p>
       <template v-else>
-        <p class="meta">Stand {{ time(data.updatedAt) }} · Punkte = investierte Rohstoffe in Tausend<template v-if="tab === 'players' && myRank()"> · Dein Platz: <strong>{{ myRank() }}</strong></template></p>
-        <table v-if="tab === 'players'">
-          <thead><tr><th class="no">#</th><th>Kommandant</th><th class="num hm">Bau</th><th class="num hm">Gene</th><th class="num hm">Armee</th><th class="num">Raubzüge</th><th class="num">Punkte</th></tr></thead>
-          <tbody>
-            <tr v-for="(p, i) in data.players" :key="p.uid" :class="{ me: p.uid === myId, top: i < 3 }">
-              <td class="no"><span :class="['medal', i < 3 ? 'm' + (i + 1) : '']">{{ i + 1 }}</span></td>
-              <td class="who"><span v-if="p.herdTag" class="tag">[{{ p.herdTag }}]</span> {{ p.name }}<small>{{ p.colossus }}</small><small class="mob">Bau {{ fmt(p.build) }} · Gene {{ fmt(p.genes) }} · Armee {{ fmt(p.army) }}</small></td>
-              <td class="num hm">{{ fmt(p.build) }}</td><td class="num hm">{{ fmt(p.genes) }}</td><td class="num hm">{{ fmt(p.army) }}</td><td class="num">{{ p.raids }}</td>
-              <td class="num sc">{{ fmt(p.score) }}</td>
-            </tr>
-          </tbody>
-        </table>
+        <div class="strip">
+          <span v-if="tab === 'players' && myRank()" class="mine">Dein Platz <b>{{ myRank() }}</b> von {{ data.players.length }}</span>
+          <span class="stand">Stand {{ time(data.updatedAt) }} · Punkte = investierte Rohstoffe in Tausend</span>
+        </div>
+        <template v-if="tab === 'players'">
+          <div v-if="data.players.length >= 3" class="podium">
+            <div v-for="i in [1, 0, 2]" :key="i" :class="['pod', 'p' + (i + 1), { me: data.players[i].uid === myId }]">
+              <span :class="['medal', 'm' + (i + 1)]">{{ i + 1 }}</span>
+              <b class="pn">{{ data.players[i].name }}</b>
+              <small v-if="data.players[i].herdTag" class="tag">[{{ data.players[i].herdTag }}]</small>
+              <small>{{ data.players[i].colossus }}</small>
+              <strong class="sc">{{ fmt(data.players[i].score) }}</strong>
+            </div>
+          </div>
+          <ol class="plist">
+            <li v-for="(p, i) in data.players" v-show="data.players.length < 3 || i >= 3" :key="p.uid" :class="{ me: p.uid === myId }">
+              <span :class="['medal', i < 3 ? 'm' + (i + 1) : '']">{{ i + 1 }}</span>
+              <span class="who"><span v-if="p.herdTag" class="tag">[{{ p.herdTag }}]</span> {{ p.name }}<small>{{ p.colossus }}</small></span>
+              <strong class="sc">{{ fmt(p.score) }}</strong>
+              <span class="chips">
+                <span title="Bauwert"><Hammer :size="12" />{{ fmt(p.build) }}</span>
+                <span title="Genwert"><Dna :size="12" />{{ fmt(p.genes) }}</span>
+                <span title="Armeewert"><Rocket :size="12" />{{ fmt(p.army) }}</span>
+                <span title="Raubzüge"><Skull :size="12" />{{ p.raids }}</span>
+              </span>
+            </li>
+          </ol>
+        </template>
         <p v-if="tab === 'tower' && !towerList().length" class="empty">Noch hat niemand den Leerenturm bestiegen.</p>
         <table v-else-if="tab === 'tower'">
           <thead><tr><th class="no">#</th><th>Kommandant</th><th class="num">Höchste Etage</th></tr></thead>
@@ -122,10 +138,33 @@ tr.me td { background: rgba(125,255,176,0.12); }
 .firsts li { padding: 7px 10px; border-radius: 12px; background: rgba(255,215,106,0.06); border: 1px solid rgba(255,215,106,0.18); }
 .firsts span { color: var(--muted); font-size: 11px; margin-right: 6px; }
 .sc { font-weight: 700; color: var(--gold); }
+.strip { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 2px 0 10px; }
+.stand { color: var(--muted); font-size: 11.5px; }
+.mine { padding: 3px 10px; border-radius: 999px; background: rgba(125,255,176,0.12); border: 1px solid rgba(125,255,176,0.35); color: var(--mint); font-size: 12px; white-space: nowrap; }
+.mine b { font-family: var(--display); }
+.podium { display: grid; grid-template-columns: 1fr 1.15fr 1fr; align-items: end; gap: 8px; margin-bottom: 10px; }
+.pod { display: grid; justify-items: center; gap: 3px; min-width: 0; padding: 12px 6px 10px; border-radius: 16px; text-align: center; background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.1); }
+.pod.p1 { padding-top: 18px; padding-bottom: 14px; background: linear-gradient(180deg, rgba(255,215,106,0.18), rgba(255,215,106,0.04)); border-color: rgba(255,215,106,0.5); box-shadow: 0 0 22px rgba(255,200,80,0.18); }
+.pod.p2 { background: linear-gradient(180deg, rgba(190,205,240,0.12), rgba(190,205,240,0.03)); }
+.pod.p3 { background: linear-gradient(180deg, rgba(220,140,80,0.14), rgba(220,140,80,0.03)); }
+.pod.me { outline: 2px solid rgba(125,255,176,0.6); }
+.pod .medal { width: 30px; height: 30px; font-size: 14px; }
+.pod .pn { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
+.pod small { color: var(--muted); font-size: 11px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pod .sc { font-size: 15px; font-family: var(--display); }
+.plist { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.plist li { display: grid; grid-template-columns: 30px minmax(0, 1fr) auto; column-gap: 10px; row-gap: 4px; align-items: center; padding: 8px 10px; border-radius: 12px; background: rgba(255,255,255,0.03); border: 1px solid rgba(120,160,255,0.1); }
+.plist li.me { background: rgba(125,255,176,0.1); border-color: rgba(125,255,176,0.4); }
+.plist .who { font-weight: 600; }
+.plist .who small { display: block; font-weight: 400; color: var(--muted); font-size: 11px; }
+.plist .sc { font-family: var(--display); font-size: 14px; }
+.chips { grid-column: 2 / -1; display: flex; flex-wrap: wrap; gap: 4px 12px; color: var(--muted); font-size: 11.5px; font-variant-numeric: tabular-nums; }
+.chips span { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+.chips svg { color: #9fb4ff; flex: none; }
 @media (max-width: 600px) {
   .modal { padding: 14px 12px; }
-  th.hm, td.hm { display: none; }
-  td small.mob { display: block; }
+  .tabs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; }
+  .tabs button { min-width: 0; padding: 7px 0; font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   th, td { padding: 6px 4px; }
   .recs li { grid-template-columns: 1fr auto; } .recs li span { grid-column: 1 / -1; }
 }
