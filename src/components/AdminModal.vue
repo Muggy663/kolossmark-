@@ -1,4 +1,4 @@
-<script setup lang="ts">
+﻿<script setup lang="ts">
 import { onBeforeUnmount, reactive, ref } from 'vue'
 import { collection, limit, onSnapshot, orderBy, query } from 'firebase/firestore'
 import { api, db, errMsg, type AdminHerdChat } from '../firebase'
@@ -39,6 +39,7 @@ const topCalls = (c: Record<string, number>) => Object.entries(c).sort((a, b) =>
 const limitInput = ref(300000)
 const grant = reactive({ name: '', erz: 0, kristall: 0, plasma: 0, chronit: 0, reason: '' })
 const tickerText = ref('')
+const testerMail = ref('')
 const date = (t: number) => new Date(t).toLocaleString('de-DE', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
 </script>
 
@@ -124,6 +125,12 @@ const date = (t: number) => new Date(t).toLocaleString('de-DE', { day: '2-digit'
           <button @click="run(() => api.adminGrant({ ...grant }), 'Geschenk verschickt.')">Schenken</button>
         </div>
 
+        <h3>🌊 Testkonto für Tauchgänge</h3>
+        <div class="row">
+          <input v-model.trim="testerMail" type="email" placeholder="E-Mail-Adresse des Spielers" />
+          <button @click="run(() => api.adminSetTester({ email: testerMail, on: true }), 'Tauchgänge freigeschaltet.')">Freischalten</button>
+          <button @click="run(() => api.adminSetTester({ email: testerMail, on: false }), 'Tauchgänge wieder gesperrt.')">Sperren</button>
+        </div>
         <h3>📣 Meldung im Ticker</h3>
         <div class="row">
           <input v-model="tickerText" maxlength="160" placeholder="z. B. Heute Abend Wartung ab 22 Uhr" />
