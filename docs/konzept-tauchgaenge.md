@@ -54,11 +54,16 @@ Bezeichnungen in der Oberfläche: **Tauchgang** (die Aktivität), **Riss** (der 
 | 3 | Gruppen mit echten Spielern, Sammelzeit, Brutkammer, Walzeichen, Gruppensuche | 12 bis 16 Stunden |
 | 4 | Sets, Zusatzregeln, Raid mit Umlaufbahn, weitere Tauchgänge | 10 bis 14 Stunden |
 
-### F3.6 Offene Fragen für den Abend
-1. Soll die Mission „Ein Riss im All“ den Tauchgang verpflichtend einführen oder nur anbieten? (Vorschlag: anbieten, mit Belohnung.)
-2. Der Titel „Tiefenläufer“ und die Namen der Akte: passen sie, oder lieber etwas anderes?
-3. Soll der Autopilot in der Prüfung erlaubt sein (Vorschlag: ja, ohne Abzug)?
-4. Soll der Prototyp erst nach dem Spieltest für alle sichtbar werden (Vorschlag: ja, nur mit Schalter für Testkonten)?
+### F3.6 Entschieden (18.12.2026, Stephan überlässt es mir)
+1. Die Mission „Ein Riss im All“ **bietet** den Tauchgang an und belohnt ihn, sie erzwingt ihn nicht.
+2. Titel „Tiefenläufer“ und die Aktnamen (Wächter der Brut, Der Panzerschwarm, Die Brutwächterin) bleiben.
+3. Der **Autopilot** ist in der Prüfung erlaubt, ohne Abzug. Er schafft die Prüfung bei passender Flottenstärke knapp, ein schwacher Wal braucht gute Kartenwahl.
+4. Der Prototyp ist zuerst nur für Testkonten sichtbar (Schalter im Spielstand), bis ihr beide ihn gespielt habt.
+5. Schwierigkeit: Die Flottenstärke verschiebt die Werte nur um etwa +40 % oder −15 % (Wurzel des Verhältnisses zu einer Referenzflotte je Kolossherz). Planloses Spielen verliert bei normaler Stärke, der Autopilot gewinnt, gutes Spiel gewinnt mit Reserve.
+
+### F3.7 Stand der Umsetzung
+- **Engine fertig und getestet:** `src/shared/dungeon.ts` mit 10 Tests (deterministisch, Rollen, Karten, Fähigkeiten einmal je Tauchgang, Panzerphase und Sonar-Puls, Erholung zwischen Akten). Noch nicht im Spiel verdrahtet.
+- **Offen:** Server (`startDive`, `submitOrders`, Eintauchen, Beute, Tageslimit), Menü „Tauchgänge“ und Mission, Protokoll-Ansicht, 3D-Höhepunkt, e2e- und UI-Tests.
 
 ---
 **Hinweis:** Die folgenden Abschnitte sind Fassung 2. Wo sie Fassung 3 widersprechen (Sammelflug in 4.3, Prüfung ab Herz 3, Tempo 15 Minuten, Verluste in 6.5, Walzeichen im Prototyp), gilt Fassung 3.
