@@ -1,0 +1,25 @@
+﻿<!doctype html>
+<html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Tauchgang (Vorschau)</title></head>
+<body style="margin:0;background:#04050c"><div id="app"></div>
+<script type="module">
+import { createApp, h } from 'vue'
+import '/src/style.css'
+import DiveModal from '/src/components/DiveModal.vue'
+import { PRUEFUNG, buildPruefungParty, playAct, recover, autopilot } from '/src/shared/dungeon'
+const q = new URLSearchParams(location.search).get('s') || 'lobby'
+const ships = { jaeger: 400, lanze: 40 }
+const live = { buildings: { nervenzentrum: 5 }, ships }
+let slots = buildPruefungParty({ uid: 'me', name: 'Stephan', berufung: 'bollwerk', ships, herz: 5 })
+const acts = [], used = []
+const upto = q === 'run' ? 1 : q === 'won' ? 3 : 0
+let act = 0
+for (let i = 0; i < upto; i++) {
+  const o = Object.fromEntries(slots.map((s) => [s.id, autopilot(s.role, PRUEFUNG.acts[i], i)]))
+  const r = playAct(slots, PRUEFUNG.acts[i], o, used); used.push(...r.used)
+  acts.push({ ...r, orders: o.me, actName: PRUEFUNG.acts[i].name })
+  slots = i === 2 ? r.slots : recover(r.slots); act = i + 1
+}
+const now = Date.now()
+const dive = q === 'lobby' ? null : { id: 'pruefung', act, slots, used, acts, startedAt: now - 120000, until: now + 3000000, over: q === 'won' ? 'won' : null, reward: q === 'won' ? { chronit: 15, marken: 10, titel: 'Tiefenläufer', first: true } : null }
+createApp({ render: () => h(DiveModal, { live, dive, berufung: 'bollwerk', diveDay: { day: 'x', n: 1 }, marken: 10, now, myId: 'me', myName: 'Stephan', today: 'x' }) }).mount('#app')
+</script></body></html>

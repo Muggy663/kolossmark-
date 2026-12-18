@@ -13,6 +13,8 @@ describe('Schutz', () => {
     expect(isShielded({ shieldUntil: T - 1 }, T)).toBe(false)
     expect(isCloaked({ cloakedSince: T })).toBe(true)
     expect(isCloaked({ cloakedSince: null })).toBe(false)
+    expect(isCloaked({ cloakedSince: null, divingUntil: T + 1000 }, T)).toBe(true)
+    expect(isCloaked({ cloakedSince: null, divingUntil: T - 1 }, T)).toBe(false)
     expect(SHIELDS.map((s) => s.hours)).toEqual([8, 24, 72])
   })
   it('Tarnnebel drosselt die Produktion', () => {

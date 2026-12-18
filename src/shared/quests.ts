@@ -17,6 +17,8 @@ export interface PlayerStats {
   rebirths?: number
   /** Höchste Etage im Leerenturm. */
   towerFloor?: number
+  /** Gewonnene Tauchgänge. */
+  divesWon?: number
 }
 export const emptyStats = (): PlayerStats => ({
   raidsWon: 0, pvpWon: 0, bossHits: 0, battles: 0, scouts: 0, expeditions: 0, trades: 0, piratesRepelled: 0, donated: 0, defends: 0, swarmWins: 0,

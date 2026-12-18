@@ -13,7 +13,7 @@ import { celebrate } from './celebrate'
 import type { BerufungKey } from './shared/berufung'
 import { kolossTier } from './shared/economy'
 import { toast } from './toast'
-import { FileText, Download, LayoutGrid, GraduationCap, Award, Orbit, Building2, Siren, MessageSquareHeart, Trophy, Volume2, VolumeX, Music, ShieldCheck, MailCheck, CircleHelp, LogOut, Bell, BellOff, Menu, Sparkles, Castle, House, Sun, ClipboardList } from 'lucide-vue-next'
+import { FileText, Download, LayoutGrid, GraduationCap, Award, Orbit, Building2, Siren, MessageSquareHeart, Trophy, Volume2, VolumeX, Music, ShieldCheck, MailCheck, CircleHelp, LogOut, Bell, BellOff, Menu, Sparkles, Castle, Waves, House, Sun, ClipboardList } from 'lucide-vue-next'
 import { notifyOn, enableNotifications, disableNotifications, registerSW, scheduleUpcoming, localNotify, type Upcoming } from './notify'
 import { BUILDINGS } from './shared/economy'
 import { GENES } from './shared/genome'
@@ -61,6 +61,8 @@ import { dayOf } from './shared/daily'
 import BattleReplay from './components/BattleReplay.vue'
 import ResourceHud from './components/ResourceHud.vue'
 import TowerModal from './components/TowerModal.vue'
+import DiveModal from './components/DiveModal.vue'
+import type { DiveState } from './shared/dungeon'
 import CityView from './components/CityView.vue'
 import GalaxyView from './components/GalaxyView.vue'
 import { mainView, type MainView } from './view'
@@ -149,6 +151,7 @@ const community = ref(false)
 const ranking = ref(false)
 const titlesOpen = ref(false)
 const towerOpen = ref(false)
+const diveOpen = ref(false)
 const baseRef = ref<{ openFor: (b: BuildingKey | null, tab: string) => void } | null>(null)
 function setView(v: MainView) { mainView.value = v; mapRef.value?.clearSelection() }
 /** Aus der Stadt: Basisfenster mit passender Karte oder passendem Tab öffnen. */
@@ -168,6 +171,11 @@ function goQuest(nav: QuestNav) {
 // Kommandanten: Stand aus dem Spielerdokument, unterwegs = in einer eigenen Flotte
 watch(() => (player.value as { heroes?: Heroes } | null)?.heroes, (h) => { myHeroes.value = h ?? {} }, { immediate: true, deep: true })
 watch(ownFleets, (l) => { busyHeroes.value = l.map((f) => f.hero).filter(Boolean) as HeroKey[] }, { immediate: true })
+type DiveDocView = { dive?: DiveState | null; diveDay?: { day: string; n: number } | null; marken?: number; tester?: boolean }
+const diveDoc = computed(() => (player.value ?? {}) as DiveDocView)
+const todayKey = computed(() => new Date(now.value + 3_600_000).toISOString().slice(0, 10))
+/** Tauchgänge sind noch im Test: nur für Admins und Testkonten, ab Kolossherz 4. */
+const diveShown = computed(() => (isAdmin.value || diveDoc.value.tester === true) && (live.value?.buildings.nervenzentrum ?? 0) >= 4)
 const towerShown = computed(() => isExpert(live.value) || (tutDone.value && (live.value?.buildings.werft ?? 0) >= 1))
 async function doInstall() {
   if (isIos) { toast('📲 Auf dem iPhone installieren', 'Unten auf „Teilen“ tippen, dann „Zum Home-Bildschirm“. Danach startet Kolossmark wie eine App.', 'info', 9000); return }
@@ -454,7 +462,8 @@ onBeforeUnmount(() => { stopAuth(); stopListeners(); unsubHerd(); unsubRaids(); 
       <button :class="['tb', 'basebtn', { on: showBase }]" title="Basis" @click="showBase = !showBase"><Building2 :size="16" /><span class="lbl">Basis</span></button>
       <button v-if="tutDone || isExpert(live)" class="tb game" :title="`Minispiel des Tages: ${todayGame.name} (noch ${gamesLeft} Runden heute)`" @click="miniOpen = true"><Sparkles :size="16" /><span class="lbl wide">{{ todayGame.name }}</span><span v-if="gamesLeft > 0" class="gbadge">{{ gamesLeft }}</span></button>
       <button v-if="isExpert(live) || (tutDone && (live?.buildings.nervenzentrum ?? 1) >= 3)" class="tb gate" title="Sprungtor nach Vorrh-12" @click="vorrhOpen = true"><Orbit :size="16" /><span class="lbl wide">Vorrh-12</span></button>
-      <button v-if="towerShown" class="tb towerbtn" title="Leerenturm: Etage für Etage gegen Echo-Flotten" @click="towerOpen = true"><Castle :size="16" /><span class="lbl wide">Leerenturm</span><span v-if="soldReady(player.tower, now)" class="gbadge">!</span></button>
+      <button v-if="diveShown" class="tb divebtn" title="Tauchgänge: Mit deinem Wal in den Riss" @click="diveOpen = true"><Waves :size="16" /><span class="lbl wide">Tauchgänge</span></button>
+          <button v-if="towerShown" class="tb towerbtn" title="Leerenturm: Etage für Etage gegen Echo-Flotten" @click="towerOpen = true"><Castle :size="16" /><span class="lbl wide">Leerenturm</span><span v-if="soldReady(player.tower, now)" class="gbadge">!</span></button>
       <button v-if="!mState.tut" :class="['tb', 'missionbtn', { on: missionsOpen, ready: mState.ready > 0 }]" title="Missionen" @click="missionsOpen = !missionsOpen"><ClipboardList :size="16" /><span class="lbl wide">Missionen</span><span v-if="mState.ready" class="gbadge">{{ mState.ready }}</span></button>
       <span v-if="nextIncoming" class="alarm" @click="showBase = true"><Siren :size="14" /> {{ fmtDur(nextIncoming.arriveAt - now) }}</span>
       <span v-if="syncError" class="err small">{{ syncError }}</span>
@@ -466,7 +475,8 @@ onBeforeUnmount(() => { stopAuth(); stopListeners(); unsubHerd(); unsubRaids(); 
         <div class="who"><span class="avatar">{{ player.name.slice(0, 1).toUpperCase() }}</span><span class="wn"><b>{{ player.name }}</b><small>{{ myColossus?.name }}</small></span><span class="badge" title="Alpha-Version" @click="community = true">α {{ APP_VERSION }}</span></div>
         <button class="tb monly" @click="community = true"><MessageSquareHeart :size="16" /><span class="mlbl">Feedback &amp; Ideen</span></button>
         <button class="tb monly" @click="ranking = true"><Trophy :size="16" /><span class="mlbl">Ranglisten</span></button>
-        <button v-if="towerShown" class="tb towermenu" @click="towerOpen = true"><Castle :size="16" /><span class="mlbl">Leerenturm</span></button>
+        <button v-if="diveShown" class="tb divemenu" @click="diveOpen = true"><Waves :size="16" /><span class="mlbl">Tauchgänge</span></button>
+          <button v-if="towerShown" class="tb towermenu" @click="towerOpen = true"><Castle :size="16" /><span class="mlbl">Leerenturm</span></button>
         <button class="tb titlesbtn" @click="titlesOpen = true"><Award :size="16" /><span class="mlbl">Ehrentitel</span></button>
         <button class="tb mentorbtn" @click="mentorOpen = true"><GraduationCap :size="16" /><span class="mlbl">Mentoren</span></button>
         <button class="tb" :title="expertFlag ? 'Einsteigeransicht' : 'Alles anzeigen'" @click="setExpert(!expertFlag)"><LayoutGrid :size="16" /><span class="mlbl">{{ expertFlag ? 'Einsteigeransicht' : 'Alles anzeigen' }}</span></button>
@@ -523,6 +533,7 @@ onBeforeUnmount(() => { stopAuth(); stopListeners(); unsubHerd(); unsubRaids(); 
   <BattleReplay v-if="replay" :key="replay.id" :report="replay" :my-name="player?.name" @close="replay = null" />
   <CommunityModal v-if="community && user" :my-id="user.uid" @close="community = false" />
   <MentorModal v-if="mentorOpen && player && live" :my-name="player.name" :herz="live.buildings.nervenzentrum" :now="now" :joined-at="player.joinedAt" :mentor-name="player.mentorName" :mentees="player.mentees" @close="mentorOpen = false" />
+  <DiveModal v-if="diveOpen && diveShown && live && player" :live="live" :dive="diveDoc.dive" :berufung="berufungOf" :dive-day="diveDoc.diveDay" :marken="diveDoc.marken" :now="now" :my-id="user!.uid" :my-name="player.name" :today="todayKey" @close="diveOpen = false" />
   <TowerModal v-if="towerOpen && live && player" v-show="!replay" :live="live" :tower="player.tower" :now="now" :my-name="player.name" :fleets="ownFleets" :my-id="user?.uid" @close="towerOpen = false" @replay="replay = $event" />
   <TitlesModal v-if="titlesOpen && questCtx" :ctx="questCtx" :current="player?.title" @close="titlesOpen = false" />
   <RankingModal v-if="ranking && user" :my-id="user.uid" :my-herd-id="myHerdId" @close="ranking = false" />
@@ -568,6 +579,7 @@ onBeforeUnmount(() => { stopAuth(); stopListeners(); unsubHerd(); unsubRaids(); 
 @media (max-width: 1599px) { .lbl.wide { display: none; } }
 .tb.gate { color: #9fe8ff; border-color: rgba(127,227,255,0.45); white-space: nowrap; }
 .tb.game { color: #bdf4ff; border-color: rgba(127,227,255,0.5); position: relative; }
+.tb.divebtn { color: #9fe6ff; border-color: rgba(90,200,255,0.5); }
 .tb.towerbtn { color: #d2bcff; border-color: rgba(180,140,255,0.5); position: relative; }
 .tb.missionbtn { color: #ffe39a; border-color: rgba(255,215,106,0.5); position: relative; }
 .tb.missionbtn.ready { border-color: rgba(125,255,176,0.8); box-shadow: 0 0 12px rgba(125,255,176,0.35); }
@@ -599,8 +611,8 @@ onBeforeUnmount(() => { stopAuth(); stopListeners(); unsubHerd(); unsubRaids(); 
   .tbmore { right: -2px; width: min(270px, calc(100vw - 16px)); }
 }
 /* Handy: Leerenturm wandert ins Menü, damit „Missionen“ in die Leiste passt */
-@media (max-width: 760px) { .tb.towerbtn { display: none !important; } }
-@media (min-width: 761px) { .tbmore .towermenu { display: none !important; } }
+@media (max-width: 760px) { .tb.towerbtn, .tb.divebtn { display: none !important; } }
+@media (min-width: 761px) { .tbmore .towermenu, .tbmore .divemenu { display: none !important; } }
 @media (max-height: 520px) { .tbmore { max-height: calc(100dvh - 56px); } }
 /* Ansichtswechsel unten: Stadt · System · Galaxie */
 .viewswitch { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); z-index: 3; display: flex; gap: 4px; padding: 4px; border-radius: 18px;

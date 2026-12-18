@@ -442,6 +442,35 @@ async function desktop() {
   const backSys = await page.waitForSelector('.wrap:not(.offmap)', { timeout: 5000 }).then(() => true, () => false)
   if (!backSys) errors.push('[desktop] Galaxie → Seraph-7 öffnet die Karte nicht')
   await ctx2.close().catch(() => {})
+  // Tauchgang: Prüfung im Riss (Testkonto)
+  {
+    const pre = (await adb.doc(`players/${uid}`).get()).data()
+    await adb.doc(`players/${uid}`).update({ tester: true, berufung: 'klingenwal', berufungAt: Date.now(), 'buildings.nervenzentrum': Math.max(5, pre.buildings.nervenzentrum), 'ships.jaeger': 700, 'ships.lanze': 120, dive: null, diveDay: null, lastUpdate: Date.now() })
+    await page.waitForTimeout(1200)
+    await page.click('.tb.divebtn').catch((e) => errors.push(`[desktop] Tauchgang-Knopf: ${e.message}`))
+    const dvOk = await page.waitForSelector('.modal.dive .start .go', { timeout: 15000 }).then(() => true, () => false)
+    console.log(`[desktop] Tauchgang-Fenster: ${dvOk}`)
+    if (!dvOk) errors.push('[desktop] Tauchgang-Fenster öffnet nicht')
+    else {
+      await shot(page, 'desktop-dive-lobby')
+      await page.click('.modal.dive .start .go')
+      await page.waitForSelector('.modal.dive .brief', { timeout: 30000 }).catch(() => errors.push('[desktop] Tauchgang: kein Briefing'))
+      await shot(page, 'desktop-dive-brief')
+      for (let k = 0; k < 3; k++) {
+        const go = page.locator('.modal.dive .brief .go')
+        if (!(await go.count())) break
+        await go.click().catch(() => {})
+        await page.waitForTimeout(2500)
+      }
+      const vd = await page.waitForSelector('.modal.dive .verdict', { timeout: 20000 }).then(() => true, () => false)
+      console.log(`[desktop] Tauchgang-Ende: ${vd}`)
+      if (!vd) errors.push('[desktop] Tauchgang endet nicht')
+      await shot(page, 'desktop-dive-end')
+    }
+    await page.click('.modal.dive .x').catch(() => {})
+    await adb.doc(`players/${uid}`).update({ tester: false, dive: null, diveDay: null, marken: 0, 'buildings.nervenzentrum': pre.buildings.nervenzentrum, ships: pre.ships, lastUpdate: Date.now() })
+    await adb.doc(`world/seraph7/colossi/${uid}`).update({ divingUntil: 0 }).catch(() => {})
+  }
   await page.close()
 }
 

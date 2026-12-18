@@ -70,6 +70,7 @@ export * from './outposts'
 export * from './dormant'
 export * from './account'
 export * from './berufung'
+export * from './dive'
 export { registerPush } from './push'
 
 /** Herdenangriff: höchstens so viele Flotten, angeschlossene warten so lange auf die Anführer-Flotte. */
@@ -424,6 +425,7 @@ export const launchFleet = onCall(async (req) => {
     }
 
     if (state.cloakedSince) throw new HttpsError('failed-precondition', 'Im Tarnnebel kannst du keine Flotten starten.')
+    { const dv = (doc as { dive?: { over: unknown; until: number } }).dive; if (dv && dv.over == null && dv.until > now) throw new HttpsError('failed-precondition', 'Dein Wal ist im Riss und kann keine Flotten starten.') }
     if (bossDef && mission === 'attack' && bossDef.herdOnly && !doc.herdId) {
       throw new HttpsError('failed-precondition', `${bossDef.colossus.name} können nur Mitglieder einer Herde angreifen.`)
     }

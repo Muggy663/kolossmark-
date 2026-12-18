@@ -52,6 +52,13 @@ export interface ChangelogEntry { version: string; date: string; items: string[]
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.68.0', date: '2026-12-18',
+    items: [
+      '🌊 In Vorbereitung: Tauchgänge in einen Riss (nur für Testkonten sichtbar). Die Kampf-Engine, der Server und die Oberfläche der ersten Prüfung sind fertig und werden getestet',
+      '🧬 Neuer Ehrentitel „Tiefenläufer“ für das Bestehen der Prüfung',
+    ],
+  },
+  {
     version: '0.67.0', date: '2026-12-18',
     items: [
       '🏆 Die Ranglisten sind neu gestaltet: Die ersten Drei stehen auf einem Treppchen, danach folgt eine übersichtliche Liste mit Bau-, Gen-, Armee- und Raubzug-Werten. Dein eigener Platz ist hervorgehoben und steht oben als Hinweis',

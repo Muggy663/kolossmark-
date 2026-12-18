@@ -18,6 +18,9 @@ export const MECH_NAME: Record<Mech, string> = {
   wut: 'Wut: Ab Runde 6 verdoppelt sich der Schaden des Gegners',
 }
 export const MAX_ROUNDS = 8
+/** Schutz vor „Verstecken auf Knopfdruck“: höchstens zwei Tauchgänge am Tag, höchstens eine Stunde je Lauf. */
+export const DIVE_MAX_PER_DAY = 2
+export const DIVE_MAX_MS = 60 * 60 * 1000
 export const WUT_ROUND = 6
 
 export interface CardDef { key: string; name: string; desc: string }
@@ -77,6 +80,19 @@ export interface ActResult {
   /** Welche Fähigkeiten in diesem Akt verbraucht wurden (Rollen). */
   used: Role[]
   bossHpLeft: number
+}
+
+export interface DiveState {
+  id: string
+  /** Index des nächsten Akts. */
+  act: number
+  slots: Slot[]
+  used: Role[]
+  acts: (ActResult & { orders: Orders; actName: string })[]
+  startedAt: number
+  until: number
+  over: 'won' | 'lost' | 'left' | 'timeout' | null
+  reward?: { chronit: number; marken: number; titel: string | null; first: boolean } | null
 }
 
 const H0 = 1000

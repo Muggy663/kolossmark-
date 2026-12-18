@@ -46,6 +46,8 @@ export interface Colossus {
   herz?: number
   shieldUntil?: number
   cloakedSince?: number | null
+  /** Eingetaucht in einen Riss (Tauchgang): bis dahin unsichtbar und nicht angreifbar. */
+  divingUntil?: number | null
   /** Getragener Ehrentitel (kosmetisch). */
   title?: string | null
   /** Gestalt (Koloss-Evolution) und Stufe I–IV. */
