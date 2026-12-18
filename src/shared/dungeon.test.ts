@@ -1,7 +1,7 @@
 ﻿import { describe, it, expect } from 'vitest'
-import { PRUEFUNG, makeSlot, playDive, playAct, recover, autopilot, powerMult, heavyShare, NPC_FOR, ROLES, BERUFUNG_ROLE, CARDS, buildPruefungParty, type Role, type Slot } from './dungeon'
+import { PRUEFUNG, PRUEFUNG_H, PRUEFUNG_M, DIVES, usedBefore, makeSlot, playDive, playAct, recover, autopilot, powerMult, heavyShare, NPC_FOR, ROLES, BERUFUNG_ROLE, CARDS, buildPruefungParty, type Role, type Slot } from './dungeon'
 import type { BerufungKey } from './berufung'
-const party = (b: BerufungKey, pm: number): Slot[] => ROLES.map((r) => r === BERUFUNG_ROLE[b] ? makeSlot('me', 'Ich', r, { pm, berufung: b }) : makeSlot(NPC_FOR[r].id, NPC_FOR[r].name, r, { pm: Math.min(1.2, Math.max(0.85, pm)), npc: true }))
+const party = (b: BerufungKey, pm: number): Slot[] => ROLES.map((r) => r === BERUFUNG_ROLE[b] ? makeSlot('me', 'Ich', r, { pm, berufung: b }) : makeSlot(NPC_FOR[r].id, NPC_FOR[r].name, r, { pm: Math.min(1.6, Math.max(0.85, pm)), npc: true }))
 const dumb = (slots: Slot[]) => [0, 1, 2].map(() => Object.fromEntries(slots.map((s) => [s.id, { card: CARDS[s.role][0].key, ability: false }])))
 describe('Tauchgang-Engine', () => {
   it('ist deterministisch', () => {
@@ -18,6 +18,21 @@ describe('Tauchgang-Engine', () => {
   })
   it('auch ein schwacher Wal schafft die Prüfung mit dem Autopiloten', () => {
     for (const b of ['bollwerk', 'quellwal', 'klingenwal', 'seher'] as const) expect(playDive(PRUEFUNG, party(b, 0.85)).won).toBe(true)
+  })
+  it('die schweren Stufen verlangen eine stärkere Flotte und bauen aufeinander auf', () => {
+    expect(PRUEFUNG_H.needs).toBe('pruefung'); expect(PRUEFUNG_M.needs).toBe('pruefung_h')
+    expect(PRUEFUNG.acts.length).toBeLessThan(PRUEFUNG_H.acts.length); expect(PRUEFUNG_H.acts.length).toBeLessThan(PRUEFUNG_M.acts.length)
+    for (const b of ['bollwerk', 'quellwal', 'klingenwal', 'seher'] as const) {
+      expect(playDive(PRUEFUNG_H, party(b, 1)).won).toBe(false)
+      expect(playDive(PRUEFUNG_H, party(b, 1.5)).won).toBe(true)
+      expect(playDive(PRUEFUNG_M, party(b, 1.2)).won).toBe(false)
+    }
+    expect(Object.keys(DIVES)).toHaveLength(3)
+  })
+  it('bei langen Tauchgängen laden sich die Fähigkeiten wieder auf', () => {
+    expect(usedBefore(PRUEFUNG, 2, ['seher'])).toEqual(['seher'])
+    expect(usedBefore(PRUEFUNG_H, 3, ['seher'])).toEqual([])
+    expect(usedBefore(PRUEFUNG_H, 1, ['seher'])).toEqual(['seher'])
   })
   it('gutes Spiel schlägt planloses Spiel', () => {
     const p = party('seher', 0.9)
@@ -55,7 +70,7 @@ describe('Tauchgang-Engine', () => {
   })
   it('Flottenstärke ist begrenzt', () => {
     expect(powerMult({}, 4)).toBe(0.85)
-    expect(powerMult({ leviathan: 1000 }, 4)).toBe(1.4)
+    expect(powerMult({ leviathan: 1000 }, 4)).toBe(2)
     expect(heavyShare({ jaeger: 10 })).toBe(0)
     expect(heavyShare({ leviathan: 1 })).toBe(1)
   })

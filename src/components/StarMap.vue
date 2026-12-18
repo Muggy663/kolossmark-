@@ -1178,7 +1178,27 @@ function focusMe() {
   cam.x = p.x - sx / cam.zoom
   cam.y = p.y - sy / (cam.zoom * tk())
 }
-defineExpose({ focusMe, clearSelection: () => { selected.value = null; selField.value = null; selOutpost.value = null } })
+/** Missionen: Den nächsten Wal der passenden Stufe heranholen und auswählen, damit Anfänger nicht suchen müssen. */
+function focusWild() {
+  const lvl = Math.min(wildNextLevel(props.wildMax ?? 0), seraphTop)
+  const me = colossusPos(meRef.value, simTime)
+  const list = sys.colossi.filter((c) => wildLevel(c) === lvl)
+  const best = list.map((c) => ({ c, d: Math.hypot(colossusPos(c, simTime).x - me.x, colossusPos(c, simTime).y - me.y) })).sort((a, b) => a.d - b.d)[0]?.c
+  if (!best) return false
+  const p = colossusPos(best, simTime)
+  const el = canvas.value
+  const w = el?.clientWidth ?? 1000, h = el?.clientHeight ?? 800
+  cam.zoom = w < 760 || h < 520 ? 1.0 : 1.2
+  let sx = 0, sy = 0
+  if (h <= 520) sx = w * 0.24
+  else if (w < 760) sy = -h * 0.2
+  else if (props.panelOpen) sx = 160
+  cam.x = p.x - sx / cam.zoom
+  cam.y = p.y - sy / (cam.zoom * tk())
+  selected.value = best
+  return true
+}
+defineExpose({ focusMe, focusWild, clearSelection: () => { selected.value = null; selField.value = null; selOutpost.value = null } })
 watch(selected, (s) => emit('select', s))
 function resetTime() { timeScale.value = 1; previewOffset = 0; simTime = gameNow() }
 // Zurück auf Echtzeit = auch zurück zum Jetzt-Zeitpunkt

@@ -87,6 +87,9 @@ if (signIn.localId) {
   console.log(`Leerenturm antwortet: ${twMsg}`)
   if (tw.status >= 500 || /INTERNAL/.test(twMsg)) errors.push(`Leerenturm-Funktion fehlerhaft: ${twMsg}`)
   console.log(`CLEANUP uid=${signIn.localId} name=${name.toLowerCase()}`)
+  // Erst die Spielstände löschen (sonst bleiben Waisen-Konten in den Ranglisten), dann das Anmeldekonto
+  const wipe = await fetch('https://europe-west3-kolossmark.cloudfunctions.net/deleteMyAccount', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${signIn.idToken}` }, body: JSON.stringify({ data: { confirm: 'LÖSCHEN' } }) }).then(async (r) => ({ status: r.status, body: await r.json().catch(() => null) }))
+  console.log(`Spielstand gelöscht: ${wipe.status} ${wipe.body?.error?.message ?? ''}`)
   const del = await fetch(`https://identitytoolkit.googleapis.com/v1/accounts:delete?key=${key}`, {
     method: 'POST', headers: { 'Content-Type': 'application/json', Referer: APP_URL },
     body: JSON.stringify({ idToken: signIn.idToken }),

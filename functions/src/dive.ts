@@ -5,7 +5,7 @@ import { FieldValue, getFirestore } from 'firebase-admin/firestore'
 import { getAuth } from 'firebase-admin/auth'
 import { isBerufung, type BerufungKey } from '../../src/shared/berufung'
 import {
-  DIVES, DIVE_MAX_MS, DIVE_MAX_PER_DAY, CARDS, autopilot, buildPruefungParty, playAct, recover,
+  DIVES, DIVE_MAX_MS, DIVE_MAX_PER_DAY, CARDS, autopilot, usedBefore, buildPruefungParty, playAct, recover,
   type DiveState, type Orders, type OrdersById, type Role,
 } from '../../src/shared/dungeon'
 import { isAdmin } from './admin'
@@ -28,6 +28,7 @@ export const startDive = onCall(async (req) => {
     const d = doc as typeof doc & DiveDoc
     if (!allowed(req, d)) throw new HttpsError('permission-denied', 'Die Tauchgänge sind noch im Test.')
     if (state.buildings.nervenzentrum < def.minHerz) throw new HttpsError('failed-precondition', `Tauchgänge gibt es ab Kolossherz ${def.minHerz}.`)
+    if (def.needs && !d.diveDone?.[def.needs]) throw new HttpsError('failed-precondition', `Bestehe zuerst „${DIVES[def.needs]?.name ?? def.needs}“.`)
     if (!isBerufung(d.berufung)) throw new HttpsError('failed-precondition', 'Wähle zuerst eine Berufung für deinen Wal.')
     if (state.cloakedSince) throw new HttpsError('failed-precondition', 'Im Tarnnebel kannst du nicht tauchen.')
     if (active(d.dive, now)) throw new HttpsError('failed-precondition', 'Dein Wal ist schon im Riss.')
@@ -79,7 +80,7 @@ export const diveAct = onCall(async (req) => {
     const orders: OrdersById = {}
     for (const s of dive.slots) orders[s.id] = autopilot(s.role, act, dive.act)
     const own = req.data?.auto === true ? null : cleanOrders(mine.role, req.data?.orders)
-    const used: Role[] = dive.used
+    const used: Role[] = usedBefore(def, dive.act, dive.used)
     const ownOrders = own ?? orders[uid]
     orders[uid] = ownOrders
     const r = playAct(dive.slots, act, orders, used)
@@ -96,7 +97,7 @@ export const diveAct = onCall(async (req) => {
     const upd: Record<string, unknown> = { dive }
     if (reward) {
       state.chronit += reward.chronit
-      Object.assign(upd, stateFields(state), { marken: FieldValue.increment(reward.marken), [`diveDone.${def.id}`]: FieldValue.increment(1), 'stats.divesWon': FieldValue.increment(1) })
+      Object.assign(upd, stateFields(state), { marken: FieldValue.increment(reward.marken), [`diveDone.${def.id}`]: FieldValue.increment(1), 'stats.divesWon': FieldValue.increment(1), ...(def.tier === 2 ? { 'stats.divesH': FieldValue.increment(1) } : {}), ...(def.tier === 3 ? { 'stats.divesM': FieldValue.increment(1) } : {}) })
     }
     tx.update(playerRef(uid), upd as never)
     if (dive.over) tx.update(colossusRef(uid), { divingUntil: 0 })

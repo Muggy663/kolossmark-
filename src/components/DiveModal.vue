@@ -7,11 +7,11 @@ import { toast } from '../toast'
 import { fmt } from '../format'
 import { BERUFUNGEN, type BerufungKey } from '../shared/berufung'
 import {
-  DIVES, CARDS, ABILITY, MECH_NAME, ROLE_NAME, BERUFUNG_ROLE, DIVE_MAX_PER_DAY, autopilot, buildPruefungParty,
+  DIVES, CARDS, ABILITY, MECH_NAME, ROLE_NAME, BERUFUNG_ROLE, DIVE_MAX_PER_DAY, autopilot, buildPruefungParty, powerMult, usedBefore, type DiveDef,
   type DiveState, type Role, type Slot,
 } from '../shared/dungeon'
 import type { PlayerState } from '../shared/economy'
-const props = defineProps<{ live: PlayerState; dive?: DiveState | null; berufung?: BerufungKey | null; diveDay?: { day: string; n: number } | null; marken?: number; now: number; myId: string; myName: string; today: string }>()
+const props = defineProps<{ live: PlayerState; dive?: DiveState | null; berufung?: BerufungKey | null; diveDay?: { day: string; n: number } | null; marken?: number; diveDone?: Record<string, number> | null; now: number; myId: string; myName: string; today: string }>()
 const emit = defineEmits<{ close: [] }>()
 const ICON: Record<Role, typeof Shield> = { waechter: Shield, heiler: HeartPulse, schaden: Swords, seher: Eye }
 const busy = ref(false)
@@ -32,7 +32,19 @@ const rec = computed(() => (myRole.value ? autopilot(myRole.value, act.value, ac
 const card = ref('')
 const ability = ref(false)
 watch([() => props.dive?.act, running], () => { card.value = rec.value?.card ?? ''; ability.value = false }, { immediate: true })
-const abilityUsed = computed(() => !!myRole.value && (props.dive?.used ?? []).includes(myRole.value))
+const abilityUsed = computed(() => !!myRole.value && !!props.dive && usedBefore(def.value, actIdx.value, props.dive.used).includes(myRole.value))
+// Auswahl: welche Stufen offen sind und welche zur eigenen Flotte passt
+const list = Object.values(DIVES)
+const pm = computed(() => powerMult(props.live.ships, herz.value))
+const recommended = computed(() => { const want = pm.value >= 1.7 ? 3 : pm.value >= 1.3 ? 2 : 1; return [...list].reverse().find((d) => d.tier <= want && lockReason(d) === null)?.id ?? 'pruefung' })
+function lockReason(d: DiveDef): string | null {
+  if (herz.value < d.minHerz) return `Ab Kolossherz ${d.minHerz}`
+  if (d.needs && !props.diveDone?.[d.needs]) return `Erst „${DIVES[d.needs].name}“ bestehen`
+  return null
+}
+const recTier = computed(() => DIVES[recommended.value].tier)
+const hintFor = (d: DiveDef) => lockReason(d) ?? (d.id === recommended.value ? 'Passt zu deiner Flotte' : d.tier < recTier.value ? 'Eher leicht für dich' : 'Sehr schwer für dich')
+const TIER_NAME = { 1: 'Normal', 2: 'Heldenhaft', 3: 'Mythisch' } as const
 const mins = computed(() => Math.max(0, Math.ceil(((props.dive?.until ?? 0) - props.now) / 60000)))
 const last = computed(() => props.dive?.acts.at(-1) ?? null)
 const maxDmg = (a: NonNullable<typeof last.value>) => Math.max(1, ...a.stats.map((s) => Math.max(s.dmg, s.heal)))
@@ -40,9 +52,9 @@ const nameOf = (id: string, a: DiveState['slots']) => a.find((s) => s.id === id)
 const roleOf = (id: string, a: DiveState['slots']) => a.find((s) => s.id === id)?.role ?? 'schaden'
 const pct = (s: Slot) => Math.max(0, Math.min(100, Math.round((s.hull / s.maxHull) * 100)))
 const cardName = (r: Role, key: string) => CARDS[r].find((c) => c.key === key)?.name ?? key
-async function start() {
+async function start(id = 'pruefung') {
   busy.value = true; error.value = ''
-  try { await api.startDive({ id: 'pruefung' }) } catch (e) { error.value = failMsg(e) } finally { busy.value = false }
+  try { await api.startDive({ id }) } catch (e) { error.value = failMsg(e) } finally { busy.value = false }
 }
 async function go(auto: boolean) {
   busy.value = true; error.value = ''
@@ -87,10 +99,15 @@ const overText = computed(() => ({ won: 'Geschafft! Die Prüfung ist bestanden.'
 
         <!-- Vor dem Eintauchen -->
         <section v-if="!running && !finished" class="start">
-          <p>Dein Wal taucht mit den Kommandanten Saia, Brak, Kira und Tamsin ein. Du spielst als <b>{{ myRole ? ROLE_NAME[myRole] : '' }}</b> ({{ berufung ? BERUFUNGEN[berufung].name : '' }}). Drei Akte, etwa 10 Minuten. Du verlierst keine Schiffe, und dein Wal ist im Riss unsichtbar.</p>
-          <button class="go" :disabled="busy || left <= 0 || herz < def.minHerz" @click="start"><Waves :size="17" /> Eintauchen</button>
-          <p v-if="herz < def.minHerz" class="hint">Ab Kolossherz {{ def.minHerz }}.</p>
-          <p v-else-if="left <= 0" class="hint">Für heute sind die Tauchgänge aufgebraucht.</p>
+          <p>Dein Wal taucht mit den Kommandanten Saia, Brak, Kira und Tamsin ein. Du spielst als <b>{{ myRole ? ROLE_NAME[myRole] : '' }}</b> ({{ berufung ? BERUFUNGEN[berufung].name : '' }}). Je schwerer die Stufe, desto mehr Akte und desto länger der Lauf. Du verlierst keine Schiffe, und dein Wal ist im Riss unsichtbar.</p>
+          <ul class="tiers">
+            <li v-for="d in list" :key="d.id" :class="['tier', 't' + d.tier, { pick: d.id === recommended, lock: !!lockReason(d) }]">
+              <span class="tn">{{ TIER_NAME[d.tier] }}</span>
+              <span class="ti"><b>{{ d.name }}</b><small>{{ d.acts.length }} Akte · {{ hintFor(d) }}</small></span>
+              <button class="go" :disabled="busy || left <= 0 || !!lockReason(d)" @click="start(d.id)"><Waves :size="15" /> Eintauchen</button>
+            </li>
+          </ul>
+          <p v-if="left <= 0" class="hint">Für heute sind die Tauchgänge aufgebraucht.</p>
         </section>
 
         <!-- Letzter Akt -->
@@ -129,7 +146,7 @@ const overText = computed(() => ({ won: 'Geschafft! Die Prüfung ist bestanden.'
         <section v-if="finished && dive" class="end">
           <p :class="['verdict', dive.over]">{{ overText }}</p>
           <p v-if="dive.reward" class="reward"><Trophy :size="15" /> +{{ dive.reward.marken }} Tiefenmarken<template v-if="dive.reward.chronit"> · +{{ dive.reward.chronit }} Chronit</template><template v-if="dive.reward.titel"> · Titel „{{ dive.reward.titel }}“ freigeschaltet</template></p>
-          <button class="go" :disabled="busy || left <= 0" @click="start"><Waves :size="17" /> {{ dive.over === 'won' ? 'Noch einmal' : 'Nochmal versuchen' }}</button>
+          <button class="go" :disabled="busy || left <= 0" @click="start(dive.id)"><Waves :size="17" /> {{ dive.over === 'won' ? 'Noch einmal' : 'Nochmal versuchen' }}</button>
           <p v-if="left <= 0" class="hint">Für heute sind die Tauchgänge aufgebraucht.</p>
         </section>
         <p v-if="error" class="err">{{ error }}</p>
@@ -165,6 +182,13 @@ h3 { margin: 12px 0 6px; font-family: var(--display); font-size: 14px; color: va
 .pc.me { border-color: rgba(125,255,176,0.6); box-shadow: 0 0 14px rgba(125,255,176,0.18); } .pc.down { opacity: 0.45; }
 .bar { width: 90%; height: 5px; border-radius: 3px; background: rgba(255,255,255,0.1); overflow: hidden; margin-top: 3px; } .bar i { display: block; height: 100%; background: linear-gradient(90deg, #5fe39a, #9dffcc); transition: width 0.6s; }
 .start p { margin: 6px 0 10px; line-height: 1.5; }
+.tiers { list-style: none; margin: 8px 0; padding: 0; display: grid; gap: 8px; }
+.tier { display: grid; grid-template-columns: 82px minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 9px 10px; border-radius: 14px; background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.1); }
+.tier.pick { border-color: rgba(125,255,176,0.6); box-shadow: 0 0 14px rgba(125,255,176,0.16); }
+.tier.lock { opacity: 0.6; }
+.tn { font: 700 11px var(--display); text-transform: uppercase; letter-spacing: 0.06em; padding: 3px 0; text-align: center; border-radius: 8px; background: rgba(90,200,255,0.14); color: #9fe6ff; }
+.t2 .tn { background: rgba(255,215,106,0.14); color: var(--gold); } .t3 .tn { background: rgba(255,110,140,0.16); color: #ff9ab0; }
+.ti { display: grid; min-width: 0; } .ti b { font-size: 13px; } .ti small { color: var(--muted); font-size: 11.5px; }
 .go { padding: 9px 20px !important; border-radius: 12px !important; font-weight: 700; display: inline-flex; align-items: center; gap: 7px; background: linear-gradient(135deg, #2aa8ff, #7a5cff) !important; color: #fff !important; border: 0 !important; }
 .go:disabled { opacity: 0.5; }
 .ghost { padding: 8px 12px !important; border-radius: 12px !important; display: inline-flex; align-items: center; gap: 6px; }
@@ -186,7 +210,7 @@ h3 { margin: 12px 0 6px; font-family: var(--display); font-size: 14px; color: va
 .reward { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; color: var(--gold); margin: 4px 0 10px; }
 .err { color: #ff8a8a; margin: 8px 0 0; }
 @media (max-width: 600px) {
-  .modal { padding: 14px 12px; } .party { gap: 5px; } .cards { grid-template-columns: 1fr; } .st { grid-template-columns: 84px 1fr auto; }
+  .modal { padding: 14px 12px; } .party { gap: 5px; } .tier { grid-template-columns: 1fr auto; } .tn { grid-column: 1 / -1; text-align: left; padding: 3px 8px; } .cards { grid-template-columns: 1fr; } .st { grid-template-columns: 84px 1fr auto; }
   .pc b { font-size: 11px; }
 }
 </style>

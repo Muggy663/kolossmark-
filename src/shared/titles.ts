@@ -25,6 +25,8 @@ export const TITLES: TitleDef[] = [
   { id: 'turm25', name: 'Turmstürmer', desc: 'Etage 25 im Leerenturm bezwungen', progress: (c) => n(c.stats.towerFloor, 25) },
   { id: 'turm50', name: 'Herr des Leerenturms', desc: 'Etage 50 im Leerenturm bezwungen', progress: (c) => n(c.stats.towerFloor, 50) },
   { id: 'tiefenlaeufer', name: 'Tiefenläufer', desc: 'Die Prüfung im Riss bestanden', progress: (c) => n(c.stats.divesWon, 1) },
+  { id: 'tiefenmeister', name: 'Tiefenmeister', desc: 'Die Prüfung auf Heldenhaft bestanden', progress: (c) => n(c.stats.divesH, 1) },
+  { id: 'tiefenherr', name: 'Herr der Tiefe', desc: 'Die Prüfung auf Mythisch bestanden', progress: (c) => n(c.stats.divesM, 1) },
   { id: 'kriegsherr', name: 'Kriegsherr', desc: '25 Kommandanten besiegt', progress: (c) => n(c.stats.pvpWon, 25) },
 ]
 export const TITLE_BY_ID = new Map(TITLES.map((t) => [t.id, t]))

@@ -420,7 +420,7 @@ watch(() => UNIT_KEYS.map(unitCount), (now, old) => {
           <span class="fill" :title="`${Math.round(fillOf(k) * 100)} % des Lagers`"><i :style="{ width: fillOf(k) * 100 + '%' }" /></span>
         </div>
       </div>
-      <div v-if="overloaded" class="overwarn">⚠ Überladen! Der Überschuss verdunstet ({{ OVERLOAD_DECAY * 100 }} %/h) und lockt Piraten an. Ausgeben, handeln oder Frachtgewölbe ausbauen.</div>
+      <div v-if="overloaded" class="overwarn" :title="`Der Überschuss verdunstet (${OVERLOAD_DECAY * 100} %/h) und lockt Piraten an.`">⚠ Lager voll: ausgeben, handeln oder Frachtgewölbe ausbauen</div>
       <div class="cap">Lager: {{ fmt(cap) }} <span v-if="!hideRes" class="chronit" title="Chronit: Zeitwährung zum Beschleunigen. Gibt es für Missionen.">⧗ {{ live.chronit }}</span>
         <span v-for="g in GOOD_KEYS" v-show="live.goods[g]" :key="g" class="goodpill" :title="GOODS[g].name">{{ GOODS[g].icon }} {{ live.goods[g] }}</span>
       </div>

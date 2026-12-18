@@ -10,12 +10,14 @@ export type Role = 'waechter' | 'heiler' | 'schaden' | 'seher'
 export const ROLES: Role[] = ['waechter', 'heiler', 'schaden', 'seher']
 export const ROLE_NAME: Record<Role, string> = { waechter: 'Wächter', heiler: 'Heiler', schaden: 'Schaden', seher: 'Seher' }
 export const BERUFUNG_ROLE: Record<BerufungKey, Role> = { bollwerk: 'waechter', quellwal: 'heiler', klingenwal: 'schaden', seher: 'seher' }
-export type Mech = 'panzer' | 'larven' | 'gift' | 'wut'
+export type Mech = 'panzer' | 'larven' | 'gift' | 'wut' | 'regen' | 'doppel'
 export const MECH_NAME: Record<Mech, string> = {
   panzer: 'Panzerphase: Leichte Schiffe wirken nur zu 30 %',
   larven: 'Brutlarven: Jede Runde trifft ein Schwarm den Heiler',
   gift: 'Giftnebel: Alle verlieren jede Runde 2 % Hülle',
   wut: 'Wut: Ab Runde 6 verdoppelt sich der Schaden des Gegners',
+  regen: 'Regeneration: Der Gegner heilt jede Runde 5 % seiner Lebenskraft',
+  doppel: 'Doppelschlag: Der Gegner trifft zwei Plätze zugleich',
 }
 export const MAX_ROUNDS = 8
 /** Schutz vor „Verstecken auf Knopfdruck“: höchstens zwei Tauchgänge am Tag, höchstens eine Stunde je Lauf. */
@@ -106,10 +108,10 @@ const ROLE_BASE: Record<Role, { hull: number; atk: number; heavy: number }> = {
 
 /** Vergleichswert für eine „passende“ Flotte bei einem Kolossherz. */
 export const refPower = (herz: number) => 15000 * Math.pow(Math.max(1, herz), 1.5)
-/** Stärkefaktor aus der Flotte: Wurzel des Verhältnisses, auf 0,85 bis 1,4 begrenzt. */
+/** Stärkefaktor aus der Flotte: Wurzel des Verhältnisses, auf 0,85 bis 2 begrenzt. */
 export function powerMult(ships: Partial<Record<UnitKey, number>>, herz: number): number {
   const v = armyValue(ships)
-  return Math.min(1.4, Math.max(0.85, Math.sqrt(v / refPower(herz))))
+  return Math.min(2, Math.max(0.85, Math.sqrt(v / refPower(herz))))
 }
 /** Anteil schwerer Schiffe am Angriff der Flotte. */
 export function heavyShare(ships: Partial<Record<UnitKey, number>>): number {
@@ -193,7 +195,7 @@ export function playAct(party: Slot[], act: ActDef, orders: OrdersById, used: Ro
       const panzer = mech.has('panzer') ? s.heavy + (1 - s.heavy) * 0.3 : 1
       let d = s.atk * mult * panzer
       if (s.role === 'schaden' && wants(s) && round === 2) { d *= 3; spent.add('schaden'); fired.push('schaden'); log.push(`R${round}: ${s.name} landet den Sternenstoß.`) }
-      if (exposed) d *= 1.4
+      if (exposed) d *= slots.some((x) => x.role === 'seher' && !x.npc) ? 1.5 : 1.4
       dealt += d; st(s).dmg += d
       threat.set(s.id, (threat.get(s.id) ?? 0) + d * (s.role === 'waechter' ? 3 : 1) * (s.role === 'waechter' && (c === 'provokation' || c === 'rammen') ? (c === 'provokation' ? 2 : 1.5) : 1))
     }
@@ -219,11 +221,13 @@ export function playAct(party: Slot[], act: ActDef, orders: OrdersById, used: Ro
       }
     }
     if (target) hurt(target, guard(target, hit))
+    if (mech.has('doppel')) { const t2 = alive().filter((x) => x !== target).sort((a, b) => (threat.get(b.id) ?? 0) - (threat.get(a.id) ?? 0))[0]; if (t2) hurt(t2, guard(t2, hit * 0.6)) }
     if (mech.has('larven') && !hasCard('schaden', 'larven')) {
       const t = alive().find((s) => s.role === 'heiler') ?? alive().sort((a, b) => a.hull - b.hull)[0]
       if (t) hurt(t, guard(t, act.atk * 0.35))
     }
     if (mech.has('gift')) for (const s of alive()) hurt(s, s.maxHull * (hasCard('seher', 'stoerfeld') ? 0.01 : 0.02))
+    if (mech.has('regen') && bossHp > 0) bossHp = Math.min(act.hp, bossHp + act.hp * 0.05)
     // Heilung
     for (const h of alive().filter((x) => x.role === 'heiler')) {
       const c = card(h)
@@ -246,18 +250,43 @@ export function recover(slots: Slot[]): Slot[] {
 }
 
 // ── Instanzen ──
-export interface DiveDef { id: string; name: string; lore: string; minHerz: number; acts: ActDef[]; reward: { chronit: number; marken: number; titel: string } }
-export const PRUEFUNG: DiveDef = {
-  id: 'pruefung', name: 'Die Prüfung', lore: 'Ein Riss im All. Dahinter wartet die Brut, die niemand je zählte.', minHerz: 4,
-  acts: [
-    { name: 'Wächter der Brut', lore: 'Ein einzelner Brutwächter versperrt den Weg.', hp: 1500, atk: 260, mech: [] },
-    { name: 'Der Panzerschwarm', lore: 'Schwere Panzer schützen den Schwarm vor leichten Waffen.', hp: 2000, atk: 330, mech: ['panzer'] },
-    { name: 'Die Brutwächterin', lore: 'Sie ruft Larven und speit Gift. Lang darf der Kampf nicht dauern.', hp: 2200, atk: 340, mech: ['larven', 'gift', 'wut'] },
-  ],
-  reward: { chronit: 15, marken: 10, titel: 'Tiefenläufer' },
+export interface DiveDef {
+  id: string; name: string; lore: string; tier: 1 | 2 | 3; minHerz: number
+  /** Davor muss dieser Tauchgang einmal gewonnen sein. */
+  needs?: string
+  acts: ActDef[]
+  /** Alle so viele Akte laden sich die Wal-Fähigkeiten wieder auf. */
+  recharge: number
+  reward: { chronit: number; marken: number; titel: string | null }
 }
-export const DIVES: Record<string, DiveDef> = { pruefung: PRUEFUNG }
-
+const act = (name: string, lore: string, hp: number, atk: number, mech: Mech[] = []): ActDef => ({ name, lore, hp, atk, mech })
+const scaled = (a: ActDef, hp: number, atk: number): ActDef => ({ ...a, hp: Math.round(a.hp * hp), atk: Math.round(a.atk * atk) })
+const A1 = act('Wächter der Brut', 'Ein einzelner Brutwächter versperrt den Weg.', 1500, 260)
+const A2 = act('Der Panzerschwarm', 'Schwere Panzer schützen den Schwarm vor leichten Waffen.', 2000, 330, ['panzer'])
+const A3 = act('Die Brutwächterin', 'Sie ruft Larven und speit Gift. Lang darf der Kampf nicht dauern.', 2200, 340, ['larven', 'gift', 'wut'])
+const B_NESSEL = act('Die Nesselkönigin', 'Was du ihr nimmst, wächst nach. Nur schneller Schaden zählt.', 2000, 300, ['regen', 'larven'])
+const B_KESSEL = act('Der Giftkessel', 'Der Nebel frisst an allen, und die Wut kommt früh.', 2200, 320, ['gift', 'wut', 'doppel'])
+const B_SCHLUND = act('Der Tiefenschlund', 'Ein gepanzerter Schlund, der sich selbst heilt.', 2300, 320, ['panzer', 'regen', 'gift'])
+const B_MUTTER = act('Die Brutmutter', 'Die Uralte selbst. Sie vereint alles, was du bisher gesehen hast.', 2200, 320, ['larven', 'gift', 'wut', 'doppel'])
+/** Tuning der schweren Stufen (Startwerte aus scripts/ und src/shared/dungeon.test.ts). */
+export const TIER_SCALE = { 2: { hp: 1.5, atk: 1.2 }, 3: { hp: 1.7, atk: 1.2 } }
+export const PRUEFUNG: DiveDef = {
+  id: 'pruefung', name: 'Die Prüfung', lore: 'Ein Riss im All. Dahinter wartet die Brut, die niemand je zählte.', tier: 1, minHerz: 4,
+  acts: [A1, A2, A3], recharge: 99, reward: { chronit: 15, marken: 10, titel: 'Tiefenläufer' },
+}
+export const PRUEFUNG_H: DiveDef = {
+  id: 'pruefung_h', name: 'Die Prüfung · Heldenhaft', lore: 'Der Riss ist tiefer geworden. Die Brut hat dazugelernt.', tier: 2, minHerz: 6, needs: 'pruefung',
+  acts: [A1, { ...A2, mech: ['panzer', 'doppel'] as Mech[] }, B_NESSEL, B_KESSEL, A3].map((a) => scaled(a, TIER_SCALE[2].hp, TIER_SCALE[2].atk)),
+  recharge: 3, reward: { chronit: 30, marken: 25, titel: 'Tiefenmeister' },
+}
+export const PRUEFUNG_M: DiveDef = {
+  id: 'pruefung_m', name: 'Die Prüfung · Mythisch', lore: 'Ganz unten wartet die Brutmutter. Nur wer seine Rolle beherrscht, kommt zurück.', tier: 3, minHerz: 9, needs: 'pruefung_h',
+  acts: [A1, { ...A2, mech: ['panzer', 'doppel'] as Mech[] }, B_NESSEL, B_KESSEL, B_SCHLUND, B_MUTTER].map((a) => scaled(a, TIER_SCALE[3].hp, TIER_SCALE[3].atk)),
+  recharge: 2, reward: { chronit: 60, marken: 50, titel: 'Herr der Tiefe' },
+}
+export const DIVES: Record<string, DiveDef> = { pruefung: PRUEFUNG, pruefung_h: PRUEFUNG_H, pruefung_m: PRUEFUNG_M }
+/** Verbrauchte Fähigkeiten vor einem Akt: Bei langen Tauchgängen laden sie sich alle `recharge` Akte wieder auf. */
+export const usedBefore = (def: DiveDef, actIdx: number, used: Role[]): Role[] => (actIdx > 0 && actIdx % def.recharge === 0 ? [] : used)
 export const NPC_FOR: Record<Role, { id: string; name: string }> = {
   waechter: { id: 'saia', name: 'Saia Lume' },
   heiler: { id: 'brak', name: 'Brak Dunn' },
@@ -269,7 +298,7 @@ export const NPC_FOR: Record<Role, { id: string; name: string }> = {
 export function buildPruefungParty(player: { uid: string; name: string; berufung: BerufungKey; ships: Partial<Record<UnitKey, number>>; herz: number }): Slot[] {
   const role = BERUFUNG_ROLE[player.berufung]
   const pm = powerMult(player.ships, player.herz)
-  const npcPm = Math.min(1.2, Math.max(0.8, pm))
+  const npcPm = Math.min(1.6, Math.max(0.85, pm))
   return ROLES.map((r) => r === role
     ? makeSlot(player.uid, player.name, r, { pm, berufung: player.berufung, heavy: heavyShare(player.ships) })
     : makeSlot(NPC_FOR[r].id, NPC_FOR[r].name, r, { pm: npcPm, npc: true }))
@@ -284,7 +313,8 @@ export function playDive(def: DiveDef, party: Slot[], ordersByAct: OrdersById[] 
     const act = def.acts[i]
     const orders: OrdersById = {}
     for (const s of slots) orders[s.id] = ordersByAct[i]?.[s.id] ?? autopilot(s.role, act, i)
-    const r = playAct(slots, act, orders, used)
+    const r = playAct(slots, act, orders, usedBefore(def, i, used))
+    if (i > 0 && i % def.recharge === 0) used.length = 0
     used.push(...r.used)
     acts.push(r)
     if (!r.won) return { won: false, acts, reachedAct: i }

@@ -19,6 +19,9 @@ export interface PlayerStats {
   towerFloor?: number
   /** Gewonnene Tauchgänge. */
   divesWon?: number
+  /** Gewonnene Tauchgänge auf Heldenhaft und Mythisch. */
+  divesH?: number
+  divesM?: number
 }
 export const emptyStats = (): PlayerStats => ({
   raidsWon: 0, pvpWon: 0, bossHits: 0, battles: 0, scouts: 0, expeditions: 0, trades: 0, piratesRepelled: 0, donated: 0, defends: 0, swarmWins: 0,
@@ -30,12 +33,16 @@ export interface QuestContext {
   inHerd: boolean
   /** Höchste besiegte Wal-Stufe (Wal-Kette). */
   wild?: number
+  /** Gewählte Berufung des Wals. */
+  berufung?: string | null
 }
 
 export interface Quest {
   id: string
   chain: 'einweisung' | 'story' | 'frei'
   chapter?: string            // Kapitelname (Story)
+  /** Gehört zu den Tauchgängen: erscheint erst, wenn DIVE_PUBLIC gesetzt ist. */
+  dive?: boolean
   lore?: string               // Erzähltext
   title: string
   desc: string
@@ -49,6 +56,8 @@ const lvl = (k: keyof PlayerState['buildings'], n: number) => (c: QuestContext):
 const genes = (c: QuestContext) => Object.values(c.s.genes ?? {}).reduce((a, b) => a + b, 0)
 const ships = (c: QuestContext) => c.s.ships.jaeger + c.s.ships.frachter + c.s.ships.lanze + (c.s.ships.spaeher ?? 0)
 
+/** Schalter: Tauchgänge für alle Spieler sichtbar (Missionskapitel „Der Riss“). Solange sie im Test sind: false. */
+export const DIVE_PUBLIC = false
 export const QUESTS: Quest[] = [
   // ── Einweisung (Pflicht, der Reihe nach) ──
   { id: 'e1', chain: 'einweisung', title: 'Erwachen', desc: 'Baue den Erzbohrer auf Stufe 2 aus.', hint: 'Tab 🏗 Bauen → Erzbohrer', target: '[data-tab=bau]',
@@ -151,6 +160,20 @@ export const QUESTS: Quest[] = [
     lore: 'Ein Koloss auf deiner Seite des Tores ist gut. Einer auf der anderen Seite ist besser.',
     hint: 'Vorrh-Koloss 3× besiegen → im Zielfenster zähmen',
     progress: (c) => [(c.s.colonies ?? []).some((x) => x.id.startsWith('v-')) ? 1 : 0, 1], reward: { erz: 30000, kristall: 25000, plasma: 15000, chronit: 40 } },
+  // ── Kapitel 6: Der Riss (Tauchgänge, erst sichtbar mit DIVE_PUBLIC) ──
+  { id: 's22', chain: 'story', dive: true, chapter: 'Kapitel 6 · Der Riss', title: 'Ein Riss im All', desc: 'Wähle ab Kolossherz 4 eine Berufung für deinen Wal.',
+    lore: 'Deine Wale spüren etwas in der Leere. Ein Riss, hinter dem die Tiefe wartet. Doch jeder Wal braucht eine Rolle, bevor er eintaucht.',
+    hint: 'Tab 🧬 Genom → Berufung', target: '[data-tab=genom]',
+    progress: (c) => [c.berufung ? 1 : 0, 1], reward: { erz: 8000, kristall: 6000, plasma: 2500, chronit: 10 } },
+  { id: 's23', chain: 'story', dive: true, chapter: 'Kapitel 6 · Der Riss', title: 'Die Prüfung', desc: 'Bestehe die Prüfung im Riss.',
+    lore: 'Saia, Brak, Kira und Tamsin tauchen mit dir. Die Brut hat dich erwartet.',
+    hint: 'Menü → Tauchgänge → Die Prüfung', progress: (c) => [Math.min(c.stats.divesWon ?? 0, 1), 1], reward: { erz: 12000, kristall: 9000, plasma: 4000, chronit: 20 } },
+  { id: 's24', chain: 'story', dive: true, chapter: 'Kapitel 6 · Der Riss', title: 'Tiefer hinab', desc: 'Bestehe die Prüfung auf Heldenhaft.',
+    lore: 'Der Riss ist tiefer geworden. Die Brut hat dazugelernt.',
+    hint: 'Menü → Tauchgänge → Heldenhaft', progress: (c) => [Math.min(c.stats.divesH ?? 0, 1), 1], reward: { erz: 30000, kristall: 22000, plasma: 10000, chronit: 40 } },
+  { id: 's25', chain: 'story', dive: true, chapter: 'Kapitel 6 · Der Riss', title: 'Herr der Tiefe', desc: 'Bestehe die Prüfung auf Mythisch.',
+    lore: 'Ganz unten wartet die Brutmutter. Wer sie bezwingt, kehrt als Legende zurück.',
+    hint: 'Menü → Tauchgänge → Mythisch', progress: (c) => [Math.min(c.stats.divesM ?? 0, 1), 1], reward: { erz: 80000, kristall: 60000, plasma: 30000, chronit: 80 } },
   // ── Freie Missionen (beliebige Reihenfolge, nach der Einweisung) ──
   { id: 'f_erz5', chain: 'frei', title: 'Tiefbohrung', desc: 'Erzbohrer Stufe 5.', progress: lvl('erzbohrer', 5), reward: { erz: 3000, kristall: 1000 } },
   { id: 'f_kri5', chain: 'frei', title: 'Kristallwald', desc: 'Kristallsieb Stufe 5.', progress: lvl('kristallsieb', 5), reward: { erz: 1500, kristall: 1900 } },
@@ -198,7 +221,7 @@ for (const q of QUESTS) q.reward.chronit ??= CHRONIT_BY_CHAIN[q.chain]
 
 export const QUEST_BY_ID = new Map(QUESTS.map((q) => [q.id, q]))
 export const TUTORIAL = QUESTS.filter((q) => q.chain === 'einweisung')
-export const STORY = QUESTS.filter((q) => q.chain === 'story')
+export const STORY = QUESTS.filter((q) => q.chain === 'story' && (DIVE_PUBLIC || !q.dive))
 
 /** Aktuelle Story-Mission (nach der Einweisung) oder null. */
 export function currentStory(claimed: string[]): Quest | null {

@@ -52,6 +52,14 @@ export interface ChangelogEntry { version: string; date: string; items: string[]
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.69.0', date: '2026-12-19',
+    items: [
+      '🧭 Die Mission „Erster Raubzug“ führt jetzt zum Ziel: Beim Antippen fährt die Karte zum nächsten wilden Wal der passenden Stufe und wählt ihn aus. Das gilt auch für spätere Wal-Missionen',
+      '🌊 Tauchgänge (Test): Drei Stufen, Normal, Heldenhaft und Mythisch, mit 3, 5 und 6 Akten. Neue Gegner-Mechaniken (Regeneration, Doppelschlag), und die Stärke deiner Flotte zählt bis zum Doppelten. Neue Titel: Tiefenmeister und Herr der Tiefe',
+      '📦 Die Lager-Warnung ist eine Zeile statt eines großen roten Kastens, und die Berichteliste erklärt, wann Berichte entstehen',
+    ],
+  },
+  {
     version: '0.68.1', date: '2026-12-18',
     items: [
       '📱 Handy: Die obere Leiste passt jetzt auch bei einem Angriffsalarm auf schmalen Handys, und das Missionsfenster liegt über dem unteren Fenster statt dahinter',

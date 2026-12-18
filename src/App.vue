@@ -165,13 +165,13 @@ const mState = ref({ tut: true, ready: 0 })
 function goQuest(nav: QuestNav) {
   if (nav.gate) { vorrhOpen.value = true; return }
   if (nav.tower) { towerOpen.value = true; return }
-  if (nav.view) { setView(nav.view); if (isSmall()) showBase.value = false; return }
+  if (nav.view) { setView(nav.view); if (isSmall()) showBase.value = false; if (nav.wild) setTimeout(() => mapRef.value?.focusWild?.(), 250); return }
   if (nav.tab) openFromCity(nav.building ?? null, nav.tab)
 }
 // Kommandanten: Stand aus dem Spielerdokument, unterwegs = in einer eigenen Flotte
 watch(() => (player.value as { heroes?: Heroes } | null)?.heroes, (h) => { myHeroes.value = h ?? {} }, { immediate: true, deep: true })
 watch(ownFleets, (l) => { busyHeroes.value = l.map((f) => f.hero).filter(Boolean) as HeroKey[] }, { immediate: true })
-type DiveDocView = { dive?: DiveState | null; diveDay?: { day: string; n: number } | null; marken?: number; tester?: boolean }
+type DiveDocView = { diveDone?: Record<string, number> | null; dive?: DiveState | null; diveDay?: { day: string; n: number } | null; marken?: number; tester?: boolean }
 const diveDoc = computed(() => (player.value ?? {}) as DiveDocView)
 const todayKey = computed(() => new Date(now.value + 3_600_000).toISOString().slice(0, 10))
 /** Tauchgänge sind noch im Test: nur für Admins und Testkonten, ab Kolossherz 4. */
@@ -379,7 +379,7 @@ function intelFor(id: string) {
   return r ? { intel: r.intel!, at: r.createdAt } : null
 }
 const questCtx = computed<QuestContext | null>(() => live.value
-  ? { s: live.value, stats: { ...emptyStats(), ...(player.value?.stats ?? {}) }, inHerd: !!myHerdId.value, wild: wildMax.value }
+  ? { s: live.value, stats: { ...emptyStats(), ...(player.value?.stats ?? {}) }, inHerd: !!myHerdId.value, wild: wildMax.value, berufung: (player.value as { berufung?: string } | null)?.berufung ?? null }
   : null)
 const hostile = (f: Fleet) => f.status === 'outbound' && f.mission !== 'defend' && f.owner !== user.value?.uid
 const nextIncoming = computed(() => incomingFleets.value
@@ -533,7 +533,7 @@ onBeforeUnmount(() => { stopAuth(); stopListeners(); unsubHerd(); unsubRaids(); 
   <BattleReplay v-if="replay" :key="replay.id" :report="replay" :my-name="player?.name" @close="replay = null" />
   <CommunityModal v-if="community && user" :my-id="user.uid" @close="community = false" />
   <MentorModal v-if="mentorOpen && player && live" :my-name="player.name" :herz="live.buildings.nervenzentrum" :now="now" :joined-at="player.joinedAt" :mentor-name="player.mentorName" :mentees="player.mentees" @close="mentorOpen = false" />
-  <DiveModal v-if="diveOpen && diveShown && live && player" :live="live" :dive="diveDoc.dive" :berufung="berufungOf" :dive-day="diveDoc.diveDay" :marken="diveDoc.marken" :now="now" :my-id="user!.uid" :my-name="player.name" :today="todayKey" @close="diveOpen = false" />
+  <DiveModal v-if="diveOpen && diveShown && live && player" :live="live" :dive="diveDoc.dive" :berufung="berufungOf" :dive-day="diveDoc.diveDay" :marken="diveDoc.marken" :dive-done="diveDoc.diveDone" :now="now" :my-id="user!.uid" :my-name="player.name" :today="todayKey" @close="diveOpen = false" />
   <TowerModal v-if="towerOpen && live && player" v-show="!replay" :live="live" :tower="player.tower" :now="now" :my-name="player.name" :fleets="ownFleets" :my-id="user?.uid" @close="towerOpen = false" @replay="replay = $event" />
   <TitlesModal v-if="titlesOpen && questCtx" :ctx="questCtx" :current="player?.title" @close="titlesOpen = false" />
   <RankingModal v-if="ranking && user" :my-id="user.uid" :my-herd-id="myHerdId" @close="ranking = false" />

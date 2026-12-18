@@ -21,5 +21,6 @@ for (let i = 0; i < upto; i++) {
 }
 const now = Date.now()
 const dive = q === 'lobby' ? null : { id: 'pruefung', act, slots, used, acts, startedAt: now - 120000, until: now + 3000000, over: q === 'won' ? 'won' : null, reward: q === 'won' ? { chronit: 15, marken: 10, titel: 'Tiefenläufer', first: true } : null }
-createApp({ render: () => h(DiveModal, { live, dive, berufung: 'bollwerk', diveDay: { day: 'x', n: 1 }, marken: 10, now, myId: 'me', myName: 'Stephan', today: 'x' }) }).mount('#app')
+createApp({ render: () => h(DiveModal, { live, dive, berufung: 'bollwerk', diveDay: { day: 'x', n: 1 }, marken: 10, diveDone: { pruefung: 1 }, now, myId: 'me', myName: 'Stephan', today: 'x' }) }).mount('#app')
 </script></body></html>
+

@@ -1,4 +1,4 @@
-<script setup lang="ts">
+﻿<script setup lang="ts">
 import { computed, ref } from 'vue'
 import type { Report } from '../shared/types'
 import { api } from '../firebase'
@@ -60,7 +60,7 @@ const levelHint = ['', 'Nur Rohstoffe sichtbar. Die Abwehr siehst du ab 3 Drohne
 <template>
   <div>
     <div v-if="visible.length" class="rtools"><span>📓 Logbuch · Sternzeit {{ stardate(Date.now()) }}. Berichte werden nach 48 h automatisch gelöscht.</span><button class="delall" :disabled="!!deleting" @click="delAll">{{ confirmAll ? 'Wirklich alle löschen?' : 'Alle löschen' }}</button></div>
-    <p v-if="!visible.length" class="empty">Noch keine Berichte.</p>
+    <p v-if="!visible.length" class="empty">Noch keine Berichte. Sie entstehen nach Kämpfen, Spionageflügen und Expeditionen.</p>
     <ul class="rlist">
       <li v-for="r in visible" :key="r.id" :class="kind(r)" @click="kind(r) === 'battle' && $emit('open', r)">
         <button class="del" title="Bericht löschen" :disabled="deleting === r.id" @click.stop="del(r)">✕</button>

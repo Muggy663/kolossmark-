@@ -10,6 +10,8 @@ export interface QuestNav {
   tower?: boolean
   /** Sprungtor nach Vorrh-12 öffnen */
   gate?: boolean
+  /** Den nächsten passenden wilden Wal auf der Karte auswählen */
+  wild?: boolean
 }
 
 /** Gebäude im Text finden (längster Name zuerst, damit „Kolossherz“ nicht in einem anderen Wort steckt). */
@@ -31,6 +33,7 @@ export function navForQuest(q: { target?: string; hint?: string; desc?: string }
     return { tab: 'bau', building: b }
   }
   if (tab) return { tab }
+  if (q.target === '.wrap > canvas' && /wilde?n? Koloss|Wal der Stufe|Raubzug/.test(text)) return { view: 'system', wild: true }
   if (q.target === '.wrap > canvas' || /Karte|Koloss|Raubz|Spion|Uralt|Brutmutter|Pirat/.test(text)) return { view: 'system' }
   if (/Züchte|Werft|Schiffe|Drohne|Türme/.test(text)) return { tab: 'werft' }
   if (/Gen|Mutation|erforsche/i.test(text)) return { tab: 'genom' }
