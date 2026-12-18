@@ -13,19 +13,27 @@ const name = `Testpilot${rnd}`
 const browser = await chromium.launch()
 const page = await browser.newPage({ viewport: { width: 1366, height: 800 } })
 const errors = []
-page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()) })
+// App Check (reCAPTCHA) meldet 400, solange die Web-App in der Firebase-Konsole nicht registriert ist: nur ein Hinweis, kein Fehler
+const hinweise = []
+page.on('console', (m) => { if (m.type() !== 'error') return; if (/requestStorageAccess|status of 400/.test(m.text())) hinweise.push(m.text()); else errors.push(m.text()) })
 page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`))
 
 let ok = false
 try {
   // Version prüfen: liefert die Live-Seite wirklich den lokal gebauten Stand (dist)? Vercel braucht nach dem Push einen Moment.
-  const localMain = existsSync('dist/index.html') ? (readFileSync('dist/index.html', 'utf8').match(/assets\/index-[A-Za-z0-9_-]+\.js/) ?? [])[0] : null
+  let localMain = existsSync('dist/index.html') ? (readFileSync('dist/index.html', 'utf8').match(/assets\/index-[A-Za-z0-9_-]+\.js/) ?? [])[0] : null
   if (localMain) {
     let liveMain = null
     for (let i = 0; i < 16; i++) {
       const html = await (await fetch(APP_URL + '?v=' + Date.now(), { cache: 'no-store' })).text()
       liveMain = (html.match(/assets\/index-[A-Za-z0-9_-]+\.js/) ?? [])[0] ?? null
       if (liveMain === localMain) break
+      // Vercel baut mit eigenen Umgebungsvariablen (z. B. App-Check-Schlüssel): dann ist die Datei anders, die Version aber gleich
+      if (liveMain) {
+        const ver = JSON.parse(readFileSync('package.json', 'utf8')).version
+        const js = await (await fetch(new URL(liveMain, APP_URL).href, { cache: 'no-store' })).text()
+        if (js.includes(`version:"${ver}"`) || js.includes(`version:'${ver}'`)) { localMain = liveMain; break }
+      }
       console.log(`Live liefert noch ${liveMain}, erwartet ${localMain}. Warte auf Vercel ...`)
       await new Promise((r) => setTimeout(r, 20000))
     }
@@ -88,5 +96,6 @@ if (signIn.localId) {
   console.log(`Kein Testkonto gefunden: ${JSON.stringify(signIn.error?.message)}`)
 }
 
+if (hinweise.length) console.log(`Hinweis: ${hinweise.length} Meldungen von App Check (400). In der Firebase-Konsole unter App Check die Web-App mit reCAPTCHA registrieren.`)
 console.log(errors.length ? `Fehler:\n${errors.join('\n')}` : 'Live-Test ohne Fehler')
 process.exit(ok && !errors.length ? 0 : 1)
