@@ -1,6 +1,67 @@
 # Konzept: Tauchgänge, Berufungen und Beute
 
-Stand: 17.12.2026, Fassung 2. Entwurf zur Abnahme. Noch nichts davon ist gebaut.
+Stand: 18.12.2026, **Fassung 3** (gilt vor Fassung 2, wo beide sich widersprechen). Gebaut sind bisher nur die Berufungen (v0.66, Wechsel gegen Chronit seit v0.67). Der Rest ist Entwurf.
+
+## Fassung 3: Entscheidungen nach nochmaligem Durchdenken (18.12.2026)
+
+### F3.1 Wie Spieler den Tauchgang finden
+Immer verfügbar, kein Suchen auf der Karte, kein Zeitfenster (außer später beim Raid). Drei Wege, die zusammenpassen:
+1. **Die Kette „Ein Riss im All“** (Hauptweg). Mit Kolossherz 4 wählt man die Berufung, direkt danach erscheint die Mission „Ein Riss im All“. Sie führt mit einem Klick in „Die Prüfung“. Wer die Berufung wählt, bekommt also den Ort, an dem sie gebraucht wird.
+2. **Der Eintrag „Tauchgänge“ in der Oberleiste** neben Leerenturm und Minispielen. Dort stehen Instanzen, heutige freie Tauchgänge (2), Sperren und offene Rufe der Herde. Er ist ab Kolossherz 4 sichtbar, vorher ausgeblendet.
+3. **Der Riss auf der Sternenkarte** (Schmuck und Abkürzung). Am eigenen Wal leuchtet ab Herz 4 ein kleiner Riss. Antippen öffnet das Tauchgang-Menü. Offene Rufe aus der Herde erscheinen als Risse am Wal des Leiters. Der Riss ist nur ein Zeiger, kein eigenes Ziel zum Hinfliegen.
+Bezeichnungen in der Oberfläche: **Tauchgang** (die Aktivität), **Riss** (der Ort), nie „Instanz“ oder „Dungeon“.
+
+### F3.2 Wichtigste Änderungen
+1. **Prüfung ab Kolossherz 4 statt 3.** Sonst hätte man die Rolle noch nicht gewählt. Die gewählte Berufung bestimmt den eigenen Platz, die drei anderen Plätze füllen die Kommandanten.
+2. **Kein Sammelflug in Version 1.** Der Flug zum Riss (Abschnitt 4.3) entfällt für normale Tauchgänge. Die Flotten gehören dem Wal und tauchen mit ihm ein. Es gibt nur eine Sammelzeit (15 Minuten, 1 oder 3 Stunden). Das spart Flugverwaltung, Abfangregeln und Chronit-Sonderfälle. Der Flug kommt erst beim Raid zurück, wo die Umlaufbahn die Besonderheit ist.
+3. **Keine dauerhaften Schiffsverluste in Prüfung und Normal.** Der Wal birgt im Riss alle Schiffe. Das senkt die Angst vor dem Ausprobieren und trennt Tauchgänge sauber von PvP und Wirtschaft. Echte Verluste (höchstens 25 %, Heilnest repariert einen Teil) gibt es nur in Heldenhaft und Mythisch.
+4. **Prototyp ohne Walzeichen.** Erst prüfen, ob die Kämpfe Spaß machen. Der Prototyp gibt nur Tiefenmarken (ohne Handel, nur als Zähler), den Titel „Tiefenläufer“, eine kleine einmalige Chronit-Summe und ein Zierstück. Gegenstände mit Seltenheit, Bestandsfenster und Vergleich kommen in Stufe 3.
+5. **Ein Knopf „Autopilot“.** Wer nicht denken will, tippt einmal und der Autopilot spielt den Akt nach Rolle. Das hält das Spiel für Zwischendurch und die Frau-Probe bestanden („nicht überfordern“).
+6. **Berufungswechsel** kostet innerhalb von 7 Tagen 30 Chronit, danach nichts (gilt seit v0.67). Im Tauchgang ist die Berufung ab Start eingefroren.
+7. **Tempo einheitlich:** Live 3 Minuten, Abend 10 Minuten je Akt (Tabelle in Abschnitt 19 nannte fälschlich 15).
+8. **Außerhalb von Tauchgängen** gelten die kleinen Werte der Berufungen, wie gebaut: Bollwerk ×1,10 Hülle bei der Verteidigung, Klingenwal ×1,05 Angriff, Quellwal etwa +10 Prozentpunkte Heilung, Seher ×1,15 Sonar-Reichweite. Die größeren Werte aus Abschnitt 3 gelten nur im Tauchgang.
+
+### F3.3 Der Prototyp „Die Prüfung“ im Detail
+- **Ort:** Menü „Tauchgänge“, ein Knopf „Eintauchen“. Kein Flug, keine Wartezeit.
+- **Gruppe:** der Spieler mit seiner Berufung plus drei Kommandanten als Begleiter. Alle vier tragen ihre Rolle klar sichtbar.
+- **Länge:** 3 Akte, im Live-Tempo etwa 9 Minuten, im Abend-Tempo etwa 30 Minuten. Pro Akt: 15 Sekunden Briefing, eine Taktikkarte (aus drei) und die Wal-Fähigkeit.
+- **Akt 1 (Lehrstück Schaden):** Wächter der Brut. Einfach. Erklärt Schadensarten.
+- **Akt 2 (Lehrstück Mechanik):** Panzerphase. Zeigt, dass leichte Schiffe nicht reichen und der Seher helfen kann.
+- **Akt 3 (Abschluss):** die Brutwächterin, kleiner Vorgeschmack auf die Brutmutter. Giftnebel und Wut ab Runde 6.
+- **Ausgang:** Sieg gibt Titel, Marken und Chronit. Niederlage kostet nichts und lässt sich sofort wiederholen (innerhalb der Tagesgrenze von 2 Tauchgängen).
+- **Anzeige:** Protokoll mit Schadens- und Heilungsbalken, Kommandantensprüche, Zusammenfassung „Vorher, Verloren, Übrig“ wie bei Berichten, am Ende die 3D-Kampfansicht des Höhepunkts.
+- **Eintauchen sichtbar:** Der Wal wird ausgeblendet, die Karte zeigt „im Riss“, und Angriffe auf ihn werden mit „Das Ziel ist verschwunden“ abgewiesen. Dauer höchstens 1 Stunde, danach Auto-Auftauchen.
+
+### F3.4 Kritische Punkte und wie ich sie löse
+| Punkt | Entscheidung |
+|---|---|
+| Wirkt es überladen für Gelegenheitsspieler? | Alles optional, nichts im Einstieg vor Herz 4, Autopilot, Prüfung unter 10 Minuten. |
+| Konkurriert der Tauchgang mit dem Leerenturm? | Der Turm bleibt das Solo-Training (Einzelkampf). Der Tauchgang ist Rollen und Gruppe. Beide haben eigene Beute. |
+| Wirtschaft | Keine großen Rohstoffe. Kleine Versorgung höchstens 2 Stunden Produktion. Marken sind kontogebunden. |
+| Missbrauch (Verstecken, Mehrfachkonten) | 2 Tauchgänge pro Tag, 1 Stunde Obergrenze, 25 % Produktion im Riss, Marken kontogebunden. |
+| Technik | Die Engine liegt in `src/shared/dungeon.ts` (deterministisch, getestet). Der Server entscheidet, die Oberfläche zeigt nur. Jede Auswertung ist idempotent. |
+| Kosten | Wenige Cent pro Monat (ein Scheduler plus einige Dokumente je Akt). |
+| Datenschutz und Recht | Prototyp ohne Mehrspieler: keine neuen personenbezogenen Daten. Gruppensuche erst in Stufe 3 mit Ergänzung der Datenschutzerklärung. |
+| Spaß statt Zahlen | Der Spieltest (das Tor) entscheidet. Ohne Zustimmung beider wird nichts weitergebaut. |
+
+### F3.5 Aufwand nach Fassung 3
+| Stufe | Inhalt | Dauer |
+|---|---|---|
+| 0 | Belohnungen und Einstieg (Belohnungen erledigt, Einstieg offen) | 2 bis 3 Stunden |
+| 1 | Berufungen (**erledigt**, v0.66 und v0.67) | — |
+| 2 | Prototyp „Die Prüfung“: Engine, Tests, Menü, Mission, Eintauchen, Protokoll, 3D-Höhepunkt, Balance-Skript | 8 bis 11 Stunden |
+| Tor | Spieltest durch dich und deine Frau | — |
+| 3 | Gruppen mit echten Spielern, Sammelzeit, Brutkammer, Walzeichen, Gruppensuche | 12 bis 16 Stunden |
+| 4 | Sets, Zusatzregeln, Raid mit Umlaufbahn, weitere Tauchgänge | 10 bis 14 Stunden |
+
+### F3.6 Offene Fragen für den Abend
+1. Soll die Mission „Ein Riss im All“ den Tauchgang verpflichtend einführen oder nur anbieten? (Vorschlag: anbieten, mit Belohnung.)
+2. Der Titel „Tiefenläufer“ und die Namen der Akte: passen sie, oder lieber etwas anderes?
+3. Soll der Autopilot in der Prüfung erlaubt sein (Vorschlag: ja, ohne Abzug)?
+4. Soll der Prototyp erst nach dem Spieltest für alle sichtbar werden (Vorschlag: ja, nur mit Schalter für Testkonten)?
+
+---
+**Hinweis:** Die folgenden Abschnitte sind Fassung 2. Wo sie Fassung 3 widersprechen (Sammelflug in 4.3, Prüfung ab Herz 3, Tempo 15 Minuten, Verluste in 6.5, Walzeichen im Prototyp), gilt Fassung 3.
 
 ## 0. Änderungen gegenüber Fassung 1
 
