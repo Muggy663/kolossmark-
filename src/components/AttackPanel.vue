@@ -17,7 +17,7 @@ import { fmt, fmtDur, fmtClock } from '../format'
 import { totalHint, herdProjects, shareOfTotal } from '../away'
 import { SWARM_ID, SWARM_MAX_WAVES, swarmArmy, swarmReward } from '../shared/swarm'
 import { TAME_WINS, TAME_COST, colonySlots, launchColonies, COLONY_LAUNCH_LEVEL, wildLevel } from '../shared/colonies'
-import { wildUnlocked, wildBelow, wildRepeatCount, wildRepeatMult, WILD_TANK_H, firstClearReward } from '../shared/wild'
+import { wildUnlocked, wildBelow, wildRepeatCount, wildRepeatMult, WILD_TANK_H, firstClearReward, wildRingOf, wildEff, wildRingMult } from '../shared/wild'
 import { herdSpeedMult } from '../shared/herds'
 import { equipSpeed } from '../shared/equipment'
 import { relicSpeed } from '../shared/relics'
@@ -93,10 +93,11 @@ const lateMin = computed(() => joining.value && plan.value ? Math.ceil((plan.val
 /** Flugzeit vom eigenen Koloss zum Vergleich. */
 const homePlan = computed(() => total.value && fromId.value ? planFrom(props.home) : null)
 
+const wRing = computed(() => wildRingOf(props.wildMax ?? 0))
 /** Bekannte Abwehr: wild/Urkoloss offen, Spieler nur per Spionagebericht. */
 const known = computed<{ army: Army; source: string; genes?: PlayerState['genes'] } | null>(() => {
   if (isSwarm.value) return { army: swarmArmy(wave.value), source: `Welle ${wave.value + 1}` }
-  if (isWild.value) return { army: wildDefense(props.target), source: 'Späherbericht' }
+  if (isWild.value) return { army: wildDefense(props.target, wRing.value), source: 'Späherbericht' }
   if (isBoss.value && props.boss) return { army: props.boss.defense, source: 'Beobachtung' }
   const i = props.intel
   if (i?.intel.army) return { army: i.intel.army, source: `Spionage von ${fmtClock(i.at)}`, genes: i.intel.genes as PlayerState['genes'] }
@@ -104,7 +105,7 @@ const known = computed<{ army: Army; source: string; genes?: PlayerState['genes'
 })
 const chance = computed(() => {
   if (mode.value !== 'attack' || !total.value || !known.value) return null
-  return estimateWin(sel.value, props.live.genes, known.value.army, known.value.genes)
+  return estimateWin(sel.value, props.live.genes, known.value.army, known.value.genes, isWild.value ? wildRingMult(wLvl.value) : 1)
 })
 const chanceColor = computed(() => chance.value === null ? '' : chance.value >= 0.75 ? '#7dffb0' : chance.value >= 0.4 ? '#ffd76a' : '#ff6a6a')
 
@@ -117,7 +118,7 @@ const topDamage = computed(() => {
   return Object.entries(b.damage).sort((a, c) => c[1] - a[1]).slice(0, 5)
     .map(([uid, d]) => ({ uid, name: b.names[uid] ?? '?', pct: (d / sum) * 100 }))
 })
-const wLvl = computed(() => isWild.value ? wildLevel(props.target) : 0)
+const wLvl = computed(() => isWild.value ? wildEff(wildLevel(props.target), wRing.value) : 0)
 const wildLocked = computed(() => isWild.value && props.wildMax != null && !wildUnlocked(wLvl.value, props.wildMax))
 const repeatN = computed(() => wildRepeatCount(props.wildHit, props.now))
 const tankPct = computed(() => Math.round(Math.max(0, Math.min(1, (props.now - (props.wildRaidAt ?? 0)) / (WILD_TANK_H * 3_600_000))) * 100))

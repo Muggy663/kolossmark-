@@ -78,8 +78,10 @@ export function strikeForce(ships: Partial<Ships>): Army {
   return a
 }
 
-export function estimateWin(attShips: Partial<Ships>, attGenes: PlayerState['genes'] | undefined, defender: Army, defGenes?: PlayerState['genes']) {
-  return winChance(strikeForce(attShips), defender, genesMods(attGenes, defGenes))
+export function estimateWin(attShips: Partial<Ships>, attGenes: PlayerState['genes'] | undefined, defender: Army, defGenes?: PlayerState['genes'], defMult = 1) {
+  const m = genesMods(attGenes, defGenes)
+  // defMult: zusätzliche Wucht der Verteidigung (Wal-Ringe)
+  return winChance(strikeForce(attShips), defender, defMult === 1 ? m : { ...m, defenderHull: m.defenderHull * defMult, defenderAttack: m.defenderAttack * defMult })
 }
 /** Kampfmodifikatoren beider Seiten aus dem Genom. */
 export function genesMods(att?: Partial<PlayerState['genes']>, def?: Partial<PlayerState['genes']>) {

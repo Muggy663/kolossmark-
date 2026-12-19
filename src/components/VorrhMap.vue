@@ -7,7 +7,7 @@ const Map3D = defineAsyncComponent(() => import('./Map3D.vue'))
 import { colossusPos, planetPos, type Colossus } from '../shared/world'
 import { VORRH, VORRH_NAME, GATE_VORRH, GATE_WARPKERN, vorrhFleetPos } from '../shared/vorrh'
 import { wildLevel } from '../shared/colonies'
-import { wildVisible } from '../shared/wild'
+import { wildVisible, wildRingOf, wildEff } from '../shared/wild'
 import { BOSSES, VORRH_BOSS_IDS, bossHealth, isBossAlive, type BossId, type BossState } from '../shared/boss'
 import type { Fleet } from '../shared/types'
 import { fmtDur } from '../format'
@@ -20,6 +20,7 @@ const props = defineProps<{
   wildMax?: number
   bosses?: Partial<Record<BossId, BossState>>
 }>()
+const ring = computed(() => wildRingOf(props.wildMax ?? 0))
 const emit = defineEmits<{ close: [] }>()
 const canvas = ref<HTMLCanvasElement | null>(null)
 const selected = ref<Colossus | null>(null)
@@ -78,7 +79,7 @@ function drawWhale(ctx: CanvasRenderingContext2D, c: Colossus, t: number, sel: b
   if (!label) return
   const wide = scale() > 0.25
   ctx.font = `600 ${wide ? 11 : 9.5}px Inter, system-ui, sans-serif`
-  ctx.fillText(tm ? `🐋 ${c.name}${wide ? ` · Kolonie von ${tm.tamedName}` : ''}` : wide ? `${c.name} · Stufe ${wildLevel(c)}` : c.name, s.x, s.y - L - 6)
+  ctx.fillText(tm ? `🐋 ${c.name}${wide ? ` · Kolonie von ${tm.tamedName}` : ''}` : wide ? `${c.name} · Stufe ${wildEff(wildLevel(c), ring.value)}` : c.name, s.x, s.y - L - 6)
 }
 
 function frame() {
@@ -183,7 +184,7 @@ function frame() {
 }
 
 /** Wal-Kette: Wale ab zwei Stufen über dem eigenen Fortschritt bleiben unsichtbar. */
-const shownWhales = () => VORRH.colossi.filter((c) => !c.id.startsWith('v-wild') || props.wildMax == null || wildVisible(wildLevel(c), props.wildMax))
+const shownWhales = () => VORRH.colossi.filter((c) => !c.id.startsWith('v-wild') || props.wildMax == null || wildVisible(wildEff(wildLevel(c), ring.value), props.wildMax))
 // Bedienung: ziehen, Mausrad/Knöpfe zum Zoomen, antippen zum Auswählen
 let drag: { x: number; y: number; moved: number } | null = null
 // Zwei Finger: zoomen und mitziehen. Jeder Finger wird einzeln verfolgt, damit nichts springt.
@@ -253,7 +254,7 @@ const nextArrival = computed(() => myFleets.value.filter((f) => f.status === 'ou
     <aside v-if="selected" class="vpanel">
       <button class="close" title="Schließen" @click="selected = null"><X :size="16" /></button>
       <h3>{{ selected.name }}</h3>
-      <p class="sub">{{ selected.id.startsWith('v-wild') ? `Wilder Koloss · Stufe ${wildLevel(selected)}` : 'Uralter' }} · {{ VORRH_NAME }}</p>
+      <p class="sub">{{ selected.id.startsWith('v-wild') ? `Wilder Koloss · Stufe ${wildEff(wildLevel(selected), ring)}` : 'Uralter' }} · {{ VORRH_NAME }}</p>
       <slot name="target" :target="selected" />
     </aside>
   </div>

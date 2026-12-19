@@ -3,6 +3,7 @@ import { wildMaxOf, wildUnlocked, wildVisible, wildAbove, wildBelow, WILD_LEVELS
 import { generateSystem, WORLD_SEED, HOUR } from './world'
 import { wildLevel } from './colonies'
 import { wildResources, wildDefense } from './missions'
+import { RING_SIZE, wildEff, wildRingMult, wildRingOf, wildKey } from './wild'
 import { armyValue } from './boss'
 import { VORRH_COLOSSI } from './vorrh'
 
@@ -14,7 +15,7 @@ describe('Wal-Kette', () => {
     expect(WILD_LEVELS[0]).toBe(1)
     expect(WILD_TOP_LEVEL).toBeGreaterThanOrEqual(18)
     expect(WILD_TOP_LEVEL).toBeLessThanOrEqual(20)
-    expect(wildAbove(WILD_TOP_LEVEL)).toBeNull()
+    expect(wildAbove(WILD_TOP_LEVEL)).toBe(WILD_TOP_LEVEL + 1)   // danach öffnet sich der nächste Ring
     expect(wildBelow(1)).toBe(0)
     for (const c of wilds) expect(wildLevel(c)).toBeLessThanOrEqual(10)
   })
@@ -71,5 +72,31 @@ describe('Wal-Kette', () => {
     expect(firstClearReward(9).splitter).toBeGreaterThan(firstClearReward(1).splitter)
     expect(firstClearReward(1).perlen).toBe(0)
     expect(firstClearReward(9).perlen).toBe(3)
+  })
+})
+describe('Wal-Ringe (Endlos-Wale)', () => {
+  it('ein Ring hat so viele Stufen wie die höchste Wal-Stufe', () => { expect(RING_SIZE).toBe(WILD_TOP_LEVEL) })
+  it('Siege im nächsten Ring zählen mit Ring · 20 und öffnen den übernächsten', () => {
+    const id = generateSystem(WORLD_SEED).colossi.find((c) => wildLevel(c) === 3)!.id
+    expect(wildMaxOf({ [wildKey(id, 0)]: 1 })).toBe(3)
+    expect(wildMaxOf({ [wildKey(id, 1)]: 1 })).toBe(23)
+    expect(wildMaxOf({ [id]: 2, [wildKey(id, 2)]: 1 })).toBe(43)
+    expect(wildMaxOf({ 'r1:gibtsnicht': 5 })).toBe(0)
+    expect(wildRingOf(19)).toBe(0); expect(wildRingOf(20)).toBe(1); expect(wildRingOf(40)).toBe(2)
+  })
+  it('die Kette läuft ohne Ende weiter', () => {
+    expect(wildAbove(20)).toBe(21); expect(wildAbove(40)).toBe(41); expect(wildBelow(21)).toBe(20); expect(wildBelow(1)).toBe(0)
+    expect(wildUnlocked(21, 20)).toBe(true); expect(wildUnlocked(23, 20)).toBe(false); expect(wildUnlocked(23, 22)).toBe(true)
+    for (let max = 0; max < 130; max++) expect(wildAbove(max)).toBeGreaterThan(max)
+  })
+  it('Stärke und Beute wachsen im Ring exponentiell, im Grundring bleibt alles wie bisher', () => {
+    const w = generateSystem(WORLD_SEED).colossi[0]
+    expect(wildRingMult(20)).toBe(1); expect(wildRingMult(21)).toBeGreaterThan(1)
+    expect(wildRingMult(40)).toBeGreaterThan(30); expect(wildRingMult(60) / wildRingMult(40)).toBeCloseTo(wildRingMult(40) / wildRingMult(20), 5)
+    const a0 = armyValue(wildDefense(w, 0)), a1 = armyValue(wildDefense(w, 1))
+    expect(a1).toBeGreaterThanOrEqual(a0)
+    const r0 = wildResources(w, 0, 24 * HOUR, 0).erz, r1 = wildResources(w, 0, 24 * HOUR, 1).erz, r2 = wildResources(w, 0, 24 * HOUR, 2).erz
+    expect(r1).toBeGreaterThan(r0 * 10); expect(r2 / r1).toBeCloseTo(Math.pow(1.3, 20), 0)
+    expect(wildEff(wildLevel(w), 2)).toBe(wildLevel(w) + 40)
   })
 })

@@ -6,7 +6,7 @@ import {
 import { herdBreedMult, herdSpeedMult, motherBossMult } from '../../src/shared/herds'
 import { relicSpeed, relicHull, rollFragment } from '../../src/shared/relics'
 import { HEROES, isHeroKey, heroMult, heroXpGain, type HeroKey, type Heroes } from '../../src/shared/heroes'
-import { wildMaxOf, wildUnlocked, wildBelow, wildRepeatCount, wildRepeatMult, wildDayCount, WILD_DAY_SOFT, firstClearReward, type WildHit, type WildDay } from '../../src/shared/wild'
+import { wildMaxOf, wildUnlocked, wildBelow, wildRingOf, wildEff, wildKey, wildRingMult, wildRepeatCount, wildRepeatMult, wildDayCount, WILD_DAY_SOFT, firstClearReward, type WildHit, type WildDay } from '../../src/shared/wild'
 import { wildLevel } from '../../src/shared/colonies'
 import { equipHull, equipAttack, equipSpeed, equipCargo, MODULE_KEYS, MODULE_MAX, MODULES, moduleCost, moduleWerft, moduleResearchMissing, type ModuleKey } from '../../src/shared/equipment'
 import { eventAt, eventBreedMult, eventRaidCargoMult, eventSplitterMult } from '../../src/shared/events'
@@ -501,7 +501,8 @@ export const launchFleet = onCall(async (req) => {
         }
         target = bossDef!.colossus
       } else if (wild) {
-        const wl = wildLevel(wild), wMax = wildMaxOf((doc as typeof doc & { wildWins?: Record<string, number> }).wildWins)
+        const wMax = wildMaxOf((doc as typeof doc & { wildWins?: Record<string, number> }).wildWins)
+        const wl = wildEff(wildLevel(wild), wildRingOf(wMax))   // Ab Ring 1 zeigen alle Wale die Stufe + 20 je Ring
         if (mission === 'attack' && !wildUnlocked(wl, wMax)) throw new HttpsError('failed-precondition', `Dieser Wal ist noch gesperrt. Besiege erst einen Wal der Stufe ${wildBelow(wl)}.`)
         const tamed = (await tx.get(wildRef(targetId))).data()?.tamedBy as string | undefined
         if (tamed) throw new HttpsError('failed-precondition', tamed === uid ? 'Das ist deine eigene Kolonie.' : 'Dieser Koloss ist gezähmt und gehört einem anderen Kommandanten.')
@@ -647,7 +648,8 @@ async function resolveScout(tx: Transaction, ref: FirebaseFirestore.DocumentRefe
   if (f.targetKind === 'wild') {
     const w = wildById.get(f.target)!
     const last = ((await tx.get(wildRef(f.target))).data()?.lastRaidAt as number | undefined) ?? 0
-    army = wildDefense(w); res = boostWild(wildResources(w, last, f.arriveAt), f.arriveAt)
+    const sRing = wildRingOf(wildMaxOf((me.doc as { wildWins?: Record<string, number> }).wildWins))
+    army = wildDefense(w, sRing); res = boostWild(wildResources(w, last, f.arriveAt, sRing), f.arriveAt)
   } else if (f.targetKind === 'boss') {
     army = effectiveBoss((await tx.get(bossRefOf(f.target as BossId))).data() as BossState | undefined, now, f.target as BossId).defense
   } else {
@@ -924,6 +926,7 @@ async function processFleet(fleetId: string) {
     let defenderHull = 1
     let defUid = f.target
 let wildInfo: { level: number; repeat: number; soft: boolean } | null = null
+    let wildRing = 0
 let firstClear: { level: number; chronit: number; splitter: number; perlen: number } | null = null
     let defenderAttack = 1
     let defenderShield = 1
@@ -1007,16 +1010,17 @@ let firstClear: { level: number; chronit: number; splitter: number; perlen: numb
         releaseMembers(rr.id); closeRaid()
         return
       }
-      defenderArmy = wildDefense(wild)
-      defenderRes = boostWild(wildResources(wild, lastRaidAt, f.arriveAt), f.arriveAt)
+      wildRing = wildRingOf(wildMaxOf((attackerDoc as { wildWins?: Record<string, number> } | undefined)?.wildWins))
+      defenderArmy = wildDefense(wild, wildRing)
+      defenderRes = boostWild(wildResources(wild, lastRaidAt, f.arriveAt, wildRing), f.arriveAt)
       {
         // Wiederkehrer: derselbe Wal am selben Tag wieder angegriffen ist stärker; ab dem 9. Angriff am Tag gibt es nur halbe Beute
         const wd = attackerDoc as (PlayerDoc & { wildHits?: Record<string, WildHit>; wildDay?: WildDay }) | undefined
         const rep = wildRepeatCount(wd?.wildHits?.[f.target], f.arriveAt)
         const soft = wildDayCount(wd?.wildDay, dayOf(f.arriveAt)) >= WILD_DAY_SOFT
-        defenderHull = defenderAttack = wildRepeatMult(rep)
+        defenderHull = defenderAttack = wildRepeatMult(rep) * wildRingMult(wildEff(wildLevel(wild), wildRing))
         if (soft) defenderRes = { erz: defenderRes.erz * 0.5, kristall: defenderRes.kristall * 0.5, plasma: defenderRes.plasma * 0.5 }
-        wildInfo = { level: wildLevel(wild), repeat: rep, soft }
+        wildInfo = { level: wildEff(wildLevel(wild), wildRing), repeat: rep, soft }
       }
       applyDefender = (_end, _rebuilt, loot) => {
         const total = defenderRes.erz || 1
@@ -1163,10 +1167,10 @@ let firstClear: { level: number; chronit: number; splitter: number; perlen: numb
       }, { merge: true })
       // Relikt-Fragment: 35 % bei Siegen über wilde Kolosse, 60 % bei Piratenschwarm-Wellen
       fragment = won && (f.targetKind === 'wild' || f.targetKind === 'swarm') ? rollFragment(fleetId, f.targetKind === 'swarm' ? 0.6 : 0.35) : null
-      if (won && f.targetKind === 'wild') tx.set(playerRef(f.owner), { wildWins: { [f.target]: FieldValue.increment(1) }, ...(isVorrhId(f.target) ? { stats: { vorrhRaids: FieldValue.increment(1) }, rep: { sternenfahrer: FieldValue.increment(REP.vorrhWin) } } : {}) }, { merge: true })
+      if (won && f.targetKind === 'wild') tx.set(playerRef(f.owner), { wildWins: { [wildKey(f.target, wildRing)]: FieldValue.increment(1) }, ...(isVorrhId(f.target) ? { stats: { vorrhRaids: FieldValue.increment(1) }, rep: { sternenfahrer: FieldValue.increment(REP.vorrhWin) } } : {}) }, { merge: true })
       if (f.targetKind === 'wild') {
         const wd = attackerDoc as (PlayerDoc & { wildHits?: Record<string, WildHit>; wildDay?: WildDay; wildWins?: Record<string, number> }) | undefined
-        const lv = wildLevel(wildById.get(f.target)!), day = dayOf(f.arriveAt)
+        const lv = wildEff(wildLevel(wildById.get(f.target)!), wildRing), day = dayOf(f.arriveAt)
         tx.set(playerRef(f.owner), { wildHits: { [f.target]: { at: f.arriveAt, n: wildRepeatCount(wd?.wildHits?.[f.target], f.arriveAt) + 1 } }, wildDay: { day, n: wildDayCount(wd?.wildDay, day) + 1 } }, { merge: true })
         if (won && lv > wildMaxOf(wd?.wildWins)) {
           const rw = firstClearReward(lv)
@@ -1188,7 +1192,7 @@ let firstClear: { level: number; chronit: number; splitter: number; perlen: numb
         const o = m.f.owner
         tx.set(playerRef(o), {
           stats: { battles: FieldValue.increment(1), ...(statKey ? { [statKey]: FieldValue.increment(1) } : {}), ...(won && f.targetKind === 'wild' && isVorrhId(f.target) ? { vorrhRaids: FieldValue.increment(1) } : {}) },
-          ...(won && f.targetKind === 'wild' ? { wildWins: { [f.target]: FieldValue.increment(1) } } : {}),
+          ...(won && f.targetKind === 'wild' ? { wildWins: { [wildKey(f.target, wildRing)]: FieldValue.increment(1) } } : {}),
         }, { merge: true })
         if (statKey === 'raidsWon') rufBump(tx, o, m.f.ownerName, 'raids', 1, now)
         if (f.targetKind === 'boss' && bossDealt > 0) rufBump(tx, o, m.f.ownerName, 'boss', Math.round((bossDealt * (attackShares[o] ?? 0)) / 100) / 10, now)

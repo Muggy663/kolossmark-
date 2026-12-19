@@ -52,6 +52,12 @@ export interface ChangelogEntry { version: string; date: string; items: string[]
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.71.0', date: '2026-12-19',
+    items: [
+      '🐋 Wal-Ringe: Die wilden Wale enden nicht mehr bei Stufe 20. Wer Stufe 20 besiegt hat, öffnet den nächsten Ring. Dieselben Wale haben dann die Stufen 21 bis 40, danach 41 bis 60 und so weiter ohne Ende. Jede Stufe macht sie etwa 1,5-mal stärker und die Beute größer',
+    ],
+  },
+  {
     version: '0.70.1', date: '2026-12-19',
     items: [
       '📱 Handy: Die Leiste mit Bauen, Genom, Werft und den anderen Reitern verschwindet nicht mehr hinter Meldungen. Im großen Fenster erscheinen Meldungen jetzt unten, im Querformat links',

@@ -4,6 +4,7 @@ import { hashSeed, type Army } from './combat'
 import { fleetSpeed, type Ships } from './units'
 import type { Resources } from './economy'
 import { wildLevel } from './colonies'
+import { wildEff, RING_SIZE } from './rings'
 
 /** Neue Spieler sind so lange vor Angriffen geschützt (endet früher, wenn sie selbst Spieler angreifen). */
 export const PROTECTION_MS = 3 * 24 * HOUR
@@ -18,9 +19,10 @@ export const WILD_G = 2.15
 export const WILD_G_LATE = 1.6
 const wildScale = (L: number) => L <= 9 ? Math.pow(WILD_G, L - 1) : Math.pow(WILD_G, 8) * Math.pow(WILD_G_LATE, L - 9)
 /** Verteidigung eines wilden Kolosses. Hängt nur von seiner ID ab. Die Stufe (1–20) bestimmt Menge und Mischung. */
-export function wildDefense(c: Colossus): Army {
+export function wildDefense(c: Colossus, ring = 0): Army {
   const r = rng(hashSeed(c.id))
-  const L = wildLevel(c)
+  // Im Ring ab 1 bleibt die Mischung wie auf der obersten Stufe, die Wucht kommt über wildRingMult in den Kampfwerten
+  const L = Math.min(wildEff(wildLevel(c), ring), RING_SIZE)
   const g = (from: number) => wildScale(L) / wildScale(from)
   const n = (x: number) => Math.max(1, Math.round(x))
   return {
@@ -37,8 +39,8 @@ export const WILD_LOOT_G = 1.55
 export const WILD_LOOT_G_LATE = 1.3
 const lootScale = (L: number) => L <= 9 ? Math.pow(WILD_LOOT_G, L - 1) : Math.pow(WILD_LOOT_G, 8) * Math.pow(WILD_LOOT_G_LATE, L - 9)
 /** Rohstoffe, die ein wilder Koloss seit dem letzten Raub angesammelt hat (Tank füllt sich in 24 h). */
-export function wildResources(c: Colossus, lastRaidAt: number, now: number): Resources {
-  const L = wildLevel(c)
+export function wildResources(c: Colossus, lastRaidAt: number, now: number, ring = 0): Resources {
+  const L = wildEff(wildLevel(c), ring)
   const max = 3500 * lootScale(L)                          // Stufe 1: 3.500 Erz, Stufe 9: rund 118.000, Stufe 20: rund 2 Mio.
   const perH = max / 24
   const amount = Math.min(max, ((now - lastRaidAt) / HOUR) * perH)

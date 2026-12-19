@@ -23,7 +23,7 @@ import { PLANET_RANGE, traitOf } from '../shared/planets'
 import { isShielded, isCloaked, isNewbie } from '../shared/protection'
 import { wildLevel } from '../shared/colonies'
 import { kolossTier } from '../shared/economy'
-import { wildVisible, wildUnlocked, wildAbove, wildNextLevel, WILD_TANK_H } from '../shared/wild'
+import { wildVisible, wildUnlocked, wildAbove, wildNextLevel, wildRingOf, wildEff, WILD_TANK_H } from '../shared/wild'
 import { Crosshair, Telescope, CloudLightning, Target } from 'lucide-vue-next'
 import type { Fleet } from '../shared/types'
 
@@ -60,10 +60,13 @@ const loadHunt = (): Hunt => { const v = localStorage.getItem('km-hunt'); if (!v
 const hunt = ref<Hunt>(loadHunt())
 const huntOpen = ref(false)
 function setHunt(h: Hunt) { hunt.value = h; localStorage.setItem('km-hunt', String(h)); huntOpen.value = false }
-const wLevelOf = (c: Colossus) => wildLevel(c)
+// Ringe: Wer die Stufe 20 besiegt hat, sieht alle Wale eine Stufenfolge höher (21 bis 40, dann 41 bis 60 …)
+const ring = computed(() => wildRingOf(props.wildMax ?? 0))
+const wLevelOf = (c: Colossus) => wildEff(wildLevel(c), ring.value)
 /** Höchste Stufe in Seraph-7: höhere Siege (Vorrh-12) zählen für diese Karte nicht, sonst wäre sie leer. */
-const seraphTop = Math.max(...sys.colossi.map((c) => wildLevel(c)))
-const seraphMax = computed(() => props.wildMax == null ? null : Math.min(props.wildMax, seraphTop))
+const seraphTopBase = Math.max(...sys.colossi.map((c) => wildLevel(c)))
+const seraphTop = computed(() => wildEff(seraphTopBase, ring.value))
+const seraphMax = computed(() => props.wildMax == null ? null : Math.min(props.wildMax, seraphTop.value))
 /** Wal, den der Spieler noch nicht angreifen darf (nur als gedimmtes Ziel sichtbar). */
 const isLockedWild = (c: Colossus) => seraphMax.value != null && wildIds.has(c.id) && !props.tamed?.[c.id] && !wildUnlocked(wLevelOf(c), seraphMax.value)
 const huntShows = (c: Colossus) => {
@@ -1206,9 +1209,9 @@ function focusMe() {
 }
 /** Missionen: Den nächsten Wal der passenden Stufe heranholen und auswählen, damit Anfänger nicht suchen müssen. */
 function focusWild() {
-  const lvl = Math.min(wildNextLevel(props.wildMax ?? 0), seraphTop)
+  const lvl = Math.min(wildNextLevel(props.wildMax ?? 0), seraphTop.value)
   const me = colossusPos(meRef.value, simTime)
-  const list = sys.colossi.filter((c) => wildLevel(c) === lvl)
+  const list = sys.colossi.filter((c) => wLevelOf(c) === lvl)
   const best = list.map((c) => ({ c, d: Math.hypot(colossusPos(c, simTime).x - me.x, colossusPos(c, simTime).y - me.y) })).sort((a, b) => a.d - b.d)[0]?.c
   if (!best) return false
   const p = colossusPos(best, simTime)

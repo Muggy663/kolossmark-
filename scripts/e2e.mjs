@@ -1183,6 +1183,16 @@ ok(!!fameTw?.firsts?.['tower-10'], 'Ruhmeshalle: erste(r) auf Etage 10')
   { const x = (await adb.doc(`players/${uidA}`).get()).data(); ok(x.careers.dive === 1 && x.marken === 4, 'Riss-Karriere zahlt Tiefenmarken') }
   await adb.doc(`players/${uidA}`).update({ quests: p0.quests ?? [], careers: null, marken: 0, 'stats.raidsWon': p0.stats?.raidsWon ?? 0, 'stats.diveBest': 0 })
 }
+// Wal-Ringe: Nach Stufe 20 öffnet sich der nächste Ring (Stufen 21 bis 40, ohne Ende)
+{
+  const libCol = requireFn('./lib/src/shared/colonies.js'), libWild = requireFn('./lib/src/shared/wild.js'), libVorrh = requireFn('./lib/src/shared/vorrh.js')
+  const top = libVorrh.VORRH_COLOSSI.find((c) => libCol.wildLevel(c) === 20)
+  const p0 = (await adb.doc(`players/${uidA}`).get()).data()
+  ok(libWild.wildMaxOf({ [top.id]: 1 }) === 20 && libWild.wildRingOf(20) === 1 && libWild.wildMaxOf({ ['r1:' + top.id]: 1 }) === 40, 'Ring-Stufen werden aus den Siegen berechnet')
+  await adb.doc(`players/${uidA}`).update({ wildWins: { [top.id]: 1 } })
+  await rejects(call('launchFleet', { target: 'wild0', ships: { jaeger: 5 } }), 'Ring 1: Wal mit Grundstufe 8 (Stufe 28) bleibt gesperrt', 'Stufe 27')
+  await adb.doc(`players/${uidA}`).update({ wildWins: p0.wildWins ?? {} })
+}
 // Koloss-Evolution und Wiedergeburt (zum Schluss – setzt A zurück)
 await adb.doc(`players/${uidA}`).update({ 'buildings.genlabor': 5, 'genes.panzerhaut': 6, 'res.erz': 1e6, 'res.kristall': 1e6, 'res.plasma': 1e6, research: null, research2: null, lastUpdate: Date.now() })
 await call('research', { gene: 'klingenkiefer' })
