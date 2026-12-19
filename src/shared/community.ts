@@ -52,6 +52,13 @@ export interface ChangelogEntry { version: string; date: string; items: string[]
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.72.1', date: '2026-12-19',
+    items: [
+      '♻ Trümmer einsammeln: „Passend“ wählt jetzt erst Frachtlarven, dann Tragwale und danach weitere Schiffe, bis die Fracht zum Feld passt. Reicht die ganze Flotte nicht, steht eine Meldung da, wie viel du einsammeln kannst',
+      '📱 Handy: Das Fenster für Trümmer und Außenposten ist jetzt so groß wie das Ziel-Fenster und nicht mehr nur halb hoch',
+    ],
+  },
+  {
     version: '0.72.0', date: '2026-12-19',
     items: [
       '★ Elite-Wale: Jeden Tag sind sechs wilde Wale Elite, erkennbar am goldenen Stern auf der Karte. Sie sind gepanzert, rasend, hinter Schilden oder hüten einen großen Hort, zahlen dafür 2,5- bis 4-fache Beute und lassen fast sicher ein Relikt-Fragment fallen',

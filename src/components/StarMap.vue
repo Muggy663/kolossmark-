@@ -1295,12 +1295,12 @@ const fmtTime = (t: number) => new Date(t).toLocaleString('de-DE', { weekday: 's
       <p class="orb">Wirkt, wenn dein Koloss näher als {{ PLANET_RANGE }} Einheiten vorbeizieht. Gerade: {{ planetNear }} Einheiten <b v-if="planetNear <= PLANET_RANGE" class="inr">· in Reichweite!</b></p>
       <p class="orb">Umlauf {{ Math.round(selPlanet.periodH) }} h · Bahn {{ Math.round(selPlanet.orbitRadius) }}. Tipp: Mit der Vorschau (Fernrohr) siehst du, wann du ihm nahe kommst.</p>
     </div>
-    <div v-if="selField && !selected" class="hud panel">
+    <div v-if="selField && !selected" class="hud panel big">
       <button class="close" @click="selField = null">×</button>
       <h3>{{ selField.kind === 'comet' ? '☄' : '♻' }} {{ selField.name }}</h3>
       <slot name="field" :field="selField" />
     </div>
-    <div v-if="selOutpost && !selected && !selField" class="hud panel">
+    <div v-if="selOutpost && !selected && !selField" class="hud panel big">
       <button class="close" @click="selOutpost = null">×</button>
       <h3>🛰 Außenposten · Stufe {{ selOutpost.level }}</h3>
       <slot name="outpost" :outpost="selOutpost" />

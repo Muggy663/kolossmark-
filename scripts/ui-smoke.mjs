@@ -611,6 +611,34 @@ async function mobile() {
     await page.click('.panel.big .close').catch(() => errors.push('[mobile] Ziel-Fenster lässt sich nicht schließen'))
     await page.waitForTimeout(400)
   } else console.log('[mobile] Ziel-Fenster: kein Ziel gefunden')
+  // Trümmerfeld antippen: das Fenster ist auf dem Handy so groß wie das Ziel-Fenster (nicht nur halb)
+  {
+    const libWorld = requireFn('./lib/src/shared/world.js')
+    const colDoc = (await adb.doc(`world/seraph7/colossi/${muid}`).get()).data()
+    const wp = libWorld.colossusPos(colDoc, Date.now())
+    await adb.doc('world/seraph7/fields/uitest-field').set({ kind: 'debris', name: 'Trümmer (Test)', pos: { x: wp.x + 70, y: wp.y }, res: { erz: 5000, kristall: 3000, plasma: 1000 }, createdAt: Date.now(), until: Date.now() + 3_600_000 })
+    await page.waitForTimeout(1800)
+    await page.click('.gps').catch(() => {})
+    await page.waitForTimeout(700)
+    const cv = await page.locator('.wrap > canvas').boundingBox()
+    let hp = 0
+    // Nach „Zentrieren“ liegt der eigene Koloss bei 30 % der Höhe, das Feld 70 Einheiten rechts davon; ein paar Versuche gleichen Rundungen aus
+    if (cv) for (const dx of [70, 66, 74, 62, 78, 58, 82]) {
+      if (hp) break
+      await page.mouse.click(cv.x + cv.width / 2 + dx, cv.y + cv.height * 0.3)
+      await page.waitForTimeout(250)
+      const title = await page.$eval('.panel.big h3', (el) => el.textContent ?? '').catch(() => '')
+      if (/Trümmer/.test(title)) hp = await page.$eval('.panel.big', (el) => Math.round(el.getBoundingClientRect().height)).catch(() => 0)
+      else await page.click('.panel.big .close').catch(() => {})
+    }
+    console.log(`[mobile] Trümmer-Fenster Höhe: ${hp}`)
+    if (hp) {
+      await shot(page, 'mobile-field')
+      if (hp < 560) errors.push(`[mobile] Trümmer-Fenster ist nicht groß (${hp} px)`)
+      await page.click('.panel.big .close').catch(() => {})
+    } else console.log('[mobile] Trümmer-Fenster: Feld nicht getroffen')
+    await adb.doc('world/seraph7/fields/uitest-field').delete().catch(() => {})
+  }
   // Sicherheitshalber schließen: ein offenes Ziel-Fenster würde die Ansichtswahl verdecken
   await page.locator('.panel.big .close').click({ timeout: 1500 }).catch(() => {})
   await page.click('.tb.gate').catch((e) => errors.push(`[mobile] Sprungtor-Knopf: ${e.message}`))

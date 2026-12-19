@@ -9,7 +9,7 @@ import { equipSpeed, equipCargo } from '../shared/equipment'
 import { relicSpeed } from '../shared/relics'
 import { herdSpeedMult } from '../shared/herds'
 import { tractorCargo } from '../shared/economy'
-import { planToField, cometAt, cometPos, fieldValue, harvest } from '../shared/fields'
+import { planToField, cometAt, cometPos, fieldValue, harvest, fitCargo } from '../shared/fields'
 import { api, errMsg, failMsg } from '../firebase'
 import { fmt, fmtDur, fmtClock } from '../format'
 import { toast } from '../toast'
@@ -43,11 +43,18 @@ const got = computed(() => harvest(props.field.res, cargo.value))
 const busy = ref(false)
 const error = ref('')
 function share(p: number) { for (const k of rows) pick[k] = shareOfTotal(props.live.ships[k], k, p) }
-/** Nur so viele Frachter wie nötig. */
+/** Passende Flotte: erst Frachtlarven, dann Tragwale, dann weitere Schiffe, bis alles passt. Reicht die ganze Flotte nicht, kommt eine Meldung. */
+const fitNote = ref<{ sig: string; kind: 'warn' | 'info'; text: string } | null>(null)
+const sigOf = (s: Ships) => rows.map((k) => s[k]).join(',')
+const noteShown = computed(() => (fitNote.value && fitNote.value.sig === sigOf(sel.value) ? fitNote.value : null))
 function fit() {
-  for (const k of rows) pick[k] = 0
-  const need = fieldValue(props.field.res), per = fleetCargo({ ...emptyShips(), frachter: 1 }, cMult.value)
-  pick.frachter = Math.min(props.live.ships.frachter, Math.ceil(need / Math.max(1, per)))
+  const r = fitCargo(fieldValue(props.field.res), { ...props.live.ships, spaeher: 0 }, cMult.value)
+  for (const k of rows) pick[k] = r.pick[k]
+  const sig = sigOf(r.pick)
+  if (!r.complete) fitNote.value = { sig, kind: 'warn', text: `Deine ganze Flotte trägt nur ${fmt(r.cargo)} von ${fmt(r.need)}. Du holst etwa ${Math.round(r.share * 100)} % ein, der Rest bleibt liegen.` }
+  else if (r.extra.length) fitNote.value = { sig, kind: 'info', text: `Frachtlarven und Tragwale reichen nicht, deshalb fahren auch ${r.extra.map((k) => UNITS[k].name).join(', ')} mit.` }
+  else if (r.pick.tragwal) fitNote.value = { sig, kind: 'info', text: 'Frachtlarven allein reichen nicht, deshalb fahren Tragwale mit.' }
+  else fitNote.value = null
 }
 async function go() {
   busy.value = true; error.value = ''
@@ -72,7 +79,8 @@ async function go() {
       <input v-model.number="pick[k]" type="number" min="0" :max="live.ships[k]" inputmode="numeric" />
       <span class="avail">/ {{ live.ships[k] }}</span>
     </div>
-    <div class="quick"><ShipPercent all-label="Alle" @pick="share" /><button type="button" class="fit" @click="fit">Passend (Frachtlarven)</button></div>
+    <div class="quick"><ShipPercent all-label="Alle" @pick="share" /><button type="button" class="fit" title="Wählt Frachtlarven, dann Tragwale, dann weitere Schiffe, bis die Fracht zum Feld passt" @click="fit">Passend</button></div>
+    <p v-if="noteShown" :class="noteShown.kind === 'warn' ? 'miss' : 'fitinfo'">{{ noteShown.kind === 'warn' ? '⚠ ' : '' }}{{ noteShown.text }}</p>
     <HeroPicker v-model="hero" />
     <p class="eta" v-if="plan">Laderaum {{ fmt(cargo) }} → bringt etwa {{ fmt(fieldValue(got)) }} heim · Ankunft {{ fmtClock(plan.arriveAt) }} ({{ fmtDur(plan.arriveAt - now) }})</p>
     <p v-else-if="cargo" class="miss">Mit diesem Tempo wäre das Feld weg, bevor du ankommst.</p>
@@ -89,6 +97,7 @@ async function go() {
 .avail { opacity: 0.6; font-size: 11px; }
 .quick { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
 .fit { font-size: 11px; padding: 3px 8px !important; border-radius: 8px; }
+.fitinfo { margin: 0; font-size: 12px; color: var(--cyan); }
 .eta { margin: 0; font-size: 12px; color: var(--mint); } .miss { margin: 0; font-size: 12px; color: #ffb0b0; }
 .go { width: 100%; padding: 7px !important; }
 .err { color: #ff8a8a; margin: 0; font-size: 12px; }

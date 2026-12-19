@@ -1,7 +1,7 @@
 // Felder zum Einsammeln: Trümmerfelder nach Kämpfen (wie in OGame) und durchziehende Kometen.
 // Flotten mit Laderaum fliegen hin (Mission „harvest“) und bringen so viel heim, wie sie tragen können.
 import { HOUR, type Vec } from './world'
-import { UNITS, SHIP_KEYS, type Ships } from './units'
+import { UNITS, SHIP_KEYS, emptyShips, fleetCargo, type Ships, type ShipKey } from './units'
 import type { Resources } from './economy'
 
 export type FieldKind = 'debris' | 'comet'
@@ -66,6 +66,43 @@ export function planToField(from: Vec, now: number, speed: number, posAt: (t: nu
   return { arriveAt: Math.round(t), point: posAt(t) }
 }
 /** Einsammeln: höchstens `cargo`, anteilig über die Rohstoffe. */
+export interface CargoFit { pick: Ships; cargo: number; need: number; /** Reicht die gewählte Fracht für alles? */ complete: boolean; /** Anteil des Feldes, den die Fracht schafft (0 bis 1). */ share: number; /** Welche Schiffsarten über Frachtlarven und Tragwale hinaus mitfahren. */ extra: ShipKey[] }
+/**
+ * Passende Flotte zum Einsammeln: erst Frachtlarven (wenn sie allein reichen), sonst Frachtlarven und Tragwale so knapp wie möglich,
+ * danach weitere Schiffe mit dem besten Laderaum je Kosten, bis alles passt. Reicht die ganze Flotte nicht, fährt alles mit (`complete` ist dann false).
+ * `avail` sind die Schiffe daheim (ohne Späher), `mult` die Laderaum-Boni.
+ */
+export function fitCargo(need: number, avail: Partial<Ships>, mult = 1): CargoFit {
+  const pick = emptyShips()
+  const per = (k: ShipKey) => (UNITS[k].cargo ?? 0) * mult
+  const have = (k: ShipKey) => Math.max(0, Math.floor(avail[k] ?? 0))
+  const extra: ShipKey[] = []
+  const done = (): CargoFit => { const cargo = fleetCargo(pick, mult); return { pick, cargo, need, complete: cargo >= need, share: need > 0 ? Math.min(1, cargo / need) : 1, extra } }
+  if (!(need > 0)) return done()
+  const pf = per('frachter'), pt = per('tragwal'), af = have('frachter'), at = have('tragwal')
+  // 1. Frachtlarven allein
+  if (pf > 0 && af * pf >= need) { pick.frachter = Math.ceil(need / pf); return done() }
+  // 2. Frachtlarven und Tragwale so knapp wie möglich
+  let best: { t: number; f: number; over: number } | null = null
+  if (pt > 0) for (let t = 1; t <= Math.min(at, 5000); t++) {
+    const f = pf > 0 ? Math.max(0, Math.ceil((need - t * pt) / pf)) : 0
+    if (f > af || t * pt + f * pf < need) continue
+    const over = t * pt + f * pf - need
+    if (!best || over < best.over || (over === best.over && t + f < best.t + best.f)) best = { t, f, over }
+  }
+  if (best) { pick.tragwal = best.t; pick.frachter = best.f; return done() }
+  pick.frachter = af; pick.tragwal = at
+  let rest = need - (af * pf + at * pt)
+  // 3. Weitere Schiffe: viel Laderaum für wenig Geld zuerst
+  const value = (k: ShipKey) => { const c = UNITS[k].cost; return c.erz + c.kristall + c.plasma }
+  const others = (SHIP_KEYS.filter((k) => k !== 'frachter' && k !== 'tragwal' && k !== 'spaeher' && per(k) > 0 && have(k) > 0) as ShipKey[]).sort((a, b) => per(b) / value(b) - per(a) / value(a))
+  for (const k of others) {
+    if (rest <= 0) break
+    const n = Math.min(have(k), Math.ceil(rest / per(k)))
+    if (n > 0) { pick[k] = n; rest -= n * per(k); extra.push(k) }
+  }
+  return done()
+}
 export function harvest(field: Resources, cargo: number): Resources {
   const total = fieldValue(field)
   if (total <= 0 || cargo <= 0) return { erz: 0, kristall: 0, plasma: 0 }
