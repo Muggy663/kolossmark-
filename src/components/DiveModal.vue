@@ -7,22 +7,31 @@ import { toast } from '../toast'
 import { fmt } from '../format'
 import { BERUFUNGEN, type BerufungKey } from '../shared/berufung'
 import {
-  DIVES, CARDS, ABILITY, MECH_NAME, ROLE_NAME, BERUFUNG_ROLE, DIVE_MAX_PER_DAY, autopilot, buildPruefungParty, powerMult, usedBefore, type DiveDef,
+  CARDS, ABILITY, MECH_NAME, ROLE_NAME, BERUFUNG_ROLE, DIVE_MAX_PER_DAY, DIVE_MIN_HERZ, autopilot, buildPruefungParty, powerMult, usedBefore, diveDef,
   type DiveState, type Role, type Slot,
 } from '../shared/dungeon'
+import { herzGateOn, herzMarken } from '../shared/herzgate'
 import type { PlayerState } from '../shared/economy'
-const props = defineProps<{ live: PlayerState; dive?: DiveState | null; berufung?: BerufungKey | null; diveDay?: { day: string; n: number } | null; marken?: number; diveDone?: Record<string, number> | null; now: number; myId: string; myName: string; today: string }>()
+const props = defineProps<{ live: PlayerState; dive?: DiveState | null; berufung?: BerufungKey | null; diveDay?: { day: string; n: number } | null; marken?: number; diveBest?: number; tester?: boolean; now: number; myId: string; myName: string; today: string }>()
 const emit = defineEmits<{ close: [] }>()
 const ICON: Record<Role, typeof Shield> = { waechter: Shield, heiler: HeartPulse, schaden: Swords, seher: Eye }
 const busy = ref(false)
 const error = ref('')
-const def = computed(() => DIVES[props.dive?.id ?? 'pruefung'])
+const herz = computed(() => props.live.buildings.nervenzentrum)
+// Tiefe wählen: höchstens eine Tiefe unter der besten. Der Gegner wächst mit deiner Flottenstärke mit.
+const best = computed(() => props.diveBest ?? 0)
+const depthSel = ref(Math.max(1, (props.diveBest ?? 0) + 1))
+watch(best, (b, o) => { if (depthSel.value === (o ?? 0) + 1 || depthSel.value > b + 1) depthSel.value = b + 1 })
+const pm = computed(() => powerMult(props.live.ships, herz.value))
+const gate = computed(() => herzGateOn(props.tester))
+const needMarken = computed(() => herzMarken(herz.value + 1))
+const prevDef = computed(() => diveDef(depthSel.value, pm.value))
+const def = computed(() => (props.dive?.def?.acts?.length ? props.dive.def : prevDef.value))
 const running = computed(() => !!props.dive && props.dive.over == null && props.dive.until > props.now)
 const finished = computed(() => !!props.dive && !running.value)
 const left = computed(() => Math.max(0, DIVE_MAX_PER_DAY - (props.diveDay?.day === props.today ? props.diveDay.n : 0)))
 // Im Tauchgang zählt die Rolle, mit der man eingetaucht ist (auch wenn die Berufung inzwischen anders ist)
 const myRole = computed<Role | null>(() => (props.dive && props.dive.over == null ? props.dive.slots.find((s) => s.id === props.myId)?.role : null) ?? (props.berufung ? BERUFUNG_ROLE[props.berufung] : null))
-const herz = computed(() => props.live.buildings.nervenzentrum)
 // Vorschau der Gruppe vor dem Eintauchen
 const preview = computed<Slot[]>(() => props.berufung ? buildPruefungParty({ uid: props.myId, name: props.myName, berufung: props.berufung, ships: props.live.ships, herz: herz.value }) : [])
 const slots = computed<Slot[]>(() => running.value ? props.dive!.slots : finished.value ? props.dive!.slots : preview.value)
@@ -33,18 +42,6 @@ const card = ref('')
 const ability = ref(false)
 watch([() => props.dive?.act, running], () => { card.value = rec.value?.card ?? ''; ability.value = false }, { immediate: true })
 const abilityUsed = computed(() => !!myRole.value && !!props.dive && usedBefore(def.value, actIdx.value, props.dive.used).includes(myRole.value))
-// Auswahl: welche Stufen offen sind und welche zur eigenen Flotte passt
-const list = Object.values(DIVES)
-const pm = computed(() => powerMult(props.live.ships, herz.value))
-const recommended = computed(() => { const want = pm.value >= 1.7 ? 3 : pm.value >= 1.3 ? 2 : 1; return [...list].reverse().find((d) => d.tier <= want && lockReason(d) === null)?.id ?? 'pruefung' })
-function lockReason(d: DiveDef): string | null {
-  if (herz.value < d.minHerz) return `Ab Kolossherz ${d.minHerz}`
-  if (d.needs && !props.diveDone?.[d.needs]) return `Erst „${DIVES[d.needs].name}“ bestehen`
-  return null
-}
-const recTier = computed(() => DIVES[recommended.value].tier)
-const hintFor = (d: DiveDef) => lockReason(d) ?? (d.id === recommended.value ? 'Passt zu deiner Flotte' : d.tier < recTier.value ? 'Eher leicht für dich' : 'Sehr schwer für dich')
-const TIER_NAME = { 1: 'Normal', 2: 'Heldenhaft', 3: 'Mythisch' } as const
 const mins = computed(() => Math.max(0, Math.ceil(((props.dive?.until ?? 0) - props.now) / 60000)))
 const last = computed(() => props.dive?.acts.at(-1) ?? null)
 const maxDmg = (a: NonNullable<typeof last.value>) => Math.max(1, ...a.stats.map((s) => Math.max(s.dmg, s.heal)))
@@ -52,9 +49,9 @@ const nameOf = (id: string, a: DiveState['slots']) => a.find((s) => s.id === id)
 const roleOf = (id: string, a: DiveState['slots']) => a.find((s) => s.id === id)?.role ?? 'schaden'
 const pct = (s: Slot) => Math.max(0, Math.min(100, Math.round((s.hull / s.maxHull) * 100)))
 const cardName = (r: Role, key: string) => CARDS[r].find((c) => c.key === key)?.name ?? key
-async function start(id = 'pruefung') {
+async function start(depth = depthSel.value) {
   busy.value = true; error.value = ''
-  try { await api.startDive({ id }) } catch (e) { error.value = failMsg(e) } finally { busy.value = false }
+  try { await api.startDive({ depth }); depthSel.value = depth } catch (e) { error.value = failMsg(e) } finally { busy.value = false }
 }
 async function go(auto: boolean) {
   busy.value = true; error.value = ''
@@ -63,14 +60,14 @@ async function go(auto: boolean) {
     const r = (await api.diveAct(auto ? { auto: true, act: actIdx.value } : { act: actIdx.value, orders: { card: card.value, ability: ability.value } })).data
     // Erst weiter, wenn der neue Stand da ist, damit kein zweiter Klick den alten Akt erneut sendet
     for (let i = 0; i < 30 && (props.dive?.acts.length ?? 0) <= n0; i++) await new Promise((res) => setTimeout(res, 100))
-    if (r.over === 'won') toast('🌊 Prüfung bestanden', 'Dein Wal taucht wieder auf.', 'epic', 4500)
+    if (r.over === 'won') toast('🌊 Tiefe geschafft', 'Dein Wal taucht wieder auf.', 'epic', 4500)
   } catch (e) { error.value = failMsg(e) } finally { busy.value = false }
 }
 async function leave() {
   busy.value = true; error.value = ''
   try { await api.leaveDive() } catch (e) { error.value = failMsg(e) } finally { busy.value = false }
 }
-const overText = computed(() => ({ won: 'Geschafft! Die Prüfung ist bestanden.', lost: 'Die Gruppe ist gefallen. Das kostet keine Schiffe. Ein Versuch zählt aber für das Tageslimit.', left: 'Du bist früher aufgetaucht.', timeout: 'Die Zeit im Riss ist abgelaufen. Dein Wal ist wieder aufgetaucht.' } as Record<string, string>)[props.dive?.over ?? 'timeout'] ?? '')
+const overText = computed(() => ({ won: 'Geschafft! Du bist wieder aufgetaucht.', lost: 'Die Gruppe ist gefallen. Das kostet keine Schiffe. Ein Versuch zählt aber für das Tageslimit.', left: 'Du bist früher aufgetaucht.', timeout: 'Die Zeit im Riss ist abgelaufen. Dein Wal ist wieder aufgetaucht.' } as Record<string, string>)[props.dive?.over ?? 'timeout'] ?? '')
 </script>
 <template>
   <div class="overlay" @click.self="emit('close')">
@@ -100,13 +97,22 @@ const overText = computed(() => ({ won: 'Geschafft! Die Prüfung ist bestanden.'
         <!-- Vor dem Eintauchen -->
         <section v-if="!running && !finished" class="start">
           <p>Dein Wal taucht mit den Kommandanten Saia, Brak, Kira und Tamsin ein. Du spielst als <b>{{ myRole ? ROLE_NAME[myRole] : '' }}</b> ({{ berufung ? BERUFUNGEN[berufung].name : '' }}). Je schwerer die Stufe, desto mehr Akte und desto länger der Lauf. Du verlierst keine Schiffe, und dein Wal ist im Riss unsichtbar.</p>
-          <ul class="tiers">
-            <li v-for="d in list" :key="d.id" :class="['tier', 't' + d.tier, { pick: d.id === recommended, lock: !!lockReason(d) }]">
-              <span class="tn">{{ TIER_NAME[d.tier] }}</span>
-              <span class="ti"><b>{{ d.name }}</b><small>{{ d.acts.length }} Akte · {{ hintFor(d) }}</small></span>
-              <button class="go" :disabled="busy || left <= 0 || !!lockReason(d)" @click="start(d.id)"><Waves :size="15" /> Eintauchen</button>
-            </li>
-          </ul>
+          <div class="depth">
+            <div class="dsel"><button class="step" :disabled="busy || depthSel <= 1" @click="depthSel--">−</button><span class="dv"><small>Tiefe</small><b>{{ depthSel }}</b></span><button class="step" :disabled="busy || depthSel >= best + 1" @click="depthSel++">+</button></div>
+            <ul class="dinfo">
+              <li><b>{{ def.acts.length }}</b> Akte</li>
+              <li>Gegner: <b>{{ depthSel <= best ? 'bekannt' : 'neu' }}</b>, passend zu deiner Flottenstärke</li>
+              <li>Belohnung: <b>{{ depthSel > best ? def.reward.marken : depthSel === best ? def.reward.marken : Math.max(1, Math.floor(def.reward.marken / 3)) }} Tiefenmarken</b><template v-if="depthSel > best"> · {{ def.reward.chronit }} Chronit<template v-if="def.reward.titel"> · Titel „{{ def.reward.titel }}“</template></template></li>
+              <li class="hint">Tiefste bestandene Tiefe: <b>{{ best || '–' }}</b>. Jede Tiefe ist schwerer, und es geht beliebig weiter.</li>
+            </ul>
+            <button class="go big" :disabled="busy || left <= 0 || herz < DIVE_MIN_HERZ" @click="start()"><Waves :size="17" /> In Tiefe {{ depthSel }} eintauchen</button>
+          </div>
+          <div v-if="gate" class="herzgate">
+            <span>Nächstes Kolossherz (Stufe {{ herz + 1 }})</span>
+            <b v-if="needMarken > 0">{{ fmt(marken ?? 0) }} / {{ fmt(needMarken) }} Tiefenmarken</b><b v-else>keine Tiefenmarken nötig</b>
+            <div v-if="needMarken > 0" class="bar"><i :style="{ width: Math.min(100, ((marken ?? 0) / needMarken) * 100) + '%' }" /></div>
+            <small>Ab Kolossherz 8 braucht jeder Ausbau des Kolossherzens Tiefenmarken. Du bekommst sie nur im Riss.</small>
+          </div>
           <p v-if="left <= 0" class="hint">Für heute sind die Tauchgänge aufgebraucht.</p>
         </section>
 
@@ -146,7 +152,7 @@ const overText = computed(() => ({ won: 'Geschafft! Die Prüfung ist bestanden.'
         <section v-if="finished && dive" class="end">
           <p :class="['verdict', dive.over]">{{ overText }}</p>
           <p v-if="dive.reward" class="reward"><Trophy :size="15" /> +{{ dive.reward.marken }} Tiefenmarken<template v-if="dive.reward.chronit"> · +{{ dive.reward.chronit }} Chronit</template><template v-if="dive.reward.titel"> · Titel „{{ dive.reward.titel }}“ freigeschaltet</template></p>
-          <button class="go" :disabled="busy || left <= 0" @click="start(dive.id)"><Waves :size="17" /> {{ dive.over === 'won' ? 'Noch einmal' : 'Nochmal versuchen' }}</button>
+          <div class="acts"><button class="go" :disabled="busy || left <= 0" @click="start(dive.depth)"><Waves :size="17" /> {{ dive.over === 'won' ? 'Noch einmal' : 'Nochmal versuchen' }}</button><button v-if="dive.over === 'won' && dive.depth + 1 <= best + 1" class="ghost" :disabled="busy || left <= 0" @click="start(dive.depth + 1)">Tiefer: Tiefe {{ dive.depth + 1 }}</button></div>
           <p v-if="left <= 0" class="hint">Für heute sind die Tauchgänge aufgebraucht.</p>
         </section>
         <p v-if="error" class="err">{{ error }}</p>
@@ -182,6 +188,13 @@ h3 { margin: 12px 0 6px; font-family: var(--display); font-size: 14px; color: va
 .pc.me { border-color: rgba(125,255,176,0.6); box-shadow: 0 0 14px rgba(125,255,176,0.18); } .pc.down { opacity: 0.45; }
 .bar { width: 90%; height: 5px; border-radius: 3px; background: rgba(255,255,255,0.1); overflow: hidden; margin-top: 3px; } .bar i { display: block; height: 100%; background: linear-gradient(90deg, #5fe39a, #9dffcc); transition: width 0.6s; }
 .start p { margin: 6px 0 10px; line-height: 1.5; }
+.depth { display: grid; gap: 10px; padding: 12px; border-radius: 14px; background: rgba(255,255,255,0.04); border: 1px solid rgba(90,200,255,0.25); }
+.dsel { display: flex; align-items: center; justify-content: center; gap: 16px; }
+.step { width: 40px; height: 40px; border-radius: 12px !important; font-size: 20px; padding: 0 !important; display: grid; place-items: center; }
+.dv { display: grid; justify-items: center; line-height: 1; } .dv small { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; } .dv b { font: 700 38px var(--display); color: var(--cyan); }
+.dinfo { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; font-size: 12.5px; color: var(--muted); } .dinfo b { color: var(--text); } .dinfo .hint { margin: 4px 0 0; }
+.go.big { width: 100%; justify-content: center; padding: 11px 20px !important; }
+.herzgate { display: grid; gap: 4px; margin-top: 10px; padding: 10px 12px; border-radius: 14px; background: rgba(255,215,106,0.06); border: 1px solid rgba(255,215,106,0.3); font-size: 12.5px; } .herzgate b { color: var(--gold); } .herzgate small { color: var(--muted); }
 .tiers { list-style: none; margin: 8px 0; padding: 0; display: grid; gap: 8px; }
 .tier { display: grid; grid-template-columns: 82px minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 9px 10px; border-radius: 14px; background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.1); }
 .tier.pick { border-color: rgba(125,255,176,0.6); box-shadow: 0 0 14px rgba(125,255,176,0.16); }

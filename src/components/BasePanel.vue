@@ -26,6 +26,7 @@ import { OUTPOST_FIRST_HERZ, OUTPOST_BELT_BONUS, OUTPOST_STOCK_H, outpostSlots, 
 import { productionMult, rangeBonus, stormResist, resGeneMult, GENES, GENE_KEYS } from '../shared/genome'
 import GenomeTab from './GenomeTab.vue'
 import type { BerufungKey } from '../shared/berufung'
+import { herzMarken } from '../shared/herzgate'
 import QueueActions from './QueueActions.vue'
 import { Shield, CloudFog, Hammer, Dna, Rocket, Navigation, ScrollText, Scale, Users, Pickaxe, Gem, Droplets, Warehouse, Heart, FlaskConical, HeartPulse, Egg, Container, Radar, ChevronUp, ChevronDown, Satellite, Boxes, Magnet, Atom, RadioTower, ShieldHalf, Grid3x3 } from 'lucide-vue-next'
 import { speedCost, refundShare, isOverloaded, OVERLOAD_DECAY, hasSlot2, SLOT2_COST, SLOT2_HOURS, BUILD_QUEUE_MAX, plannedLevel, queuedCost, buildingRequirements, missingRequirement } from '../shared/economy'
@@ -47,7 +48,7 @@ const B_ACCENT: Record<BuildingKey, string> = { erzbohrer: '#ffb36a', kristallsi
 
 const props = defineProps<{
   live: PlayerState; now: number; colossus: Colossus; belts: Belt[]
-  fleets: Fleet[]; reports: Report[]; myId: string; myName: string; berufung?: BerufungKey | null; berufungAt?: number
+  fleets: Fleet[]; reports: Report[]; myId: string; myName: string; berufung?: BerufungKey | null; berufungAt?: number; markenGate?: boolean
   herd: Herd | null; allies: Colossus[]; allColossi: Colossus[]
   raids?: HerdRaid[]
   quests?: string[]; inHerd?: boolean
@@ -287,9 +288,11 @@ const fillOf = (k: (typeof RESOURCE_KEYS)[number]) => Math.min(1, props.live.res
 function lackText(c: Record<(typeof RESOURCE_KEYS)[number], number>) {
   return RESOURCE_KEYS.filter((k) => props.live.res[k] < c[k]).map((k) => `${fmt(Math.ceil(c[k] - props.live.res[k]))} ${labels[k]}`).join(' · ')
 }
+/** Tiefenmarken, die der nächste Ausbau kostet (nur das Kolossherz, nur mit Sperre). */
+const needMarken = (b: BuildingKey) => props.markenGate && b === 'nervenzentrum' ? herzMarken(props.live.buildings[b] + 1) : 0
 function affordable(b: BuildingKey) {
   const c = cost(b, props.live.buildings[b] + 1)
-  return RESOURCE_KEYS.every((k) => props.live.res[k] >= c[k])
+  return RESOURCE_KEYS.every((k) => props.live.res[k] >= c[k]) && (props.live.marken ?? 0) >= needMarken(b)
 }
 
 const queueProgress = computed(() => {
@@ -491,6 +494,7 @@ watch(() => UNIT_KEYS.map(unitCount), (now, old) => {
                 {{ labels[k] }} {{ fmt(cost(b, live.buildings[b] + 1)[k]) }}
               </span>
             </template>
+            <span v-if="needMarken(b)" class="marken" :style="{ opacity: (live.marken ?? 0) >= needMarken(b) ? 1 : 0.5 }" title="Tiefenmarken bekommst du im Riss (Tauchgänge)">🌀 {{ fmt(needMarken(b)) }} Tiefenmarken</span>
             <span class="time">⏱ {{ fmtDur(buildTime(b, live.buildings[b] + 1, live.buildings.nervenzentrum, live.genes) * relicBuild(live.relics)) }}</span>
           </div>
           <p v-if="buildingRequirements(b, live.buildings[b] + 1).length" class="reqs">
@@ -818,6 +822,7 @@ h2 { font-family: var(--display); font-weight: 700; background: linear-gradient(
 }
 /* Handy: eine Spalte, Karten nur so hoch wie ihr Inhalt */
 @media (max-width: 760px) { .blist li { min-height: 0; } .blist li > button { margin-top: 8px; } .blist .desc { height: auto; } }
+.cost .marken { color: #9fe6ff; font-weight: 600; }
 </style>
 <style>
 /* Größen-Griff (per Teleport im body) unter dem geöffneten Hauptmenü ausblenden */

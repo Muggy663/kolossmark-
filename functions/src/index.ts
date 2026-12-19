@@ -31,6 +31,7 @@ import { bumpDaily, dayOf } from '../../src/shared/daily'
 import { berufungAttack, berufungHull, berufungHealLevels, berufungSonar } from '../../src/shared/berufung'
 import { parseOutpostId, outpostPos, outpostBaseDefense, OUTPOST_GUARD_MS, type Outpost } from '../../src/shared/outposts'
 import { isShielded, isCloaked } from '../../src/shared/protection'
+import { herzGateOn, herzMarken } from '../../src/shared/herzgate'
 import { sendPushes, type Push } from './push'
 import {
   GOOD_KEYS, EXPEDITION_HOURS, OUTCOME_TEXT, PIRATE_OWNER, PIRATE_COOLDOWN, expeditionOutcome, expeditionPoint,
@@ -71,6 +72,7 @@ export * from './dormant'
 export * from './account'
 export * from './berufung'
 export * from './dive'
+export * from './comeback'
 export { registerPush } from './push'
 
 /** Herdenangriff: höchstens so viele Flotten, angeschlossene warten so lange auf die Anführer-Flotte. */
@@ -168,7 +170,8 @@ export const build = onCall(async (req) => {
   await db.runTransaction(async (tx) => {
     const now = Date.now()
     const { state, doc } = await loadPlayer(tx, uid, now, req)
-    const r = startBuild(state, b, now)
+    const r = startBuild(state, b, now, herzGateOn((doc as { tester?: boolean }).tester))
+    if (r === 'marken') throw new HttpsError('failed-precondition', `Für dieses Kolossherz brauchst du ${herzMarken(state.buildings.nervenzentrum + 1)} Tiefenmarken (du hast ${state.marken ?? 0}). Du bekommst sie im Riss (Tauchgänge).`)
     if (r === 'busy') throw new HttpsError('failed-precondition', 'Es wird bereits gebaut.')
     if (r === 'resources') throw new HttpsError('failed-precondition', 'Nicht genug Rohstoffe.')
     if (r === 'unknown') throw new HttpsError('invalid-argument', 'Unbekanntes Gebäude.')
@@ -245,7 +248,7 @@ export const cancelQueue = onCall(async (req) => {
 })
 
 const QUEUE_ERRORS: Record<string, string> = {
-  busyfree: 'Der Bauplatz ist frei – baue direkt.', full: 'Die Warteschlange ist voll (höchstens 3).',
+  marken: 'Das Kolossherz kostet Tiefenmarken und lässt sich nicht einreihen. Starte den Ausbau direkt, sobald der Bauplatz frei ist.', busyfree: 'Der Bauplatz ist frei – baue direkt.', full: 'Die Warteschlange ist voll (höchstens 3).',
   cap: 'Baue zuerst das Kolossherz aus – es begrenzt die Stufe.', locked: 'Dieses Gebäude schaltet erst ein höheres Kolossherz frei.',
   resources: 'Nicht genug Rohstoffe (inklusive Warteschlangen-Aufschlag).', unknown: 'Unbekanntes Gebäude.', req: 'Dafür fehlt noch ein anderes Gebäude (siehe Voraussetzung).',
 }
@@ -255,8 +258,8 @@ export const queueBuild = onCall(async (req) => {
   const b = String(req.data?.building ?? '') as BuildingKey
   let written: ReturnType<typeof stateFields> | null = null
   await db.runTransaction(async (tx) => {
-    const { state } = await loadPlayer(tx, uid, Date.now(), req)
-    const r = enqueueBuild(state, b)
+    const { state, doc } = await loadPlayer(tx, uid, Date.now(), req)
+    const r = enqueueBuild(state, b, herzGateOn((doc as { tester?: boolean }).tester))
     if (typeof r === 'string') throw new HttpsError('failed-precondition', QUEUE_ERRORS[r])
     tx.update(playerRef(uid), (written = stateFields(r)))
   })

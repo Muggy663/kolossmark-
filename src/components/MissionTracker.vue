@@ -14,8 +14,9 @@ import { toast } from '../toast'
 import { celebrate } from '../celebrate'
 import { fmtDur } from '../format'
 import SternenrufCard from './SternenrufCard.vue'
+import { CAREERS, careerTier, careerProgress, careerReady, careerReward, careerRewardText } from '../shared/careers'
 
-const props = defineProps<{ ctx: QuestContext; claimed: string[]; uid: string; daily: DailyState | null | undefined; streak?: LoginStreak | null; now: number; ruf?: Record<string, number>
+const props = defineProps<{ careers?: Record<string, number> | null; ctx: QuestContext; claimed: string[]; uid: string; daily: DailyState | null | undefined; streak?: LoginStreak | null; now: number; ruf?: Record<string, number>
   /** Aus dem Menü geöffnet: ganz ausgeklappt mit Schließen-Knopf */
   popup?: boolean }>()
 const emit = defineEmits<{ go: [nav: QuestNav]; close: []; state: [s: { tut: boolean; ready: number }] }>()
@@ -66,9 +67,28 @@ const streakPips = computed(() => Math.min(9, streakDays.value))
 const bonusReady = computed(() => dailies.value.every((d) => dClaimed(d.id)) && !dClaimed(DAILY_BONUS))
 const dailyReady = computed(() => dailies.value.filter((d) => dDone(d) && !dClaimed(d.id)).length + (bonusReady.value ? 1 : 0))
 
+// Karrieren: Reihen ohne Ende, jede Stufe verlangt mehr
+const localTier = ref<Record<string, number>>({})
+const tierOf = (id: string) => Math.max(careerTier(props.careers, id), localTier.value[id] ?? 0)
+const short = (n: number) => n >= 1e9 ? (n / 1e9).toLocaleString('de-DE', { maximumFractionDigits: 1 }) + ' Mrd.' : n >= 1e6 ? (n / 1e6).toLocaleString('de-DE', { maximumFractionDigits: 1 }) + ' Mio.' : n.toLocaleString('de-DE')
+const careerList = computed(() => CAREERS.map((c) => {
+  const t = tierOf(c.id), [cur, max] = careerProgress(c, props.ctx, t)
+  return { c, t, cur, max, ready: careerReady(c, props.ctx, t), reward: careerRewardText(careerReward(props.ctx.s, c, t)) }
+}).sort((a, b) => Number(b.ready) - Number(a.ready) || b.cur / b.max - a.cur / a.max))
+const careerReadyCount = computed(() => careerList.value.filter((x) => x.ready).length)
+const careerOpen = ref(true)
+async function claimC(id: string, name: string) {
+  busy.value = 'c:' + id; error.value = ''
+  try {
+    const r = (await api.claimCareer({ id })).data
+    localTier.value = { ...localTier.value, [id]: r.tier }
+    toast(`🏅 ${name}: Stufe ${r.tier} geschafft`, careerList.value.find((x) => x.c.id === id)?.reward ?? '', 'epic', 5000)
+    celebrate('mission'); burst.value++
+  } catch (e) { error.value = failMsg(e); toast('⚠ Das hat nicht geklappt', errMsg(e), 'warn', 6500) } finally { busy.value = '' }
+}
 const readyCount = computed(() => tut.value
   ? (isDone(tut.value, props.ctx) ? 1 : 0)
-  : free.value.filter((q) => isDone(q, props.ctx)).length + dailyReady.value + weeklyReady.value + (story.value && isDone(story.value, props.ctx) ? 1 : 0))
+  : free.value.filter((q) => isDone(q, props.ctx)).length + dailyReady.value + weeklyReady.value + careerReadyCount.value + (story.value && isDone(story.value, props.ctx) ? 1 : 0))
 
 watchEffect(() => emit('state', { tut: !!tut.value, ready: readyCount.value }))
 /** Mission antippen: dorthin springen, wo man sie erledigt. */
@@ -231,6 +251,19 @@ watch(() => tut.value && isDone(tut.value, props.ctx), (d, old) => {
           </div>
         </div>
 
+        <div class="daily careers">
+          <button class="dh career" @click="careerOpen = !careerOpen">🏅 Karrieren <span>{{ careerOpen ? '▾' : '▸' }} ohne Ende, jede Stufe schwerer</span></button>
+          <template v-if="careerOpen">
+            <div v-for="x in careerList" :key="x.c.id" :class="['dq', 'cq', { done: x.ready }]">
+              <div class="row"><strong>{{ x.c.icon }} {{ x.c.name }} · Stufe {{ x.t + 1 }}</strong><span class="pg">{{ short(x.cur) }} / {{ short(x.max) }}</span></div>
+              <div class="bar"><div :style="{ width: Math.min(100, (x.cur / x.max) * 100) + '%' }" /></div>
+              <div class="row">
+                <span class="rw">🎁 {{ x.reward }}</span>
+                <button v-if="x.ready" class="claim sm" :disabled="!!busy" @click.stop="claimC(x.c.id, x.c.name)">Abholen</button>
+              </div>
+            </div>
+          </template>
+        </div>
         <div class="dh free">🎯 Freie Missionen <span>{{ doneFree }}/{{ totalFree }}</span></div>
         <ul class="list">
           <li v-for="q in free" :key="q.id" :class="['go', { done: isDone(q, ctx) }]" @click="go(navForQuest(q))">
@@ -242,7 +275,7 @@ watch(() => tut.value && isDone(tut.value, props.ctx), (d, old) => {
               <button v-if="isDone(q, ctx)" class="claim sm" :disabled="!!busy" @click.stop="claim(q)">Abholen</button>
             </div>
           </li>
-          <li v-if="!free.length" class="empty">Alle Missionen erfüllt. Neue folgen!</li>
+          <li v-if="!free.length" class="empty">Alle freien Missionen erfüllt. Die Karrieren oben gehen immer weiter.</li>
         </ul>
       </template>
     </template>
@@ -289,6 +322,8 @@ button { background: linear-gradient(180deg, rgba(40,52,110,0.85), rgba(22,30,70
 .empty { opacity: 0.6; text-align: center; }
 .err { color: #ff8a8a; margin: 6px 0 0; font-size: 12px; }
 .daily { margin-top: 10px; display: grid; gap: 6px; }
+.dh.career { background: transparent; border: 0; padding: 0; cursor: pointer; font: inherit; font-weight: 600; color: #bfe3ff; text-align: left; }
+.cq.done { border-color: rgba(125,255,176,0.55); }
 .dh { font-weight: 600; color: #ffe08a; display: flex; justify-content: space-between; }
 .dh span { font-size: 11px; opacity: 0.7; font-weight: 400; }
 .dh.free { margin-top: 10px; color: #9fb4ff; }

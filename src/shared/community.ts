@@ -52,6 +52,14 @@ export interface ChangelogEntry { version: string; date: string; items: string[]
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.70.0', date: '2026-12-19',
+    items: [
+      '🏅 Karrieren: Im Missionsfenster gibt es jetzt 15 Reihen ohne Ende (Raubzüge, Wal-Stufe, Leerenturm, Riss-Tiefe, Kolossherz, Flottenwert und mehr). Jede Stufe verlangt etwa das Doppelte der vorigen und zahlt Rohstoffe, Chronit und teils Tiefenmarken',
+      '🌀 Der Riss (Test) hat jetzt Tiefen ohne Ende. Der Gegner wächst mit deiner Flottenstärke mit, die Akte werden mehr, und neue Mechaniken kommen dazu. Tiefenmarken werden später für den Ausbau des Kolossherzens gebraucht',
+      '📦 Das Frachtgewölbe kommt jetzt gleich nach der Brutzucht in der Einweisung, vor dem ersten Raubzug. Wer einen Tag pausiert, bekommt einmal eine sanfte Erinnerung (nur mit erlaubten Benachrichtigungen)',
+    ],
+  },
+  {
     version: '0.69.1', date: '2026-12-19',
     items: [
       '🌀 Neben deinem Wal leuchtet jetzt ein Riss auf der Sternenkarte (Tauchgänge, noch im Test). Antippen öffnet das Tauchgang-Fenster',

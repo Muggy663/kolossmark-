@@ -14,6 +14,7 @@ import { emptyGoods, type Goods } from './frontier'
 import { CLOAK_PRODUCTION } from './protection'
 import { sternResearchMult, type Reputation } from './factions'
 import { rebirthMult } from './evolution'
+import { herzMarken } from './herzgate'
 import {
   UNITS, MAX_ORDER, MAX_ORDERS, unitTime, emptyShips, emptyDefense, SHIP_KEYS,
   type Ships, type Defense, type UnitKey, type UnitOrder, type ShipKey, type DefenseKey,
@@ -113,7 +114,7 @@ export const BUILDING_KEYS = Object.keys(BUILDINGS) as BuildingKey[]
 /** Im passenden Asteroidengürtel produziert ein Gebäude so viel mehr. */
 export const BELT_BONUS = 3
 
-export interface BuildQueue { building: BuildingKey; level: number; finishAt: number; startAt?: number }
+export interface BuildQueue { building: BuildingKey; level: number; finishAt: number; startAt?: number; /** Für das Kolossherz bezahlte Tiefenmarken (werden beim Abbruch erstattet). */ marken?: number }
 
 export interface PlayerState {
   res: Resources
@@ -151,6 +152,8 @@ export interface PlayerState {
   boostUntil?: number
   /** Anzahl Wiedergeburten (dauerhafter Produktionsbonus). */
   rebirths?: number
+  /** Tiefenmarken aus dem Riss (nötig für den Ausbau des Kolossherzens ab Stufe 8). */
+  marken?: number
   lastUpdate: number
 }
 
@@ -183,8 +186,9 @@ export function cloneState(s: PlayerState): PlayerState {
   return {
     res: { erz: s.res.erz, kristall: s.res.kristall, plasma: s.res.plasma },
     buildings: { ...fresh.buildings, ...s.buildings },
-    queue: s.queue ? { building: s.queue.building, level: s.queue.level, finishAt: s.queue.finishAt, ...(s.queue.startAt ? { startAt: s.queue.startAt } : {}) } : null,
-    queue2: s.queue2 ? { building: s.queue2.building, level: s.queue2.level, finishAt: s.queue2.finishAt, ...(s.queue2.startAt ? { startAt: s.queue2.startAt } : {}) } : null,
+    queue: s.queue ? { building: s.queue.building, level: s.queue.level, finishAt: s.queue.finishAt, ...(s.queue.startAt ? { startAt: s.queue.startAt } : {}), ...(s.queue.marken ? { marken: s.queue.marken } : {}) } : null,
+    ...(s.marken != null ? { marken: s.marken } : {}),
+    queue2: s.queue2 ? { building: s.queue2.building, level: s.queue2.level, finishAt: s.queue2.finishAt, ...(s.queue2.startAt ? { startAt: s.queue2.startAt } : {}), ...(s.queue2.marken ? { marken: s.queue2.marken } : {}) } : null,
     slot2Until: s.slot2Until ?? 0,
     buildQueue: (s.buildQueue ?? []).map((q) => ({ building: q.building, level: q.level, surcharge: q.surcharge })),
     ships: { ...fresh.ships, ...(s.ships ?? {}) },
@@ -510,10 +514,10 @@ export function repairedShips(before: Partial<Ships>, after: Partial<Ships>, lv:
   return out
 }
 
-export type BuildError = 'busy' | 'resources' | 'unknown' | 'cap' | 'locked' | 'req'
+export type BuildError = 'busy' | 'resources' | 'unknown' | 'cap' | 'locked' | 'req' | 'marken'
 
 /** Startet einen Ausbau. Erwartet einen bereits auf `now` aufgelösten Zustand. */
-export function startBuild(s: PlayerState, b: BuildingKey, now: number): PlayerState | BuildError {
+export function startBuild(s: PlayerState, b: BuildingKey, now: number, markenGate = false): PlayerState | BuildError {
   if (!BUILDINGS[b]) return 'unknown'
   // Zweiter Bauplatz: nur wenn freigeschaltet und nicht dasselbe Gebäude
   const useSlot2 = !!s.queue && hasSlot2(s, now)
@@ -525,9 +529,12 @@ export function startBuild(s: PlayerState, b: BuildingKey, now: number): PlayerS
   if (missingRequirement(s, b, level)) return 'req'
   const c = cost(b, level)
   if (RESOURCE_KEYS.some((k) => s.res[k] < c[k])) return 'resources'
+  const needM = markenGate && b === 'nervenzentrum' ? herzMarken(level) : 0
+  if ((s.marken ?? 0) < needM) return 'marken'
   const n = cloneState(s)
   for (const k of RESOURCE_KEYS) n.res[k] -= c[k]
-  const q = { building: b, level, startAt: now, finishAt: now + Math.round(buildTime(b, level, s.buildings.nervenzentrum, s.genes) * relicBuild(s.relics)) }
+  if (needM > 0) n.marken = (n.marken ?? 0) - needM
+  const q = { ...(needM > 0 ? { marken: needM } : {}), building: b, level, startAt: now, finishAt: now + Math.round(buildTime(b, level, s.buildings.nervenzentrum, s.genes) * relicBuild(s.relics)) }
   if (useSlot2) n.queue2 = q; else n.queue = q
   return n
 }
@@ -553,11 +560,13 @@ export function queuedCost(s: PlayerState, b: BuildingKey) {
   const c = cost(b, lv)
   return { level: lv, surcharge: sur, cost: { erz: Math.round(c.erz * (1 + sur)), kristall: Math.round(c.kristall * (1 + sur)), plasma: Math.round(c.plasma * (1 + sur)) } }
 }
-export type QueueError = 'busyfree' | 'full' | 'cap' | 'locked' | 'resources' | 'unknown' | 'req'
+export type QueueError = 'busyfree' | 'full' | 'cap' | 'locked' | 'resources' | 'unknown' | 'req' | 'marken'
 /** Auftrag hinten anhängen (nur wenn der Bauplatz belegt ist). Kosten inkl. Aufschlag werden sofort bezahlt. */
-export function enqueueBuild(s: PlayerState, b: BuildingKey): PlayerState | QueueError {
+export function enqueueBuild(s: PlayerState, b: BuildingKey, markenGate = false): PlayerState | QueueError {
   if (!BUILDINGS[b]) return 'unknown'
   if (!s.queue) return 'busyfree'
+  // Das Kolossherz kostet ab Stufe 8 Tiefenmarken und lässt sich deshalb nicht einreihen
+  if (markenGate && b === 'nervenzentrum' && herzMarken(plannedLevel(s, b)) > 0) return 'marken'
   if ((s.buildQueue ?? []).length >= BUILD_QUEUE_MAX) return 'full'
   if (s.buildings.nervenzentrum < (BUILDING_UNLOCK[b] ?? 0)) return 'locked'
   const q = queuedCost(s, b)
@@ -670,6 +679,7 @@ export function cancelBuild(s: PlayerState, now: number, slot2 = false): PlayerS
   const n = cloneState(s)
   const back = scaled(cost(q.building, q.level), refundShare(s, slot2 ? 'build2' : 'build', 0, now))
   for (const k of RESOURCE_KEYS) n.res[k] += back[k]
+  if (q.marken) n.marken = (n.marken ?? 0) + q.marken
   if (slot2) n.queue2 = null; else { n.queue = null; startNextQueued(n, now) }
   return n
 }

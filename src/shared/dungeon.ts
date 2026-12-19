@@ -1,4 +1,4 @@
-﻿// Tauchgang-Engine: Gruppenkampf mit Rollen (Wächter, Heiler, Schaden, Seher).
+// Tauchgang-Engine: Gruppenkampf mit Rollen (Wächter, Heiler, Schaden, Seher).
 // Rein rechnerisch und ohne Zufall: gleiche Eingabe, gleiches Ergebnis. Server und Oberfläche nutzen dieselbe Logik.
 // Werte sind dimensionslos (ein Platz hat etwa 1000 Hülle). Die Flottenstärke des Spielers verschiebt sie nur um etwa +40 % oder −15 %,
 // damit Rollen, Karten und Mechaniken wichtiger sind als nackte Zahlen. Alle Zahlen sind Startwerte (Prüfung in src/shared/dungeon.test.ts, Spieltest steht aus).
@@ -86,6 +86,9 @@ export interface ActResult {
 
 export interface DiveState {
   id: string
+  /** Tiefe dieses Laufs und die dafür berechneten Akte (fest, damit sich der Gegner mitten im Lauf nicht ändert). */
+  depth: number
+  def: DiveDef
   /** Index des nächsten Akts. */
   act: number
   slots: Slot[]
@@ -94,7 +97,7 @@ export interface DiveState {
   startedAt: number
   until: number
   over: 'won' | 'lost' | 'left' | 'timeout' | null
-  reward?: { chronit: number; marken: number; titel: string | null; first: boolean } | null
+  reward?: { chronit: number; marken: number; titel: string | null; first: boolean; best: boolean } | null
 }
 
 const H0 = 1000
@@ -108,10 +111,10 @@ const ROLE_BASE: Record<Role, { hull: number; atk: number; heavy: number }> = {
 
 /** Vergleichswert für eine „passende“ Flotte bei einem Kolossherz. */
 export const refPower = (herz: number) => 15000 * Math.pow(Math.max(1, herz), 1.5)
-/** Stärkefaktor aus der Flotte: Wurzel des Verhältnisses, auf 0,85 bis 2 begrenzt. */
+/** Stärkefaktor aus der Flotte: Wurzel des Verhältnisses, auf 0,85 bis 3 begrenzt. */
 export function powerMult(ships: Partial<Record<UnitKey, number>>, herz: number): number {
   const v = armyValue(ships)
-  return Math.min(2, Math.max(0.85, Math.sqrt(v / refPower(herz))))
+  return Math.min(3, Math.max(0.85, Math.sqrt(v / refPower(herz))))
 }
 /** Anteil schwerer Schiffe am Angriff der Flotte. */
 export function heavyShare(ships: Partial<Record<UnitKey, number>>): number {
@@ -249,44 +252,50 @@ export function recover(slots: Slot[]): Slot[] {
   })
 }
 
-// ── Instanzen ──
+// ── Der Riss: Tiefen, die mit der Spielerstärke mitwachsen ──
 export interface DiveDef {
-  id: string; name: string; lore: string; tier: 1 | 2 | 3; minHerz: number
-  /** Davor muss dieser Tauchgang einmal gewonnen sein. */
-  needs?: string
+  id: string; name: string; lore: string
+  /** Tiefe 1, 2, 3 … Jede Tiefe ist schwerer. Man darf nur eine Tiefe über seiner besten wählen. */
+  depth: number
   acts: ActDef[]
   /** Alle so viele Akte laden sich die Wal-Fähigkeiten wieder auf. */
   recharge: number
   reward: { chronit: number; marken: number; titel: string | null }
 }
+export const DIVE_MIN_HERZ = 4
+export const DIVE_ID = 'riss'
 const act = (name: string, lore: string, hp: number, atk: number, mech: Mech[] = []): ActDef => ({ name, lore, hp, atk, mech })
-const scaled = (a: ActDef, hp: number, atk: number): ActDef => ({ ...a, hp: Math.round(a.hp * hp), atk: Math.round(a.atk * atk) })
 const A1 = act('Wächter der Brut', 'Ein einzelner Brutwächter versperrt den Weg.', 1500, 260)
 const A2 = act('Der Panzerschwarm', 'Schwere Panzer schützen den Schwarm vor leichten Waffen.', 2000, 330, ['panzer'])
 const A3 = act('Die Brutwächterin', 'Sie ruft Larven und speit Gift. Lang darf der Kampf nicht dauern.', 2200, 340, ['larven', 'gift', 'wut'])
 const B_NESSEL = act('Die Nesselkönigin', 'Was du ihr nimmst, wächst nach. Nur schneller Schaden zählt.', 2000, 300, ['regen', 'larven'])
 const B_KESSEL = act('Der Giftkessel', 'Der Nebel frisst an allen, und die Wut kommt früh.', 2200, 320, ['gift', 'wut', 'doppel'])
 const B_SCHLUND = act('Der Tiefenschlund', 'Ein gepanzerter Schlund, der sich selbst heilt.', 2300, 320, ['panzer', 'regen', 'gift'])
-const B_MUTTER = act('Die Brutmutter', 'Die Uralte selbst. Sie vereint alles, was du bisher gesehen hast.', 2200, 320, ['larven', 'gift', 'wut', 'doppel'])
-/** Tuning der schweren Stufen (Startwerte aus scripts/ und src/shared/dungeon.test.ts). */
-export const TIER_SCALE = { 2: { hp: 1.5, atk: 1.2 }, 3: { hp: 1.7, atk: 1.2 } }
-export const PRUEFUNG: DiveDef = {
-  id: 'pruefung', name: 'Die Prüfung', lore: 'Ein Riss im All. Dahinter wartet die Brut, die niemand je zählte.', tier: 1, minHerz: 4,
-  acts: [A1, A2, A3], recharge: 99, reward: { chronit: 15, marken: 10, titel: 'Tiefenläufer' },
+const mutterMech = (depth: number): Mech[] => ['larven', 'gift', 'wut', ...(depth >= 3 ? (['doppel'] as Mech[]) : []), ...(depth >= 8 ? (['regen'] as Mech[]) : []), ...(depth >= 12 ? (['panzer'] as Mech[]) : [])]
+/** Anzahl Akte: Tiefe 1 und 2 haben 3, danach alle zwei Tiefen einen mehr, höchstens 8. */
+export const diveActCount = (depth: number) => Math.min(8, 3 + Math.floor((depth - 1) / 2))
+export const diveRecharge = (depth: number) => depth <= 1 ? 99 : depth <= 4 ? 3 : 2
+/** Belohnung: Tiefenmarken wachsen mit der Tiefe. Marken braucht man ab Kolossherz 8 für den Ausbau des Kolossherzens. */
+export const diveMarken = (depth: number) => 8 + 4 * depth
+export const diveChronit = (depth: number) => 5 + 2 * depth
+/** Titel für Tiefen (nur beim ersten Erreichen). */
+export const DIVE_TITLES: { depth: number; titel: string }[] = [{ depth: 1, titel: 'Tiefenläufer' }, { depth: 5, titel: 'Tiefenmeister' }, { depth: 10, titel: 'Herr der Tiefe' }]
+/** Gegnerstärke relativ zur Spielerstärke. Je Tiefe etwas mehr. Die eigene Stärke zählt, hebt die Herausforderung aber mit an. */
+export const DIVE_SCALE = { base: 0.6, perDepth: 0.05, atkBase: 0.7, atkPerDepth: 0.035, pmExp: 0.8 }
+export function diveDef(depth: number, pm: number): DiveDef {
+  const d = Math.max(1, Math.floor(depth))
+  const n = diveActCount(d)
+  const seq = [A1, d >= 3 ? { ...A2, mech: ['panzer', 'doppel'] as Mech[] } : A2, B_NESSEL, B_KESSEL, B_SCHLUND]
+  const boss = d === 1 ? A3 : act(d >= 8 ? 'Die Brutmutter' : 'Die Brutwächterin', d >= 8 ? 'Die Uralte selbst. Sie vereint alles, was du bisher gesehen hast.' : 'Sie ruft Larven und speit Gift. Lang darf der Kampf nicht dauern.', 2200, 330, mutterMech(d))
+  const base = [...seq.slice(0, n - 1), boss]
+  const f = Math.pow(pm, DIVE_SCALE.pmExp)
+  const hpF = f * (DIVE_SCALE.base + DIVE_SCALE.perDepth * (d - 1)), atkF = f * (DIVE_SCALE.atkBase + DIVE_SCALE.atkPerDepth * (d - 1))
+  const acts = base.map((a) => ({ ...a, hp: Math.round(a.hp * hpF), atk: Math.round(a.atk * atkF) }))
+  const t = DIVE_TITLES.filter((x) => x.depth === d)[0]
+  return { id: DIVE_ID, name: d === 1 ? 'Die Prüfung' : `Der Riss · Tiefe ${d}`, lore: d === 1 ? 'Ein Riss im All. Dahinter wartet die Brut, die niemand je zählte.' : 'Der Riss führt tiefer. Die Brut hat dazugelernt.', depth: d, acts, recharge: diveRecharge(d), reward: { chronit: diveChronit(d), marken: diveMarken(d), titel: t?.titel ?? null } }
 }
-export const PRUEFUNG_H: DiveDef = {
-  id: 'pruefung_h', name: 'Die Prüfung · Heldenhaft', lore: 'Der Riss ist tiefer geworden. Die Brut hat dazugelernt.', tier: 2, minHerz: 6, needs: 'pruefung',
-  acts: [A1, { ...A2, mech: ['panzer', 'doppel'] as Mech[] }, B_NESSEL, B_KESSEL, A3].map((a) => scaled(a, TIER_SCALE[2].hp, TIER_SCALE[2].atk)),
-  recharge: 3, reward: { chronit: 30, marken: 25, titel: 'Tiefenmeister' },
-}
-export const PRUEFUNG_M: DiveDef = {
-  id: 'pruefung_m', name: 'Die Prüfung · Mythisch', lore: 'Ganz unten wartet die Brutmutter. Nur wer seine Rolle beherrscht, kommt zurück.', tier: 3, minHerz: 9, needs: 'pruefung_h',
-  acts: [A1, { ...A2, mech: ['panzer', 'doppel'] as Mech[] }, B_NESSEL, B_KESSEL, B_SCHLUND, B_MUTTER].map((a) => scaled(a, TIER_SCALE[3].hp, TIER_SCALE[3].atk)),
-  recharge: 2, reward: { chronit: 60, marken: 50, titel: 'Herr der Tiefe' },
-}
-export const DIVES: Record<string, DiveDef> = { pruefung: PRUEFUNG, pruefung_h: PRUEFUNG_H, pruefung_m: PRUEFUNG_M }
 /** Verbrauchte Fähigkeiten vor einem Akt: Bei langen Tauchgängen laden sie sich alle `recharge` Akte wieder auf. */
-export const usedBefore = (def: DiveDef, actIdx: number, used: Role[]): Role[] => (actIdx > 0 && actIdx % def.recharge === 0 ? [] : used)
+export const usedBefore = (def: Pick<DiveDef, 'recharge'>, actIdx: number, used: Role[]): Role[] => (actIdx > 0 && actIdx % def.recharge === 0 ? [] : used)
 export const NPC_FOR: Record<Role, { id: string; name: string }> = {
   waechter: { id: 'saia', name: 'Saia Lume' },
   heiler: { id: 'brak', name: 'Brak Dunn' },
@@ -298,7 +307,7 @@ export const NPC_FOR: Record<Role, { id: string; name: string }> = {
 export function buildPruefungParty(player: { uid: string; name: string; berufung: BerufungKey; ships: Partial<Record<UnitKey, number>>; herz: number }): Slot[] {
   const role = BERUFUNG_ROLE[player.berufung]
   const pm = powerMult(player.ships, player.herz)
-  const npcPm = Math.min(1.6, Math.max(0.85, pm))
+  const npcPm = Math.min(2.4, Math.max(0.85, pm * 0.85))
   return ROLES.map((r) => r === role
     ? makeSlot(player.uid, player.name, r, { pm, berufung: player.berufung, heavy: heavyShare(player.ships) })
     : makeSlot(NPC_FOR[r].id, NPC_FOR[r].name, r, { pm: npcPm, npc: true }))

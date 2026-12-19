@@ -62,6 +62,7 @@ import BattleReplay from './components/BattleReplay.vue'
 import ResourceHud from './components/ResourceHud.vue'
 import TowerModal from './components/TowerModal.vue'
 import DiveModal from './components/DiveModal.vue'
+import { herzGateOn } from './shared/herzgate'
 import type { DiveState } from './shared/dungeon'
 import CityView from './components/CityView.vue'
 import GalaxyView from './components/GalaxyView.vue'
@@ -171,7 +172,7 @@ function goQuest(nav: QuestNav) {
 // Kommandanten: Stand aus dem Spielerdokument, unterwegs = in einer eigenen Flotte
 watch(() => (player.value as { heroes?: Heroes } | null)?.heroes, (h) => { myHeroes.value = h ?? {} }, { immediate: true, deep: true })
 watch(ownFleets, (l) => { busyHeroes.value = l.map((f) => f.hero).filter(Boolean) as HeroKey[] }, { immediate: true })
-type DiveDocView = { diveDone?: Record<string, number> | null; dive?: DiveState | null; diveDay?: { day: string; n: number } | null; marken?: number; tester?: boolean }
+type DiveDocView = { diveBest?: number; dive?: DiveState | null; diveDay?: { day: string; n: number } | null; marken?: number; tester?: boolean }
 const diveDoc = computed(() => (player.value ?? {}) as DiveDocView)
 const todayKey = computed(() => new Date(now.value + 3_600_000).toISOString().slice(0, 10))
 /** Tauchgänge sind noch im Test: nur für Admins und Testkonten, ab Kolossherz 4. */
@@ -370,6 +371,8 @@ watch(myHerdId, (id) => {
 // Lokale Vorschau. Die verbindlichen Werte berechnet der Server.
 const live = computed(() => player.value && myColossus.value ? resolve(player.value, myColossus.value, belts, now.value, allies.value) : null)
 const berufungOf = computed(() => (player.value as { berufung?: BerufungKey } | null)?.berufung ?? null)
+const markenGate = computed(() => herzGateOn(diveDoc.value.tester))
+const careersOf = computed(() => (player.value as { careers?: Record<string, number> } | null)?.careers ?? null)
 const berufungAtOf = computed(() => (player.value as { berufungAt?: number } | null)?.berufungAt)
 // Kolossherz steigt: große Feier mit Konfetti und Druckwellen
 watch(() => live.value?.buildings.nervenzentrum, (n, o) => { if (o && n && n > o) celebrate('level', `Kolossherz ${n}!`, `${kolossTier(n).icon} ${kolossTier(n).name}`) })
@@ -512,7 +515,7 @@ onBeforeUnmount(() => { stopAuth(); stopListeners(); unsubHerd(); unsubRaids(); 
     <GalaxyView v-else-if="mainView === 'galaxie'" :warpkern="live?.buildings.warpkern ?? 0" @system="setView('system')" @vorrh="vorrhOpen = true" />
     <ResourceHud v-if="live" :live="live" />
     <BasePanel v-if="showBase && myColossus && live" ref="baseRef" :hide-view="mainView === 'stadt' || small" :hide-res="true" :live="live" :now="now" :colossus="myColossus" :belts="belts"
-      :fleets="fleets" :reports="reports" :my-id="user.uid" :my-name="player.name" :berufung="berufungOf" :berufung-at="berufungAtOf"
+      :fleets="fleets" :reports="reports" :my-id="user.uid" :my-name="player.name" :berufung="berufungOf" :berufung-at="berufungAtOf" :marken-gate="markenGate"
       :herd="herd" :allies="allies" :all-colossi="colossi" :raids="herdRaids" :quests="player.quests ?? []" :in-herd="!!myHerdId" @replay="replay = $event" @protection="protOpen = true" />
     <TickerBar class="incity" :items="ticker" :now="now" />
     <nav class="viewswitch" aria-label="Ansicht">
@@ -520,7 +523,7 @@ onBeforeUnmount(() => { stopAuth(); stopListeners(); unsubHerd(); unsubRaids(); 
       <button :class="{ on: mainView === 'system' }" data-view="system" @click="setView('system')"><Sun :size="17" /><span>System</span></button>
       <button :class="{ on: mainView === 'galaxie' }" data-view="galaxie" @click="setView('galaxie')"><Orbit :size="17" /><span>Galaxie</span></button>
     </nav>
-    <MissionTracker v-if="questCtx && !hasTarget" v-show="mState.tut || missionsOpen" :class="{ popup: !mState.tut && missionsOpen }" :popup="!mState.tut && missionsOpen" @state="mState = $event" @close="missionsOpen = false" @go="goQuest" :ctx="questCtx" :claimed="player.quests ?? []" :uid="user.uid" :daily="player.daily" :streak="player.streak" :now="now" :ruf="player.ruf" />
+    <MissionTracker v-if="questCtx && !hasTarget" v-show="mState.tut || missionsOpen" :class="{ popup: !mState.tut && missionsOpen }" :popup="!mState.tut && missionsOpen" @state="mState = $event" @close="missionsOpen = false" @go="goQuest" :ctx="questCtx" :claimed="player.quests ?? []" :uid="user.uid" :careers="careersOf" :daily="player.daily" :streak="player.streak" :now="now" :ruf="player.ruf" />
   </StarMap>
   <VorrhMap v-if="vorrhOpen && player && user" ref="vorrhRef" :now="now" :my-id="user.uid" :fleets="fleets" :warpkern="live?.buildings.warpkern ?? 0" :tamed="tamed" :bosses="bosses" :wild-max="wildMax" @close="vorrhOpen = false">
     <template #target="{ target }">
@@ -533,7 +536,7 @@ onBeforeUnmount(() => { stopAuth(); stopListeners(); unsubHerd(); unsubRaids(); 
   <BattleReplay v-if="replay" :key="replay.id" :report="replay" :my-name="player?.name" @close="replay = null" />
   <CommunityModal v-if="community && user" :my-id="user.uid" @close="community = false" />
   <MentorModal v-if="mentorOpen && player && live" :my-name="player.name" :herz="live.buildings.nervenzentrum" :now="now" :joined-at="player.joinedAt" :mentor-name="player.mentorName" :mentees="player.mentees" @close="mentorOpen = false" />
-  <DiveModal v-if="diveOpen && diveShown && live && player" :live="live" :dive="diveDoc.dive" :berufung="berufungOf" :dive-day="diveDoc.diveDay" :marken="diveDoc.marken" :dive-done="diveDoc.diveDone" :now="now" :my-id="user!.uid" :my-name="player.name" :today="todayKey" @close="diveOpen = false" />
+  <DiveModal v-if="diveOpen && diveShown && live && player" :live="live" :dive="diveDoc.dive" :berufung="berufungOf" :dive-day="diveDoc.diveDay" :marken="diveDoc.marken" :dive-best="diveDoc.diveBest" :tester="diveDoc.tester" :now="now" :my-id="user!.uid" :my-name="player.name" :today="todayKey" @close="diveOpen = false" />
   <TowerModal v-if="towerOpen && live && player" v-show="!replay" :live="live" :tower="player.tower" :now="now" :my-name="player.name" :fleets="ownFleets" :my-id="user?.uid" @close="towerOpen = false" @replay="replay = $event" />
   <TitlesModal v-if="titlesOpen && questCtx" :ctx="questCtx" :current="player?.title" @close="titlesOpen = false" />
   <RankingModal v-if="ranking && user" :my-id="user.uid" :my-herd-id="myHerdId" @close="ranking = false" />

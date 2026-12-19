@@ -90,7 +90,7 @@ export function requireAuth(req: CallableRequest): string {
 export function stateFields(s: PlayerState) {
   return {
     res: s.res, buildings: s.buildings, queue: s.queue, queue2: s.queue2 ?? null, slot2Until: s.slot2Until ?? 0, buildQueue: s.buildQueue ?? [], ships: s.ships, defense: s.defense,
-    unitQueue: s.unitQueue, genes: s.genes, research: s.research, research2: s.research2 ?? null, lab2Until: s.lab2Until ?? 0, colonies: s.colonies ?? [], outposts: s.outposts ?? [], relics: s.relics ?? [], rep: s.rep ?? {}, fragments: s.fragments ?? {}, equipment: s.equipment ?? {}, goods: s.goods, chronit: s.chronit, cloakedSince: s.cloakedSince ?? null, boostUntil: s.boostUntil ?? 0, rebirths: s.rebirths ?? 0, lastUpdate: s.lastUpdate,
+    unitQueue: s.unitQueue, genes: s.genes, research: s.research, research2: s.research2 ?? null, lab2Until: s.lab2Until ?? 0, colonies: s.colonies ?? [], outposts: s.outposts ?? [], relics: s.relics ?? [], rep: s.rep ?? {}, fragments: s.fragments ?? {}, equipment: s.equipment ?? {}, goods: s.goods, chronit: s.chronit, ...(s.marken != null ? { marken: s.marken } : {}), cloakedSince: s.cloakedSince ?? null, boostUntil: s.boostUntil ?? 0, rebirths: s.rebirths ?? 0, lastUpdate: s.lastUpdate,
   }
 }
 

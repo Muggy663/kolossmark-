@@ -5,13 +5,13 @@ import { FieldValue, getFirestore } from 'firebase-admin/firestore'
 import { getAuth } from 'firebase-admin/auth'
 import { isBerufung, type BerufungKey } from '../../src/shared/berufung'
 import {
-  DIVES, DIVE_MAX_MS, DIVE_MAX_PER_DAY, CARDS, autopilot, usedBefore, buildPruefungParty, playAct, recover,
+  DIVE_ID, DIVE_MIN_HERZ, DIVE_MAX_MS, DIVE_MAX_PER_DAY, CARDS, autopilot, usedBefore, buildPruefungParty, diveDef, powerMult, playAct, recover,
   type DiveState, type Orders, type OrdersById, type Role,
 } from '../../src/shared/dungeon'
 import { isAdmin } from './admin'
 import { loadPlayer, playerRef, colossusRef, requireAuth, stateFields, usageDay } from './common'
 
-type DiveDoc = { berufung?: string; tester?: boolean; dive?: DiveState; diveDay?: { day: string; n: number }; diveDone?: Record<string, number>; marken?: number; stats?: Record<string, number> }
+type DiveDoc = { berufung?: string; tester?: boolean; dive?: DiveState; diveDay?: { day: string; n: number }; diveBest?: number; marken?: number; stats?: Record<string, number> }
 
 const active = (d: DiveState | undefined, now: number) => !!d && d.over == null && d.until > now
 
@@ -20,15 +20,15 @@ const allowed = (req: Parameters<typeof isAdmin>[0], d: DiveDoc) => isAdmin(req)
 
 export const startDive = onCall(async (req) => {
   const uid = requireAuth(req)
-  const def = DIVES[String(req.data?.id ?? 'pruefung')]
-  if (!def) throw new HttpsError('invalid-argument', 'Unbekannter Tauchgang.')
+  const depth = Math.floor(Number(req.data?.depth ?? 1))
+  if (!Number.isFinite(depth) || depth < 1 || depth > 99) throw new HttpsError('invalid-argument', 'Unbekannte Tiefe.')
   await getFirestore().runTransaction(async (tx) => {
     const now = Date.now()
     const { doc, state } = await loadPlayer(tx, uid, now, req)
     const d = doc as typeof doc & DiveDoc
     if (!allowed(req, d)) throw new HttpsError('permission-denied', 'Die Tauchgänge sind noch im Test.')
-    if (state.buildings.nervenzentrum < def.minHerz) throw new HttpsError('failed-precondition', `Tauchgänge gibt es ab Kolossherz ${def.minHerz}.`)
-    if (def.needs && !d.diveDone?.[def.needs]) throw new HttpsError('failed-precondition', `Bestehe zuerst „${DIVES[def.needs]?.name ?? def.needs}“.`)
+    if (state.buildings.nervenzentrum < DIVE_MIN_HERZ) throw new HttpsError('failed-precondition', `Tauchgänge gibt es ab Kolossherz ${DIVE_MIN_HERZ}.`)
+    if (depth > (d.diveBest ?? 0) + 1) throw new HttpsError('failed-precondition', `Du kannst höchstens bis Tiefe ${(d.diveBest ?? 0) + 1} tauchen. Bestehe erst die Tiefe davor.`)
     if (!isBerufung(d.berufung)) throw new HttpsError('failed-precondition', 'Wähle zuerst eine Berufung für deinen Wal.')
     if (state.cloakedSince) throw new HttpsError('failed-precondition', 'Im Tarnnebel kannst du nicht tauchen.')
     if (active(d.dive, now)) throw new HttpsError('failed-precondition', 'Dein Wal ist schon im Riss.')
@@ -41,7 +41,8 @@ export const startDive = onCall(async (req) => {
     const berufung = d.berufung as BerufungKey
     const slots = buildPruefungParty({ uid, name: doc.name ?? 'Kommandant', berufung, ships: state.ships, herz: state.buildings.nervenzentrum })
     const until = now + DIVE_MAX_MS
-    const dive: DiveState = { id: def.id, act: 0, slots, used: [], acts: [], startedAt: now, until, over: null }
+    const def = diveDef(depth, powerMult(state.ships, state.buildings.nervenzentrum))
+    const dive: DiveState = { id: DIVE_ID, depth, def, act: 0, slots, used: [], acts: [], startedAt: now, until, over: null }
     tx.update(playerRef(uid), { dive, diveDay: { day, n: n + 1 } })
     tx.update(colossusRef(uid), { divingUntil: until })
   })
@@ -65,8 +66,14 @@ export const diveAct = onCall(async (req) => {
     const dive = d.dive
     if (!dive || dive.over != null) throw new HttpsError('failed-precondition', 'Dein Wal ist gerade nicht im Riss.')
     if (typeof req.data?.act === 'number' && req.data.act !== dive.act) throw new HttpsError('failed-precondition', 'Dieser Akt ist schon gespielt. Die Ansicht wird aktualisiert.')
-    const def = DIVES[dive.id]
-    if (!def) throw new HttpsError('failed-precondition', 'Unbekannter Tauchgang.')
+    const def = dive.def
+    if (!def?.acts?.length) {
+      // Lauf aus einer älteren Version: sauber beenden
+      dive.over = 'left'
+      tx.update(playerRef(uid), { dive }); tx.update(colossusRef(uid), { divingUntil: 0 })
+      out = { won: false, over: 'left' }
+      return
+    }
     if (dive.until <= now) {
       dive.over = 'timeout'
       tx.update(playerRef(uid), { dive })
@@ -90,14 +97,15 @@ export const diveAct = onCall(async (req) => {
     if (!r.won) { dive.over = 'lost'; dive.slots = r.slots }
     else if (dive.act + 1 >= def.acts.length) {
       dive.over = 'won'; dive.slots = r.slots
-      const first = !d.diveDone?.[def.id]
-      reward = { chronit: first ? def.reward.chronit : 0, marken: def.reward.marken, titel: first ? def.reward.titel : null, first }
+      const best = dive.depth > (d.diveBest ?? 0)
+      // Neue Bestleistung: volle Belohnung. Wiederholungen darunter bringen ein Drittel der Marken und kein Chronit.
+      reward = { chronit: best ? def.reward.chronit : 0, marken: best || dive.depth === (d.diveBest ?? 0) ? def.reward.marken : Math.max(1, Math.floor(def.reward.marken / 3)), titel: best ? def.reward.titel : null, first: best, best }
       dive.reward = reward
     } else { dive.slots = recover(r.slots); dive.act++ }
     const upd: Record<string, unknown> = { dive }
     if (reward) {
       state.chronit += reward.chronit
-      Object.assign(upd, stateFields(state), { marken: FieldValue.increment(reward.marken), [`diveDone.${def.id}`]: FieldValue.increment(1), 'stats.divesWon': FieldValue.increment(1), ...(def.tier === 2 ? { 'stats.divesH': FieldValue.increment(1) } : {}), ...(def.tier === 3 ? { 'stats.divesM': FieldValue.increment(1) } : {}) })
+      Object.assign(upd, stateFields(state), { marken: FieldValue.increment(reward.marken), 'stats.divesWon': FieldValue.increment(1), ...(reward.best ? { diveBest: dive.depth, 'stats.diveBest': dive.depth } : {}) })
     }
     tx.update(playerRef(uid), upd as never)
     if (dive.over) tx.update(colossusRef(uid), { divingUntil: 0 })

@@ -19,9 +19,8 @@ export interface PlayerStats {
   towerFloor?: number
   /** Gewonnene Tauchgänge. */
   divesWon?: number
-  /** Gewonnene Tauchgänge auf Heldenhaft und Mythisch. */
-  divesH?: number
-  divesM?: number
+  /** Tiefste bestandene Tiefe im Riss. */
+  diveBest?: number
 }
 export const emptyStats = (): PlayerStats => ({
   raidsWon: 0, pvpWon: 0, bossHits: 0, battles: 0, scouts: 0, expeditions: 0, trades: 0, piratesRepelled: 0, donated: 0, defends: 0, swarmWins: 0,
@@ -56,8 +55,8 @@ const lvl = (k: keyof PlayerState['buildings'], n: number) => (c: QuestContext):
 const genes = (c: QuestContext) => Object.values(c.s.genes ?? {}).reduce((a, b) => a + b, 0)
 const ships = (c: QuestContext) => c.s.ships.jaeger + c.s.ships.frachter + c.s.ships.lanze + (c.s.ships.spaeher ?? 0)
 
-/** Schalter: Tauchgänge für alle Spieler sichtbar (Missionskapitel „Der Riss“). Solange sie im Test sind: false. */
-export const DIVE_PUBLIC = false
+import { DIVE_PUBLIC } from './herzgate'
+export { DIVE_PUBLIC }
 export const QUESTS: Quest[] = [
   // ── Einweisung (Pflicht, der Reihe nach) ──
   { id: 'e1', chain: 'einweisung', title: 'Erwachen', desc: 'Baue den Erzbohrer auf Stufe 2 aus.', hint: 'Tab 🏗 Bauen → Erzbohrer', target: '[data-tab=bau]',
@@ -70,6 +69,8 @@ export const QUESTS: Quest[] = [
     progress: lvl('werft', 1), reward: { erz: 600, kristall: 200, ships: { jaeger: 5 } } },
   { id: 'e5', chain: 'einweisung', title: 'Schwarmgeburt', desc: 'Züchte Schwarmjäger, bis du 15 besitzt.', hint: 'Tab 🚀 Werft → Schwarmjäger züchten', target: '[data-tab=werft]',
     progress: (c) => [Math.min(c.s.ships.jaeger, 15), 15], reward: { erz: 800, kristall: 400, ships: { frachter: 2 } } },
+  { id: 'e10', chain: 'einweisung', title: 'Vorräte', desc: 'Baue das Frachtgewölbe auf Stufe 1 aus.', hint: 'Tab 🏗 Bauen → Frachtgewölbe', target: '[data-tab=bau]',
+    progress: lvl('lager', 1), reward: { erz: 3000, kristall: 2000, plasma: 1000, ships: { lanze: 2 } } },
   { id: 'e6', chain: 'einweisung', title: 'Erster Raubzug', desc: 'Besiege einen wilden Koloss.', hint: 'Grauen Koloss auf der Karte anklicken → Angriff starten', target: '.wrap > canvas',
     progress: (c) => [Math.min(c.stats.raidsWon, 1), 1], reward: { erz: 900, kristall: 500, plasma: 200 } },
   { id: 'e7', chain: 'einweisung', title: 'Das Genom', desc: 'Baue das Kolossherz auf Stufe 2 aus und errichte ein Genlabor.', hint: 'Tab 🏗 Bauen → Kolossherz, dann Genlabor', target: '[data-tab=bau]',
@@ -78,8 +79,6 @@ export const QUESTS: Quest[] = [
     progress: (c) => [Math.min(genes(c), 1), 1], reward: { erz: 1000, kristall: 1000, plasma: 500 } },
   { id: 'e9', chain: 'einweisung', title: 'Dein Weg', desc: 'Tritt einer Herde bei – oder zieh als Einzelgänger los und gewinne 3 Raubzüge.', hint: 'Tab 🐋 Herde oder wilde Kolosse auf der Karte', target: '[data-tab=herde]',
     progress: (c) => c.inHerd ? [3, 3] : [Math.min(c.stats.raidsWon, 3), 3], reward: { erz: 1500, kristall: 1000, plasma: 500 } },
-  { id: 'e10', chain: 'einweisung', title: 'Vorräte', desc: 'Baue das Frachtgewölbe auf Stufe 1 aus.', hint: 'Tab 🏗 Bauen → Frachtgewölbe', target: '[data-tab=bau]',
-    progress: lvl('lager', 1), reward: { erz: 3000, kristall: 2000, plasma: 1000, ships: { lanze: 2 } } },
 
   // ── Kapitel 2: Die Leere ruft (optional, der Reihe nach) ──
   { id: 's1', chain: 'story', chapter: 'Kapitel 2 · Die Leere ruft', title: 'Augen im Dunkel', desc: 'Besitze 5 Späherdrohnen.',
@@ -165,15 +164,15 @@ export const QUESTS: Quest[] = [
     lore: 'Deine Wale spüren etwas in der Leere. Ein Riss, hinter dem die Tiefe wartet. Doch jeder Wal braucht eine Rolle, bevor er eintaucht.',
     hint: 'Tab 🧬 Genom → Berufung', target: '[data-tab=genom]',
     progress: (c) => [c.berufung ? 1 : 0, 1], reward: { erz: 8000, kristall: 6000, plasma: 2500, chronit: 10 } },
-  { id: 's23', chain: 'story', dive: true, chapter: 'Kapitel 6 · Der Riss', title: 'Die Prüfung', desc: 'Bestehe die Prüfung im Riss.',
+  { id: 's23', chain: 'story', dive: true, chapter: 'Kapitel 6 · Der Riss', title: 'Die Prüfung', desc: 'Bestehe die Prüfung im Riss (Tiefe 1).',
     lore: 'Saia, Brak, Kira und Tamsin tauchen mit dir. Die Brut hat dich erwartet.',
-    hint: 'Menü → Tauchgänge → Die Prüfung', progress: (c) => [Math.min(c.stats.divesWon ?? 0, 1), 1], reward: { erz: 12000, kristall: 9000, plasma: 4000, chronit: 20 } },
-  { id: 's24', chain: 'story', dive: true, chapter: 'Kapitel 6 · Der Riss', title: 'Tiefer hinab', desc: 'Bestehe die Prüfung auf Heldenhaft.',
+    hint: 'Menü → Tauchgänge → Die Prüfung', progress: (c) => [Math.min(c.stats.diveBest ?? 0, 1), 1], reward: { erz: 12000, kristall: 9000, plasma: 4000, chronit: 20 } },
+  { id: 's24', chain: 'story', dive: true, chapter: 'Kapitel 6 · Der Riss', title: 'Tiefer hinab', desc: 'Erreiche im Riss die Tiefe 5.',
     lore: 'Der Riss ist tiefer geworden. Die Brut hat dazugelernt.',
-    hint: 'Menü → Tauchgänge → Heldenhaft', progress: (c) => [Math.min(c.stats.divesH ?? 0, 1), 1], reward: { erz: 30000, kristall: 22000, plasma: 10000, chronit: 40 } },
-  { id: 's25', chain: 'story', dive: true, chapter: 'Kapitel 6 · Der Riss', title: 'Herr der Tiefe', desc: 'Bestehe die Prüfung auf Mythisch.',
+    hint: 'Menü → Tauchgänge → tiefer tauchen', progress: (c) => [Math.min(c.stats.diveBest ?? 0, 5), 5], reward: { erz: 30000, kristall: 22000, plasma: 10000, chronit: 40 } },
+  { id: 's25', chain: 'story', dive: true, chapter: 'Kapitel 6 · Der Riss', title: 'Herr der Tiefe', desc: 'Erreiche im Riss die Tiefe 10.',
     lore: 'Ganz unten wartet die Brutmutter. Wer sie bezwingt, kehrt als Legende zurück.',
-    hint: 'Menü → Tauchgänge → Mythisch', progress: (c) => [Math.min(c.stats.divesM ?? 0, 1), 1], reward: { erz: 80000, kristall: 60000, plasma: 30000, chronit: 80 } },
+    hint: 'Menü → Tauchgänge → tiefer tauchen', progress: (c) => [Math.min(c.stats.diveBest ?? 0, 10), 10], reward: { erz: 80000, kristall: 60000, plasma: 30000, chronit: 80 } },
   // ── Freie Missionen (beliebige Reihenfolge, nach der Einweisung) ──
   { id: 'f_erz5', chain: 'frei', title: 'Tiefbohrung', desc: 'Erzbohrer Stufe 5.', progress: lvl('erzbohrer', 5), reward: { erz: 3000, kristall: 1000 } },
   { id: 'f_kri5', chain: 'frei', title: 'Kristallwald', desc: 'Kristallsieb Stufe 5.', progress: lvl('kristallsieb', 5), reward: { erz: 1500, kristall: 1900 } },

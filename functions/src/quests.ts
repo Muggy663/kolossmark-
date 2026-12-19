@@ -8,6 +8,7 @@ import { wildMaxOf } from '../../src/shared/wild'
 import { DAILY_BONUS, WEEKLY_BONUS, canClaimDaily, canClaimWeekly, canReroll, dailyReward, dailyChronit, dailyState, isWeeklyId, weeklyChronit, weeklyReward } from '../../src/shared/daily'
 import { db, playerRef, colossusRef, requireAuth, stateFields, loadPlayer } from './common'
 import { TITLE_BY_ID, titleEarned } from '../../src/shared/titles'
+import { CAREER_BY_ID, careerReady, careerReward, careerTier } from '../../src/shared/careers'
 
 const ERR: Record<string, string> = {
   unknown: 'Unbekannte Mission.',
@@ -35,6 +36,29 @@ export const claimQuest = onCall(async (req) => {
   return { ok: true }
 })
 
+/** Karriere-Stufe einlösen: Der Server prüft Fortschritt und Stufe selbst und zahlt Rohstoffe, Chronit und gegebenenfalls Tiefenmarken. */
+export const claimCareer = onCall(async (req) => {
+  const uid = requireAuth(req)
+  const c = CAREER_BY_ID.get(String(req.data?.id ?? ''))
+  if (!c) throw new HttpsError('invalid-argument', 'Unbekannte Karriere.')
+  let tierOut = 0
+  await db.runTransaction(async (tx) => {
+    const now = Date.now()
+    const { doc, state } = await loadPlayer(tx, uid, now, req)
+    if (currentTutorial(doc.quests ?? [])) throw new HttpsError('failed-precondition', 'Karrieren gibt es nach der Einweisung.')
+    const d = doc as typeof doc & { stats?: PlayerStats; careers?: Record<string, number>; wildWins?: Record<string, number>; berufung?: string }
+    const ctx = { s: state, stats: { ...emptyStats(), ...(d.stats ?? {}) }, inHerd: !!doc.herdId, wild: wildMaxOf(d.wildWins), berufung: d.berufung ?? null }
+    const tier = careerTier(d.careers, c.id)
+    if (!careerReady(c, ctx, tier)) throw new HttpsError('failed-precondition', 'Dieses Ziel ist noch nicht erreicht.')
+    const r = careerReward(state, c, tier)
+    for (const k of RESOURCE_KEYS) state.res[k] += r.res[k]
+    state.chronit += r.chronit
+    if (r.marken) state.marken = (state.marken ?? 0) + r.marken
+    tierOut = tier + 1
+    tx.update(playerRef(uid), { ...stateFields(state), [`careers.${c.id}`]: tier + 1 })
+  })
+  return { ok: true, tier: tierOut }
+})
 /** Tagesmissionen einmal pro Tag neu auswürfeln (nur solange nichts eingelöst wurde). */
 export const rerollDaily = onCall(async (req) => {
   const uid = requireAuth(req)

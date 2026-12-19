@@ -1,0 +1,38 @@
+# Endspiel und Langzeit-Missionen: nach oben offen denken
+Stand: 19.12.2026. Anlass: Ein Konto hat nach 6 Tagen mit unregelmäßigem Spielen Kolossherz 11, Leerenturm 51, Wal-Stufe 16 und fast alle Missionen erledigt. Wer das Spiel gezielt sucht, ist schneller. Das Spiel darf deshalb nicht bei einem festen Endpunkt enden. Regel für alles Neue: **Ziele wachsen exponentiell, Belohnungen wachsen mit, und es gibt immer eine nächste Stufe.**
+
+## 1. Grundsätze
+1. **Einstieg einfach, Mitte Freude, Ende fordernd.** Die ersten zehn Minuten sind geführt. Danach öffnet sich das Spiel in Schritten. Das Endspiel soll auch sehr starke Spieler Tage kosten.
+2. **Kein harter Deckel.** Wo eine Zahl feststeht (20 Wal-Stufen, 30 Kolossherzen, 4 Uralte), braucht es einen Mechanismus, der darüber hinaus weiterführt.
+3. **Gegner passen sich an.** Im Riss wächst der Gegner mit der Flottenstärke des Spielers. Stärke lohnt sich trotzdem (Exponent 0,8), und die Tiefe bleibt eine echte Herausforderung.
+4. **Belohnungen führen zu mehr Fortschritt.** Tiefenmarken sind nötig, um das Kolossherz ab Stufe 8 weiter auszubauen. Der Riss ist damit der Weg zu mehr Herzen und kein Nebenspiel.
+5. **Nichts davon ist Pay-to-win.** Chronit bleibt Zeitwährung und kauft keine Marken, Tiefen oder Missionen.
+
+## 2. Was jetzt gebaut ist (v0.70)
+### Karrieren (Missionen ohne Ende)
+15 Reihen: Raubzüge, Kommandanten, Uralte, Wal-Stufe, Leerenturm, Riss-Tiefe, Kolossherz, Flottenwert, Bauwerke, Genom, Expeditionen, Spionage, Handel, Herdenschatz, Wiedergeburt. Jede Stufe verlangt mehr als die vorige (meist mal 2 bis 3). Beispiel Raubzüge: 10, 21, 44, 93, 195, 410 … über 680.000 bei Stufe 16. Die Reihen laufen so lange, wie jemand spielt.
+- **Belohnung:** Rohstoffe wachsen mit dem Ausbau des Spielers und mal 1,4 je Stufe, dazu Chronit (4 + 3 je Stufe) und bei Wal-Stufe, Turm, Riss und Wiedergeburt Tiefenmarken.
+- **Wo:** im Missionsfenster unter „Karrieren“. Fertige Stufen zählen im „bereit“-Zähler mit.
+- **Server:** `claimCareer` prüft Fortschritt und Stufe selbst. Jede Stufe nur einmal.
+### Der Riss ohne Ende
+- Man wählt die **Tiefe**, höchstens eine über der besten bestandenen. Tiefe 1 ist die Prüfung.
+- Tiefe 1 und 2 haben 3 Akte, danach alle zwei Tiefen einen mehr, höchstens 8. Neue Mechaniken mit der Tiefe (Doppelschlag ab 3, Regeneration ab 8, Panzer ab 12).
+- Der Gegner skaliert mit der Flotte des Spielers. Die Simulation zeigt: Der Autopilot schafft etwa Tiefe 6 bis 7, gutes Spiel eine bis zwei mehr, Tiefe 14 niemand.
+- **Belohnung:** Tiefenmarken (8 + 4 je Tiefe), beim ersten Erreichen einer neuen Bestleistung Chronit und Titel (Tiefe 1, 5, 10).
+### Kolossherz kostet ab Stufe 8 Tiefenmarken
+`25 · (Stufe − 6)^1,6`: Stufe 8: 76, Stufe 9: 145, Stufe 10: 230, Stufe 12: 440, Stufe 15: 840, Stufe 20: 1.700, Stufe 30: 4.000. Im Riss gibt eine Tiefe 7 etwa 36 Marken, zwei Tauchgänge am Tag also gut 70. Stufe 10 dauert damit rund drei Tage, Stufe 15 rund zwei Wochen. Wer tiefer taucht, verdient mehr. Dadurch ist das Kolossherz im Endspiel an den Riss gebunden. Die Sperre gilt nur für Testkonten, bis `DIVE_PUBLIC` auf `true` steht.
+### Spielerstärke
+Der Stärkefaktor ist bis 3 begrenzt (vorher 1,4), damit sehr große Flotten im Riss spürbar mehr bewirken.
+
+## 3. Nächste Schritte (nach Priorität)
+1. **Wal-Ringe (Endlos-Wale).** Heute enden die wilden Wale bei Stufe 20 (10 in Seraph-7, 10 in Vorrh-12). Vorschlag: Wer Stufe 20 besiegt hat, kann den „nächsten Ring“ öffnen. Dann haben dieselben Wale die Stufen 21 bis 40 mit exponentiell größerer Verteidigung und Beute und eigenen Titeln. Das braucht: ein Feld `ring` am Spieler, `wildLevel + 20 · ring` in der Verteidigung, Anzeige im Zielfenster und Tests. Die Kampfsimulation braucht dafür Skalierung statt riesiger Stückzahlen (so wie der Leerenturm ab 1.500 Einheiten skaliert).
+2. **Mehr Gegner.** Elite-Wale mit eigenen Mechaniken (z. B. Panzer, Regeneration, Doppelschlag wie im Riss), wechselnde Wochenbosse mit Platz in einer Rangliste, weitere Uralte jenseits von Vorrh-12 (neue Systeme in der Galaxie).
+3. **Mehr Systeme.** Ein drittes und viertes System mit eigenen Walen, Gürteln und Händlern. Das ist der größte Posten (Weltgenerierung, Karte, Reise). Es lohnt sich erst, wenn die Ringe gespielt werden.
+4. **Kolossherz über 30 / mehrere Wiedergeburts-Stufen.** Wiedergeburt gibt heute einen Produktionsbonus. Ein zweiter Bonus (z. B. Marken-Rabatt oder neue Berufungs-Fähigkeit) macht sie zu einer echten Endspiel-Schleife.
+5. **Saison-Missionen.** Alle vier Wochen ein Thema mit eigener Rangliste und kosmetischen Belohnungen.
+6. **Gruppen-Risse.** Mit echten Spielern, Walzeichen als Beute (siehe `docs/konzept-tauchgaenge.md`).
+
+## 4. Wie wir das messen
+- Anteil der Spieler je Karriere-Stufe (aus den Spielständen, ohne Zusatz-Tracking). Wenn die ersten fünf Stufen von fast allen in der ersten Woche erreicht werden, sind sie richtig. Stufe 10 und höher soll Wochen dauern.
+- Bester Riss-Tiefenwert je Kolossherz. Er soll nicht flach bleiben, sondern mit dem Ausbau steigen.
+- Tage bis Kolossherz 15, 20 und 25. Mit der Marken-Sperre sollen sie klar länger dauern als heute.
