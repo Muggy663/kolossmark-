@@ -457,7 +457,7 @@ onBeforeUnmount(() => { stopAuth(); stopListeners(); unsubHerd(); unsubRaids(); 
   <div v-else-if="loadError" class="screen"><p class="err">Fehler: {{ loadError }}</p></div>
   <JoinView v-else-if="!player" />
   <StarMap v-else :players="colossi" :my-id="user.uid" :fleets="fleets" :my-herd-id="myHerdId" :boss="boss" :bosses="bosses" :tamed="tamed" :wild-max="wildMax" :wild-raid="wildRaid"
-    ref="mapRef" :panel-open="showBase" :paused="vorrhOpen" :offmap="mainView !== 'system'" :fields="fields" :outposts="live?.outposts" :pub-outposts="pubOutposts" @select="onSelect" @gate="vorrhOpen = true">
+    ref="mapRef" :panel-open="showBase" :rift="diveShown" :paused="vorrhOpen" :offmap="mainView !== 'system'" :fields="fields" :outposts="live?.outposts" :pub-outposts="pubOutposts" @select="onSelect" @gate="vorrhOpen = true" @rift="diveOpen = true">
     <template #toolbar>
       <button :class="['tb', 'basebtn', { on: showBase }]" title="Basis" @click="showBase = !showBase"><Building2 :size="16" /><span class="lbl">Basis</span></button>
       <button v-if="tutDone || isExpert(live)" class="tb game" :title="`Minispiel des Tages: ${todayGame.name} (noch ${gamesLeft} Runden heute)`" @click="miniOpen = true"><Sparkles :size="16" /><span class="lbl wide">{{ todayGame.name }}</span><span v-if="gamesLeft > 0" class="gbadge">{{ gamesLeft }}</span></button>

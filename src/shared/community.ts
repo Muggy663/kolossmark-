@@ -52,6 +52,13 @@ export interface ChangelogEntry { version: string; date: string; items: string[]
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.69.1', date: '2026-12-19',
+    items: [
+      '🌀 Neben deinem Wal leuchtet jetzt ein Riss auf der Sternenkarte (Tauchgänge, noch im Test). Antippen öffnet das Tauchgang-Fenster',
+      '📱 Handy: Die obere Leiste passt auch bei langen Ereignis-Zeiten und sehr schmalen Bildschirmen',
+    ],
+  },
+  {
     version: '0.69.0', date: '2026-12-19',
     items: [
       '🧭 Die Mission „Erster Raubzug“ führt jetzt zum Ziel: Beim Antippen fährt die Karte zum nächsten wilden Wal der passenden Stufe und wählt ihn aus. Das gilt auch für spätere Wal-Missionen',

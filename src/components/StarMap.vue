@@ -43,9 +43,11 @@ const props = defineProps<{
   pubOutposts?: OutpostPublic[]
   /** Höchste besiegte Wal-Stufe (steuert, welche Wale sichtbar und angreifbar sind) und wann welcher Wal zuletzt überfallen wurde. */
   wildMax?: number
+  /** Riss am eigenen Wal zeigen (Tauchgänge) */
+  rift?: boolean
   wildRaid?: Record<string, number>
 }>()
-const emit = defineEmits<{ select: [c: Colossus | null]; gate: [] }>()
+const emit = defineEmits<{ select: [c: Colossus | null]; gate: []; rift: [] }>()
 const isAlly = (c: Colossus) => !!props.myHerdId && c.herdId === props.myHerdId && c.id !== props.myId
 
 const sys = generateSystem(WORLD_SEED)
@@ -630,6 +632,28 @@ function drawGate(ctx: CanvasRenderingContext2D, t: number, w: number, h: number
   ctx.fillStyle = '#9fe8ff'; ctx.font = '600 11px Inter, system-ui'; ctx.textAlign = 'center'
   ctx.fillText('🌀 Sprungtor · Vorrh-12', s.x, s.y + r + 14)
 }
+/** Riss neben dem eigenen Wal: pulsierendes Portal, antippen öffnet die Tauchgänge. */
+function riftScreen(w: number, h: number) {
+  const s = toScreen(colossusPos(meRef.value, simTime), w, h)
+  const off = w < 760 ? 40 : 52
+  return { x: s.x + off, y: s.y - off }
+}
+function drawRift(ctx: CanvasRenderingContext2D, t: number, w: number, h: number) {
+  const s = riftScreen(w, h)
+  const r = 15 + 2 * Math.sin(t / 380)
+  ctx.save(); ctx.translate(s.x, s.y)
+  const core = ctx.createRadialGradient(0, 0, 0, 0, 0, r * 2.2)
+  core.addColorStop(0, 'rgba(10,6,40,0.95)'); core.addColorStop(0.35, 'rgba(120,70,255,0.45)'); core.addColorStop(0.7, 'rgba(60,200,255,0.18)'); core.addColorStop(1, 'transparent')
+  ctx.fillStyle = core; ctx.beginPath(); ctx.arc(0, 0, r * 2.2, 0, Math.PI * 2); ctx.fill()
+  for (let i = 0; i < 3; i++) {
+    ctx.save(); ctx.scale(1, 1.55); ctx.rotate((i % 2 ? -1 : 1) * t / (1800 + i * 500))
+    ctx.strokeStyle = i === 1 ? `rgba(190,140,255,${0.8 - i * 0.18})` : `rgba(110,225,255,${0.8 - i * 0.18})`; ctx.lineWidth = 2 - i * 0.4; ctx.shadowColor = i === 1 ? '#b88cff' : '#6ee1ff'; ctx.shadowBlur = 9
+    ctx.beginPath(); ctx.arc(0, 0, r * (0.62 - i * 0.12) * 1.5, 0, Math.PI * 1.55); ctx.stroke(); ctx.restore()
+  }
+  ctx.restore()
+  ctx.fillStyle = '#c9b8ff'; ctx.font = '600 10.5px Inter, system-ui'; ctx.textAlign = 'center'
+  ctx.fillText('Riss', s.x, s.y + 38)
+}
 function drawSleepingBoss(ctx: CanvasRenderingContext2D, c: Colossus, t: number, w: number, h: number) {
   const s = toScreen(colossusPos(c, t), w, h)
   const r = Math.max(10, 26 * Math.pow(cam.zoom, 0.6))
@@ -1014,6 +1038,7 @@ function frame(now: number) {
 
   // Kolosse
   drawGate(ctx, now, w, h)
+  if (props.rift) drawRift(ctx, now, w, h)
   drawFields(ctx, now, w, h)
   swarmActive.value = eventAt(simTime)?.key === 'piratenschwarm'
   for (const c of allColossi.value) { const dim = isLockedWild(c); if (dim) ctx.globalAlpha = 0.38; drawColossus(ctx, c, simTime, w, h); if (dim) ctx.globalAlpha = 1 }
@@ -1117,6 +1142,7 @@ function onUp(e: PointerEvent) {
   if (drag && !drag.moved && canvas.value) {
     const r = canvas.value.getBoundingClientRect()
     const wp = toWorld(e.clientX - r.left, e.clientY - r.top, r.width, r.height)
+    if (props.rift) { const rs = riftScreen(r.width, r.height); if (Math.hypot(rs.x - (e.clientX - r.left), rs.y - (e.clientY - r.top)) < 30) { drag = null; selected.value = null; emit('rift'); return } }
     let best: Colossus | null = null, bestD = 40 / cam.zoom
     for (const c of allColossi.value) {
       if (isCloaked(c) && c.id !== props.myId) continue
@@ -1388,6 +1414,8 @@ select { background: rgba(22,30,70,0.7); color: var(--text); border: 1px solid r
 @media (max-width: 400px) {
   .top { gap: 3px; padding: 5px 4px; }
   :deep(.top button) { padding: 6px 6px; }
+  .eventchip, .stormchip { min-width: 0; flex: 0 1 auto; padding: 4px 6px; overflow: hidden; }
+  .eventchip .evtime, .stormchip span { overflow: hidden; text-overflow: ellipsis; max-width: 56px; }
 }
 /* ───────── Handy quer: Panels links/rechts statt übereinander ───────── */
 @media (max-height: 520px) {
