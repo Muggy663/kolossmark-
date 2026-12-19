@@ -1,7 +1,7 @@
 import type { Fleet } from './shared/types'
 import { ref } from 'vue'
 import { initializeApp } from 'firebase/app'
-import { initializeAppCheck, ReCaptchaV3Provider } from 'firebase/app-check'
+import { initializeAppCheck, ReCaptchaEnterpriseProvider } from 'firebase/app-check'
 import { getAuth, connectAuthEmulator } from 'firebase/auth'
 import { initializeFirestore, connectFirestoreEmulator } from 'firebase/firestore'
 import { getFunctions, connectFunctionsEmulator, httpsCallable } from 'firebase/functions'
@@ -18,9 +18,9 @@ export const app = initializeApp({
   appId: '1:135941693324:web:9c019137f8a3c7b8f380a9',
 })
 
-// App Check (Schutz vor Bots): nur aktiv, wenn beim Build VITE_APPCHECK_KEY (reCAPTCHA-v3-Websitekey) gesetzt ist
+// App Check (Schutz vor Bots): nur aktiv, wenn beim Build VITE_APPCHECK_KEY (reCAPTCHA-Enterprise-Websitekey aus Google Cloud „Fraud Defense“) gesetzt ist
 const appCheckKey = import.meta.env.VITE_APPCHECK_KEY as string | undefined
-if (appCheckKey && import.meta.env.MODE !== 'emu') initializeAppCheck(app, { provider: new ReCaptchaV3Provider(appCheckKey), isTokenAutoRefreshEnabled: true })
+if (appCheckKey && import.meta.env.MODE !== 'emu') initializeAppCheck(app, { provider: new ReCaptchaEnterpriseProvider(appCheckKey), isTokenAutoRefreshEnabled: true })
 
 export const auth = getAuth(app)
 // Long-Polling-Erkennung: stabiler in Mobilfunknetzen und nach App-Wechseln
