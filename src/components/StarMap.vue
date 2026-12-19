@@ -23,7 +23,9 @@ import { PLANET_RANGE, traitOf } from '../shared/planets'
 import { isShielded, isCloaked, isNewbie } from '../shared/protection'
 import { wildLevel } from '../shared/colonies'
 import { kolossTier } from '../shared/economy'
-import { wildVisible, wildUnlocked, wildAbove, wildNextLevel, wildRingOf, wildEff, WILD_TANK_H } from '../shared/wild'
+import { WILD_IDS, wildVisible, wildUnlocked, wildAbove, wildNextLevel, wildRingOf, wildEff, WILD_TANK_H } from '../shared/wild'
+import { eliteToday } from '../shared/elite'
+import { dayOf } from '../shared/daily'
 import { Crosshair, Telescope, CloudLightning, Target } from 'lucide-vue-next'
 import type { Fleet } from '../shared/types'
 
@@ -62,6 +64,11 @@ const huntOpen = ref(false)
 function setHunt(h: Hunt) { hunt.value = h; localStorage.setItem('km-hunt', String(h)); huntOpen.value = false }
 // Ringe: Wer die Stufe 20 besiegt hat, sieht alle Wale eine Stufenfolge höher (21 bis 40, dann 41 bis 60 …)
 const ring = computed(() => wildRingOf(props.wildMax ?? 0))
+// Elite-Wale des Tages (Stern über dem Wal)
+const eliteDay = ref(dayOf(Date.now()))
+const eliteTimer = setInterval(() => { eliteDay.value = dayOf(Date.now()) }, 60_000)
+onBeforeUnmount(() => clearInterval(eliteTimer))
+const eliteMap = computed(() => eliteToday(eliteDay.value, WILD_IDS))
 const wLevelOf = (c: Colossus) => wildEff(wildLevel(c), ring.value)
 /** Höchste Stufe in Seraph-7: höhere Siege (Vorrh-12) zählen für diese Karte nicht, sonst wäre sie leer. */
 const seraphTopBase = Math.max(...sys.colossi.map((c) => wildLevel(c)))
@@ -486,6 +493,7 @@ function drawColossus(ctx: CanvasRenderingContext2D, c: Colossus, t: number, w: 
       ctx.beginPath(); ctx.arc(lx, ly - 4, 3.6, Math.PI, 0); ctx.stroke(); ctx.fillRect(lx - 5, ly - 4, 10, 8)
       ctx.restore()
     } else if (cam.zoom > 0.45 || isSel) {
+      if (eliteMap.value.has(c.id)) { ctx.save(); ctx.font = '700 14px system-ui'; ctx.textAlign = 'center'; ctx.shadowColor = '#ffd76a'; ctx.shadowBlur = 10; ctx.fillStyle = '#ffd76a'; ctx.fillText('★', s.x, s.y - L * 1.3 - 6); ctx.restore() }
       const fill = Math.max(0, Math.min(1, (t - (props.wildRaid?.[c.id] ?? 0)) / (WILD_TANK_H * HOUR))), bw = 30, bx = s.x - bw / 2, by = s.y + L * 0.6 + 7
       ctx.fillStyle = 'rgba(8,12,30,0.78)'; ctx.fillRect(bx - 1, by - 1, bw + 2, 6)
       ctx.fillStyle = fill >= 0.75 ? '#7dffb0' : fill >= 0.35 ? '#ffd76a' : '#ff8a6a'; ctx.fillRect(bx, by, bw * fill, 4)

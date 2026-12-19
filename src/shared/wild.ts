@@ -6,6 +6,8 @@ import { wildLevel } from './colonies'
 import { RING_SIZE, wildEff, RING_Q, wildRingMult, wildRingOf } from './rings'
 
 const LEVEL_OF = new Map<string, number>([...generateSystem(WORLD_SEED).colossi, ...VORRH_COLOSSI].map((c) => [c.id, wildLevel(c)]))
+/** IDs aller wilden Wale (beide Systeme). */
+export const WILD_IDS = [...LEVEL_OF.keys()]
 /** Alle Stufen, die es in der Welt gibt (aufsteigend). */
 export const WILD_LEVELS = [...new Set(LEVEL_OF.values())].sort((a, b) => a - b)
 export const WILD_TOP_LEVEL = WILD_LEVELS[WILD_LEVELS.length - 1] ?? 1

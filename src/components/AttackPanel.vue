@@ -17,7 +17,9 @@ import { fmt, fmtDur, fmtClock } from '../format'
 import { totalHint, herdProjects, shareOfTotal } from '../away'
 import { SWARM_ID, SWARM_MAX_WAVES, swarmArmy, swarmReward } from '../shared/swarm'
 import { TAME_WINS, TAME_COST, colonySlots, launchColonies, COLONY_LAUNCH_LEVEL, wildLevel } from '../shared/colonies'
-import { wildUnlocked, wildBelow, wildRepeatCount, wildRepeatMult, WILD_TANK_H, firstClearReward, wildRingOf, wildEff, wildRingMult } from '../shared/wild'
+import { eliteToday, type EliteRule } from '../shared/elite'
+import { dayOf } from '../shared/daily'
+import { WILD_IDS, wildUnlocked, wildBelow, wildRepeatCount, wildRepeatMult, WILD_TANK_H, firstClearReward, wildRingOf, wildEff, wildRingMult } from '../shared/wild'
 import { herdSpeedMult } from '../shared/herds'
 import { equipSpeed } from '../shared/equipment'
 import { relicSpeed } from '../shared/relics'
@@ -94,6 +96,8 @@ const lateMin = computed(() => joining.value && plan.value ? Math.ceil((plan.val
 const homePlan = computed(() => total.value && fromId.value ? planFrom(props.home) : null)
 
 const wRing = computed(() => wildRingOf(props.wildMax ?? 0))
+/** Elite-Wal des Tages (mehr Beute, aber zäher oder wütender). */
+const elite = computed<EliteRule | null>(() => (isWild.value ? eliteToday(dayOf(props.now), WILD_IDS).get(props.target.id) ?? null : null))
 /** Bekannte Abwehr: wild/Urkoloss offen, Spieler nur per Spionagebericht. */
 const known = computed<{ army: Army; source: string; genes?: PlayerState['genes'] } | null>(() => {
   if (isSwarm.value) return { army: swarmArmy(wave.value), source: `Welle ${wave.value + 1}` }
@@ -105,7 +109,7 @@ const known = computed<{ army: Army; source: string; genes?: PlayerState['genes'
 })
 const chance = computed(() => {
   if (mode.value !== 'attack' || !total.value || !known.value) return null
-  return estimateWin(sel.value, props.live.genes, known.value.army, known.value.genes, isWild.value ? wildRingMult(wLvl.value) : 1)
+  return estimateWin(sel.value, props.live.genes, known.value.army, known.value.genes, isWild.value ? { hull: wildRingMult(wLvl.value) * (elite.value?.hull ?? 1), attack: wildRingMult(wLvl.value) * (elite.value?.attack ?? 1), shield: elite.value?.shield ?? 1 } : 1)
 })
 const chanceColor = computed(() => chance.value === null ? '' : chance.value >= 0.75 ? '#7dffb0' : chance.value >= 0.4 ? '#ffd76a' : '#ff6a6a')
 
@@ -200,6 +204,7 @@ async function launch() {
     </div>
     <div v-if="isWild && !tamed" class="wildinfo">
       <p class="wl">🐋 Stufe {{ wLvl }} · Beute-Tank {{ tankPct }} %</p>
+    <p v-if="elite" class="gen">★ Elite-Wal heute: {{ elite.name }} ({{ elite.desc }}). Beute ×{{ elite.loot }} und sicher ein Relikt-Fragment.</p>
       <p v-if="wildLocked" class="gatelock">🔒 Gesperrt: Besiege erst einen Wal der Stufe {{ wildBelow(wLvl) }}.</p>
       <p v-else-if="repeatN > 0" class="need">⚠ Heute schon angegriffen: Der Wal ist {{ Math.round((wildRepeatMult(repeatN) - 1) * 100) }} % stärker.</p>
       <p v-else-if="tankPct < 40" class="need">Der Tank ist erst zu {{ tankPct }} % gefüllt, die Beute fällt kleiner aus.</p>

@@ -52,6 +52,13 @@ export interface ChangelogEntry { version: string; date: string; items: string[]
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.72.0', date: '2026-12-19',
+    items: [
+      '★ Elite-Wale: Jeden Tag sind sechs wilde Wale Elite, erkennbar am goldenen Stern auf der Karte. Sie sind gepanzert, rasend, hinter Schilden oder hüten einen großen Hort, zahlen dafür 2,5- bis 4-fache Beute und lassen fast sicher ein Relikt-Fragment fallen',
+      '🏅 Die Mission „Legende der Leere“ erwähnt jetzt den nächsten Ring ab Stufe 21',
+    ],
+  },
+  {
     version: '0.71.0', date: '2026-12-19',
     items: [
       '🐋 Wal-Ringe: Die wilden Wale enden nicht mehr bei Stufe 20. Wer Stufe 20 besiegt hat, öffnet den nächsten Ring. Dieselben Wale haben dann die Stufen 21 bis 40, danach 41 bis 60 und so weiter ohne Ende. Jede Stufe macht sie etwa 1,5-mal stärker und die Beute größer',

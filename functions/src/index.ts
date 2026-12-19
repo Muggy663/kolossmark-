@@ -6,7 +6,8 @@ import {
 import { herdBreedMult, herdSpeedMult, motherBossMult } from '../../src/shared/herds'
 import { relicSpeed, relicHull, rollFragment } from '../../src/shared/relics'
 import { HEROES, isHeroKey, heroMult, heroXpGain, type HeroKey, type Heroes } from '../../src/shared/heroes'
-import { wildMaxOf, wildUnlocked, wildBelow, wildRingOf, wildEff, wildKey, wildRingMult, wildRepeatCount, wildRepeatMult, wildDayCount, WILD_DAY_SOFT, firstClearReward, type WildHit, type WildDay } from '../../src/shared/wild'
+import { eliteToday, ELITE_FRAGMENT_CHANCE } from '../../src/shared/elite'
+import { WILD_IDS, wildMaxOf, wildUnlocked, wildBelow, wildRingOf, wildEff, wildKey, wildRingMult, wildRepeatCount, wildRepeatMult, wildDayCount, WILD_DAY_SOFT, firstClearReward, type WildHit, type WildDay } from '../../src/shared/wild'
 import { wildLevel } from '../../src/shared/colonies'
 import { equipHull, equipAttack, equipSpeed, equipCargo, MODULE_KEYS, MODULE_MAX, MODULES, moduleCost, moduleWerft, moduleResearchMissing, type ModuleKey } from '../../src/shared/equipment'
 import { eventAt, eventBreedMult, eventRaidCargoMult, eventSplitterMult } from '../../src/shared/events'
@@ -925,7 +926,7 @@ async function processFleet(fleetId: string) {
     let applyDefender: (end: Army, rebuilt: Army, loot: Resources, winner: string) => void
     let defenderHull = 1
     let defUid = f.target
-let wildInfo: { level: number; repeat: number; soft: boolean } | null = null
+let wildInfo: { level: number; repeat: number; soft: boolean; elite?: string } | null = null
     let wildRing = 0
 let firstClear: { level: number; chronit: number; splitter: number; perlen: number } | null = null
     let defenderAttack = 1
@@ -1020,7 +1021,14 @@ let firstClear: { level: number; chronit: number; splitter: number; perlen: numb
         const soft = wildDayCount(wd?.wildDay, dayOf(f.arriveAt)) >= WILD_DAY_SOFT
         defenderHull = defenderAttack = wildRepeatMult(rep) * wildRingMult(wildEff(wildLevel(wild), wildRing))
         if (soft) defenderRes = { erz: defenderRes.erz * 0.5, kristall: defenderRes.kristall * 0.5, plasma: defenderRes.plasma * 0.5 }
-        wildInfo = { level: wildEff(wildLevel(wild), wildRing), repeat: rep, soft }
+        // Elite-Wal des Tages: zäher oder wütender, aber mit mehrfacher Beute
+        // Im Emulator aus, damit die Tests nicht vom Datum abhängen
+        const el = process.env.FUNCTIONS_EMULATOR === 'true' ? null : eliteToday(dayOf(f.arriveAt), WILD_IDS).get(f.target) ?? null
+        if (el) {
+          defenderHull *= el.hull; defenderAttack *= el.attack; defenderShield = el.shield
+          defenderRes = { erz: defenderRes.erz * el.loot, kristall: defenderRes.kristall * el.loot, plasma: defenderRes.plasma * el.loot }
+        }
+        wildInfo = { level: wildEff(wildLevel(wild), wildRing), repeat: rep, soft, ...(el ? { elite: el.id } : {}) }
       }
       applyDefender = (_end, _rebuilt, loot) => {
         const total = defenderRes.erz || 1
@@ -1166,7 +1174,7 @@ let firstClear: { level: number; chronit: number; splitter: number; perlen: numb
         stats: { battles: FieldValue.increment(1), ...(statKey ? { [statKey]: FieldValue.increment(1) } : {}) },
       }, { merge: true })
       // Relikt-Fragment: 35 % bei Siegen über wilde Kolosse, 60 % bei Piratenschwarm-Wellen
-      fragment = won && (f.targetKind === 'wild' || f.targetKind === 'swarm') ? rollFragment(fleetId, f.targetKind === 'swarm' ? 0.6 : 0.35) : null
+      fragment = won && (f.targetKind === 'wild' || f.targetKind === 'swarm') ? rollFragment(fleetId, f.targetKind === 'swarm' ? 0.6 : wildInfo?.elite ? ELITE_FRAGMENT_CHANCE : 0.35) : null
       if (won && f.targetKind === 'wild') tx.set(playerRef(f.owner), { wildWins: { [wildKey(f.target, wildRing)]: FieldValue.increment(1) }, ...(isVorrhId(f.target) ? { stats: { vorrhRaids: FieldValue.increment(1) }, rep: { sternenfahrer: FieldValue.increment(REP.vorrhWin) } } : {}) }, { merge: true })
       if (f.targetKind === 'wild') {
         const wd = attackerDoc as (PlayerDoc & { wildHits?: Record<string, WildHit>; wildDay?: WildDay; wildWins?: Record<string, number> }) | undefined

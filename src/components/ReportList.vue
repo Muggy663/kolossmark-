@@ -1,4 +1,4 @@
-﻿<script setup lang="ts">
+<script setup lang="ts">
 import { computed, ref } from 'vue'
 import type { Report } from '../shared/types'
 import { api } from '../firebase'
@@ -11,6 +11,7 @@ import { BUILDINGS } from '../shared/economy'
 import { GENES } from '../shared/genome'
 import { fmt, fmtClock, stardate } from '../format'
 import { summarize } from '../shared/battleSummary'
+import { ELITE, type EliteId } from '../shared/elite'
 
 const props = defineProps<{ reports: Report[]; myName: string }>()
 /** Bei Herdenangriffen zählt der eigene Anteil an der Beute. */
@@ -83,6 +84,7 @@ const levelHint = ['', 'Nur Rohstoffe sichtbar. Die Abwehr siehst du ab 3 Drohne
           <div v-if="r.firstClear" class="fclear">🏆 Erster Sieg über Stufe {{ r.firstClear.level }}! Prämie: ⧗ {{ r.firstClear.chronit }} · ✴ {{ r.firstClear.splitter }}<template v-if="r.firstClear.perlen"> · ◉ {{ r.firstClear.perlen }}</template></div>
       <div v-if="r.wild && r.wild.repeat > 0" class="wnote">⚠ Stufe {{ r.wild.level }}: Wal war nach dem letzten Angriff heute stärker.</div>
       <div v-if="r.wild?.soft" class="wnote">Tageslimit erreicht: nur halbe Beute.</div>
+          <div v-if="r.wild?.elite" class="wnote elite">★ Elite-Wal ({{ ELITE[r.wild.elite as EliteId]?.name ?? r.wild.elite }}): Mehrfache Beute und sicher ein Relikt-Fragment.</div>
       <div v-if="r.boss?.swarm" class="boss">☠ Welle {{ r.boss.wave }} des Mutterschiffs besiegt · +{{ r.boss.chronit }} ⧗ Chronit · die nächste Welle ist stärker</div>
           <div v-else-if="r.boss" class="boss">
             <template v-if="r.boss.killed">🔥 URALTER ERLEGT! Dein Anteil: {{ ((r.boss.share ?? 0) * 100).toFixed(1) }} %</template>
