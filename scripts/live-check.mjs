@@ -1,4 +1,4 @@
-// Rauchtest gegen die Live-Seite. Legt ein Testkonto an und gibt am Ende uid + Name aus,
+﻿// Rauchtest gegen die Live-Seite. Legt ein Testkonto an und gibt am Ende uid + Name aus,
 // damit die Testdaten wieder entfernt werden können.
 import { chromium } from 'playwright'
 import { mkdirSync, readFileSync, existsSync } from 'node:fs'
@@ -15,7 +15,7 @@ const page = await browser.newPage({ viewport: { width: 1366, height: 800 } })
 const errors = []
 // App Check (reCAPTCHA) meldet 400, solange die Web-App in der Firebase-Konsole nicht registriert ist: nur ein Hinweis, kein Fehler
 const hinweise = []
-page.on('console', (m) => { if (m.type() !== 'error') return; if (/requestStorageAccess|status of 400/.test(m.text())) hinweise.push(m.text()); else errors.push(m.text()) })
+page.on('console', (m) => { if (m.type() !== 'error') return; if (/requestStorageAccess|status of (400|403)/.test(m.text())) hinweise.push(m.text()); else errors.push(m.text()) })
 page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`))
 
 let ok = false
@@ -99,6 +99,6 @@ if (signIn.localId) {
   console.log(`Kein Testkonto gefunden: ${JSON.stringify(signIn.error?.message)}`)
 }
 
-if (hinweise.length) console.log(`Hinweis: ${hinweise.length} Meldungen von App Check (400). In der Firebase-Konsole unter App Check die Web-App mit reCAPTCHA registrieren.`)
+if (hinweise.length) console.log(`Hinweis: ${hinweise.length} Meldungen von App Check (400/403). Der automatische Test ist ein Bot und wird von reCAPTCHA abgewiesen, das ist normal. Echte Browser prüfst du in der Firebase-Konsole unter App Check, APIs.`)
 console.log(errors.length ? `Fehler:\n${errors.join('\n')}` : 'Live-Test ohne Fehler')
 process.exit(ok && !errors.length ? 0 : 1)
