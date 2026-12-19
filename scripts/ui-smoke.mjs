@@ -556,6 +556,46 @@ async function mobile() {
   const hTall = await hOf()
   console.log(`[mobile] Fenster: offen ${h0}, klein ${hMini} mit ${boxes} Kästen, über Kasten geöffnet ${hTall}`)
   if (!(h0 > 650 && hMini < 230 && boxes >= 2 && hTall > 650)) errors.push('[mobile] Fenstergrößen-Pfeile stimmen nicht')
+  // Die Tableiste (Bauen, Genom, Werft …) darf im offenen Fenster nie verschwinden: nicht beim Scrollen, nicht beim Tabwechsel, nicht beim Drehen
+  {
+    const tabsState = (page) => page.evaluate(() => {
+      const a = document.querySelector('aside.base'), t = document.querySelector('aside.base .tabs')
+      if (!a || !t) return { ok: false, why: 'fehlt im DOM' }
+      const ar = a.getBoundingClientRect(), tr = t.getBoundingClientRect(), cs = getComputedStyle(t)
+      const vis = cs.display !== 'none' && cs.visibility !== 'hidden' && tr.height > 10 && tr.bottom > ar.top + 6 && tr.top < ar.bottom - 20 && tr.top >= ar.top - 14
+      return { ok: vis, why: `display ${cs.display}, oben ${Math.round(tr.top - ar.top)}, Höhe ${Math.round(tr.height)}, Fenster ${Math.round(ar.height)}` }
+    })
+    await page.click('.sizehandle .szbtn.grow').catch(() => {})
+    await page.waitForTimeout(600)
+    for (const tabName of ['bau', 'genom', 'werft', 'flotten', 'berichte', 'handel', 'herde']) {
+      await page.click(`aside.base .tabs [data-tab=${tabName}]`, { timeout: 4000 }).catch(() => page.$eval(`aside.base .tabs [data-tab=${tabName}]`, (el) => el.click()).catch(() => {}))
+      for (const y of [0, 400, 100000, 0]) {
+        await page.$eval('aside.base', (el, yy) => { el.scrollTop = yy }, y).catch(() => {})
+        await page.waitForTimeout(150)
+        const st = await tabsState(page)
+        if (!st.ok) { errors.push(`[mobile] Tableiste weg (Tab ${tabName}, Scroll ${y}): ${st.why}`); await page.screenshot({ path: `test-output/mobile-tabs-weg-${tabName}.png` }).catch(() => {}); break }
+      }
+    }
+    // Meldungen (Toasts) dürfen die Tableiste im großen Fenster nicht verdecken
+    await page.$eval('aside.base', (el) => { el.scrollTop = 600 }).catch(() => {})
+    await page.evaluate(async () => { const m = await import('/src/toast.ts'); m.toast('Ausbau abgeschlossen', 'Test-Meldung für die Tableiste', 'success', 9000); m.toast('Zucht abgeschlossen', 'Zweite Meldung', 'info', 9000) }).catch(() => {})
+    await page.waitForTimeout(700)
+    const overlap = await page.evaluate(() => {
+      const t = document.querySelector('aside.base .tabs')?.getBoundingClientRect()
+      return [...document.querySelectorAll('.toasts .toast')].some((e) => { const r = e.getBoundingClientRect(); return !!t && r.width > 0 && r.bottom > t.top && r.top < t.bottom })
+    })
+    console.log('[mobile] Meldungen verdecken die Tableiste:', overlap)
+    if (overlap) { errors.push('[mobile] Meldungen verdecken die Tableiste'); await page.screenshot({ path: 'test-output/mobile-toast-tabs.png' }).catch(() => {}) }
+    await shot(page, 'mobile-toast-tall')
+    // Drehen und zurück
+    await page.setViewportSize({ width: 844, height: 390 }); await page.waitForTimeout(500)
+    await page.setViewportSize({ width: 390, height: 844 }); await page.waitForTimeout(700)
+    await page.click('.sizehandle .szbtn.grow').catch(() => {})
+    await page.waitForTimeout(500)
+    const afterRot = await tabsState(page)
+    console.log('[mobile] Tableiste nach dem Drehen:', JSON.stringify(afterRot))
+    if (!afterRot.ok) errors.push('[mobile] Tableiste nach dem Drehen weg: ' + afterRot.why)
+  }
   // Wieder einklappen: im großen Fenster liegt die Ansichtswahl darunter
   await page.click('.sizehandle .szbtn.shrink'); await page.waitForTimeout(500)
   { const hAfter = await hOf(); console.log(`[mobile] Nach dem Einklappen: ${hAfter}`); if (hAfter > 300) errors.push(`[mobile] Einklappen ließ das Fenster offen (${hAfter} px)`) }

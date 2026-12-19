@@ -44,4 +44,10 @@ const shown = computed(() => toasts.slice(small ? -2 : -3))
   .toast span { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 }
 @keyframes pop { from { opacity: 0; transform: translateY(-16px) scale(0.85); } }
+/* Handy quer: Das Fenster liegt rechts, Meldungen bleiben links */
+@media (max-height: 520px) { .toasts { left: 8px; transform: none; width: min(300px, 46vw); } }
+</style>
+<style>
+/* Großes Fenster auf dem Handy: Meldungen unten zeigen, damit sie die Tableiste (Bauen, Genom, Werft …) nicht verdecken */
+@media (max-width: 760px) { body.km-tall .toasts { top: auto; bottom: 14px; } }
 </style>

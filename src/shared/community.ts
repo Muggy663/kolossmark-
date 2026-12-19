@@ -52,6 +52,12 @@ export interface ChangelogEntry { version: string; date: string; items: string[]
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.70.1', date: '2026-12-19',
+    items: [
+      '📱 Handy: Die Leiste mit Bauen, Genom, Werft und den anderen Reitern verschwindet nicht mehr hinter Meldungen. Im großen Fenster erscheinen Meldungen jetzt unten, im Querformat links',
+    ],
+  },
+  {
     version: '0.70.0', date: '2026-12-19',
     items: [
       '🏅 Karrieren: Im Missionsfenster gibt es jetzt 15 Reihen ohne Ende (Raubzüge, Wal-Stufe, Leerenturm, Riss-Tiefe, Kolossherz, Flottenwert und mehr). Jede Stufe verlangt etwa das Doppelte der vorigen und zahlt Rohstoffe, Chronit und teils Tiefenmarken',
