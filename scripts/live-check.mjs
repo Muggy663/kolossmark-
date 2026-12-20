@@ -10,8 +10,13 @@ const email = `livetest-${rnd}@example.com`
 const password = `Test-${rnd}-pw!`
 const name = `Testpilot${rnd}`
 
+// App Check: Der Test ist ein Bot und besteht reCAPTCHA nicht. Mit dem Debug-Token aus .env.livecheck (nicht im Git) darf er trotzdem rein.
+const DEBUG = process.env.KM_APPCHECK_DEBUG ?? (existsSync('.env.livecheck') ? (readFileSync('.env.livecheck', 'utf8').match(/KM_APPCHECK_DEBUG=(\S+)/) ?? [])[1] : undefined)
+const APP_ID = '1:135941693324:web:9c019137f8a3c7b8f380a9'
 const browser = await chromium.launch()
 const page = await browser.newPage({ viewport: { width: 1366, height: 800 } })
+if (DEBUG) await page.addInitScript((t) => { self.FIREBASE_APPCHECK_DEBUG_TOKEN = t }, DEBUG)
+else console.log('Hinweis: Kein App-Check-Debug-Token (.env.livecheck). Bei erzwungenem App Check schlägt der Test fehl.')
 const errors = []
 // App Check (reCAPTCHA) meldet 400, solange die Web-App in der Firebase-Konsole nicht registriert ist: nur ein Hinweis, kein Fehler
 const hinweise = []
@@ -78,17 +83,26 @@ const signIn = await fetch(`https://identitytoolkit.googleapis.com/v1/accounts:s
   method: 'POST', headers: { 'Content-Type': 'application/json', Referer: APP_URL },
   body: JSON.stringify({ email, password, returnSecureToken: true }),
 }).then((r) => r.json())
+/** App-Check-Token für die direkten Aufrufe (nur mit Debug-Token). */
+async function appCheckHeader() {
+  if (!DEBUG) return {}
+  const r = await fetch(`https://firebaseappcheck.googleapis.com/v1/projects/kolossmark/apps/${APP_ID}:exchangeDebugToken?key=${key}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ debugToken: DEBUG }) })
+  const j = await r.json().catch(() => ({}))
+  if (!j.token) { console.log(`Hinweis: App-Check-Token nicht erhalten (${r.status})`); return {} }
+  return { 'X-Firebase-AppCheck': j.token }
+}
 if (signIn.localId) {
+  const ac = await appCheckHeader()
   // Leerenturm-Funktion antworten lassen: Ohne Kampfschiffe muss eine verständliche Ablehnung kommen, kein interner Fehler
   const tw = await fetch('https://europe-west3-kolossmark.cloudfunctions.net/towerFight', {
-    method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${signIn.idToken}` }, body: JSON.stringify({ data: { count: 1 } }),
+    method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${signIn.idToken}`, ...ac }, body: JSON.stringify({ data: { count: 1 } }),
   }).then(async (r) => ({ status: r.status, body: await r.json().catch(() => null) }))
   const twMsg = `${tw.body?.error?.status ?? tw.status} ${tw.body?.error?.message ?? ''}`
   console.log(`Leerenturm antwortet: ${twMsg}`)
   if (tw.status >= 500 || /INTERNAL/.test(twMsg)) errors.push(`Leerenturm-Funktion fehlerhaft: ${twMsg}`)
   console.log(`CLEANUP uid=${signIn.localId} name=${name.toLowerCase()}`)
   // Erst die Spielstände löschen (sonst bleiben Waisen-Konten in den Ranglisten), dann das Anmeldekonto
-  const wipe = await fetch('https://europe-west3-kolossmark.cloudfunctions.net/deleteMyAccount', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${signIn.idToken}` }, body: JSON.stringify({ data: { confirm: 'LÖSCHEN' } }) }).then(async (r) => ({ status: r.status, body: await r.json().catch(() => null) }))
+  const wipe = await fetch('https://europe-west3-kolossmark.cloudfunctions.net/deleteMyAccount', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${signIn.idToken}`, ...ac }, body: JSON.stringify({ data: { confirm: 'LÖSCHEN' } }) }).then(async (r) => ({ status: r.status, body: await r.json().catch(() => null) }))
   console.log(`Spielstand gelöscht: ${wipe.status} ${wipe.body?.error?.message ?? ''}`)
   const del = await fetch(`https://identitytoolkit.googleapis.com/v1/accounts:delete?key=${key}`, {
     method: 'POST', headers: { 'Content-Type': 'application/json', Referer: APP_URL },

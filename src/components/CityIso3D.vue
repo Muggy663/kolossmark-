@@ -762,6 +762,30 @@ function plotBurst(x: number, y: number, z: number, color: number, size: number)
     return true
   })
 }
+// Organische Bauplätze statt eckiger Platten: Gewebescheibe mit Wurzelwulsten, leicht zum Herz gedreht
+const padMats = new Map<number, { disc: THREE.MeshStandardMaterial; root: THREE.MeshStandardMaterial }>()
+const padDisc = new THREE.CylinderGeometry(0.47, 0.53, 0.14, 40, 1)
+const padRoot = new THREE.SphereGeometry(0.12, 10, 6)
+function organicPad(size: number, acc: number, seed: number) {
+  let m = padMats.get(acc)
+  if (!m) {
+    const tint = new THREE.Color(acc)
+    m = {
+      disc: new THREE.MeshStandardMaterial({ color: new THREE.Color(0x14233a).lerp(tint, 0.18), roughness: 0.45, metalness: 0.2, emissive: tint, emissiveIntensity: 0.08 }),
+      root: new THREE.MeshStandardMaterial({ color: new THREE.Color(0x1d3a3a).lerp(tint, 0.1), roughness: 0.6, metalness: 0.1 }),
+    }
+    padMats.set(acc, m)
+  }
+  const g = new THREE.Group()
+  const d = new THREE.Mesh(padDisc, m.disc); d.scale.set(size, 1, size); d.position.y = 0.05; d.receiveShadow = true; d.userData.shared = true; g.add(d)
+  const n = 7
+  for (let i = 0; i < n; i++) {
+    const a = (i / n) * Math.PI * 2 + seed, r = size * (0.5 + 0.03 * Math.sin(i * 2.3 + seed))
+    const b = new THREE.Mesh(padRoot, m.root); b.position.set(Math.cos(a) * r, 0.04, Math.sin(a) * r)
+    b.scale.set(size * (0.9 + 0.4 * Math.abs(Math.sin(i + seed))), 0.7, size * 0.55); b.rotation.y = -a; b.userData.shared = true; g.add(b)
+  }
+  return g
+}
 function rebuildPlots() {
   if (!ready) return
   if (plotsGroup) { world.remove(plotsGroup); disposeTree(plotsGroup) }
@@ -772,6 +796,8 @@ function rebuildPlots() {
   for (const p of PLOTS) {
     const y = topY(p.x, p.z)
     const slot = new THREE.Group(); slot.position.set(p.x, y, p.z); plotsGroup.add(slot)
+    // Leicht zum Kolossherz gedreht, damit die Stadt nicht wie ein Schachbrett wirkt
+    if (p.x || p.z) slot.rotation.y = Math.sin(Math.atan2(p.z, p.x) * 2) * 0.22 + (p.x > 0 ? 0.08 : -0.08)
     const st = p.b ? roomState(p.b) : { lv: 1, q: null, lock: 0 }
     if (p.b && !st.lock) { const old = lastLv.get(p.b); if (old !== undefined && st.lv > old) plotBurst(p.x, y, p.z, ACCENT[p.b], p.size); lastLv.set(p.b, st.lv) }
     const acc = p.b ? ACCENT[p.b] : p.lm === 'turm' ? 0xb48cff : p.lm === 'dock' ? 0x7fe3ff : 0xffb36a
@@ -790,7 +816,7 @@ function rebuildPlots() {
       height = 1.2
     } else {
       // Bauplatz
-      const pad = model('platform_large', acc, p.size * 0.94); at(pad, 0, 0, 0); slot.add(pad)
+      slot.add(organicPad(p.size, acc, p.x * 0.7 + p.z))
       const glowRing = new THREE.Mesh(new THREE.RingGeometry(p.size * 0.46, p.size * 0.53, 56, 1), glow(acc, st.lv || st.q ? 0.7 : 0.3))
       glowRing.rotation.x = -Math.PI / 2; glowRing.position.y = 0.09; slot.add(glowRing)
       if (p.b && st.lv > 0) {

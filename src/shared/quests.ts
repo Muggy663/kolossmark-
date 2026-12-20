@@ -21,6 +21,8 @@ export interface PlayerStats {
   divesWon?: number
   /** Tiefste bestandene Tiefe im Riss. */
   diveBest?: number
+  /** Wochenwal: Punkte über alle Wochen. */
+  weeklyPoints?: number
 }
 export const emptyStats = (): PlayerStats => ({
   raidsWon: 0, pvpWon: 0, bossHits: 0, battles: 0, scouts: 0, expeditions: 0, trades: 0, piratesRepelled: 0, donated: 0, defends: 0, swarmWins: 0,

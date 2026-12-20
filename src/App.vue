@@ -46,7 +46,7 @@ import { canInstall, installed, isIos, installApp } from './pwa'
 import HarvestPanel, { type MapField } from './components/HarvestPanel.vue'
 import OutpostPanel from './components/OutpostPanel.vue'
 import FleetPanel from './components/FleetPanel.vue'
-import type { WeeklyDoc, WeeklyMine } from './shared/weekly'
+import { weeklyTriesLeft, WEEKLY_MIN_HERZ, type WeeklyDoc, type WeeklyMine } from './shared/weekly'
 import { weekId } from './shared/sternenruf'
 import ParkPanel from './components/ParkPanel.vue'
 import type { OutpostPublic } from './shared/outposts'
@@ -218,6 +218,7 @@ const bossRaw = ref<Partial<Record<BossId, BossState>>>({})
 const weeklyDoc = ref<WeeklyDoc | null>(null)
 const weeklyMine = computed(() => (player.value as { weekly?: WeeklyMine } | null)?.weekly ?? null)
 const curWeek = computed(() => weekId(now.value))
+const weeklyLeft = computed(() => ((live.value?.buildings.nervenzentrum ?? 0) >= WEEKLY_MIN_HERZ ? weeklyTriesLeft(weeklyMine.value, curWeek.value, dayOf(now.value)) : null))
 let unsubWeekly: Unsubscribe = () => {}
 function subscribeWeekly() {
   unsubWeekly(); weeklyDoc.value = null
@@ -509,7 +510,7 @@ onBeforeUnmount(() => { stopAuth(); stopListeners(); unsubWeekly(); unsubHerd();
   <LoginView v-else-if="!user" />
   <div v-else-if="loadError" class="screen"><p class="err">Fehler: {{ loadError }}</p></div>
   <JoinView v-else-if="!player" />
-  <StarMap v-else :players="colossi" :my-id="user.uid" :fleets="fleets" :my-herd-id="myHerdId" :boss="boss" :bosses="bosses" :tamed="tamed" :wild-max="wildMax" :wild-raid="wildRaid"
+  <StarMap v-else :weekly-left="weeklyLeft" :players="colossi" :my-id="user.uid" :fleets="fleets" :my-herd-id="myHerdId" :boss="boss" :bosses="bosses" :tamed="tamed" :wild-max="wildMax" :wild-raid="wildRaid"
     ref="mapRef" :panel-open="showBase" :rift="diveShown" :paused="vorrhOpen" :offmap="mainView !== 'system'" :fields="fields" :outposts="live?.outposts" :pub-outposts="pubOutposts" @select="onSelect" @gate="vorrhOpen = true" @rift="diveOpen = true">
     <template #toolbar>
       <button :class="['tb', 'basebtn', { on: showBase }]" title="Basis" @click="showBase = !showBase"><Building2 :size="16" /><span class="lbl">Basis</span></button>

@@ -1234,6 +1234,7 @@ ok(!!fameTw?.firsts?.['tower-10'], 'Ruhmeshalle: erste(r) auf Etage 10')
     const wdoc = (await adb.doc(`world/seraph7/weekly/${wkId}`).get()).data()
     const lost = 380 - ((rep.battle.attackerEnd.jaeger ?? 0) + (rep.battle.attackerEnd.lanze ?? 0))
     ok(rep.boss?.weekly === true && wdoc?.points?.[uidA] === rep.boss.points && rep.boss.points > 0, `Wochenwal-Kampf gewertet: ${rep.boss?.points} Punkte`)
+    ok(((await adb.doc(`players/${uidA}`).get()).data().stats?.weeklyPoints ?? 0) >= rep.boss.points, 'Wochenwal-Punkte zählen für die Karriere')
     ok(!fd || (rep.boss.saved >= Math.floor(lost * 0.5) - 2), `Strömung trägt Verluste heim (${rep.boss?.saved} von ${lost})`) }
   for (const d of (await adb.collection('fleets').where('owner', '==', uidA).get()).docs) await d.ref.delete()
   await adb.doc(`players/${uidA}`).update({ weekly: { week: wkId, day: requireFn('./lib/src/shared/daily.js').dayOf(Date.now()), tries: 3, best: 0, total: 0 }, ships: { jaeger: 10 } })

@@ -50,6 +50,8 @@ const props = defineProps<{
   wildMax?: number
   /** Riss am eigenen Wal zeigen (Tauchgänge) */
   rift?: boolean
+  /** Wochenwal: übrige Kämpfe heute (null = noch nicht freigeschaltet). */
+  weeklyLeft?: number | null
   wildRaid?: Record<string, number>
 }>()
 const emit = defineEmits<{ select: [c: Colossus | null]; gate: []; rift: [] }>()
@@ -1306,7 +1308,22 @@ function focusWild() {
   selected.value = best
   return true
 }
-defineExpose({ focusMe, focusWild, clearSelection: () => { selInfo.value = null; parkSpot.value = null; parkMode.value = false; selected.value = null; selField.value = null; selOutpost.value = null; selFleetId.value = null } })
+/** Karte zum Wochenwal fliegen und ihn auswählen. */
+function focusWeekly() {
+  const c = weeklyCol.value, p = colossusPos(c, simTime)
+  const el = canvas.value
+  const w = el?.clientWidth ?? 1000, h = el?.clientHeight ?? 800
+  cam.zoom = w < 760 || h < 520 ? 1.0 : 1.2
+  let sx = 0, sy = 0
+  if (h <= 520) sx = w * 0.24
+  else if (w < 760) sy = -h * 0.2
+  else if (props.panelOpen) sx = 160
+  cam.x = p.x - sx / cam.zoom
+  cam.y = p.y - sy / (cam.zoom * tk())
+  selInfo.value = null; parkSpot.value = null; selField.value = null; selOutpost.value = null; selFleetId.value = null; selPlanet.value = null
+  selected.value = c
+}
+defineExpose({ focusMe, focusWild, focusWeekly, clearSelection: () => { selInfo.value = null; parkSpot.value = null; parkMode.value = false; selected.value = null; selField.value = null; selOutpost.value = null; selFleetId.value = null } })
 watch(selected, (s) => emit('select', s))
 function resetTime() { timeScale.value = 1; previewOffset = 0; simTime = gameNow() }
 // Zurück auf Echtzeit = auch zurück zum Jetzt-Zeitpunkt
@@ -1346,6 +1363,7 @@ const fmtTime = (t: number) => new Date(t).toLocaleString('de-DE', { weekday: 's
       <span :class="['stormchip', { active: stormInfo.active }]" :title="stormInfo.text + ' – im Sturm weniger Erz/Kristall, aber mehr Plasma. Verbündete in der Nähe schirmen ab.'">
         <CloudLightning :size="14" /> <span>{{ stormInfo.short }}</span>
       </span>
+      <button v-if="weeklyLeft != null" :class="['weeklychip', { ready: weeklyLeft > 0 }]" :title="`${weeklyCol.name}: heute noch ${weeklyLeft} von 3 Kämpfen. Antippen fliegt hin.`" @click="focusWeekly">🐋 <span class="wkname">Wochenwal</span> {{ weeklyLeft }}/3</button>
       <span v-if="eventInfo" :class="['eventchip', { active: eventInfo.active }]" :title="eventInfo.title">
         <span>{{ eventInfo.icon }}</span><span v-if="eventInfo.name" class="evname">{{ eventInfo.name }} ·</span><span class="evtime">{{ eventInfo.short }}</span>
       </span>
@@ -1454,6 +1472,9 @@ canvas { width: 100%; height: 100%; display: block; touch-action: none; cursor: 
   background: linear-gradient(90deg, #ffffff, #c9d6ff); -webkit-background-clip: text; background-clip: text; color: transparent; }
 .sys { font-size: 11px; color: var(--muted); letter-spacing: 1px; }
 .prev { display: flex; align-items: center; gap: 4px; color: var(--muted); }
+.weeklychip { display: inline-flex; align-items: center; gap: 4px; padding: 4px 9px !important; border-radius: 999px !important; font-size: 12px; color: var(--muted); }
+.weeklychip.ready { color: #bfefff; border-color: rgba(127,227,255,0.6) !important; box-shadow: 0 0 10px rgba(127,227,255,0.35); }
+@media (max-width: 1099px) { .weeklychip .wkname { display: none; } }
 .parkbtn { display: inline-flex; align-items: center; padding: 5px 8px !important; }
 .parkbtn.on { border-color: var(--mint) !important; color: var(--mint); box-shadow: 0 0 12px rgba(125,255,176,0.55); }
 .panel { top: 64px; right: 10px; width: 280px; max-height: calc(100% - 140px); overflow-y: auto; z-index: 3; padding: 12px 14px; }

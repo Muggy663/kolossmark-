@@ -20,6 +20,7 @@ export const CAREERS: Career[] = [
   { id: 'raids', name: 'Raubzüge', icon: '⚔', unit: 'Siege', desc: 'Gewinne Raubzüge gegen wilde Kolosse.', target: geo(10, 2.1), value: (c) => c.stats.raidsWon },
   { id: 'pvp', name: 'Kommandanten', icon: '🏴', unit: 'Siege', desc: 'Besiege andere Kommandanten.', target: geo(3, 2.3), value: (c) => c.stats.pvpWon },
   { id: 'boss', name: 'Uralte', icon: '👁', unit: 'Angriffe', desc: 'Greife die Uralten an.', target: geo(5, 2.2), value: (c) => c.stats.bossHits },
+  { id: 'weekly', name: 'Wochenwal', icon: '🌊', unit: 'Punkte', desc: 'Sammle Punkte im Kampf gegen den Wochenwal.', target: geo(300, 2.2), value: (c) => c.stats.weeklyPoints ?? 0 },
   { id: 'wild', name: 'Wal-Stufe', icon: '🐋', unit: 'Stufe', desc: 'Bezwinge wilde Wale immer höherer Stufe.', target: (t) => 3 + 3 * t, value: (c) => c.wild ?? 0, marken: true },
   { id: 'tower', name: 'Leerenturm', icon: '🗼', unit: 'Etage', desc: 'Steige im Leerenturm hinauf.', target: geo(10, 1.55), value: (c) => c.stats.towerFloor ?? 0, marken: true },
   { id: 'dive', name: 'Riss-Tiefe', icon: '🌀', unit: 'Tiefe', desc: 'Tauche tiefer in den Riss.', target: (t) => ((t + 1) * (t + 2)) / 2, value: (c) => c.stats.diveBest ?? 0, marken: true },

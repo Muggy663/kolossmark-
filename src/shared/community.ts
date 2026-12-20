@@ -52,6 +52,16 @@ export interface ChangelogEntry { version: string; date: string; items: string[]
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.76.0', date: '2026-12-20',
+    items: [
+      '🐋 Oben auf der Sternenkarte zeigt ein Knopf, wie viele Wochenwal-Kämpfe du heute noch hast. Antippen fliegt direkt zum Wal',
+      '🌊 Neue Karriere „Wochenwal“: Deine Punkte aus allen Wochen zählen zusammen und bringen Belohnungen',
+      '🏙 Die Stadt wirkt weniger wie ein Schachbrett: runde Bauplätze aus Gewebe mit Wurzelwulsten, die Gebäude sind leicht zum Kolossherz gedreht',
+      '🐳 Der Wal hat größere Brustflossen und geschwungene Stirnkämme bekommen',
+      '🔒 Mehr Schutz vor Betrug: Spielstände und Aktionen lassen sich nur noch aus der echten App heraus ändern (App Check)',
+    ],
+  },
+  {
     version: '0.75.0', date: '2026-12-20',
     items: [
       '🐋 Wochenwal: Jede Woche zieht ein anderer großer Wal durchs System, jeder mit eigener Regel (Panzerwal, Dornenwal, Glutwal, Spiegelwal). Jeder kämpft allein gegen eine Abwehr passend zum eigenen Kolossherz, dreimal am Tag. 1 % zerstörte Abwehr = 1 Punkt, ein glatter Sieg bringt bis zu 50 Zusatzpunkte. Die Hälfte der Verluste kommt heim, zerstörte Abwehr bringt Rohstoffe. Montags bekommen die Besten Chronit (30, 20, 12, alle ab 100 Punkten 5)',

@@ -51,7 +51,8 @@ import {
   planFlight, planReturn, wildDefense, wildResources, fleetPos, PROTECTION_MS,
 } from '../../src/shared/missions'
 
-setGlobalOptions({ region: 'europe-west3', maxInstances: 10 })
+// App Check: Aufrufe nur aus der echten App (reCAPTCHA Enterprise). Im Emulator aus, damit die Tests ohne Token laufen.
+setGlobalOptions({ region: 'europe-west3', maxInstances: 10, enforceAppCheck: process.env.FUNCTIONS_EMULATOR !== 'true' })
 
 export * from './herds'
 export * from './community'
@@ -1065,6 +1066,7 @@ let firstClear: { level: number; chronit: number; splitter: number; perlen: numb
         tx.set(worldRef.collection('weekly').doc(wk), { key: wd.key, points: { [f.owner]: FieldValue.increment(pts) }, names: { [f.owner]: f.ownerName } }, { merge: true })
         const mw = (attackerDoc as { weekly?: WeeklyMine } | undefined)?.weekly
         if (mw?.week === wk) tx.set(playerRef(f.owner), { weekly: { total: FieldValue.increment(pts), best: Math.max(mw.best ?? 0, pts) } }, { merge: true })
+        if (pts > 0) tx.set(playerRef(f.owner), { stats: { weeklyPoints: FieldValue.increment(pts) } }, { merge: true })
         bossNote = { weekly: true, damage: Math.max(0, armyValue(defenderArmy) - armyValue(end)), healthAfter: 1 - Math.min(100, pts) / 100, points: pts, saved: weeklySaved }
       }
     } else if (f.targetKind === 'swarm') {
@@ -1254,7 +1256,7 @@ let firstClear: { level: number; chronit: number; splitter: number; perlen: numb
     if (!npc) {
       // Statistik für Missionen
       const bossDealt = (bossNote as { damage?: number } | null)?.damage ?? 0
-      const statKey = f.targetKind === 'boss' || f.targetKind === 'weekly' ? (bossDealt > 0 ? 'bossHits' : null) : won ? (f.targetKind === 'wild' ? 'raidsWon' : f.targetKind === 'swarm' ? 'swarmWins' : f.targetKind === 'outpost' ? 'outpostRaids' : 'pvpWon') : null
+      const statKey = f.targetKind === 'weekly' ? null : f.targetKind === 'boss' ? (bossDealt > 0 ? 'bossHits' : null) : won ? (f.targetKind === 'wild' ? 'raidsWon' : f.targetKind === 'swarm' ? 'swarmWins' : f.targetKind === 'outpost' ? 'outpostRaids' : 'pvpWon') : null
       tx.set(playerRef(f.owner), {
         stats: { battles: FieldValue.increment(1), ...(statKey ? { [statKey]: FieldValue.increment(1) } : {}) },
       }, { merge: true })
