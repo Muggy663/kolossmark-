@@ -252,8 +252,8 @@ function addOwnKoloss() {
 
 /** Leuchtende Wege als Bänder, die der Rückenwölbung folgen. */
 function makeRoads() {
-  const mat = new THREE.MeshStandardMaterial({ color: 0x1a2048, emissive: 0x0a1030, emissiveIntensity: 0.8, roughness: 0.7 })
-  const edge = glow(0x7fe3ff, 0.8)
+  const mat = new THREE.MeshStandardMaterial({ color: 0x0a2230, emissive: 0x0f6f7c, emissiveIntensity: 0.4, roughness: 0.55, transparent: true, opacity: 0.88 })
+  const edge = glow(0x9fffe0, 0.9)
   // Leuchtpunkte am Rand als eine Instanz-Gruppe (ein Draw-Call statt hunderter)
   const dotsAt: THREE.Matrix4[] = []
   for (const [x0, z0, x1, z1] of ROADS) {
@@ -263,7 +263,8 @@ function makeRoads() {
     const pos = geo.attributes.position as THREE.BufferAttribute
     const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2
     for (let i = 0; i < pos.count; i++) {
-      const lx = pos.getX(i), lz = pos.getZ(i)
+      const lx0 = pos.getX(i), lz0 = pos.getZ(i)
+      const fr = lx0 / len + 0.5, lx = lx0, lz = lz0 * (0.75 + 0.45 * Math.sin(fr * 9 + x0)) + Math.sin(fr * 7 + z0 * 2 + x0) * 0.16
       const wx = cx + lx * Math.cos(ang) - lz * Math.sin(ang), wz = cz + lx * Math.sin(ang) + lz * Math.cos(ang)
       pos.setXYZ(i, wx, topY(wx, wz) + 0.03, wz)
     }
@@ -278,9 +279,39 @@ function makeRoads() {
       }
     }
   }
-  const dots = new THREE.InstancedMesh(new THREE.BoxGeometry(0.16, 0.04, 0.06), edge, dotsAt.length)
+  const dots = new THREE.InstancedMesh(new THREE.SphereGeometry(0.07, 8, 6), edge, dotsAt.length)
   dotsAt.forEach((m, i) => dots.setMatrixAt(i, m))
   world.add(dots)
+  makeFlora()
+}
+
+/** Leuchtende Sporenpflanzen auf freien Stellen des R?ckens: macht die Stadt organisch statt Raster. */
+function makeFlora() {
+  const free = (x: number, z: number) => {
+    for (const p of PLOTS) if (Math.abs(x - p.x) < p.size * 0.5 + 0.35 && Math.abs(z - p.z) < p.size * 0.5 + 0.35) return false
+    for (const [x0, z0, x1, z1] of ROADS) { const dx = x1 - x0, dz = z1 - z0, t = Math.max(0, Math.min(1, ((x - x0) * dx + (z - z0) * dz) / (dx * dx + dz * dz))); if (Math.hypot(x - (x0 + dx * t), z - (z0 + dz * t)) < 0.9) return false }
+    return true
+  }
+  let seed = 7; const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647 }
+  const stalkGeo = new THREE.ConeGeometry(0.05, 1, 5).translate(0, 0.5, 0), budGeo = new THREE.SphereGeometry(0.1, 8, 6)
+  const stalkMat = new THREE.MeshStandardMaterial({ color: 0x2f7a68, roughness: 0.6, emissive: 0x0d4a3c, emissiveIntensity: 0.6 })
+  const cols = [0x7dffb0, 0x9fe8ff, 0xff8ae0, 0xffd76a].map((c) => glow(c, 0.95))
+  const spots: [number, number, number][] = []
+  for (let tries = 0; tries < 400 && spots.length < 70; tries++) {
+    const x = (rnd() * 2 - 1) * (A - 1.5), z = (rnd() * 2 - 1) * (B - 1.2)
+    if (topY(x, z) < 0.5 || !free(x, z)) continue
+    spots.push([x, z, rnd()])
+  }
+  const stalks = new THREE.InstancedMesh(stalkGeo, stalkMat, spots.length)
+  const buds = cols.map((m) => ({ m, list: [] as THREE.Matrix4[] }))
+  spots.forEach(([x, z, r], i) => {
+    const h = 0.35 + r * 0.7, y = topY(x, z) - 0.02, q = new THREE.Quaternion().setFromEuler(new THREE.Euler((r - 0.5) * 0.5, r * 6, (0.5 - r) * 0.4))
+    stalks.setMatrixAt(i, new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), q, new THREE.Vector3(1, h, 1)))
+    const tip = new THREE.Vector3(0, h, 0).applyQuaternion(q).add(new THREE.Vector3(x, y, z))
+    buds[i % buds.length].list.push(new THREE.Matrix4().compose(tip, new THREE.Quaternion(), new THREE.Vector3(1, 1, 1).multiplyScalar(0.7 + r * 0.8)))
+  })
+  world.add(stalks)
+  for (const b of buds) { const im = new THREE.InstancedMesh(budGeo, b.m, b.list.length); b.list.forEach((m, i) => im.setMatrixAt(i, m)); world.add(im) }
 }
 
 // ── Eigene Gebäude aus Blender (gebaeude.glb): B_<name> mit Teilen, S<n>_-Teile ab Stufe n ──
@@ -740,7 +771,7 @@ function rebuildPlots() {
     } else {
       // Bauplatz
       const pad = model('platform_large', acc, p.size * 0.94); at(pad, 0, 0, 0); slot.add(pad)
-      const glowRing = new THREE.Mesh(new THREE.RingGeometry(p.size * 0.47, p.size * 0.52, 4, 1, Math.PI / 4), glow(acc, st.lv || st.q ? 0.7 : 0.3))
+      const glowRing = new THREE.Mesh(new THREE.RingGeometry(p.size * 0.46, p.size * 0.53, 56, 1), glow(acc, st.lv || st.q ? 0.7 : 0.3))
       glowRing.rotation.x = -Math.PI / 2; glowRing.position.y = 0.09; slot.add(glowRing)
       if (p.b && st.lv > 0) {
         const m = makeBuilding(p.b, st.lv, plotAnims); slot.add(m)

@@ -52,6 +52,12 @@ export interface ChangelogEntry { version: string; date: string; items: string[]
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.73.2', date: '2026-12-19',
+    items: [
+      '?? Die Stadt auf dem Kolossr?cken wirkt jetzt lebendig statt wie ein Raster: Die Wege sind leuchtende, geschwungene Adern mit Lichtperlen, die Baupl?tze haben runde Leuchtr?nder, und ?ber den R?cken wachsen Sporenpflanzen mit glimmenden Knospen',
+    ],
+  },
+  {
     version: '0.73.1', date: '2026-12-19',
     items: [
       '?? Neue T?rme in der 3D-Kampfansicht: Stachelturm als Knochenhorn mit leuchtender Spitze, Nesselfeld mit wogenden F?den, Plasmawerfer als Kapsel mit Spulenringen, Sporenkanone mit Rohr und pulsierendem Sporensack, Membran als durchscheinende Zelle mit kreisenden Ringen. Bei Treffern leuchten sie auf',
