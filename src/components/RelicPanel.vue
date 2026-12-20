@@ -1,8 +1,9 @@
 <script setup lang="ts">
 // Relikt-Puzzles: 6 Fragmente je Relikt sammeln, doppelte auf dem Markt tauschen, vollständige Relikte geben Boni.
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
+import { Repeat } from 'lucide-vue-next'
 import { api, errMsg, failMsg } from '../firebase'
-import { RELICS, RELIC_KEYS, RELIC_PIECES, fragKey, hasAllPieces, type RelicKey } from '../shared/relics'
+import { RELICS, RELIC_KEYS, RELIC_PIECES, fragKey, fragName, hasAllPieces, spareFragments, swapCost, type RelicKey } from '../shared/relics'
 import type { PlayerState } from '../shared/economy'
 import { toast } from '../toast'
 import { sfx } from '../sound'
@@ -14,6 +15,18 @@ const done = (r: RelicKey) => (props.live.relics ?? []).includes(r)
 const count = (r: RelicKey, n: number) => props.live.fragments?.[fragKey(r, n)] ?? 0
 const owned = (r: RelicKey) => Array.from({ length: RELIC_PIECES }, (_, i) => count(r, i + 1) > 0).filter(Boolean).length
 const celebrate = ref<RelicKey | null>(null)
+/** Übrige Fragmente, die man gegen fehlende Teile tauschen kann. */
+const spare = computed(() => spareFragments(props.live.fragments, props.live.relics))
+const missing = (r: RelicKey) => Array.from({ length: RELIC_PIECES }, (_, i) => i + 1).filter((n) => count(r, n) === 0)
+async function swap(r: RelicKey, n: number) {
+  const k = fragKey(r, n)
+  busy.value = k; error.value = ''
+  try {
+    await api.swapFragments({ want: k })
+    sfx('reward')
+    toast(`${fragName(k)} eingetauscht`, `${swapCost(n)} doppelte Fragmente abgegeben`, 'success', 4000)
+  } catch (e) { error.value = failMsg(e) } finally { busy.value = '' }
+}
 /** Farbe je Relikt. */
 const COL: Record<RelicKey, string> = { gesang: '#ffd76a', sternkarte: '#7fe3ff', urpanzer: '#b9a8ff', zeitkristall: '#7dffb0', brutsamen: '#ff8ae0' }
 /** Sechseck aus sechs Keilen: jedes Fragment ist ein Keil, mit kleinem Spalt dazwischen. */
@@ -39,7 +52,8 @@ async function complete(r: RelicKey) {
   <div class="relics">
     <h4>🧩 Relikt-Puzzles</h4>
     <p class="lead">Fragmente findest du bei Siegen über wilde Kolosse (35 %), bei Expeditionen (40 %), beim Piratenschwarm und im Minispiel (ab 20 Punkten).
-      Das sechste Teil jedes Relikts ist selten – doppelte Teile tauschst du auf dem Markt. Ein vollständiges Relikt stärkt deinen Koloss für immer.</p>
+      Das sechste Teil jedes Relikts ist selten. Doppelte Teile tauschst du hier gegen fehlende: 3 doppelte für ein Teil, 5 für das seltene sechste. Ein vollständiges Relikt stärkt deinen Koloss für immer.</p>
+    <div class="spare"><Repeat :size="14" /> Doppelte Fragmente zum Tauschen: <b>{{ spare }}</b></div>
     <div class="grid">
       <div v-for="r in RELIC_KEYS" :key="r" :class="['relic', { done: done(r), ready: !done(r) && hasAllPieces(live.fragments, r), spin: celebrate === r }]">
         <div class="row" :style="{ '--c': COL[r] }">
@@ -60,6 +74,13 @@ async function complete(r: RelicKey) {
           </div>
         </div>
         <p v-if="!done(r)" class="lore">{{ RELICS[r].lore }}</p>
+        <div v-if="!done(r) && missing(r).length && spare >= 3" class="swap">
+          <span class="lbl"><Repeat :size="13" /> Eintauschen</span>
+          <button v-for="n in missing(r)" :key="n" :class="['sw', { rare: n === RELIC_PIECES }]" :disabled="!!busy || spare < swapCost(n)"
+            :title="`${RELICS[r].pieces[n - 1]} für ${swapCost(n)} doppelte Fragmente`" @click="swap(r, n)">
+            {{ RELICS[r].pieces[n - 1] }} <b>{{ swapCost(n) }}</b>
+          </button>
+        </div>
         <button v-if="!done(r) && hasAllPieces(live.fragments, r)" class="go" :disabled="!!busy" @click="complete(r)">Relikt zusammensetzen</button>
       </div>
     </div>
@@ -102,4 +123,15 @@ h4 { margin: 0; font-family: var(--display); color: #ffd76a; }
 .lore { margin: 0; font-size: 11px; color: var(--muted); font-style: italic; }
 .go { border-radius: 10px; padding: 7px; font-weight: 700; color: #1a1204; border: none; background: linear-gradient(100deg, #ffd76a, #ffb36a); }
 .err { color: #ff8a8a; margin: 0; font-size: 12px; }
+.spare { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); padding: 6px 10px; border-radius: 10px;
+  background: linear-gradient(160deg, rgba(20,26,60,0.62), rgba(8,11,28,0.72)); border: 1px solid var(--line); }
+.spare b { color: var(--gold); font-variant-numeric: tabular-nums; }
+.swap { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; }
+.swap .lbl { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; color: var(--cyan); margin-right: 2px; }
+.sw { font-size: 11px; padding: 3px 9px; border-radius: 999px; color: var(--text); border: 1px solid rgba(127,227,255,0.45);
+  background: linear-gradient(100deg, rgba(127,227,255,0.16), rgba(185,168,255,0.16)); transition: transform .25s cubic-bezier(.2,.8,.3,1), box-shadow .25s; }
+.sw:not(:disabled):hover { transform: translateY(-1px); box-shadow: 0 0 12px rgba(127,227,255,0.35); }
+.sw.rare { border-color: rgba(255,138,224,0.6); }
+.sw b { margin-left: 4px; color: var(--gold); }
+.sw:disabled { opacity: 0.45; }
 </style>

@@ -18,12 +18,22 @@ const emit = defineEmits<{ pick: [b: BuildingKey]; landmark: [id: Landmark]; tag
 const host = ref<HTMLDivElement | null>(null)
 
 // ── Rücken des Kolosses: Superellipsoid mit flachem Plateau ──
-const A = 15.5, B = 8.6, HT = 2.4, HB = 3.4, PX = 2.6, PZ = 3.2, PY = 4
-const topY = (x: number, z: number) => HT * Math.pow(Math.max(0, 1 - Math.abs(x / A) ** PX - Math.abs(z / B) ** PZ), 1 / PY)
+// Walform statt Oval: vorne ein stumpfer, etwas höherer Kopf (PXF), hinten läuft der Körper spitzer (PXB) und schmaler zum Schwanz.
+const A = 15.5, B = 8.6, HT = 2.4, HB = 3.4, PXF = 3.2, PXB = 2.3, PZ = 3.2, PY = 4
+const pxAt = (x: number) => x >= 0 ? PXF : PXB
+/** Breite je Länge: zum Schwanz hin bis auf 70 %. */
+const widthAt = (x: number) => 1 - 0.3 * Math.max(0, -x / A) ** 3.2
+/** Höhe je Länge: Kopf höher, Schwanzansatz flacher. */
+const heightAt = (x: number) => 1 + 0.16 * Math.max(-1, Math.min(1, x / A))
+const topY = (x: number, z: number) => HT * heightAt(x) * Math.pow(Math.max(0, 1 - Math.abs(x / A) ** pxAt(x) - Math.abs(z / (B * widthAt(x))) ** PZ), 1 / PY)
 
 // ── Bauplätze ──
 interface Plot { x: number; z: number; size: number; b?: BuildingKey; lm?: Landmark; rot?: number }
-const PLOTS: Plot[] = [
+/** Sanfte S-Kurve entlang des Rückens: Bauplätze und Straßen folgen ihr, damit die Stadt gewachsen wirkt statt wie ein Raster. */
+const BEND = 1.3, BEND_K = Math.PI * 0.95 / A
+const bend = (x: number) => BEND * Math.sin(x * BEND_K)
+const bendAng = (x: number) => Math.atan(BEND * BEND_K * Math.cos(x * BEND_K))
+const RAW_PLOTS: Plot[] = [
   { b: 'nervenzentrum', x: 0, z: 0, size: 4 },
   { b: 'kristallsieb', x: -3.8, z: 0, size: 2.8 }, { b: 'plasmazapfer', x: 3.8, z: 0, size: 2.8 },
   { b: 'erzbohrer', x: -7.2, z: 0, size: 2.8 }, { b: 'genlabor', x: 7.2, z: 0, size: 2.8 },
@@ -35,12 +45,29 @@ const PLOTS: Plot[] = [
   { lm: 'basar', x: 1.9, z: 3.9, size: 2.8 }, { lm: 'dock', x: 5.6, z: 3.8, size: 3 },
   { lm: 'turm', x: -13.4, z: 0, size: 2.6 },
 ]
-// Wege: zwei Längsstraßen und Querwege zwischen den Reihen
-const ROADS: [number, number, number, number][] = [
-  [-12.6, 1.95, 9.6, 1.95], [-12.6, -1.95, 12.2, -1.95],
-  [-1.9, -1.95, -1.9, 1.95], [1.9, -1.95, 1.9, 1.95], [-5.5, -1.95, -5.5, 1.95], [5.5, -1.95, 5.5, 1.95],
-  [-8.9, -1.95, -8.9, 1.95], [8.9, -1.95, 8.9, 1.95],
-]
+const PLOTS: Plot[] = RAW_PLOTS.map((p) => ({ ...p, z: p.z + bend(p.x) }))
+// Wege: zwei geschwungene Längsstraßen und Querwege zwischen den Reihen, als Linienzüge (Punkte etwa alle 0,5)
+interface Road { pts: [number, number][]; cum: number[]; len: number }
+function road(raw: [number, number][]): Road {
+  const pts: [number, number][] = [raw[0]]
+  for (let i = 1; i < raw.length; i++) {
+    const [x0, z0] = raw[i - 1], [x1, z1] = raw[i], n = Math.max(1, Math.ceil(Math.hypot(x1 - x0, z1 - z0) / 0.5))
+    for (let k = 1; k <= n; k++) pts.push([x0 + (x1 - x0) * k / n, z0 + (z1 - z0) * k / n])
+  }
+  const cum = [0]
+  for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]))
+  return { pts, cum, len: cum[cum.length - 1] }
+}
+const along = (x0: number, x1: number, z: number) => road(Array.from({ length: Math.ceil((x1 - x0) / 0.5) + 1 }, (_, i) => { const x = Math.min(x1, x0 + i * 0.5); return [x, z + bend(x)] as [number, number] }))
+const cross = (x: number) => road([[x, -1.95 + bend(x)], [x, 1.95 + bend(x)]])
+const ROADS: Road[] = [along(-12.6, 9.6, 1.95), along(-12.6, 12.2, -1.95), cross(-1.9), cross(1.9), cross(-5.5), cross(5.5), cross(-8.9), cross(8.9)]
+/** Punkt und Richtung auf einem Weg (f = 0..1). */
+function roadAt(r: Road, f: number) {
+  const d = Math.max(0, Math.min(1, f)) * r.len
+  let i = 1; while (i < r.cum.length - 1 && r.cum[i] < d) i++
+  const [x0, z0] = r.pts[i - 1], [x1, z1] = r.pts[i], seg = r.cum[i] - r.cum[i - 1] || 1, k = (d - r.cum[i - 1]) / seg
+  return { x: x0 + (x1 - x0) * k, z: z0 + (z1 - z0) * k, ang: Math.atan2(z1 - z0, x1 - x0) }
+}
 
 // ── Modelle ──
 const FILES = ['hangar_largeA', 'hangar_largeB', 'hangar_roundA', 'hangar_roundGlass', 'hangar_smallA', 'structure_detailed', 'structure', 'structure_closed',
@@ -145,7 +172,7 @@ function skinTextures(hue: number) {
     g.fillStyle = `hsla(${hue + (Math.random() * 20 - 10)},40%,${30 + Math.random() * 18}%,0.25)`
     g.beginPath(); g.ellipse(x, y, r * 1.6, r, 0, 0, Math.PI * 2); g.fill()
   }
-  // Dunkle Rippen l?ngs des K?rpers, wie bei einem Furchenwal
+  // Dunkle Rippen längs des Körpers, wie bei einem Furchenwal
   for (let k = 0; k < 14; k++) {
     const y0 = H * (0.06 + k * 0.05), amp = 5 + (k % 3) * 3, ph = k * 1.3
     g.strokeStyle = `hsla(${hue},45%,12%,0.38)`; g.lineWidth = 3; g.beginPath()
@@ -161,7 +188,7 @@ function skinTextures(hue: number) {
   const eg = e.getContext('2d')!
   eg.fillStyle = '#000'; eg.fillRect(0, 0, W, H)
   const col = `hsl(${(hue + 40) % 360},100%,70%)`
-  // Leuchtende Adern, die sich ?ber den R?cken winden
+  // Leuchtende Adern, die sich über den Rücken winden
   for (let k = 0; k < 7; k++) {
     const y0 = H * (0.1 + k * 0.08), amp = 10 + k * 2, ph = k * 2.1
     eg.strokeStyle = col; eg.globalAlpha = 0.55; eg.lineWidth = 2.2; eg.shadowColor = col; eg.shadowBlur = 10; eg.beginPath()
@@ -195,12 +222,11 @@ function makeBody() {
   const p = geo.attributes.position as THREE.BufferAttribute
   for (let i = 0; i < p.count; i++) {
     const u = p.getX(i), v = p.getY(i), w = p.getZ(i)
-    let x = A * Math.sign(u) * Math.abs(u) ** (2 / PX)
-    const y = v >= 0 ? HT * Math.abs(v) ** (2 / PY) : -HB * Math.abs(v) ** (2 / 2.4)
-    let z = B * Math.sign(w) * Math.abs(w) ** (2 / PZ)
-    // Kopf vorne etwas höher und runder, Schwanzansatz schmaler
-    if (x < 0) { const k = 1 - 0.35 * (x / A) ** 2; z *= k }
-    else x *= 1 + 0.04 * Math.max(0, v)
+    let x = A * Math.sign(u) * Math.abs(u) ** (2 / pxAt(u))
+    // Oberseite folgt genau topY, damit Bauplätze nicht schweben; der Bauch ist vorne tiefer (Kehle)
+    const y = v >= 0 ? HT * heightAt(x) * Math.abs(v) ** (2 / PY) : -HB * (1 + 0.12 * Math.max(0, x / A)) * Math.abs(v) ** (2 / 2.4)
+    const z = B * widthAt(x) * Math.sign(w) * Math.abs(w) ** (2 / PZ)
+    if (x > 0) x *= 1 + 0.04 * Math.max(0, v)
     p.setXYZ(i, x, y, z)
   }
   geo.computeVertexNormals()
@@ -233,7 +259,7 @@ function makeBody() {
   const m = new THREE.Matrix4()
   for (let i = 0; i < 120; i++) {
     const th = (i / 120) * Math.PI * 2, c = Math.cos(th), s = Math.sin(th)
-    const x = A * 0.97 * Math.sign(c) * Math.abs(c) ** (2 / PX), z = B * 0.97 * Math.sign(s) * Math.abs(s) ** (2 / PZ) * (c < 0 ? 1 - 0.35 * c * c : 1)
+    const x = A * 0.97 * Math.sign(c) * Math.abs(c) ** (2 / pxAt(c)), z = B * 0.97 * widthAt(x) * Math.sign(s) * Math.abs(s) ** (2 / PZ)
     m.setPosition(x, -0.35, z); dots.setMatrixAt(i, m)
   }
   world.add(dots)
@@ -276,23 +302,29 @@ function makeRoads() {
   const edge = glow(0x9fffe0, 0.9)
   // Leuchtpunkte am Rand als eine Instanz-Gruppe (ein Draw-Call statt hunderter)
   const dotsAt: THREE.Matrix4[] = []
-  for (const [x0, z0, x1, z1] of ROADS) {
-    const len = Math.hypot(x1 - x0, z1 - z0), n = Math.max(2, Math.ceil(len / 0.5))
-    const geo = new THREE.PlaneGeometry(len, 0.9, n, 1); geo.rotateX(-Math.PI / 2)
-    const ang = Math.atan2(z1 - z0, x1 - x0)
-    const pos = geo.attributes.position as THREE.BufferAttribute
-    const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2
-    for (let i = 0; i < pos.count; i++) {
-      const lx0 = pos.getX(i), lz0 = pos.getZ(i)
-      const fr = lx0 / len + 0.5, lx = lx0, lz = lz0 * (0.75 + 0.45 * Math.sin(fr * 9 + x0)) + Math.sin(fr * 7 + z0 * 2 + x0) * 0.16
-      const wx = cx + lx * Math.cos(ang) - lz * Math.sin(ang), wz = cz + lx * Math.sin(ang) + lz * Math.cos(ang)
-      pos.setXYZ(i, wx, topY(wx, wz) + 0.03, wz)
+  for (const r of ROADS) {
+    const n = r.pts.length - 1, [x0, z0] = r.pts[0]
+    // Band aus Querpaaren: Breite atmet leicht, die Mitte schlängelt sich etwas
+    const pos = new Float32Array((n + 1) * 2 * 3), idx: number[] = [], uv = new Float32Array((n + 1) * 2 * 2)
+    for (let i = 0; i <= n; i++) {
+      const fr = r.cum[i] / r.len, { x, z, ang } = roadAt(r, Math.min(fr, 0.9999))
+      const half = 0.45 * (0.75 + 0.45 * Math.sin(fr * 9 + x0)), mid = Math.sin(fr * 7 + z0 * 2 + x0) * 0.16
+      const nx = -Math.sin(ang), nz = Math.cos(ang)
+      for (const [j, s] of [[0, -1], [1, 1]] as const) {
+        const wx = x + nx * (mid + s * half), wz = z + nz * (mid + s * half)
+        pos.set([wx, topY(wx, wz) + 0.03, wz], (i * 2 + j) * 3); uv.set([fr, j], (i * 2 + j) * 2)
+      }
+      if (i < n) idx.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2)
     }
+    const geo = new THREE.BufferGeometry()
+    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); geo.setIndex(idx)
     geo.computeVertexNormals()
-    const road = new THREE.Mesh(geo, mat); road.receiveShadow = true; world.add(road)
+    const nrm = geo.attributes.normal as THREE.BufferAttribute
+    for (let i = 0; i < nrm.count; i++) if (nrm.getY(i) < 0) nrm.setXYZ(i, -nrm.getX(i), -nrm.getY(i), -nrm.getZ(i))
+    const mesh = new THREE.Mesh(geo, mat); mesh.receiveShadow = true; world.add(mesh)
     // Leuchtpunkte am Rand
     for (let k = 0; k <= n; k += 2) {
-      const f = k / n, px = x0 + (x1 - x0) * f, pz = z0 + (z1 - z0) * f
+      const { x: px, z: pz, ang } = roadAt(r, Math.min(r.cum[k] / r.len, 0.9999))
       for (const s of [-1, 1]) {
         const ox = -Math.sin(ang) * 0.48 * s, oz = Math.cos(ang) * 0.48 * s
         dotsAt.push(new THREE.Matrix4().compose(new THREE.Vector3(px + ox, topY(px + ox, pz + oz) + 0.05, pz + oz), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), -ang), new THREE.Vector3(1, 1, 1)))
@@ -305,11 +337,11 @@ function makeRoads() {
   makeFlora()
 }
 
-/** Leuchtende Sporenpflanzen auf freien Stellen des R?ckens: macht die Stadt organisch statt Raster. */
+/** Leuchtende Sporenpflanzen auf freien Stellen des Rückens: macht die Stadt organisch statt Raster. */
 function makeFlora() {
   const free = (x: number, z: number) => {
     for (const p of PLOTS) if (Math.abs(x - p.x) < p.size * 0.5 + 0.35 && Math.abs(z - p.z) < p.size * 0.5 + 0.35) return false
-    for (const [x0, z0, x1, z1] of ROADS) { const dx = x1 - x0, dz = z1 - z0, t = Math.max(0, Math.min(1, ((x - x0) * dx + (z - z0) * dz) / (dx * dx + dz * dz))); if (Math.hypot(x - (x0 + dx * t), z - (z0 + dz * t)) < 0.9) return false }
+    for (const r of ROADS) for (let i = 1; i < r.pts.length; i++) { const [x0, z0] = r.pts[i - 1], dx = r.pts[i][0] - x0, dz = r.pts[i][1] - z0, t = Math.max(0, Math.min(1, ((x - x0) * dx + (z - z0) * dz) / (dx * dx + dz * dz || 1))); if (Math.hypot(x - (x0 + dx * t), z - (z0 + dz * t)) < 0.9) return false }
     return true
   }
   let seed = 7; const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647 }
@@ -797,7 +829,7 @@ function rebuildPlots() {
     const y = topY(p.x, p.z)
     const slot = new THREE.Group(); slot.position.set(p.x, y, p.z); plotsGroup.add(slot)
     // Leicht zum Kolossherz gedreht, damit die Stadt nicht wie ein Schachbrett wirkt
-    if (p.x || p.z) slot.rotation.y = Math.sin(Math.atan2(p.z, p.x) * 2) * 0.22 + (p.x > 0 ? 0.08 : -0.08)
+    if (p.x || p.z) slot.rotation.y = Math.sin(Math.atan2(p.z, p.x) * 2) * 0.22 + (p.x > 0 ? 0.08 : -0.08) - bendAng(p.x) * 0.8
     const st = p.b ? roomState(p.b) : { lv: 1, q: null, lock: 0 }
     if (p.b && !st.lock) { const old = lastLv.get(p.b); if (old !== undefined && st.lv > old) plotBurst(p.x, y, p.z, ACCENT[p.b], p.size); lastLv.set(p.b, st.lv) }
     const acc = p.b ? ACCENT[p.b] : p.lm === 'turm' ? 0xb48cff : p.lm === 'dock' ? 0x7fe3ff : 0xffb36a
@@ -927,24 +959,23 @@ function makeLife() {
   lifeGroup = new THREE.Group(); world.add(lifeGroup)
   const built = PLOTS.filter((p) => p.b && (props.live.buildings[p.b] ?? 0) > 0).length
   const nWalk = Math.min(14, 3 + built)
-  const lane = (x0: number, z0: number, x1: number, z1: number, f: number, off: number) => { const x = x0 + (x1 - x0) * f, z = z0 + (z1 - z0) * f; return [x - (z1 - z0) / Math.hypot(x1 - x0, z1 - z0) * off, z + (x1 - x0) / Math.hypot(x1 - x0, z1 - z0) * off] }
+  const lane = (r: Road, f: number, off: number) => { const p = roadAt(r, f); return [p.x - Math.sin(p.ang) * off, p.z + Math.cos(p.ang) * off, p.ang] }
   for (let i = 0; i < nWalk; i++) {
     const r = ROADS[i % ROADS.length], w = walker(i % 2 ? 'astronautA' : 'astronautB', [0x7fe3ff, 0xffd76a, 0x7dffb0, 0xff8ae0][i % 4]); lifeGroup.add(w)
     const sp = 9000 + (i * 1300) % 7000, ph = (i * 0.37) % 1, off = i % 2 ? 0.22 : -0.22
-    const ang = Math.atan2(r[3] - r[1], r[2] - r[0])
     plotAnims.push((t) => {
       const k = ((t / sp) + ph) % 2, f = k < 1 ? k : 2 - k
-      const [x, z] = lane(r[0], r[1], r[2], r[3], f, off)
+      const [x, z, ang] = lane(r, f, off)
       w.position.set(x, topY(x, z) + 0.05 + Math.abs(Math.sin(t / 150 + i)) * 0.03, z)
       w.rotation.y = -ang + (k < 1 ? Math.PI / 2 : -Math.PI / 2)
     })
   }
   for (let i = 0; i < Math.min(3, 1 + Math.floor(built / 5)); i++) {
     const r = ROADS[i], rv = model('rover', 0xffd76a, 0.7); lifeGroup.add(rv)
-    const sp = 14000 + i * 3000, ang = Math.atan2(r[3] - r[1], r[2] - r[0])
+    const sp = 14000 + i * 3000
     plotAnims.push((t) => {
       const k = ((t / sp) + i * 0.3) % 2, f = k < 1 ? k : 2 - k
-      const [x, z] = lane(r[0], r[1], r[2], r[3], f, k < 1 ? 0.2 : -0.2)
+      const [x, z, ang] = lane(r, f, k < 1 ? 0.2 : -0.2)
       rv.position.set(x, topY(x, z) + 0.05, z); rv.rotation.y = -ang + (k < 1 ? Math.PI / 2 : -Math.PI / 2)
     })
   }

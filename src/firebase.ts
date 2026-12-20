@@ -137,6 +137,7 @@ export const api = {
   createOffer: fn<{ give: { key: string; amount: number }; want: { key: string; amount: number }; auction?: { minBid: number; hours: number } | null }, { ok: true; id: string }>('createOffer'),
   bidOffer: fn<{ id: string; amount: number }, { ok: true }>('bidOffer'),
   completeRelic: fn<{ relic: string }, { ok: true }>('completeRelic'),
+  swapFragments: fn<{ want: string }, { ok: true; paid: Record<string, number> }>('swapFragments'),
   upgradeModule: fn<{ module: string }, { ok: true }>('upgradeModule'),
   queueBuild: fn<{ building: string }, { ok: true }>('queueBuild'),
   challengePirates: fn<void, { ok: boolean }>('challengePirates'),

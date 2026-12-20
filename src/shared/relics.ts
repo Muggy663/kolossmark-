@@ -37,6 +37,39 @@ export function rollFragment(seed: string, chance: number): FragmentKey | null {
 export const hasAllPieces = (frags: Record<string, number> | undefined, r: RelicKey) =>
   Array.from({ length: RELIC_PIECES }, (_, i) => (frags?.[fragKey(r, i + 1)] ?? 0) > 0).every(Boolean)
 
+// ───── Tausch: doppelte Fragmente gegen ein fehlendes Teil ─────
+/** Preis in doppelten Fragmenten (das seltene 6. Teil kostet mehr). */
+export const swapCost = (n: number) => n === RELIC_PIECES ? 5 : 3
+/** Wie viele Stücke eines Fragments übrig sind: alles über dem ersten, bei vollendeten Relikten alles. */
+function spareOf(k: string, c: number, relics: string[] | undefined) {
+  const p = parseFrag(k)
+  if (!p || c <= 0) return 0
+  return relics?.includes(p.relic) ? c : c - 1
+}
+export function spareFragments(frags: Record<string, number> | undefined, relics: string[] | undefined) {
+  return Object.entries(frags ?? {}).reduce((a, [k, c]) => a + spareOf(k, c, relics), 0)
+}
+export type SwapError = 'unknown' | 'owned' | 'have' | 'poor'
+/** Prüft den Tausch und liefert die neuen Fragmente (bezahlt wird immer vom häufigsten übrigen Teil). */
+export function swapFragment(frags: Record<string, number> | undefined, relics: string[] | undefined, want: string):
+  { error: SwapError } | { fragments: Record<string, number>; paid: Record<string, number> } {
+  const p = parseFrag(want)
+  if (!p) return { error: 'unknown' }
+  if (relics?.includes(p.relic)) return { error: 'owned' }
+  const f = { ...(frags ?? {}) }
+  if ((f[want] ?? 0) > 0) return { error: 'have' }
+  let cost = swapCost(p.n)
+  if (spareFragments(f, relics) < cost) return { error: 'poor' }
+  const paid: Record<string, number> = {}
+  while (cost > 0) {
+    const [k] = Object.entries(f).map(([k2, c]) => [k2, spareOf(k2, c, relics)] as const)
+      .filter(([, s]) => s > 0).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0]
+    f[k] -= 1; paid[k] = (paid[k] ?? 0) + 1; cost--
+  }
+  f[want] = 1
+  return { fragments: f, paid }
+}
+
 // Boni
 const has = (relics: string[] | undefined, r: RelicKey) => !!relics?.includes(r)
 export const relicProd = (r?: string[]) => has(r, 'gesang') ? 1.06 : 1

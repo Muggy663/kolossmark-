@@ -52,6 +52,15 @@ export interface ChangelogEntry { version: string; date: string; items: string[]
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.77.0', date: '2026-12-20',
+    items: [
+      '🧩 Fragmente tauschen: Doppelte Relikt-Teile tauschst du jetzt direkt im Relikt-Fenster gegen fehlende. Ein Teil kostet 3 doppelte, das seltene sechste 5. Reste schon vollendeter Relikte zählen komplett mit',
+      '🏙 Die Stadt schwingt sich in einer sanften S-Kurve über den Rücken: Straßen, Bauplätze und Gebäude folgen dem Bogen, Bewohner und Rover laufen mit',
+      '🐋 Dein Koloss hat eine echte Walform: vorne ein stumpfer, etwas höherer Kopf, nach hinten wird der Körper schmaler und flacher bis zum Schwanz',
+      '🌌 Neue Startseite: Die echte 3D-Stadt leuchtet im Hintergrund, Spielmeldungen tauchen auf, das Anmelden ist sofort sichtbar. Darunter zeigen drei Schritte mit Bildern, wie das Spiel läuft',
+    ],
+  },
+  {
     version: '0.76.1', date: '2026-12-20',
     items: [
       '✨ Design-Runde: Die Missionskarten haben farbige Ränder und weiche Verläufe bekommen',
