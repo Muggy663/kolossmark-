@@ -45,6 +45,7 @@ import VorrhMap from './components/VorrhMap.vue'
 import { canInstall, installed, isIos, installApp } from './pwa'
 import HarvestPanel, { type MapField } from './components/HarvestPanel.vue'
 import OutpostPanel from './components/OutpostPanel.vue'
+import FleetPanel from './components/FleetPanel.vue'
 import type { OutpostPublic } from './shared/outposts'
 import TickerBar from './components/TickerBar.vue'
 import { isExpert, expertFlag, setExpert } from './onboarding'
@@ -62,6 +63,7 @@ import BattleReplay from './components/BattleReplay.vue'
 import ResourceHud from './components/ResourceHud.vue'
 import TowerModal from './components/TowerModal.vue'
 import DiveModal from './components/DiveModal.vue'
+import { initUpdater } from './updater'
 import { herzGateOn } from './shared/herzgate'
 import type { DiveState } from './shared/dungeon'
 import CityView from './components/CityView.vue'
@@ -372,6 +374,7 @@ watch(myHerdId, (id) => {
 const live = computed(() => player.value && myColossus.value ? resolve(player.value, myColossus.value, belts, now.value, allies.value) : null)
 const berufungOf = computed(() => (player.value as { berufung?: BerufungKey } | null)?.berufung ?? null)
 const markenGate = computed(() => herzGateOn(diveDoc.value.tester))
+const fleetSlotsOf = computed(() => (player.value as { fleetSlots?: number[] } | null)?.fleetSlots ?? null)
 const careersOf = computed(() => (player.value as { careers?: Record<string, number> } | null)?.careers ?? null)
 const berufungAtOf = computed(() => (player.value as { berufungAt?: number } | null)?.berufungAt)
 // Kolossherz steigt: große Feier mit Konfetti und Druckwellen
@@ -390,6 +393,7 @@ const nextIncoming = computed(() => incomingFleets.value
 
 // ── Benachrichtigungen ──
 void registerSW()
+initUpdater(() => (diveDoc.value.dive?.over == null && !!diveDoc.value.dive && (diveDoc.value.dive.until ?? 0) > Date.now()) || !!replay.value)
 async function toggleNotify() {
   if (notifyOn.value) { disableNotifications(); toast('🔕 Benachrichtigungen aus', '', 'info', 2500); return }
   const msg = await enableNotifications()
@@ -501,6 +505,9 @@ onBeforeUnmount(() => { stopAuth(); stopListeners(); unsubHerd(); unsubRaids(); 
         :ally="isHerdmate(outpost.owner)"
         :garrison="ownFleets.filter((f) => f.target === outpost.id && f.status !== 'returning' && f.mission === 'defend')" @launched="mapRef?.clearSelection()" />
     </template>
+    <template #fleet="{ fleet, close }">
+      <FleetPanel v-if="live && myColossus && user" :fleet="fleet" :home="myColossus" :live="live" :now="now" :my-id="user.uid" :colossi="colossi" @done="close()" />
+    </template>
     <template #field="{ field }">
       <HarvestPanel v-if="live && myColossus" :field="field" :home="myColossus" :live="live" :now="now" @launched="mapRef?.clearSelection()" />
     </template>
@@ -515,7 +522,7 @@ onBeforeUnmount(() => { stopAuth(); stopListeners(); unsubHerd(); unsubRaids(); 
     <GalaxyView v-else-if="mainView === 'galaxie'" :warpkern="live?.buildings.warpkern ?? 0" @system="setView('system')" @vorrh="vorrhOpen = true" />
     <ResourceHud v-if="live" :live="live" />
     <BasePanel v-if="showBase && myColossus && live" ref="baseRef" :hide-view="mainView === 'stadt' || small" :hide-res="true" :live="live" :now="now" :colossus="myColossus" :belts="belts"
-      :fleets="fleets" :reports="reports" :my-id="user.uid" :my-name="player.name" :berufung="berufungOf" :berufung-at="berufungAtOf" :marken-gate="markenGate"
+      :fleets="fleets" :reports="reports" :my-id="user.uid" :my-name="player.name" :berufung="berufungOf" :berufung-at="berufungAtOf" :marken-gate="markenGate" :fleet-slots="fleetSlotsOf"
       :herd="herd" :allies="allies" :all-colossi="colossi" :raids="herdRaids" :quests="player.quests ?? []" :in-herd="!!myHerdId" @replay="replay = $event" @protection="protOpen = true" />
     <TickerBar class="incity" :items="ticker" :now="now" />
     <nav class="viewswitch" aria-label="Ansicht">

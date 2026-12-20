@@ -1,4 +1,4 @@
-import { FieldValue, type Transaction } from 'firebase-admin/firestore'
+﻿import { FieldValue, type Transaction } from 'firebase-admin/firestore'
 import {
   BOSSES, isBossId, bossDocId, type BossId, effectiveBoss, isBossAlive, armyValue, bossHealth, bossReward,
   type BossState,
@@ -33,6 +33,7 @@ import { berufungAttack, berufungHull, berufungHealLevels, berufungSonar } from 
 import { parseOutpostId, outpostPos, outpostBaseDefense, OUTPOST_GUARD_MS, type Outpost } from '../../src/shared/outposts'
 import { isShielded, isCloaked } from '../../src/shared/protection'
 import { herzGateOn, herzMarken } from '../../src/shared/herzgate'
+import { maxFleets } from '../../src/shared/fleetslots'
 import { sendPushes, type Push } from './push'
 import {
   GOOD_KEYS, EXPEDITION_HOURS, OUTCOME_TEXT, PIRATE_OWNER, PIRATE_COOLDOWN, expeditionOutcome, expeditionPoint,
@@ -73,6 +74,7 @@ export * from './dormant'
 export * from './account'
 export * from './berufung'
 export * from './dive'
+export * from './fleetslots'
 export * from './comeback'
 export { registerPush } from './push'
 
@@ -89,14 +91,13 @@ const bossRefOf = (id: BossId) => worldRef.collection('boss').doc(bossDocId(id))
 const fleets = db.collection('fleets')
 const reports = db.collection('reports')
 
-const MAX_FLEETS = 5
 
 interface FleetDoc {
   owner: string
   ownerName: string
   ownerHerd?: string | null
   target: string               // Spieler-UID, Wild-ID oder 'urkoloss'
-  targetKind: 'player' | 'wild' | 'boss' | 'void' | 'swarm' | 'field' | 'outpost'
+  targetKind: 'player' | 'wild' | 'boss' | 'void' | 'swarm' | 'field' | 'outpost' | 'fleet'
   targetName: string
   ships: Ships
   speed: number
@@ -384,7 +385,8 @@ export const launchFleet = onCall(async (req) => {
   if (targetId === uid) throw new HttpsError('invalid-argument', 'Du kannst deinen eigenen Koloss nicht angreifen.')
 
   const active = await fleets.where('owner', '==', uid).count().get()
-  if (active.data().count >= MAX_FLEETS) throw new HttpsError('failed-precondition', `Maximal ${MAX_FLEETS} Flotten gleichzeitig.`)
+  const maxF = maxFleets(((await playerRef(uid).get()).data() as { fleetSlots?: number[] } | undefined)?.fleetSlots, Date.now())
+  if (active.data().count >= maxF) throw new HttpsError('failed-precondition', `Maximal ${maxF} Flotten gleichzeitig. Zusätzliche Flottenslots gibt es im Flotten-Tab für Chronit.`)
   // Kommandant: muss dir gehören und darf nicht schon mit einer anderen Flotte unterwegs sein
   const rawHero: unknown = req.data?.hero ?? null
   if (rawHero !== null && !isHeroKey(rawHero)) throw new HttpsError('invalid-argument', 'Unbekannter Kommandant.')
@@ -407,7 +409,13 @@ export const launchFleet = onCall(async (req) => {
     if (isSwarm && eventAt(now)?.key !== 'piratenschwarm') throw new HttpsError('failed-precondition', 'Das Mutterschiff ist gerade nicht im System. Es kommt beim nächsten Piratenschwarm (montags).')
     const opT = parseOutpostId(targetId)
     if (opT && mission !== 'attack' && mission !== 'defend') throw new HttpsError('invalid-argument', 'Zu einem Außenposten gehen nur Angriffe und Besatzung.')
-    const isPlayer = mission !== 'expedition' && mission !== 'harvest' && !wild && !isBoss && !isSwarm && !opT
+    // Fremde Flotte ausspähen: Ziel ist die Flotte selbst („fl-<ID>“), die Drohnen fangen sie unterwegs ab
+    const isFleetT = targetId.startsWith('fl-')
+    if (isFleetT && mission !== 'scout') throw new HttpsError('invalid-argument', 'Fremde Flotten kann man nur mit Späherdrohnen ausspähen.')
+    const tgtFleetSnap = isFleetT ? await tx.get(fleets.doc(targetId.slice(3))) : null
+    const tgtFleet = tgtFleetSnap?.data() as FleetDoc | undefined
+    const tgtHomeSnap = tgtFleet && !isNpc(tgtFleet.owner) ? await tx.get(colossusRef(tgtFleet.owner)) : null
+    const isPlayer = mission !== 'expedition' && mission !== 'harvest' && !wild && !isBoss && !isSwarm && !opT && !isFleetT
     // Einsammeln: Trümmerfeld oder Komet
     const fieldSnap = mission === 'harvest' && targetId.startsWith('d-') ? await tx.get(fieldRef(targetId)) : null
     if (mission === 'defend' && !isPlayer && !opT) throw new HttpsError('invalid-argument', 'Verstärkung geht nur an Kolosse deiner Herde.')
@@ -470,6 +478,17 @@ export const launchFleet = onCall(async (req) => {
       if (!hp || hp.arriveAt > until) throw new HttpsError('failed-precondition', 'Das Feld ist verschwunden, bevor deine Flotte ankäme. Nimm schnellere Schiffe.')
       fleet = { ...base, target: targetId, targetKind: 'field', targetName: comet && comet.id === targetId ? comet.name : fd!.name,
         speed, arriveAt: hp.arriveAt, point: hp.point, nextAt: hp.arriveAt }
+    } else if (isFleetT) {
+      if (fromId) throw new HttpsError('invalid-argument', 'Flotten spähst du vom eigenen Koloss aus.')
+      if (!tgtFleet || (tgtFleet.status !== 'outbound' && tgtFleet.status !== 'returning')) throw new HttpsError('failed-precondition', 'Diese Flotte ist nicht mehr unterwegs.')
+      if (tgtFleet.owner === uid) throw new HttpsError('invalid-argument', 'Das ist deine eigene Flotte.')
+      const tHome = (tgtHomeSnap?.data() as Colossus | undefined) ?? null
+      const probe = fleetPos(tgtFleet, tHome, now)
+      if (probe.hidden) throw new HttpsError('failed-precondition', 'Diese Flotte ist hinter dem Sprungtor und für Drohnen nicht erreichbar.')
+      const speed = fleetSpeed(ships) * sMult
+      const hp = planToField(colossusPos(colossus, now), now, speed, (t) => fleetPos(tgtFleet, tHome, t).pos)
+      if (!hp || hp.arriveAt > tgtFleet.nextAt - 20_000) throw new HttpsError('failed-precondition', 'Die Flotte ist am Ziel, bevor deine Drohnen sie erreichen. Schicke mehr oder schnellere Drohnen.')
+      fleet = { ...base, target: targetId, targetKind: 'fleet', targetName: `Flotte von ${tgtFleet.ownerName}`, speed, arriveAt: hp.arriveAt, point: hp.point, nextAt: hp.arriveAt }
     } else if (opT) {
       // Außenposten: fester Punkt im Gürtel. Angriff gegen fremde, Besatzung für eigene und Herdenmitglieder.
       if (fromId) throw new HttpsError('invalid-argument', 'Außenposten fliegt man nur vom eigenen Koloss aus an.')
@@ -653,6 +672,18 @@ async function resolveScout(tx: Transaction, ref: FirebaseFirestore.DocumentRefe
     army = wildDefense(w, sRing); res = boostWild(wildResources(w, last, f.arriveAt, sRing), f.arriveAt)
   } else if (f.targetKind === 'boss') {
     army = effectiveBoss((await tx.get(bossRefOf(f.target as BossId))).data() as BossState | undefined, now, f.target as BossId).defense
+  } else if (f.targetKind === 'fleet') {
+    const tf = (await tx.get(fleets.doc(f.target.slice(3)))).data() as FleetDoc | undefined
+    if (!tf || (tf.status !== 'outbound' && tf.status !== 'returning')) {
+      // Die Flotte ist schon angekommen oder heimgekehrt: Die Drohnen finden nichts mehr
+      const rr = reports.doc()
+      tx.set(rr, { kind: 'blocked', participants: [f.owner], createdAt: f.arriveAt, attackerName: f.ownerName, defenderName: f.targetName, targetKind: 'fleet', text: 'Die Flotte war schon weg, als die Drohnen ankamen.' })
+      sendHome(tx, ref, f, home, emptyShips(), null, null, rr.id)
+      return
+    }
+    army = { ...tf.ships } as Army
+    res = { erz: tf.loot?.erz ?? 0, kristall: tf.loot?.kristall ?? 0, plasma: tf.loot?.plasma ?? 0 }
+    name = `Flotte von ${tf.ownerName} → ${tf.targetName}`
   } else {
     const d = await loadPlayer(tx, f.target, now)
     name = `${d.colossus.name} (${d.doc.name})`
@@ -664,7 +695,7 @@ async function resolveScout(tx: Transaction, ref: FirebaseFirestore.DocumentRefe
   }
   const level = f.targetKind === 'player'
     ? scoutLevel(Math.floor(f.ships.spaeher * scoutPower(me.state.genes)), Math.floor(targetScouts * scoutPower(defGenes ?? {})))
-    : 3
+    : f.targetKind === 'fleet' ? 2 : 3
   const intel: ScoutIntel = { level }
   if (level >= 1) { intel.res = res; if (extra.goods) intel.goods = extra.goods }
   if (level >= 2) {

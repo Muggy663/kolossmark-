@@ -48,7 +48,7 @@ const B_ACCENT: Record<BuildingKey, string> = { erzbohrer: '#ffb36a', kristallsi
 
 const props = defineProps<{
   live: PlayerState; now: number; colossus: Colossus; belts: Belt[]
-  fleets: Fleet[]; reports: Report[]; myId: string; myName: string; berufung?: BerufungKey | null; berufungAt?: number; markenGate?: boolean
+  fleets: Fleet[]; reports: Report[]; myId: string; myName: string; berufung?: BerufungKey | null; berufungAt?: number; markenGate?: boolean; fleetSlots?: number[] | null
   herd: Herd | null; allies: Colossus[]; allColossi: Colossus[]
   raids?: HerdRaid[]
   quests?: string[]; inHerd?: boolean
@@ -590,7 +590,7 @@ watch(() => UNIT_KEYS.map(unitCount), (now, old) => {
     </template>
     <GenomeTab v-else-if="tab === 'genom'" :live="live" :now="now" :berufung="berufung" :berufung-at="berufungAt" />
     <WerftTab v-else-if="tab === 'werft'" :live="live" :now="now" />
-    <FleetList v-else-if="tab === 'flotten'" :fleets="fleets" :my-id="myId" :now="now" :live="live" />
+    <FleetList v-else-if="tab === 'flotten'" :fleets="fleets" :my-id="myId" :now="now" :live="live" :fleet-slots="fleetSlots" />
     <TradeTab v-else-if="tab === 'handel'" :live="live" :colossus="colossus" :now="now" />
     <HerdTab v-else-if="tab === 'herde'" :herd="herd" :my-id="myId" :my-name="myName" :live="live"
       :colossus="colossus" :allies="allies" :now="now" :all-colossi="allColossi" :raids="raids" />

@@ -100,6 +100,9 @@ onBeforeUnmount(() => document.body.classList.remove('km-sheet'))
 // Felder: Trümmer aus Kämpfen und der gerade durchziehende Komet
 const selField = ref<MapField | null>(null)
 const selOutpost = ref<OutpostPublic | null>(null)
+// Flotte angetippt (immer der aktuelle Stand aus props.fleets)
+const selFleetId = ref<string | null>(null)
+const selFleet = computed(() => (selFleetId.value ? (props.fleets ?? []).find((f) => f.id === selFleetId.value) ?? null : null))
 const mapFields = computed<MapField[]>(() => {
   const list = [...(props.fields ?? [])].filter((f) => f.until > simNow.value)
   const c = cometAt(simNow.value)
@@ -111,7 +114,7 @@ const mapFields = computed<MapField[]>(() => {
   }
   return list
 })
-watch(selected, (s) => { if (s) { selField.value = null; selOutpost.value = null } })
+watch(selected, (s) => { if (s) { selField.value = null; selOutpost.value = null; selFleetId.value = null } })
 // 3D-Ebene unter der Karte (abschaltbar)
 const Map3D = defineAsyncComponent(() => import('./Map3D.vue'))
 const map3dOn = ref(localStorage.getItem('km-3dmap') !== '0' && webglOk())
@@ -1082,6 +1085,7 @@ function frame(now: number) {
     ctx.beginPath(); ctx.moveTo(s.x, s.y); ctx.lineTo(e.x, e.y); ctx.stroke()
     ctx.setLineDash([]); ctx.globalAlpha = 1
     const ang = Math.atan2(e.y - s.y, e.x - s.x)
+    if (selFleetId.value === f.id) { ctx.save(); ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1.6; ctx.shadowColor = color; ctx.shadowBlur = 12; ctx.beginPath(); ctx.arc(s.x, s.y, 15 + Math.sin(now / 220) * 1.5, 0, Math.PI * 2); ctx.stroke(); ctx.restore() }
     ctx.save(); ctx.translate(s.x, s.y); ctx.rotate(ang)
     // Formation: das größte Schiff führt, zwei Begleiter dahinter
     const sh = (f.ships ?? {}) as Partial<Record<ShipKey, number>>
@@ -1153,6 +1157,23 @@ function onUp(e: PointerEvent) {
   if (drag && !drag.moved && canvas.value) {
     const r = canvas.value.getBoundingClientRect()
     const wp = toWorld(e.clientX - r.left, e.clientY - r.top, r.width, r.height)
+    // Flotten antippen (kleine Schiffe, deshalb mit großzügigem Radius)
+    {
+      const cx = e.clientX - r.left, cy = e.clientY - r.top
+      let hit: string | null = null, hd = 22
+      for (const f of props.fleets ?? []) {
+        if (f.status === 'stationed') continue
+        const hm = allColossi.value.find((c) => c.id === f.owner) ?? null
+        if (!hm && !f.from) continue
+        const fp = fleetPos(f, hm, simTime)
+        if (fp.hidden) continue
+        const sp = toScreen(fp.pos, r.width, r.height)
+        const d = Math.hypot(sp.x - cx, sp.y - cy)
+        if (d < hd) { hd = d; hit = f.id }
+      }
+      selFleetId.value = null
+      if (hit) { drag = null; selected.value = null; selField.value = null; selOutpost.value = null; selPlanet.value = null; selFleetId.value = hit; return }
+    }
     if (props.rift) { const rs = riftScreen(r.width, r.height); if (Math.hypot(rs.x - (e.clientX - r.left), rs.y - (e.clientY - r.top)) < 30) { drag = null; selected.value = null; emit('rift'); return } }
     let best: Colossus | null = null, bestD = 40 / cam.zoom
     for (const c of allColossi.value) {
@@ -1235,7 +1256,7 @@ function focusWild() {
   selected.value = best
   return true
 }
-defineExpose({ focusMe, focusWild, clearSelection: () => { selected.value = null; selField.value = null; selOutpost.value = null } })
+defineExpose({ focusMe, focusWild, clearSelection: () => { selected.value = null; selField.value = null; selOutpost.value = null; selFleetId.value = null } })
 watch(selected, (s) => emit('select', s))
 function resetTime() { timeScale.value = 1; previewOffset = 0; simTime = gameNow() }
 // Zurück auf Echtzeit = auch zurück zum Jetzt-Zeitpunkt
@@ -1252,7 +1273,7 @@ const fmtTime = (t: number) => new Date(t).toLocaleString('de-DE', { weekday: 's
 </script>
 
 <template>
-  <div :class="['wrap', { picking: !!selected || !!selField || !!selOutpost || !!selPlanet, offmap }]">
+  <div :class="['wrap', { picking: !!selected || !!selField || !!selOutpost || !!selPlanet || !!selFleet, offmap }]">
     <Map3D v-if="map3dOn && !offmap" ref="map3d" @failed="map3dOn = false; notify3dFailed()" />
     <canvas
       ref="canvas"
@@ -1299,6 +1320,10 @@ const fmtTime = (t: number) => new Date(t).toLocaleString('de-DE', { weekday: 's
       <button class="close" @click="selField = null">×</button>
       <h3>{{ selField.kind === 'comet' ? '☄' : '♻' }} {{ selField.name }}</h3>
       <slot name="field" :field="selField" />
+    </div>
+    <div v-if="selFleet && !selected && !selField && !selOutpost" class="hud panel big">
+      <button class="close" @click="selFleetId = null">×</button>
+      <slot name="fleet" :fleet="selFleet" :close="() => (selFleetId = null)" />
     </div>
     <div v-if="selOutpost && !selected && !selField" class="hud panel big">
       <button class="close" @click="selOutpost = null">×</button>

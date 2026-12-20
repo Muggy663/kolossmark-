@@ -52,6 +52,14 @@ export interface ChangelogEntry { version: string; date: string; items: string[]
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.73.0', date: '2026-12-19',
+    items: [
+      '?? Die App holt sich neue Versionen jetzt selbst: Sie pr?ft im Hintergrund und l?dt sich neu, sobald eine neue Version online ist (nicht mitten im Tauchgang). Nach diesem Update einmal von Hand komplett neu starten, danach nie wieder',
+      '?? Flotten sind auf der Sternenkarte antippbar: eigene Flotten zeigen Ziel, Schiffe, Beute und Ankunft und lassen sich zur?ckrufen. Bei fremden Flotten und Angreifern kannst du Sp?herdrohnen losschicken, die sie unterwegs abfangen',
+      '? Zus?tzliche Flottenslots: Im Flotten-Tab kaufst du f?r 20 Chronit einen Slot f?r 24 Stunden (bis zu 5 zus?tzlich)',
+    ],
+  },
+  {
     version: '0.72.1', date: '2026-12-19',
     items: [
       '♻ Trümmer einsammeln: „Passend“ wählt jetzt erst Frachtlarven, dann Tragwale und danach weitere Schiffe, bis die Fracht zum Feld passt. Reicht die ganze Flotte nicht, steht eine Meldung da, wie viel du einsammeln kannst',

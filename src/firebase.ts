@@ -115,6 +115,7 @@ export const api = {
   deleteReports: fn<{ id?: string; all?: boolean }, { ok: true; removed: number }>('deleteReports'),
   buyBuildSlot: fn<void, { ok: true }>('buyBuildSlot'),
   buyLabSlot: fn<void, { ok: true }>('buyLabSlot'),
+  buyFleetSlot: fn<void, { ok: true }>('buyFleetSlot'),
   tameColossus: fn<{ wildId: string }, { ok: true }>('tameColossus'),
   upgradeColony: fn<{ id: string }, { ok: true }>('upgradeColony'),
   buildOutpost: fn<{ belt: string }, { ok: true }>('buildOutpost'),

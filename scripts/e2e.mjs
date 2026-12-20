@@ -1183,6 +1183,23 @@ ok(!!fameTw?.firsts?.['tower-10'], 'Ruhmeshalle: erste(r) auf Etage 10')
   { const x = (await adb.doc(`players/${uidA}`).get()).data(); ok(x.careers.dive === 1 && x.marken === 4, 'Riss-Karriere zahlt Tiefenmarken') }
   await adb.doc(`players/${uidA}`).update({ quests: p0.quests ?? [], careers: null, marken: 0, 'stats.raidsWon': p0.stats?.raidsWon ?? 0, 'stats.diveBest': 0 })
 }
+// Flottenslots: zusätzliche Slots für 24 Stunden gegen Chronit
+{
+  await adb.doc(`players/${uidA}`).update({ chronit: 10, fleetSlots: null, lastUpdate: Date.now() })
+  await rejects(call('buyFleetSlot'), 'Flottenslot ohne Chronit abgelehnt', '20 Chronit')
+  await adb.doc(`players/${uidA}`).update({ chronit: 100 })
+  await call('buyFleetSlot')
+  { const x = (await adb.doc(`players/${uidA}`).get()).data(); ok(x.chronit === 80 && x.fleetSlots.length === 1 && x.fleetSlots[0] > Date.now() + 23 * 3_600_000, 'Flottenslot gekauft: 20 Chronit, gilt 24 Stunden') }
+  await adb.doc(`players/${uidA}`).update({ chronit: 500, fleetSlots: [1, 2, 3, 4, 5].map((n) => Date.now() + n * 3_600_000) })
+  await rejects(call('buyFleetSlot'), 'höchstens fünf Zusatz-Slots', 'Zusatz-Slots')
+  await adb.doc(`players/${uidA}`).update({ fleetSlots: null })
+}
+// Fremde Flotten ausspähen: nur mit Späherdrohnen, nur solange sie unterwegs sind
+{
+  await adb.doc(`players/${uidA}`).update({ ships: { jaeger: 5, spaeher: 5 }, lastUpdate: Date.now() })
+  await rejects(call('launchFleet', { target: 'fl-gibtesnicht', ships: { jaeger: 1 }, mission: 'attack' }), 'Fremde Flotte nur mit Späherdrohnen', 'Späherdrohnen')
+  await rejects(call('launchFleet', { target: 'fl-gibtesnicht', ships: { spaeher: 1 }, mission: 'scout' }), 'Flotte, die nicht mehr fliegt, abgelehnt', 'nicht mehr unterwegs')
+}
 // Wal-Ringe: Nach Stufe 20 öffnet sich der nächste Ring (Stufen 21 bis 40, ohne Ende)
 {
   const libCol = requireFn('./lib/src/shared/colonies.js'), libWild = requireFn('./lib/src/shared/wild.js'), libVorrh = requireFn('./lib/src/shared/vorrh.js')

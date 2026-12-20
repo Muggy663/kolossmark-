@@ -19,9 +19,18 @@ import { sfx } from '../sound'
 import { fmt, fmtDur } from '../format'
 import { totalHint } from '../away'
 import TipBox from './TipBox.vue'
+import { activeSlots, BASE_FLEETS, FLEET_SLOT_COST, FLEET_SLOT_MAX, FLEET_SLOT_HOURS } from '../shared/fleetslots'
 import { Swords, Radar, Orbit, ShieldPlus, Undo2, Siren } from 'lucide-vue-next'
 
-const props = defineProps<{ fleets: Fleet[]; myId: string; now: number; live: PlayerState }>()
+const props = defineProps<{ fleets: Fleet[]; myId: string; now: number; live: PlayerState; fleetSlots?: number[] | null }>()
+// Zusätzliche Flottenslots (24 Stunden, Chronit)
+const slotList = computed(() => activeSlots(props.fleetSlots, props.now))
+const maxF = computed(() => BASE_FLEETS + slotList.value.length)
+const slotBusy = ref(false)
+async function buySlot() {
+  slotBusy.value = true; error.value = ''; info.value = ''
+  try { await api.buyFleetSlot(); sfx('done'); info.value = '+1 Flottenslot für 24 Stunden.' } catch (e) { error.value = failMsg(e) } finally { slotBusy.value = false }
+}
 const own = computed(() => props.fleets.filter((f) => f.owner === props.myId && !f.sonar).sort((a, b) => a.nextAt - b.nextAt))
 const toMe = computed(() => props.fleets.filter((f) => !f.sonar && f.target === props.myId && f.owner !== props.myId && f.status !== 'returning'))
 const incoming = computed(() => toMe.value.filter((f) => f.status === 'outbound' && f.mission !== 'defend'))
@@ -48,7 +57,7 @@ function progress(f: Fleet) {
 }
 
 /** Beschleunigen erlaubt: eigene Flüge außer Angriffe/Spionage gegen Spieler. */
-const canSpeed = (f: Fleet) => f.nextAt - props.now > 1000 && (f.status === 'returning' || (f.status === 'outbound' && ((f.targetKind !== 'player' && f.targetKind !== 'outpost') || f.mission === 'defend')))
+const canSpeed = (f: Fleet) => f.nextAt - props.now > 1000 && (f.status === 'returning' || (f.status === 'outbound' && ((f.targetKind !== 'player' && f.targetKind !== 'outpost' && f.targetKind !== 'fleet') || f.mission === 'defend')))
 async function speed(f: Fleet) {
   recalling.value = f.id; error.value = ''
   try { const r = await api.speedUpFleet({ fleetId: f.id }); sfx('done'); info.value = `⚡ ${r.data.paid} Chronit eingesetzt – ${f.status === 'returning' ? 'Flotte ist daheim' : 'Flotte ist angekommen'}.` }
@@ -107,6 +116,10 @@ async function launchExp() {
 
 <template>
   <div class="fleets">
+    <div class="slots">
+      <span><b>Flotten {{ own.length }} / {{ maxF }}</b><template v-if="slotList.length"> · {{ slotList.length }} Zusatz-Slot{{ slotList.length > 1 ? 's' : '' }}, der nächste endet in {{ fmtDur(slotList[0] - now) }}</template></span>
+      <button :disabled="slotBusy || slotList.length >= FLEET_SLOT_MAX || live.chronit < FLEET_SLOT_COST" :title="'Ein zusätzlicher Slot gilt ' + FLEET_SLOT_HOURS + ' Stunden. Bis zu ' + FLEET_SLOT_MAX + ' gleichzeitig.'" @click="buySlot">+ Slot · {{ FLEET_SLOT_COST }} ⧗</button>
+    </div>
     <template v-if="incoming.length">
       <h4 class="warn"><Siren :size="14" /> Angriffe auf dich</h4>
       <ul class="flist">
@@ -258,4 +271,6 @@ h4.sonar { color: #ffe39a; }
 .plan strong { flex-basis: 100%; color: #fff; font-weight: 600; }
 .go { border-radius: 10px; padding: 7px !important; font-weight: 600; border-color: #c9b6ff !important; }
 .err { color: #ff8a8a; font-size: 12px; } .ok { color: #7dffb0; font-size: 12px; }
+.slots { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 10px; margin-bottom: 8px; border-radius: 12px; background: rgba(255,255,255,0.04); border: 1px solid rgba(120,160,255,0.2); font-size: 12px; }
+.slots button { padding: 4px 10px !important; font-size: 11.5px; border-radius: 999px !important; white-space: nowrap; }
 </style>
