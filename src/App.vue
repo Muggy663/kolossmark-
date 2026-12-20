@@ -2,7 +2,7 @@
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { onAuthStateChanged, signOut, sendEmailVerification, type User } from 'firebase/auth'
 import {
-  collection, doc, getDocFromServer, limit, onSnapshot, orderBy, query, where, type Unsubscribe,
+  collection, doc, getDocFromServer, limit, onSnapshot, orderBy, query, where, disableNetwork, enableNetwork, type Unsubscribe,
 } from 'firebase/firestore'
 import { api, auth, db, errMsg, SESSION_ID, DEVICE, sessionLost, afterMutation } from './firebase'
 import { APP_VERSION } from './version'
@@ -291,13 +291,39 @@ afterMutation.push((data) => {
   void refreshPlayer()
 })
 
-// Nach Rückkehr in die App (Handy) Live-Verbindungen neu aufbauen
+// Nach Rückkehr in die App (Handy): Verbindungen neu aufbauen.
+// Im Standby friert das Handy die Seite ein; die Live-Verbindung zu Firestore ist danach oft tot, ohne dass sie es merkt.
+// Kurz weg: Netzwerk hart neu verbinden und alle Abos neu starten. Lange weg (ab 10 Minuten): ganze App frisch laden.
 let hiddenAt = 0
+let resuming = false
+const LONG_AWAY_MS = 10 * 60_000
+const appBusy = () => (diveDoc.value.dive?.over == null && !!diveDoc.value.dive && (diveDoc.value.dive.until ?? 0) > Date.now()) || !!replay.value
+async function resume(awayMs: number) {
+  const u = user.value
+  if (!u || resuming) return
+  if (awayMs >= LONG_AWAY_MS && !appBusy()) { location.reload(); return }
+  resuming = true
+  try {
+    try { await u.getIdToken(true) } catch { /* offline, Firestore holt das Token später */ }
+    try { await disableNetwork(db); await enableNetwork(db) } catch { /* Abos werden trotzdem neu gestartet */ }
+    stopListeners(); subscribe(u)
+    restartHerd(myHerdId.value)
+    void refreshPlayer()
+    lastSonar = 0
+    now.value = gameNow()
+  } finally { resuming = false }
+}
 function onVisibility() {
   if (document.hidden) { hiddenAt = Date.now(); return }
-  if (user.value && Date.now() - hiddenAt > 5000) { stopListeners(); subscribe(user.value); void refreshPlayer() }
+  if (hiddenAt && Date.now() - hiddenAt > 5000) void resume(Date.now() - hiddenAt)
+  hiddenAt = 0
 }
 document.addEventListener('visibilitychange', onVisibility)
+// Das iPhone meldet die Rückkehr aus dem Standby nicht immer per visibilitychange: auch pageshow und online abfangen
+const onPageShow = (e: PageTransitionEvent) => { if (e.persisted) void resume(LONG_AWAY_MS) }
+const onOnline = () => void resume(0)
+window.addEventListener('pageshow', onPageShow)
+window.addEventListener('online', onOnline)
 
 function subscribe(u: User) {
   const onErr = (e: Error) => { loadError.value = e.message }
@@ -362,7 +388,8 @@ const allies = computed(() => myHerdId.value
   ? colossi.value.filter((c) => (c as Colossus & { herdId?: string }).herdId === myHerdId.value && c.id !== user.value?.uid)
   : [])
 
-watch(myHerdId, (id) => {
+watch(myHerdId, (id) => restartHerd(id))
+function restartHerd(id: string | null) {
   unsubHerd(); unsubRaids(); herd.value = null; herdProjects.value = {}; herdRaids.value = []
   if (!id) return
   unsubRaids = onSnapshot(collection(db, 'herds', id, 'raids'), (s) => { herdRaids.value = s.docs.map((d) => d.data() as HerdRaid) }, () => { herdRaids.value = [] })
@@ -370,7 +397,7 @@ watch(myHerdId, (id) => {
     herd.value = s.exists() ? { ...(s.data() as Omit<Herd, 'id'>), id: s.id } : null
       herdProjects.value = herd.value?.projects ?? {}
   }, () => { herd.value = null })
-})
+}
 // Lokale Vorschau. Die verbindlichen Werte berechnet der Server.
 const live = computed(() => player.value && myColossus.value ? resolve(player.value, myColossus.value, belts, now.value, allies.value) : null)
 const berufungOf = computed(() => (player.value as { berufung?: BerufungKey } | null)?.berufung ?? null)
@@ -394,7 +421,7 @@ const nextIncoming = computed(() => incomingFleets.value
 
 // ── Benachrichtigungen ──
 void registerSW()
-initUpdater(() => (diveDoc.value.dive?.over == null && !!diveDoc.value.dive && (diveDoc.value.dive.until ?? 0) > Date.now()) || !!replay.value)
+initUpdater(appBusy)
 async function toggleNotify() {
   if (notifyOn.value) { disableNotifications(); toast('🔕 Benachrichtigungen aus', '', 'info', 2500); return }
   const msg = await enableNotifications()
@@ -444,7 +471,11 @@ watch(() => incomingFleets.value.filter(hostile).map((f) => f.id).join(), (ids, 
 // Sekundentakt: Uhr weiterstellen und Server synchronisieren, wenn ein Ereignis fällig ist
 let syncing = false
 let lastSync = 0
+let lastTick = Date.now()
 const timer = window.setInterval(async () => {
+  // Takt setzte länger aus (Seite war eingefroren, ohne dass ein Ereignis kam): wie eine Rückkehr behandeln
+  const gap = Date.now() - lastTick; lastTick = Date.now()
+  if (gap > 90_000 && !document.hidden) void resume(gap)
   now.value = gameNow()
   if (Date.now() - lastSonar > 60_000 && live.value?.buildings.sonar) void scanSonar()
   const p = player.value
@@ -456,7 +487,7 @@ const timer = window.setInterval(async () => {
   try { await api.sync(); syncError.value = '' } catch (e) { syncError.value = errMsg(e) } finally { syncing = false }
 }, 1000)
 
-onBeforeUnmount(() => { stopAuth(); stopListeners(); unsubHerd(); unsubRaids(); clearInterval(timer); document.removeEventListener('visibilitychange', onVisibility) })
+onBeforeUnmount(() => { stopAuth(); stopListeners(); unsubHerd(); unsubRaids(); clearInterval(timer); document.removeEventListener('visibilitychange', onVisibility); window.removeEventListener('pageshow', onPageShow); window.removeEventListener('online', onOnline) })
 </script>
 
 <template>

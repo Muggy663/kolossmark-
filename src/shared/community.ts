@@ -52,6 +52,12 @@ export interface ChangelogEntry { version: string; date: string; items: string[]
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.74.1', date: '2026-12-20',
+    items: [
+      '📱 Zurück aus dem Standby: Die App baut ihre Verbindung jetzt selbst neu auf, wenn du sie wieder öffnest. Warst du länger als 10 Minuten weg, lädt sie sich kurz frisch (nicht mitten im Tauchgang oder Kampf). Schließen und neu starten ist nicht mehr nötig',
+    ],
+  },
+  {
     version: '0.74.0', date: '2026-12-19',
     items: [
       '? Flotten parken: Mit dem Anker-Knopf oben auf der Sternenkarte tippst du einen Punkt im freien All an und schickst Schiffe dorthin. Sie warten dort bis zum R?ckruf (h?chstens 24 Stunden), sind f?r andere unsichtbar und k?mpfen nicht. Antippen der geparkten Flotte zeigt Infos und den R?ckruf',
