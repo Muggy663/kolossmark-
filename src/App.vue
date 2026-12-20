@@ -190,6 +190,8 @@ async function doInstall() {
 const tutDone = computed(() => (player.value?.quests ?? []).includes('e10'))
 const mentorOpen = ref(false)
 const moreOpen = ref(false)
+// Offenes Menü: Meldungen treten zurück, damit sie die oberen Einträge nicht verdecken
+watch(moreOpen, (o) => document.body.classList.toggle('km-menu', o))
 const miniOpen = ref(false)
 const todayGame = computed(() => gameOfDay(dayOf(now.value)))
 const gamesLeft = computed(() => playsLeft((player.value as { minigame?: MinigameState } | null)?.minigame, dayOf(now.value)))

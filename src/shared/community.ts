@@ -52,6 +52,15 @@ export interface ChangelogEntry { version: string; date: string; items: string[]
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.76.1', date: '2026-12-20',
+    items: [
+      '✨ Design-Runde: Die Missionskarten haben farbige Ränder und weiche Verläufe bekommen',
+      '🎯 Dein Jagdziel auf der Karte trägt jetzt ein eigenes Schild statt eines doppelten Namens',
+      '❤ Die Lebensleiste der Bosse ist schlanker und leuchtet im Verlauf',
+      '💬 Meldungen erscheinen am PC unten und verschwinden, solange das Menü offen ist',
+    ],
+  },
+  {
     version: '0.76.0', date: '2026-12-20',
     items: [
       '🐋 Oben auf der Sternenkarte zeigt ein Knopf, wie viele Wochenwal-Kämpfe du heute noch hast. Antippen fliegt direkt zum Wal',

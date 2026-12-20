@@ -19,7 +19,7 @@ const shown = computed(() => toasts.slice(small ? -2 : -3))
 </template>
 
 <style scoped>
-.toasts { position: fixed; top: 70px; left: 50%; transform: translateX(-50%); z-index: 30; display: grid; gap: 8px; pointer-events: none; width: min(380px, 92vw); }
+.toasts { position: fixed; bottom: 96px; left: 50%; transform: translateX(-50%); z-index: 30; display: grid; gap: 8px; pointer-events: none; width: min(380px, 92vw); }
 .toast { position: relative; overflow: hidden; padding: 10px 14px; border-radius: 16px; font: 13px var(--font); color: #fff;
   background: linear-gradient(160deg, rgba(20,26,60,0.82), rgba(8,11,28,0.9)); border: 1px solid rgba(150,180,255,0.28); box-shadow: 0 18px 50px rgba(0,0,0,0.45); display: grid; gap: 2px;
   backdrop-filter: blur(18px) saturate(1.5); -webkit-backdrop-filter: blur(18px) saturate(1.5); }
@@ -38,7 +38,7 @@ const shown = computed(() => toasts.slice(small ? -2 : -3))
 .t-leave-active { transition: all 0.35s; }
 .t-leave-to { opacity: 0; transform: translateY(-10px); }
 @media (max-width: 760px), (max-height: 520px) {
-  .toasts { top: 58px; gap: 6px; }
+  .toasts { bottom: auto; top: 58px; gap: 6px; }
   .toast { padding: 7px 11px; font-size: 12px; border-radius: 14px; }
   .toast strong { font-size: 13px; } .epic strong { font-size: 14px; letter-spacing: 0.5px; }
   .toast span { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
@@ -50,4 +50,5 @@ const shown = computed(() => toasts.slice(small ? -2 : -3))
 <style>
 /* Großes Fenster auf dem Handy: Meldungen unten zeigen, damit sie die Tableiste (Bauen, Genom, Werft …) nicht verdecken */
 @media (max-width: 760px) { body.km-tall .toasts { top: auto; bottom: 14px; } }
+body.km-menu .toasts { opacity: 0; transition: opacity .25s; }
 </style>

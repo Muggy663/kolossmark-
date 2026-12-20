@@ -301,12 +301,12 @@ watch(() => tut.value && isDone(tut.value, props.ctx), (d, old) => {
 .lore { margin: 2px 0 4px; font-size: 12px; font-style: italic; color: #c9b6ff; }
 .story { margin-top: 8px; padding-top: 8px; border-top: 1px solid rgba(201,182,255,0.3); }
 .story .lbl { color: #c9b6ff; }
-.bar { height: 5px; border-radius: 3px; background: rgba(0,0,0,0.45); overflow: hidden; margin-bottom: 5px; }
+.bar { height: 5px; border-radius: 999px; background: rgba(0,0,0,0.45); overflow: hidden; margin-bottom: 5px; }
 .bar div { height: 100%; background: linear-gradient(90deg, #b8860b, #ffd76a); transition: width .6s; }
 .ready .cur .bar div, li.done .bar div, .dq.done .bar div { background: linear-gradient(90deg, #2a8a5a, #7dffb0); }
 .rw { font-size: 11px; color: #ffd76a; }
 .btns { margin-top: 7px; }
-button { background: linear-gradient(180deg, rgba(40,52,110,0.85), rgba(22,30,70,0.85)); color: var(--text); border: 1px solid rgba(110,135,220,0.45); border-radius: 6px; padding: 6px 8px; cursor: pointer; font: inherit; width: 100%; }
+button { background: linear-gradient(180deg, rgba(40,52,110,0.85), rgba(22,30,70,0.85)); color: var(--text); border: 1px solid rgba(110,135,220,0.45); border-radius: 10px; padding: 6px 8px; cursor: pointer; font: inherit; width: 100%; transition: border-color .25s, box-shadow .25s; }
 .claim { border-color: #7dffb0; color: #0a2a1a; background: linear-gradient(90deg, #7dffb0, #c8ffdf); font-weight: 700; animation: glow 1s infinite alternate; }
 @keyframes glow { to { box-shadow: 0 0 14px #7dffb0; } }
 .sm { width: auto; padding: 3px 8px; font-size: 12px; flex: 0 0 auto; }
@@ -315,7 +315,7 @@ button { background: linear-gradient(180deg, rgba(40,52,110,0.85), rgba(22,30,70
 .chev { margin-left: auto; }
 .badge { background: #7dffb0; color: #0a2a1a; border-radius: 8px; padding: 0 6px; font-size: 11px; }
 .list { list-style: none; padding: 0; margin: 6px 0 0; display: grid; gap: 6px; }
-.list li { background: rgba(30,40,80,0.45); border-radius: 6px; padding: 7px; }
+.list li { background: linear-gradient(160deg, rgba(30,40,84,0.5), rgba(10,14,34,0.6)); border: 1px solid rgba(150,180,255,0.14); border-radius: 11px; padding: 8px 10px; }
 .list li.done { border: 1px solid rgba(125,255,176,0.5); }
 .row { display: flex; justify-content: space-between; align-items: center; gap: 6px; }
 .pg { font-size: 12px; font-weight: 700; color: #ffd76a; white-space: nowrap; }
@@ -327,16 +327,17 @@ button { background: linear-gradient(180deg, rgba(40,52,110,0.85), rgba(22,30,70
 .dh { font-weight: 600; color: #ffe08a; display: flex; justify-content: space-between; }
 .dh span { font-size: 11px; opacity: 0.7; font-weight: 400; }
 .dh.free { margin-top: 10px; color: #9fb4ff; }
-.dq { background: rgba(80,60,10,0.35); border-radius: 6px; padding: 7px; }
-.dq.done { border: 1px solid rgba(125,255,176,0.5); }
+.dq { background: linear-gradient(160deg, rgba(44,36,18,0.5), rgba(12,15,34,0.6)); border: 1px solid rgba(255,215,106,0.16); border-left: 3px solid rgba(255,215,106,0.55); border-radius: 11px; padding: 8px 10px; }
+.dq.done { border-color: rgba(125,255,176,0.5); border-left-color: #7dffb0; box-shadow: 0 0 14px rgba(125,255,176,0.12); }
 .dq.got { opacity: 0.5; }
 .got { color: #7dffb0; font-weight: 700; }
 .chest { font-size: 12px; display: flex; gap: 6px; align-items: center; justify-content: space-between; background: rgba(255,215,106,0.08);
-  border: 1px dashed rgba(255,215,106,0.5); border-radius: 6px; padding: 6px 8px; }
+  border: 1px dashed rgba(255,215,106,0.5); border-radius: 11px; padding: 7px 10px; }
 .chest.ready { border-style: solid; border-color: #7dffb0; animation: glow 1s infinite alternate; }
 .chest.got { opacity: 0.5; }
 .dh.week { color: #9fe8ff; }
-.wq { background: rgba(20,60,90,0.35); }
+.wq { background: linear-gradient(160deg, rgba(14,42,64,0.5), rgba(10,14,34,0.6)); border-color: rgba(127,227,255,0.18); border-left-color: rgba(127,227,255,0.6); }
+.cq { background: linear-gradient(160deg, rgba(36,26,64,0.5), rgba(10,14,34,0.6)); border-color: rgba(201,182,255,0.18); border-left-color: rgba(201,182,255,0.6); }
 .wchest { background: rgba(127,227,255,0.08); border-color: rgba(127,227,255,0.5); }
 .streak { padding: 7px 8px; border-radius: 8px; background: linear-gradient(135deg, rgba(255,120,60,0.16), rgba(255,215,106,0.08)); border: 1px solid rgba(255,150,90,0.4); }
 .streak.lit { border-color: rgba(255,170,90,0.8); box-shadow: 0 0 14px rgba(255,140,60,0.25); }

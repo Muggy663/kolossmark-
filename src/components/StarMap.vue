@@ -274,6 +274,8 @@ function huntTarget(): Colossus | null {
   }
   return null
 }
+/** Jagdziel dieses Bilds (sein normaler Name entfällt, der Kompass beschriftet ihn). */
+let huntIdNow: string | null = null
 /** Jagdkompass: gestrichelte Linie, Pfeil und Ring zum nächsten Ziel. */
 function drawHuntCompass(ctx: CanvasRenderingContext2D, w: number, h: number) {
   const t = huntTarget()
@@ -291,8 +293,11 @@ function drawHuntCompass(ctx: CanvasRenderingContext2D, w: number, h: number) {
   ctx.restore()
   ctx.save(); ctx.strokeStyle = 'rgba(150,255,190,0.85)'; ctx.lineWidth = 2; ctx.shadowColor = '#8dffc0'; ctx.shadowBlur = 10
   ctx.beginPath(); ctx.arc(b.x, b.y, 24 + 4 * pulse, 0, Math.PI * 2); ctx.stroke()
-  ctx.shadowBlur = 0; ctx.fillStyle = '#8dffc0'; ctx.font = '600 10.5px Inter, system-ui'; ctx.textAlign = 'center'
-  ctx.fillText(`Jagdziel · Stufe ${wLevelOf(t)}`, b.x, b.y - 32)
+  ctx.shadowBlur = 0; ctx.font = '600 10.5px Inter, system-ui'; ctx.textAlign = 'center'
+  const jl = `🎯 Jagdziel · ${t.name} · Stufe ${wLevelOf(t)}`, jw = ctx.measureText(jl).width + 16, jy = b.y - 34
+  ctx.fillStyle = 'rgba(6,24,18,0.72)'; ctx.strokeStyle = 'rgba(141,255,192,0.55)'; ctx.lineWidth = 1
+  ctx.beginPath(); ctx.roundRect(b.x - jw / 2, jy - 12, jw, 17, 8.5); ctx.fill(); ctx.stroke()
+  ctx.fillStyle = '#b8ffd8'; ctx.fillText(jl, b.x, jy)
   ctx.restore()
 }
 /** Größenfaktor aus dem Kolossherz: Herz 1 = 1, Herz 9 ≈ 1,45, Herz 30 = 2,4. */
@@ -524,7 +529,7 @@ function drawColossus(ctx: CanvasRenderingContext2D, c: Colossus, t: number, w: 
       ctx.fillStyle = fill >= 0.75 ? '#7dffb0' : fill >= 0.35 ? '#ffd76a' : '#ff8a6a'; ctx.fillRect(bx, by, bw * fill, 4)
     }
   }
-  if (cam.zoom > 0.45 || isMe || isSel) queueLabel(isMe ? 100 : isSel ? 90 : isBoss || c.id === SWARM_ID ? 70 : ally ? 60 : c.owner ? 50 : props.tamed?.[c.id] ? 40 : 10, () => {
+  if ((cam.zoom > 0.45 || isMe || isSel) && !(wild && c.id === huntIdNow)) queueLabel(isMe ? 100 : isSel ? 90 : isBoss || c.id === SWARM_ID ? 70 : ally ? 60 : c.owner ? 50 : props.tamed?.[c.id] ? 40 : 10, () => {
     ctx.fillStyle = isMe ? '#ffd76a' : ally ? '#7dffb0' : wild ? 'rgba(180,190,210,0.5)' : 'rgba(220,230,255,0.85)'
     ctx.font = '11px Inter, system-ui'
     ctx.textAlign = 'center'
@@ -554,11 +559,12 @@ function drawColossus(ctx: CanvasRenderingContext2D, c: Colossus, t: number, w: 
   })
   if (isBoss && bst) {
     // Lebensbalken
-    const bw = Math.max(60, L * 3), hp = bossHealth(bst)
-    const by = s.y + L * 1.3 + 6
-    ctx.fillStyle = 'rgba(40,5,5,0.85)'; ctx.fillRect(s.x - bw / 2, by, bw, 6)
-    ctx.fillStyle = '#ff5a2a'; ctx.fillRect(s.x - bw / 2, by, bw * hp, 6)
-    ctx.strokeStyle = '#ffb36a'; ctx.lineWidth = 1; ctx.strokeRect(s.x - bw / 2, by, bw, 6)
+    const bw = Math.min(120, Math.max(54, L * 1.7)), hp = bossHealth(bst), bh = 5
+    const by = s.y + L * 0.8 + 10, bx = s.x - bw / 2
+    ctx.save()
+    ctx.fillStyle = 'rgba(20,6,10,0.8)'; ctx.beginPath(); ctx.roundRect(bx - 1, by - 1, bw + 2, bh + 2, 4); ctx.fill()
+    if (hp > 0) { const gr = ctx.createLinearGradient(bx, 0, bx + bw, 0); gr.addColorStop(0, '#ff3a2a'); gr.addColorStop(1, '#ffb36a'); ctx.fillStyle = gr; ctx.shadowColor = '#ff6a3a'; ctx.shadowBlur = 6; ctx.beginPath(); ctx.roundRect(bx, by, Math.max(bh, bw * hp), bh, 2.5); ctx.fill() }
+    ctx.restore()
   }
 }
 
@@ -1077,6 +1083,7 @@ function frame(now: number) {
   if (props.rift) drawRift(ctx, now, w, h)
   drawFields(ctx, now, w, h)
   swarmActive.value = eventAt(simTime)?.key === 'piratenschwarm'
+  huntIdNow = huntTarget()?.id ?? null
   for (const c of allColossi.value) { const dim = isLockedWild(c); if (dim) ctx.globalAlpha = 0.38; drawColossus(ctx, c, simTime, w, h); if (dim) ctx.globalAlpha = 1 }
   drawHuntCompass(ctx, w, h)
   flushLabels()
