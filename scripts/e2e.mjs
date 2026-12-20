@@ -1202,6 +1202,17 @@ ok(!!fameTw?.firsts?.['tower-10'], 'Ruhmeshalle: erste(r) auf Etage 10')
   { const x = (await adb.doc(`players/${uidA}`).get()).data(); ok(x.chronit === 80 && x.fleetSlots.length === 1 && x.fleetSlots[0] > Date.now() + 23 * 3_600_000, 'Flottenslot gekauft: 20 Chronit, gilt 24 Stunden') }
   await adb.doc(`players/${uidA}`).update({ chronit: 500, fleetSlots: [1, 2, 3, 4, 5].map((n) => Date.now() + n * 3_600_000) })
   await rejects(call('buyFleetSlot'), 'höchstens fünf Zusatz-Slots', 'Zusatz-Slots')
+  // Spionageflüge belegen keinen Slot: fünf Scheinflotten (eine davon Spähflug) und kein Zusatz-Slot
+  await adb.doc(`players/${uidA}`).update({ fleetSlots: null })
+  const fake = []
+  const busy0 = (await adb.collection('fleets').where('owner', '==', uidA).get()).docs.filter((d) => d.data().mission !== 'scout').length
+  for (let i = 0; i < Math.max(1, 5 - busy0); i++) { const r = adb.collection('fleets').doc(); fake.push(r); await r.set({ owner: uidA, mission: i === 0 ? 'scout' : 'attack', status: 'returning', ships: { jaeger: 1 }, target: 'x', nextAt: Date.now() + 3_600_000, arriveAt: Date.now() + 3_600_000, sentAt: Date.now() }) }
+  const slotProbe = await call('launchFleet', { target: 'wild0', mission: 'attack', ships: { jaeger: 1 } }).then(() => 'ok', (e) => String(e.message))
+  ok(!/Maximal/.test(slotProbe), `Spähflug belegt keinen Slot (${slotProbe.slice(0, 60)})`)
+  await fake[0].update({ mission: 'attack' })
+  await rejects(call('launchFleet', { target: 'wild0', mission: 'attack', ships: { jaeger: 1 } }), 'Fünf Flotten belegen alle Slots', 'Maximal')
+  for (const r of fake) await r.delete()
+  for (const d of (await adb.collection('fleets').where('owner', '==', uidA).where('target', '==', 'wild0').get()).docs) await d.ref.delete()
   await adb.doc(`players/${uidA}`).update({ fleetSlots: null })
 }
 // Fremde Flotten ausspähen: nur mit Späherdrohnen, nur solange sie unterwegs sind

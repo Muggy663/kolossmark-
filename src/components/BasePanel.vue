@@ -390,6 +390,7 @@ watch(() => UNIT_KEYS.map(unitCount), (now, old) => {
         <component :is="TAB_ICON[t]" :size="17" /><span>{{ TAB_LABEL[t] }}</span>
         <i v-if="t === 'berichte' && unreadReports" class="mb">{{ unreadReports > 9 ? '9+' : unreadReports }}</i>
         <i v-else-if="t === 'flotten' && incomingCount" class="mb warn">!</i>
+        <i v-else-if="t === 'flotten' && ownCount" class="mb" :title="`${ownCount} eigene Flotten unterwegs`">{{ ownCount > 9 ? '9+' : ownCount }}</i>
       </button>
     </nav>
     <div v-show="!compact" class="pbody">

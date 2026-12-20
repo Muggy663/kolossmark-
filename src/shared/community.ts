@@ -52,6 +52,16 @@ export interface ChangelogEntry { version: string; date: string; items: string[]
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.78.0', date: '2026-12-20',
+    items: [
+      '🚀 Neue Schiffe: Jäger, Lanze und Leviathan sind von Grund auf neu gebaut, mit Panzerplatten, Cockpitglas, leuchtenden Triebwerken und abgerundeten Kanten. Deine Farbe liegt jetzt als Lackierung auf dem Rumpf',
+      '🐋 Die wilden Wale und die Uralten haben einen neuen, runderen Walkörper mit feineren Flossen',
+      '✨ Gebäude, Kolossherz und Mutterschiff haben weiche Kanten bekommen und fangen das Licht schöner ein',
+      '🔭 Spähflüge belegen keinen Flottenplatz mehr. Du kannst also immer spähen, auch wenn alle Flotten unterwegs sind',
+      '🔢 Der Flotten-Reiter zeigt jetzt auch im eingeklappten Fenster eine kleine Zahl, wie viele deiner Flotten unterwegs sind',
+    ],
+  },
+  {
     version: '0.77.0', date: '2026-12-20',
     items: [
       '🧩 Fragmente tauschen: Doppelte Relikt-Teile tauschst du jetzt direkt im Relikt-Fenster gegen fehlende. Ein Teil kostet 3 doppelte, das seltene sechste 5. Reste schon vollendeter Relikte zählen komplett mit',

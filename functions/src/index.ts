@@ -33,7 +33,7 @@ import { berufungAttack, berufungHull, berufungHealLevels, berufungSonar } from 
 import { parseOutpostId, outpostPos, outpostBaseDefense, OUTPOST_GUARD_MS, type Outpost } from '../../src/shared/outposts'
 import { isShielded, isCloaked } from '../../src/shared/protection'
 import { herzGateOn, herzMarken } from '../../src/shared/herzgate'
-import { maxFleets } from '../../src/shared/fleetslots'
+import { maxFleets, usesSlot } from '../../src/shared/fleetslots'
 import { WEEKLY_ID, WEEKLY_MIN_HERZ, WEEKLY_SAVE, WEEKLY_TRIES, weeklyArmy, weeklyColossus, weeklyDef, weeklyLoot, weeklyPoints, weeklyTriesLeft, type WeeklyMine } from '../../src/shared/weekly'
 import { sendPushes, type Push } from './push'
 import {
@@ -389,9 +389,13 @@ export const launchFleet = onCall(async (req) => {
   if (mission === 'defend' && !parseOutpostId(targetId) && !targetId.startsWith('pt:') && !DEFEND_HOURS.includes(hours)) throw new HttpsError('invalid-argument', 'Ungültige Dauer für die Verstärkung.')
   if (targetId === uid) throw new HttpsError('invalid-argument', 'Du kannst deinen eigenen Koloss nicht angreifen.')
 
-  const active = await fleets.where('owner', '==', uid).count().get()
-  const maxF = maxFleets(((await playerRef(uid).get()).data() as { fleetSlots?: number[] } | undefined)?.fleetSlots, Date.now())
-  if (active.data().count >= maxF) throw new HttpsError('failed-precondition', `Maximal ${maxF} Flotten gleichzeitig. Zusätzliche Flottenslots gibt es im Flotten-Tab für Chronit.`)
+  // Spionageflüge belegen keinen Slot und dürfen auch bei vollen Slots starten
+  if (mission !== 'scout') {
+    const mine = await fleets.where('owner', '==', uid).select('mission').get()
+    const busy = mine.docs.filter((d) => usesSlot(d.data() as { mission?: string })).length
+    const maxF = maxFleets(((await playerRef(uid).get()).data() as { fleetSlots?: number[] } | undefined)?.fleetSlots, Date.now())
+    if (busy >= maxF) throw new HttpsError('failed-precondition', `Maximal ${maxF} Flotten gleichzeitig. Zusätzliche Flottenslots gibt es im Flotten-Tab für Chronit.`)
+  }
   // Kommandant: muss dir gehören und darf nicht schon mit einer anderen Flotte unterwegs sein
   const rawHero: unknown = req.data?.hero ?? null
   if (rawHero !== null && !isHeroKey(rawHero)) throw new HttpsError('invalid-argument', 'Unbekannter Kommandant.')

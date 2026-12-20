@@ -19,7 +19,7 @@ import { sfx } from '../sound'
 import { fmt, fmtDur } from '../format'
 import { totalHint } from '../away'
 import TipBox from './TipBox.vue'
-import { activeSlots, BASE_FLEETS, FLEET_SLOT_COST, FLEET_SLOT_MAX, FLEET_SLOT_HOURS } from '../shared/fleetslots'
+import { activeSlots, usesSlot, BASE_FLEETS, FLEET_SLOT_COST, FLEET_SLOT_MAX, FLEET_SLOT_HOURS } from '../shared/fleetslots'
 import { Swords, Radar, Orbit, ShieldPlus, Undo2, Siren } from 'lucide-vue-next'
 
 const props = defineProps<{ fleets: Fleet[]; myId: string; now: number; live: PlayerState; fleetSlots?: number[] | null }>()
@@ -117,7 +117,7 @@ async function launchExp() {
 <template>
   <div class="fleets">
     <div class="slots">
-      <span><b>Flotten {{ own.length }} / {{ maxF }}</b><template v-if="slotList.length"> · {{ slotList.length }} Zusatz-Slot{{ slotList.length > 1 ? 's' : '' }}, der nächste endet in {{ fmtDur(slotList[0] - now) }}</template></span>
+      <span :title="'Spionageflüge belegen keinen Slot'"><b>Flotten {{ own.filter(usesSlot).length }} / {{ maxF }}</b><template v-if="own.length > own.filter(usesSlot).length"> · {{ own.length - own.filter(usesSlot).length }} Spähflug{{ own.length - own.filter(usesSlot).length > 1 ? 'flüge' : '' }} frei dazu</template><template v-if="slotList.length"> · {{ slotList.length }} Zusatz-Slot{{ slotList.length > 1 ? 's' : '' }}, der nächste endet in {{ fmtDur(slotList[0] - now) }}</template></span>
       <button :disabled="slotBusy || slotList.length >= FLEET_SLOT_MAX || live.chronit < FLEET_SLOT_COST" :title="'Ein zusätzlicher Slot gilt ' + FLEET_SLOT_HOURS + ' Stunden. Bis zu ' + FLEET_SLOT_MAX + ' gleichzeitig.'" @click="buySlot">+ Slot · {{ FLEET_SLOT_COST }} ⧗</button>
     </div>
     <template v-if="incoming.length">
