@@ -28,6 +28,8 @@ import { eliteToday } from '../shared/elite'
 import { dayOf } from '../shared/daily'
 import { Crosshair, Telescope, CloudLightning, Target, Anchor } from 'lucide-vue-next'
 import { PARK_RADIUS } from '../shared/parking'
+import { WEEKLY_ID, weeklyColossusW } from '../shared/weekly'
+import { weekIndex } from '../shared/sternenruf'
 import type { Fleet } from '../shared/types'
 
 const props = defineProps<{
@@ -88,7 +90,10 @@ const huntShows = (c: Colossus) => {
 /** Stufen, die es im System gibt und die schon angreifbar sind. */
 const huntLevels = computed(() => [...new Set(sys.colossi.map(wLevelOf))].filter((l) => seraphMax.value != null && (l <= seraphMax.value || l === wildAbove(seraphMax.value))).sort((a, b) => a - b))
 const huntLabel = computed(() => hunt.value === 'auto' ? 'Automatisch' : hunt.value === 'all' ? 'Alle freigeschalteten' : `Stufe ${hunt.value}`)
-const allColossi = computed(() => [...sys.colossi.filter(huntShows), ...SERAPH_BOSS_COLOSSI, ...(swarmActive.value ? [SWARM_COLOSSUS] : []), ...props.players])
+// Wochenwal: wechselt jeden Montag (nur bei Wochenwechsel neu erzeugen)
+const wkIdx = computed(() => weekIndex(simNow.value))
+const weeklyCol = computed(() => weeklyColossusW(wkIdx.value))
+const allColossi = computed(() => [...sys.colossi.filter(huntShows), ...SERAPH_BOSS_COLOSSI, weeklyCol.value, ...(swarmActive.value ? [SWARM_COLOSSUS] : []), ...props.players])
 const bossOf = (id: string) => props.bosses?.[id as BossId] ?? (id === 'urkoloss' ? props.boss : null) ?? null
 const meRef = computed(() => props.players.find((c) => c.id === props.myId) ?? sys.colossi[0])
 
@@ -128,6 +133,16 @@ function toggleMap3d() {
   map3dOn.value = !map3dOn.value; localStorage.setItem('km-3dmap', map3dOn.value ? '1' : '0')
 }
 const selPlanet = ref<Planet | null>(null)
+// Sonne und Asteroidengürtel antippen: kurze Erklärung, was sie bewirken
+const selInfo = ref<{ title: string; lines: string[] } | null>(null)
+const RES_NAME = { erz: 'Erz', kristall: 'Kristall', plasma: 'Plasma' } as const
+function infoAt(wp: Vec): { title: string; lines: string[] } | null {
+  const r = Math.hypot(wp.x, wp.y)
+  if (r < 70) return { title: '☀ Sonne Seraph', lines: ['Alle Kolosse ziehen auf ihren Bahnen um die Sonne.', 'Aus ihr brechen die Sonnenstürme: Im Sturmkeil sinken Erz und Kristall, dafür gibt es viel mehr Plasma.'] }
+  const b = sys.belts.find((x) => r >= x.inner - 12 && r <= x.outer + 12)
+  if (b) return { title: `🪨 ${b.name}`, lines: [`Solange dein Koloss durch diesen Gürtel zieht, liefern deine ${RES_NAME[b.resource]}-Gebäude dreimal so viel.`, `Ab Kolossherz 6 kannst du hier einen Außenposten bauen. Er sammelt ${RES_NAME[b.resource]} und erhöht den Gürtelbonus auf das Vierfache.`] }
+  return null
+}
 // Parken: Punkt im freien All w?hlen, an dem eine Flotte wartet
 const parkMode = ref(false)
 const parkSpot = ref<Vec | null>(null)
@@ -333,8 +348,8 @@ function drawColossus(ctx: CanvasRenderingContext2D, c: Colossus, t: number, w: 
   const ahead = colossusPos(c, t + HOUR * 0.5)
   const ang = Math.atan2(ahead.y - p.y, ahead.x - p.x)
   const s = toScreen(p, w, h)
-  const isBoss = isBossId(c.id)
-  const bst = isBoss ? bossOf(c.id) : null
+  const isBoss = isBossId(c.id) || c.id === WEEKLY_ID
+  const bst = isBossId(c.id) ? bossOf(c.id) : null
   if (isBoss && bst && !isBossAlive(bst)) return drawSleepingBoss(ctx, c, t, w, h)
   // Fremde Kolosse im Tarnnebel: nur ein Nebelschleier
   if (isCloaked(c) && c.id !== props.myId) return drawFog(ctx, colossusPos(c, t), w, h, c.size)
@@ -1178,6 +1193,7 @@ function onUp(e: PointerEvent) {
   if (drag && !drag.moved && canvas.value) {
     const r = canvas.value.getBoundingClientRect()
     const wp = toWorld(e.clientX - r.left, e.clientY - r.top, r.width, r.height)
+    selInfo.value = null
     // Flotten antippen (kleine Schiffe, deshalb mit großzügigem Radius)
     {
       const cx = e.clientX - r.left, cy = e.clientY - r.top
@@ -1248,6 +1264,7 @@ function onUp(e: PointerEvent) {
       }
       selPlanet.value = bp
     }
+    selInfo.value = !best && !selPlanet.value ? infoAt(wp) : null
   }
   drag = null
 }
@@ -1289,7 +1306,7 @@ function focusWild() {
   selected.value = best
   return true
 }
-defineExpose({ focusMe, focusWild, clearSelection: () => { parkSpot.value = null; parkMode.value = false; selected.value = null; selField.value = null; selOutpost.value = null; selFleetId.value = null } })
+defineExpose({ focusMe, focusWild, clearSelection: () => { selInfo.value = null; parkSpot.value = null; parkMode.value = false; selected.value = null; selField.value = null; selOutpost.value = null; selFleetId.value = null } })
 watch(selected, (s) => emit('select', s))
 function resetTime() { timeScale.value = 1; previewOffset = 0; simTime = gameNow() }
 // Zurück auf Echtzeit = auch zurück zum Jetzt-Zeitpunkt
@@ -1349,6 +1366,11 @@ const fmtTime = (t: number) => new Date(t).toLocaleString('de-DE', { weekday: 's
       </template>
       <p class="orb">Wirkt, wenn dein Koloss näher als {{ PLANET_RANGE }} Einheiten vorbeizieht. Gerade: {{ planetNear }} Einheiten <b v-if="planetNear <= PLANET_RANGE" class="inr">· in Reichweite!</b></p>
       <p class="orb">Umlauf {{ Math.round(selPlanet.periodH) }} h · Bahn {{ Math.round(selPlanet.orbitRadius) }}. Tipp: Mit der Vorschau (Fernrohr) siehst du, wann du ihm nahe kommst.</p>
+    </div>
+    <div v-if="selInfo && !selected && !selPlanet" class="hud panel planet">
+      <button class="close" @click="selInfo = null">×</button>
+      <h3>{{ selInfo.title }}</h3>
+      <p v-for="(l, i) in selInfo.lines" :key="i" class="plore">{{ l }}</p>
     </div>
     <div v-if="selField && !selected" class="hud panel big">
       <button class="close" @click="selField = null">×</button>

@@ -86,6 +86,7 @@ const levelHint = ['', 'Nur Rohstoffe sichtbar. Die Abwehr siehst du ab 3 Drohne
       <div v-if="r.wild?.soft" class="wnote">Tageslimit erreicht: nur halbe Beute.</div>
           <div v-if="r.wild?.elite" class="wnote elite">★ Elite-Wal ({{ ELITE[r.wild.elite as EliteId]?.name ?? r.wild.elite }}): Mehrfache Beute und sicher ein Relikt-Fragment.</div>
       <div v-if="r.boss?.swarm" class="boss">☠ Welle {{ r.boss.wave }} des Mutterschiffs besiegt · +{{ r.boss.chronit }} ⧗ Chronit · die nächste Welle ist stärker</div>
+          <div v-else-if="r.boss?.weekly" class="boss">🐋 Wochenwal: {{ r.boss.points ?? 0 }} Punkte<template v-if="r.boss.saved"> · {{ r.boss.saved }} Schiffe von der Strömung heimgetragen</template></div>
           <div v-else-if="r.boss" class="boss">
             <template v-if="r.boss.killed">🔥 URALTER ERLEGT! Dein Anteil: {{ ((r.boss.share ?? 0) * 100).toFixed(1) }} %</template>
             <template v-else>🔥 {{ fmt(r.boss.damage) }} Schaden · Urkoloss bei {{ (r.boss.healthAfter * 100).toFixed(1) }} %</template>

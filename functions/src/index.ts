@@ -1,4 +1,4 @@
-﻿import { FieldValue, type Transaction } from 'firebase-admin/firestore'
+import { FieldValue, type Transaction } from 'firebase-admin/firestore'
 import {
   BOSSES, isBossId, bossDocId, type BossId, effectiveBoss, isBossAlive, armyValue, bossHealth, bossReward,
   type BossState,
@@ -34,6 +34,7 @@ import { parseOutpostId, outpostPos, outpostBaseDefense, OUTPOST_GUARD_MS, type 
 import { isShielded, isCloaked } from '../../src/shared/protection'
 import { herzGateOn, herzMarken } from '../../src/shared/herzgate'
 import { maxFleets } from '../../src/shared/fleetslots'
+import { WEEKLY_ID, WEEKLY_MIN_HERZ, WEEKLY_SAVE, WEEKLY_TRIES, weeklyArmy, weeklyColossus, weeklyDef, weeklyLoot, weeklyPoints, weeklyTriesLeft, type WeeklyMine } from '../../src/shared/weekly'
 import { sendPushes, type Push } from './push'
 import {
   GOOD_KEYS, EXPEDITION_HOURS, OUTCOME_TEXT, PIRATE_OWNER, PIRATE_COOLDOWN, expeditionOutcome, expeditionPoint,
@@ -77,6 +78,7 @@ export * from './berufung'
 export * from './dive'
 export * from './fleetslots'
 export * from './comeback'
+export * from './weekly'
 export { registerPush } from './push'
 
 /** Herdenangriff: höchstens so viele Flotten, angeschlossene warten so lange auf die Anführer-Flotte. */
@@ -98,7 +100,8 @@ interface FleetDoc {
   ownerName: string
   ownerHerd?: string | null
   target: string               // Spieler-UID, Wild-ID oder 'urkoloss'
-  targetKind: 'player' | 'wild' | 'boss' | 'void' | 'swarm' | 'field' | 'outpost' | 'fleet' | 'point'
+  targetKind: 'player' | 'wild' | 'boss' | 'void' | 'swarm' | 'field' | 'outpost' | 'fleet' | 'point' | 'weekly'
+  wkHerz?: number              // Wochenwal: Kolossherz beim Start (bestimmt die Abwehr)
   targetName: string
   ships: Ships
   speed: number
@@ -421,7 +424,11 @@ export const launchFleet = onCall(async (req) => {
     if (isParkT && mission !== 'defend') throw new HttpsError('invalid-argument', 'Im freien All kannst du nur parken.')
     const parkSpot = isParkT ? parseParkId(targetId) : null
     if (isParkT && !parkSpot) throw new HttpsError('invalid-argument', 'Dieser Punkt liegt zu weit drau?en.')
-    const isPlayer = mission !== 'expedition' && mission !== 'harvest' && !wild && !isBoss && !isSwarm && !opT && !isFleetT && !isParkT
+    // Wochenwal: jeder kämpft allein, drei Kämpfe am Tag
+    const isWeekly = targetId === WEEKLY_ID
+    if (isWeekly && mission !== 'attack') throw new HttpsError('invalid-argument', 'Den Wochenwal kann man nur angreifen. Seine Abwehr steht offen im Zielfenster.')
+    if (isWeekly && joinId) throw new HttpsError('failed-precondition', 'Den Wochenwal bekämpft jeder allein.')
+    const isPlayer = mission !== 'expedition' && mission !== 'harvest' && !wild && !isBoss && !isSwarm && !opT && !isFleetT && !isParkT && !isWeekly
     // Einsammeln: Trümmerfeld oder Komet
     const fieldSnap = mission === 'harvest' && targetId.startsWith('d-') ? await tx.get(fieldRef(targetId)) : null
     if (mission === 'defend' && !isPlayer && !opT && !isParkT) throw new HttpsError('invalid-argument', 'Verstärkung geht nur an Kolosse deiner Herde.')
@@ -464,6 +471,7 @@ export const launchFleet = onCall(async (req) => {
       returnAt: null, loot: null, reportId: null, mission, ...(hero ? { hero } : {}),
     }
     let fleet: FleetDoc
+    let weeklyNext: WeeklyMine | null = null
 
     if (mission === 'expedition') {
       const point = expeditionPoint(fleetRef.id, colossusPos(colossus, now))
@@ -541,6 +549,13 @@ export const launchFleet = onCall(async (req) => {
         target = wild
       } else if (isSwarm) {
         target = SWARM_COLOSSUS
+      } else if (isWeekly) {
+        if (state.buildings.nervenzentrum < WEEKLY_MIN_HERZ) throw new HttpsError('failed-precondition', `Den Wochenwal greifst du ab Kolossherz ${WEEKLY_MIN_HERZ} an.`)
+        const wk = weekId(now), day = dayOf(now), mineW = (doc as { weekly?: WeeklyMine }).weekly
+        if (weeklyTriesLeft(mineW, wk, day) <= 0) throw new HttpsError('failed-precondition', `Heute hast du schon ${WEEKLY_TRIES} Kämpfe gegen den Wochenwal geführt. Morgen geht es weiter.`)
+        const same = mineW?.week === wk
+        weeklyNext = { week: wk, day, tries: same && mineW!.day === day ? mineW!.tries + 1 : 1, best: same ? mineW!.best : 0, total: same ? mineW!.total : 0 }
+        target = weeklyColossus(now)
       } else {
         if (!targetCol?.exists) throw new HttpsError('not-found', 'Ziel nicht gefunden.')
         const t = targetCol.data() as Colossus & { protectedUntil?: number; herdId?: string | null }
@@ -578,7 +593,7 @@ export const launchFleet = onCall(async (req) => {
       if (leader && plan.arriveAt > leader.arriveAt) {
         throw new HttpsError('failed-precondition', `Zu langsam: Deine Flotte käme ${Math.ceil((plan.arriveAt - leader.arriveAt) / 60_000)} min nach dem Einschlag an. Nimm schnellere Schiffe oder starte von näher dran.`)
       }
-      fleet = { ...base, target: targetId, targetKind: isBoss ? 'boss' : wild ? 'wild' : isSwarm ? 'swarm' : 'player', targetName: target.name,
+      fleet = { ...base, target: targetId, targetKind: isBoss ? 'boss' : wild ? 'wild' : isSwarm ? 'swarm' : isWeekly ? 'weekly' : 'player', targetName: target.name, ...(isWeekly ? { wkHerz: state.buildings.nervenzentrum } : {}),
         speed: plan.speed, arriveAt: plan.arriveAt, point: plan.point, nextAt: plan.arriveAt, ...(mission === 'defend' ? { hours } : {}),
         ...(fromId ? { from: colossusPos(origin, now), originId: fromId, originName: origin.name } : {}),
         ...(toVorrh ? { system: 'vorrh' as const, ...(gate ? { gateAt: gate.gateAt, exitAt: gate.exitAt } : {}) } : {}) }
@@ -591,7 +606,7 @@ export const launchFleet = onCall(async (req) => {
     for (const k of SHIP_KEYS) state.ships[k] -= ships[k]
     tx.set(fleetRef, fleet)
     // Herdenangriff ankündigen bzw. Beitritt eintragen (für die Herde sichtbar)
-    if (doc.herdId && mission === 'attack' && !isSwarm) {
+    if (doc.herdId && mission === 'attack' && !isSwarm && !isWeekly) {
       if (leader) tx.set(raidRef(doc.herdId, joinId), { members: FieldValue.arrayUnion(doc.name), ships: FieldValue.increment(countUnits(ships)) }, { merge: true })
       else tx.set(raidRef(doc.herdId, fleetRef.id), {
         leaderId: fleetRef.id, owner: uid, ownerName: doc.name, target: targetId, targetName: fleet.targetName, targetKind: fleet.targetKind,
@@ -599,6 +614,7 @@ export const launchFleet = onCall(async (req) => {
       })
     }
     const update: { [k: string]: object | number | null } = stateFields(state)
+    if (weeklyNext) update.weekly = weeklyNext
     // Wer andere Spieler angreift, verliert seinen Neulingsschutz
     // Wer einen Spieler angreift, verliert seine Schildkuppel
     if (mission === 'attack' && (isPlayer || !!opT) && isShielded(colossus, now)) {
@@ -1035,6 +1051,22 @@ let firstClear: { level: number; chronit: number; splitter: number; perlen: numb
         }
         tx.set(bossRefOf(bid), next)
       }
+    } else if (f.targetKind === 'weekly') {
+      // Wochenwal: Abwehr nach dem Kolossherz beim Start, Wertung in Prozent zerstörter Abwehr
+      const wd = weeklyDef(f.launchAt), wk = weekId(f.launchAt)
+      defenderArmy = weeklyArmy(f.launchAt, f.wkHerz ?? WEEKLY_MIN_HERZ)
+      defenderRes = { erz: 0, kristall: 0, plasma: 0 }
+      defenderName = `${wd.name} (Wochenwal)`
+      defenderHull = wd.mods.defenderHull ?? 1; defenderAttack = wd.mods.defenderAttack ?? 1; defenderShield = wd.mods.defenderShield ?? 1
+      towerMods = { defenderTowerHull: wd.mods.defenderTowerHull ?? 1 }
+      applyDefender = (end) => {
+        const pts = weeklyPoints(defenderArmy, end, battle.attackerStart, battle.attackerEnd)
+        swarmLoot = weeklyLoot(defenderArmy, end)
+        tx.set(worldRef.collection('weekly').doc(wk), { key: wd.key, points: { [f.owner]: FieldValue.increment(pts) }, names: { [f.owner]: f.ownerName } }, { merge: true })
+        const mw = (attackerDoc as { weekly?: WeeklyMine } | undefined)?.weekly
+        if (mw?.week === wk) tx.set(playerRef(f.owner), { weekly: { total: FieldValue.increment(pts), best: Math.max(mw.best ?? 0, pts) } }, { merge: true })
+        bossNote = { weekly: true, damage: Math.max(0, armyValue(defenderArmy) - armyValue(end)), healthAfter: 1 - Math.min(100, pts) / 100, points: pts, saved: weeklySaved }
+      }
     } else if (f.targetKind === 'swarm') {
       // Piratenschwarm: Welle passend zum eigenen Fortschritt, Belohnung bei Sieg
       const wave = Math.min(SWARM_MAX_WAVES - 1, swarmWins((attackerDoc as PlayerDoc & { swarm?: SwarmProgress })?.swarm, f.arriveAt))
@@ -1201,6 +1233,9 @@ let firstClear: { level: number; chronit: number; splitter: number; perlen: numb
       group.forEach((x, i) => { if (i === 0) return; const n = total ? Math.floor((x.f.ships[k] ?? 0) * left / total) : 0; groupSurv[i][k] = n; used += n })
       groupSurv[0][k] = Math.max(0, left - used)
     }
+    // Wochenwal: Die Strömung trägt die Hälfte der Wracks heim, der Kampf soll nicht ruinieren
+    let weeklySaved = 0
+    if (f.targetKind === 'weekly') for (const k of SHIP_KEYS) { const n = Math.floor((atkShips[k] - (battle.attackerEnd[k] ?? 0)) * WEEKLY_SAVE); groupSurv[0][k] += n; weeklySaved += n }
     const survivors = groupSurv[0]
     const raidMult = f.targetKind === 'wild' ? eventRaidCargoMult(f.arriveAt) : 1
     const cargos = group.map((x, i) => fleetCargo(groupSurv[i], x.f.cargoMult ?? 1) * raidMult)
@@ -1219,7 +1254,7 @@ let firstClear: { level: number; chronit: number; splitter: number; perlen: numb
     if (!npc) {
       // Statistik für Missionen
       const bossDealt = (bossNote as { damage?: number } | null)?.damage ?? 0
-      const statKey = f.targetKind === 'boss' ? (bossDealt > 0 ? 'bossHits' : null) : won ? (f.targetKind === 'wild' ? 'raidsWon' : f.targetKind === 'swarm' ? 'swarmWins' : f.targetKind === 'outpost' ? 'outpostRaids' : 'pvpWon') : null
+      const statKey = f.targetKind === 'boss' || f.targetKind === 'weekly' ? (bossDealt > 0 ? 'bossHits' : null) : won ? (f.targetKind === 'wild' ? 'raidsWon' : f.targetKind === 'swarm' ? 'swarmWins' : f.targetKind === 'outpost' ? 'outpostRaids' : 'pvpWon') : null
       tx.set(playerRef(f.owner), {
         stats: { battles: FieldValue.increment(1), ...(statKey ? { [statKey]: FieldValue.increment(1) } : {}) },
       }, { merge: true })
@@ -1260,7 +1295,7 @@ let firstClear: { level: number; chronit: number; splitter: number; perlen: numb
     }
 
     // Trümmerfeld: 30 % der zerstörten Schiffe treiben am Kampfort
-    if (f.system !== 'vorrh') {
+    if (f.system !== 'vorrh' && f.targetKind !== 'weekly') {
       const shipsOf = (a: Army) => { const s: Partial<Ships> = {}; for (const k of SHIP_KEYS) if (a[k]) s[k] = a[k]; return s }
       const dA = debrisOf(atkShips, battle.attackerEnd as Partial<Ships>)
       const dD = debrisOf(shipsOf(defenderArmy), shipsOf(battle.defenderEnd))

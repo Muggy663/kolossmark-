@@ -1,49 +1,49 @@
-import { describe, expect, it } from 'vitest'
-import { bumpDaily, canClaimWeekly, dailyState, loginStreakBonus, nextLoginStreak, weekOf, weeklyFor, WEEKLY_BONUS } from './daily'
+import { describe, it, expect } from 'vitest'
+import { weeklyDef, weeklyArmy, weeklyPoints, weeklyTriesLeft, weeklyTop, weeklyPrize, weeklyColossus, WEEKLY, WEEKLY_TRIES } from './weekly'
+import { weekId } from './sternenruf'
+import { armyValue } from './boss'
+import { simulate } from './combat'
 
-const MON = Date.parse('2026-12-14T10:00:00Z') // Montag
-const DAY = 86400000
+const MON = Date.UTC(2026, 11, 14, 12)   // Montag
+const WEEK = 7 * 86_400_000
 
-describe('Wochenaufträge', () => {
-  it('Woche beginnt montags (UTC)', () => {
-    expect(weekOf(MON)).toBe('2026-12-14')
-    expect(weekOf(MON + 6 * DAY)).toBe('2026-12-14')
-    expect(weekOf(MON + 7 * DAY)).toBe('2026-12-21')
-    expect(weekOf(MON - 1 * DAY)).toBe('2026-12-07')
+describe('Wochenwal', () => {
+  it('wechselt jede Woche den Wal und bleibt innerhalb der Woche gleich', () => {
+    expect(weeklyDef(MON).key).toBe(weeklyDef(MON + 5 * 86_400_000).key)
+    const keys = new Set([0, 1, 2, 3].map((i) => weeklyDef(MON + i * WEEK).key))
+    expect(keys.size).toBe(WEEKLY.length)
+    expect(weeklyColossus(MON).name).toBe(weeklyDef(MON).name)
   })
-  it('drei verschiedene Aufträge, fest pro Spieler und Woche', () => {
-    const a = weeklyFor('u1', '2026-12-14')
-    expect(a).toHaveLength(3)
-    expect(new Set(a.map((q) => q.key)).size).toBe(3)
-    expect(weeklyFor('u1', '2026-12-14')).toEqual(a)
+  it('Abwehr wächst mit dem Kolossherz', () => {
+    expect(armyValue(weeklyArmy(MON, 10))).toBeGreaterThan(armyValue(weeklyArmy(MON, 3)) * 5)
   })
-  it('Zähler laufen über Tageswechsel weiter und setzen sich zur neuen Woche zurück', () => {
-    let d = bumpDaily(null, MON, 'builds', 3)
-    d = bumpDaily(d, MON + DAY, 'builds', 2)
-    expect(d.counts.builds).toBe(2)
-    expect(d.wcounts?.builds).toBe(5)
-    d = bumpDaily(d, MON + 7 * DAY, 'builds', 1)
-    expect(d.wcounts?.builds).toBe(1)
+  it('Punkte = zerstörter Anteil in Prozent', () => {
+    expect(weeklyPoints({ stachel: 10 }, { stachel: 10 })).toBe(0)
+    expect(weeklyPoints({ stachel: 10 }, { stachel: 5 })).toBe(50)
+    expect(weeklyPoints({ stachel: 10 }, {})).toBe(100)
+    // Glatter Sieg: bis zu 50 Zusatzpunkte, je nach verbliebenen eigenen Schiffen
+    expect(weeklyPoints({ stachel: 10 }, {}, { jaeger: 10 }, { jaeger: 10 })).toBe(150)
+    expect(weeklyPoints({ stachel: 10 }, {}, { jaeger: 10 }, { jaeger: 5 })).toBe(125)
+    expect(weeklyPoints({ stachel: 10 }, { stachel: 5 }, { jaeger: 10 }, { jaeger: 10 })).toBe(50)
   })
-  it('einlösen erst bei erfülltem Ziel, Truhe erst nach allen drei', () => {
-    const q = weeklyFor('u1', weekOf(MON))
-    let d = dailyState(null, MON)
-    expect(canClaimWeekly('u1', d, q[0].id)).toBe('notDone')
-    d = bumpDaily(d, MON, q[0].key, q[0].goal)
-    expect(canClaimWeekly('u1', d, q[0].id)).toBeNull()
-    expect(canClaimWeekly('u1', d, WEEKLY_BONUS)).toBe('notDone')
-    d.wclaimed = q.map((x) => x.id)
-    expect(canClaimWeekly('u1', d, WEEKLY_BONUS)).toBeNull()
-    expect(canClaimWeekly('u1', d, q[0].id)).toBe('claimed')
+  it('drei Kämpfe pro Tag, neuer Tag oder neue Woche setzt zurück', () => {
+    const w = weekId(MON)
+    expect(weeklyTriesLeft(null, w, 'd1')).toBe(WEEKLY_TRIES)
+    expect(weeklyTriesLeft({ week: w, day: 'd1', tries: 2, best: 0, total: 0 }, w, 'd1')).toBe(1)
+    expect(weeklyTriesLeft({ week: w, day: 'd1', tries: 3, best: 0, total: 0 }, w, 'd2')).toBe(WEEKLY_TRIES)
+    expect(weeklyTriesLeft({ week: 'w1', day: 'd1', tries: 3, best: 0, total: 0 }, w, 'd1')).toBe(WEEKLY_TRIES)
   })
-})
-
-describe('Tagesserie-Vorschau', () => {
-  it('nächster Tag zählt weiter, Lücke halbiert, Bonus gedeckelt', () => {
-    expect(nextLoginStreak(null, MON)).toBe(1)
-    expect(nextLoginStreak({ day: '2026-12-14', count: 4 }, MON)).toBe(5)
-    expect(nextLoginStreak({ day: '2026-12-13', count: 4 }, MON)).toBe(5)
-    expect(nextLoginStreak({ day: '2026-12-10', count: 8 }, MON)).toBe(4)
-    expect(loginStreakBonus(20)).toEqual({ chronit: 10, erz: 5000 })
+  it('Rangliste und Preise', () => {
+    const top = weeklyTop({ key: 'panzer', points: { a: 50, b: 300, c: 120 }, names: { a: 'A', b: 'B', c: 'C' } })
+    expect(top.map((x) => x.name)).toEqual(['B', 'C', 'A'])
+    expect(weeklyPrize(0, 300)).toBe(30)
+    expect(weeklyPrize(5, 150)).toBe(5)
+    expect(weeklyPrize(5, 50)).toBe(0)
+    expect(weeklyPrize(0, 0)).toBe(0)
+  })
+  it('ein mittlerer Kampf mit Herz-passender Flotte zerstört einen Teil der Abwehr', () => {
+    const b = simulate({ jaeger: 60, lanze: 15 }, weeklyArmy(MON, 4), 1, weeklyDef(MON).mods)
+    const p = weeklyPoints(b.defenderStart, b.defenderEnd)
+    expect(p).toBeGreaterThan(0)
   })
 })

@@ -1215,6 +1215,37 @@ ok(!!fameTw?.firsts?.['tower-10'], 'Ruhmeshalle: erste(r) auf Etage 10')
   { const fd = (await adb.doc(`fleets/${pk.data.fleetId}`).get()).data(); ok(fd.status === 'returning', 'Geparkte Flotte lässt sich zurückrufen') }
   for (const d of (await adb.collection('fleets').where('owner', '==', uidA).get()).docs) await d.ref.delete()
 }
+// Wochenwal: drei Kämpfe am Tag, Punkte in Prozent zerstörter Abwehr, Hälfte der Verluste kommt heim
+{
+  const libWk = requireFn('./lib/src/shared/weekly.js'), libRufW = requireFn('./lib/src/shared/sternenruf.js')
+  const wkId = libRufW.weekId(Date.now())
+  const p0 = (await adb.doc(`players/${uidA}`).get()).data()
+  await adb.doc(`players/${uidA}`).update({ 'buildings.nervenzentrum': 2, ships: { jaeger: 300, lanze: 80 }, weekly: null, lastUpdate: Date.now() })
+  await rejects(call('launchFleet', { target: 'wochenwal', ships: { jaeger: 10 } }), 'Wochenwal erst ab Kolossherz 3', 'Kolossherz 3')
+  await adb.doc(`players/${uidA}`).update({ 'buildings.nervenzentrum': 4 })
+  await rejects(call('launchFleet', { target: 'wochenwal', ships: { spaeher: 1 }, mission: 'scout' }), 'Wochenwal nur angreifen', 'nur angreifen')
+  const wf = await call('launchFleet', { target: 'wochenwal', ships: { jaeger: 300, lanze: 80 } })
+  { const fd = (await adb.doc(`fleets/${wf.data.fleetId}`).get()).data(); const pw = (await adb.doc(`players/${uidA}`).get()).data().weekly
+    ok(fd.targetKind === 'weekly' && fd.wkHerz === 4 && pw.tries === 1 && pw.week === wkId, 'Wochenwal-Angriff gestartet, Kampf gezählt') }
+  await adb.doc(`fleets/${wf.data.fleetId}`).update({ arriveAt: Date.now() - 1000, nextAt: Date.now() - 1000 })
+  await call('sync')
+  { const fd = (await adb.doc(`fleets/${wf.data.fleetId}`).get()).data()
+    const rep = (await adb.collection('reports').where('participants', 'array-contains', uidA).orderBy('createdAt', 'desc').limit(1).get()).docs[0].data()
+    const wdoc = (await adb.doc(`world/seraph7/weekly/${wkId}`).get()).data()
+    const lost = 380 - ((rep.battle.attackerEnd.jaeger ?? 0) + (rep.battle.attackerEnd.lanze ?? 0))
+    ok(rep.boss?.weekly === true && wdoc?.points?.[uidA] === rep.boss.points && rep.boss.points > 0, `Wochenwal-Kampf gewertet: ${rep.boss?.points} Punkte`)
+    ok(!fd || (rep.boss.saved >= Math.floor(lost * 0.5) - 2), `Strömung trägt Verluste heim (${rep.boss?.saved} von ${lost})`) }
+  for (const d of (await adb.collection('fleets').where('owner', '==', uidA).get()).docs) await d.ref.delete()
+  await adb.doc(`players/${uidA}`).update({ weekly: { week: wkId, day: requireFn('./lib/src/shared/daily.js').dayOf(Date.now()), tries: 3, best: 0, total: 0 }, ships: { jaeger: 10 } })
+  await rejects(call('launchFleet', { target: 'wochenwal', ships: { jaeger: 5 } }), 'höchstens drei Wochenwal-Kämpfe am Tag', 'Morgen')
+  // Abrechnung: Platz 1 bekommt 30 Chronit, nur einmal
+  await adb.doc('world/seraph7/weekly/w1').set({ key: 'panzer', points: { [uidA]: 500 }, names: { [uidA]: 'A' } })
+  const ch0 = (await adb.doc(`players/${uidA}`).get()).data().chronit ?? 0
+  const libWkFn = requireFn('./lib/functions/src/weekly.js')
+  await libWkFn.payWeekly('w1'); await libWkFn.payWeekly('w1')
+  ok(((await adb.doc(`players/${uidA}`).get()).data().chronit ?? 0) === ch0 + 30, 'Wochensieger bekommt 30 Chronit, nur einmal')
+  await adb.doc(`players/${uidA}`).update({ 'buildings.nervenzentrum': p0.buildings?.nervenzentrum ?? 1, weekly: null })
+}
 // Wal-Ringe: Nach Stufe 20 öffnet sich der nächste Ring (Stufen 21 bis 40, ohne Ende)
 {
   const libCol = requireFn('./lib/src/shared/colonies.js'), libWild = requireFn('./lib/src/shared/wild.js'), libVorrh = requireFn('./lib/src/shared/vorrh.js')

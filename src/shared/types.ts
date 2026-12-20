@@ -10,7 +10,7 @@ export interface Fleet {
   owner: string
   ownerName: string
   target: string
-  targetKind: 'player' | 'wild' | 'boss' | 'void' | 'swarm' | 'field' | 'outpost' | 'fleet' | 'point'
+  targetKind: 'player' | 'wild' | 'boss' | 'void' | 'swarm' | 'field' | 'outpost' | 'fleet' | 'point' | 'weekly'
   targetName: string
   ships: Ships
   speed: number
@@ -49,7 +49,7 @@ export interface Report {
   createdAt: number
   attackerName: string
   defenderName: string
-  targetKind: 'player' | 'wild' | 'boss' | 'void' | 'fleet'
+  targetKind: 'player' | 'wild' | 'boss' | 'void' | 'fleet' | 'weekly'
   target?: string
   battle: BattleResult
   loot: Resources
@@ -61,7 +61,7 @@ export interface Report {
   wild?: { level: number; repeat: number; soft: boolean; elite?: string }
   /** Erster Sieg über eine neue Stufe: einmalige Prämie. */
   firstClear?: { level: number; chronit: number; splitter: number; perlen: number }
-  boss?: { damage: number; healthAfter: number; killed?: boolean; reward?: Resources; share?: number; swarm?: boolean; wave?: number; chronit?: number } | null
+  boss?: { damage: number; healthAfter: number; killed?: boolean; reward?: Resources; share?: number; swarm?: boolean; wave?: number; chronit?: number; weekly?: boolean; points?: number; saved?: number } | null
   /** Herdenangriff: alle beteiligten Flotten mit Beuteanteil. */
   joint?: { name: string; before: Partial<Ships>; after: Partial<Ships>; loot: Resources }[]
   /** Vom Heilnest des Verteidigers reparierte Schiffe. */

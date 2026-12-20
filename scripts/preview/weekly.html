@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Wochenwal (Vorschau)</title></head>
+<body style="margin:0;background:#04050c;color:#dfe7ff;font-family:Inter,sans-serif"><div id="app" style="max-width:420px;margin:12px auto;padding:12px;border-radius:16px;background:linear-gradient(160deg, rgba(20,26,60,0.62), rgba(8,11,28,0.72))"></div>
+<script type="module">
+import { createApp, h } from 'vue'
+import '/src/style.css'
+import AttackPanel from '/src/components/AttackPanel.vue'
+import { newPlayerState } from '/src/shared/economy.ts'
+import { makePlayerColossus } from '/src/shared/world.ts'
+import { weeklyColossus } from '/src/shared/weekly.ts'
+import { weekId } from '/src/shared/sternenruf.ts'
+import { dayOf } from '/src/shared/daily.ts'
+const now = Date.now()
+const live = newPlayerState(now)
+live.buildings.nervenzentrum = 6
+Object.assign(live.ships, { jaeger: 240, lanze: 60, kreuzer: 12 })
+const home = makePlayerColossus(0, 'me', 'Aurelia', 'Ich')
+const weekly = { key: 'panzer', points: { me: 140, a: 310, b: 95, c: 260 }, names: { me: 'Ich', a: 'Muggy', b: 'Cpt Mama', c: 'Luna' } }
+const weeklyMine = { week: weekId(now), day: dayOf(now), tries: 1, best: 80, total: 140 }
+document.querySelector('#app').innerHTML = '<h3 style="margin:0 0 6px">' + weeklyColossus(now).name + '</h3><div id="p"></div>'
+createApp({ render: () => h(AttackPanel, { target: weeklyColossus(now), home, live, now, myId: 'me', weekly, weeklyMine }) }).mount('#p')
+</script></body></html>

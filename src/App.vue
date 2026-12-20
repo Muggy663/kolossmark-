@@ -46,6 +46,8 @@ import { canInstall, installed, isIos, installApp } from './pwa'
 import HarvestPanel, { type MapField } from './components/HarvestPanel.vue'
 import OutpostPanel from './components/OutpostPanel.vue'
 import FleetPanel from './components/FleetPanel.vue'
+import type { WeeklyDoc, WeeklyMine } from './shared/weekly'
+import { weekId } from './shared/sternenruf'
 import ParkPanel from './components/ParkPanel.vue'
 import type { OutpostPublic } from './shared/outposts'
 import TickerBar from './components/TickerBar.vue'
@@ -212,6 +214,17 @@ function ackAlpha(withTutorial = false) {
   if (withTutorial) { showBase.value = true; startTutorial(true) }
 }
 const bossRaw = ref<Partial<Record<BossId, BossState>>>({})
+// Wochenwal: öffentliche Wertung der laufenden Woche (bei Wochenwechsel neu abonnieren)
+const weeklyDoc = ref<WeeklyDoc | null>(null)
+const weeklyMine = computed(() => (player.value as { weekly?: WeeklyMine } | null)?.weekly ?? null)
+const curWeek = computed(() => weekId(now.value))
+let unsubWeekly: Unsubscribe = () => {}
+function subscribeWeekly() {
+  unsubWeekly(); weeklyDoc.value = null
+  if (!user.value) return
+  unsubWeekly = onSnapshot(doc(db, 'world', WORLD_ID, 'weekly', curWeek.value), (s) => { weeklyDoc.value = s.exists() ? (s.data() as WeeklyDoc) : null }, () => { weeklyDoc.value = null })
+}
+watch([curWeek, () => user.value?.uid], () => subscribeWeekly())
 const tamed = ref<Record<string, { tamedBy: string; tamedName: string }>>({})
 /** Wann ein wilder Wal zuletzt überfallen wurde (für den Beute-Tank) und wie weit der Spieler in der Wal-Kette ist. */
 const wildRaid = ref<Record<string, number>>({})
@@ -308,6 +321,7 @@ async function resume(awayMs: number) {
     try { await disableNetwork(db); await enableNetwork(db) } catch { /* Abos werden trotzdem neu gestartet */ }
     stopListeners(); subscribe(u)
     restartHerd(myHerdId.value)
+    subscribeWeekly()
     void refreshPlayer()
     lastSonar = 0
     now.value = gameNow()
@@ -487,7 +501,7 @@ const timer = window.setInterval(async () => {
   try { await api.sync(); syncError.value = '' } catch (e) { syncError.value = errMsg(e) } finally { syncing = false }
 }, 1000)
 
-onBeforeUnmount(() => { stopAuth(); stopListeners(); unsubHerd(); unsubRaids(); clearInterval(timer); document.removeEventListener('visibilitychange', onVisibility); window.removeEventListener('pageshow', onPageShow); window.removeEventListener('online', onOnline) })
+onBeforeUnmount(() => { stopAuth(); stopListeners(); unsubWeekly(); unsubHerd(); unsubRaids(); clearInterval(timer); document.removeEventListener('visibilitychange', onVisibility); window.removeEventListener('pageshow', onPageShow); window.removeEventListener('online', onOnline) })
 </script>
 
 <template>
@@ -549,7 +563,7 @@ onBeforeUnmount(() => { stopAuth(); stopListeners(); unsubHerd(); unsubRaids(); 
     <template #target="{ target }">
       <DefendPanel v-if="myHerdId && target.herdId === myHerdId && live && myColossus" :target="target" :home="myColossus" :live="live" :now="now" @launched="mapRef?.clearSelection()" />
       <AttackPanel v-else-if="live && myColossus" :target="target" :home="myColossus" :live="live" :now="now"
-        :boss="bosses[target.id as BossId] ?? null" :my-herd-id="myHerdId" :my-id="user.uid" :intel="intelFor(target.id)" :swarm-wins="swarmWins(player.swarm, now)" :wild-wins="player.wildWins?.[target.id] ?? 0" :tamed="tamed[target.id] ?? null" :raids="herdRaids" :wild-max="wildMax" :wild-hit="player.wildHits?.[target.id] ?? null" :wild-raid-at="wildRaid[target.id] ?? 0"
+        :weekly="weeklyDoc" :weekly-mine="weeklyMine" :boss="bosses[target.id as BossId] ?? null" :my-herd-id="myHerdId" :my-id="user.uid" :intel="intelFor(target.id)" :swarm-wins="swarmWins(player.swarm, now)" :wild-wins="player.wildWins?.[target.id] ?? 0" :tamed="tamed[target.id] ?? null" :raids="herdRaids" :wild-max="wildMax" :wild-hit="player.wildHits?.[target.id] ?? null" :wild-raid-at="wildRaid[target.id] ?? 0"
         @launched="mapRef?.clearSelection()" />
     </template>
     <CityView v-if="mainView === 'stadt' && live && myColossus" :live="live" :hue="myColossus.hue" :now="now" :tower-best="player.tower?.best ?? 0"

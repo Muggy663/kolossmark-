@@ -52,6 +52,14 @@ export interface ChangelogEntry { version: string; date: string; items: string[]
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.75.0', date: '2026-12-20',
+    items: [
+      '🐋 Wochenwal: Jede Woche zieht ein anderer großer Wal durchs System, jeder mit eigener Regel (Panzerwal, Dornenwal, Glutwal, Spiegelwal). Jeder kämpft allein gegen eine Abwehr passend zum eigenen Kolossherz, dreimal am Tag. 1 % zerstörte Abwehr = 1 Punkt, ein glatter Sieg bringt bis zu 50 Zusatzpunkte. Die Hälfte der Verluste kommt heim, zerstörte Abwehr bringt Rohstoffe. Montags bekommen die Besten Chronit (30, 20, 12, alle ab 100 Punkten 5)',
+      '☀ Sonne und Asteroidengürtel auf der Karte lassen sich antippen und erklären, was sie bewirken',
+      '🐳 Der Wal in der Stadtansicht hat Rückenstacheln auf dem Schwanz, leuchtende Laternen an den Flanken, Seepocken und Leuchtfäden am Kinn bekommen',
+    ],
+  },
+  {
     version: '0.74.1', date: '2026-12-20',
     items: [
       '📱 Zurück aus dem Standby: Die App baut ihre Verbindung jetzt selbst neu auf, wenn du sie wieder öffnest. Warst du länger als 10 Minuten weg, lädt sie sich kurz frisch (nicht mitten im Tauchgang oder Kampf). Schließen und neu starten ist nicht mehr nötig',

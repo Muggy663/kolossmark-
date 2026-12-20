@@ -27,6 +27,7 @@ import type { HerdRaid } from '../shared/raids'
 import { VORRH_COLOSSI, GATE_WARPKERN, isVorrhId, planGateFlight } from '../shared/vorrh'
 import { HEROES, HERO_KEYS, heroLevel, heroMult, heroEffect, type HeroKey } from '../shared/heroes'
 import { myHeroes, busyHeroes } from '../heroStore'
+import { WEEKLY_ID, WEEKLY_MIN_HERZ, WEEKLY_TRIES, WEEKLY_SAVE, WEEKLY_PRIZES, WEEKLY_TAIL_PRIZE, WEEKLY_TAIL_MIN, weeklyArmy, weeklyDef, weeklyTop, weeklyTriesLeft, weeklyEndAt, weeklyWeek, type WeeklyDoc, type WeeklyMine } from '../shared/weekly'
 
 const props = defineProps<{
   target: Colossus; home: Colossus; live: PlayerState; now: number
@@ -40,6 +41,9 @@ const props = defineProps<{
   wildRaidAt?: number
   tamed?: { tamedBy: string; tamedName: string } | null
   raids?: HerdRaid[]
+  /** Wochenwal: öffentliche Wertung und eigener Stand. */
+  weekly?: WeeklyDoc | null
+  weeklyMine?: WeeklyMine | null
 }>()
 const emit = defineEmits<{ launched: [] }>()
 
@@ -57,7 +61,15 @@ const herdOk = computed(() => !bossDef.value.herdOnly || !!props.myHerdId)
 const isSwarm = computed(() => props.target.id === SWARM_ID)
 const wave = computed(() => Math.min(SWARM_MAX_WAVES - 1, props.swarmWins ?? 0))
 const reward = computed(() => swarmReward(wave.value))
-const isWild = computed(() => !props.target.owner && !isBoss.value && !isSwarm.value)
+const isWeekly = computed(() => props.target.id === WEEKLY_ID)
+const isWild = computed(() => !props.target.owner && !isBoss.value && !isSwarm.value && !isWeekly.value)
+const wkDef = computed(() => weeklyDef(props.now))
+const wkArmy = computed(() => weeklyArmy(props.now, props.live.buildings.nervenzentrum))
+const wkLeft = computed(() => weeklyTriesLeft(props.weeklyMine, weeklyWeek(props.now), dayOf(props.now)))
+const wkTop = computed(() => weeklyTop(props.weekly, 5))
+const wkMyPoints = computed(() => (props.myId ? props.weekly?.points?.[props.myId] ?? 0 : 0))
+const wkMyPlace = computed(() => { if (!props.myId || !wkMyPoints.value) return 0; return weeklyTop(props.weekly, 1000).findIndex((x) => x.uid === props.myId) + 1 })
+const wkHerzOk = computed(() => props.live.buildings.nervenzentrum >= WEEKLY_MIN_HERZ)
 const isProtected = computed(() => (props.target.protectedUntil ?? 0) > props.now)
 const rows = computed<ShipKey[]>(() => mode.value === 'scout' ? ['spaeher'] : SHIP_KEYS.filter((k) => k !== 'spaeher'))
 const sel = computed<Ships>(() => {
@@ -101,6 +113,7 @@ const elite = computed<EliteRule | null>(() => (isWild.value ? eliteToday(dayOf(
 /** Bekannte Abwehr: wild/Urkoloss offen, Spieler nur per Spionagebericht. */
 const known = computed<{ army: Army; source: string; genes?: PlayerState['genes'] } | null>(() => {
   if (isSwarm.value) return { army: swarmArmy(wave.value), source: `Welle ${wave.value + 1}` }
+  if (isWeekly.value) return { army: wkArmy.value, source: 'Abwehr für dein Kolossherz' }
   if (isWild.value) return { army: wildDefense(props.target, wRing.value), source: 'Späherbericht' }
   if (isBoss.value && props.boss) return { army: props.boss.defense, source: 'Beobachtung' }
   const i = props.intel
@@ -109,7 +122,7 @@ const known = computed<{ army: Army; source: string; genes?: PlayerState['genes'
 })
 const chance = computed(() => {
   if (mode.value !== 'attack' || !total.value || !known.value) return null
-  return estimateWin(sel.value, props.live.genes, known.value.army, known.value.genes, isWild.value ? { hull: wildRingMult(wLvl.value) * (elite.value?.hull ?? 1), attack: wildRingMult(wLvl.value) * (elite.value?.attack ?? 1), shield: elite.value?.shield ?? 1 } : 1)
+  return estimateWin(sel.value, props.live.genes, known.value.army, known.value.genes, isWild.value ? { hull: wildRingMult(wLvl.value) * (elite.value?.hull ?? 1), attack: wildRingMult(wLvl.value) * (elite.value?.attack ?? 1), shield: elite.value?.shield ?? 1 } : isWeekly.value ? { hull: (wkDef.value.mods.defenderHull ?? 1) * (wkDef.value.mods.defenderTowerHull ?? 1), attack: wkDef.value.mods.defenderAttack ?? 1, shield: wkDef.value.mods.defenderShield ?? 1 } : 1)
 })
 const chanceColor = computed(() => chance.value === null ? '' : chance.value >= 0.75 ? '#7dffb0' : chance.value >= 0.4 ? '#ffd76a' : '#ff6a6a')
 
@@ -129,7 +142,7 @@ const tankPct = computed(() => Math.round(Math.max(0, Math.min(1, (props.now - (
 const firstClearNew = computed(() => isWild.value && props.wildMax != null && wLvl.value > props.wildMax && !wildLocked.value)
 const wildBelowOf = wildBelow
 const fcr = computed(() => firstClearReward(wLvl.value))
-const canAttack = computed(() => (!isBoss.value || (herdOk.value && herzOk.value && bossAlive.value)) && !props.tamed && !wildLocked.value)
+const canAttack = computed(() => (!isBoss.value || (herdOk.value && herzOk.value && bossAlive.value)) && (!isWeekly.value || (wkHerzOk.value && wkLeft.value > 0)) && !props.tamed && !wildLocked.value)
 // Zähmen
 const slots = computed(() => colonySlots(props.live.buildings.nervenzentrum))
 const coloniesUsed = computed(() => props.live.colonies?.length ?? 0)
@@ -149,7 +162,7 @@ function share(p: number) { for (const k of rows.value) pick[k] = shareOfTotal(p
 
 // Eigener Neulingsschutz endet nur bei Angriffen auf echte Spieler
 const myProtected = computed(() => (props.home.protectedUntil ?? 0) > props.now)
-const losesProtection = computed(() => mode.value === 'attack' && !isWild.value && !isBoss.value && myProtected.value)
+const losesProtection = computed(() => mode.value === 'attack' && !isWild.value && !isBoss.value && !isWeekly.value && !isSwarm.value && myProtected.value)
 const confirmLoss = ref(false)
 
 async function launch() {
@@ -195,6 +208,19 @@ async function launch() {
       <p class="gen">Erwacht {{ Math.round(bossDef.respawnMs / 3600000) }} h nach dem Fall neu.</p>
     </div>
 
+    <!-- Wochenwal -->
+    <div v-if="isWeekly" class="weekly">
+      <p class="wkrule">🐋 <b>Wal der Woche.</b> {{ wkDef.rule }} {{ wkDef.tip }}</p>
+      <p class="gen">Jeder kämpft allein gegen eine Abwehr passend zu deinem Kolossherz. 1 % zerstörte Abwehr = 1 Punkt, wer sie ganz vernichtet, bekommt bis zu 50 Zusatzpunkte für wenig Verluste. {{ Math.round(WEEKLY_SAVE * 100) }} % deiner Verluste kommen heim, zerstörte Abwehr bringt Rohstoffe.</p>
+      <p class="wkstat">Heute noch <b>{{ wkLeft }} von {{ WEEKLY_TRIES }}</b> Kämpfen · deine Wochenpunkte: <b>{{ wkMyPoints }}</b><template v-if="wkMyPlace"> (Platz {{ wkMyPlace }})</template></p>
+      <ol v-if="wkTop.length" class="top">
+        <li v-for="t in wkTop" :key="t.uid" :class="{ me: t.uid === myId }">{{ t.name }} <span>{{ t.points }} Pkt.</span></li>
+      </ol>
+      <p class="gen">Wertung endet {{ fmtClock(weeklyEndAt(now)) }} (in {{ fmtDur(weeklyEndAt(now) - now) }}). Preise: ⧗ {{ WEEKLY_PRIZES.join(' / ') }} Chronit für Platz 1 bis 3, ⧗ {{ WEEKLY_TAIL_PRIZE }} für alle anderen ab {{ WEEKLY_TAIL_MIN }} Punkten.</p>
+      <p v-if="!wkHerzOk" class="need">🫀 Ab Kolossherz {{ WEEKLY_MIN_HERZ }} (du: {{ live.buildings.nervenzentrum }}).</p>
+      <p v-else-if="wkLeft <= 0" class="need">Für heute sind deine Kämpfe aufgebraucht. Morgen geht es weiter.</p>
+    </div>
+
     <!-- Kolonie / Zähmung -->
     <div v-if="tamed" class="colony">🐋 Gezähmt – Kolonie von <b>{{ tamed.tamedName }}</b>. Kolonien kann man nicht überfallen.</div>
     <div v-else-if="isWild && (slots > 0 || coloniesUsed > 0)" class="tame">
@@ -213,10 +239,10 @@ async function launch() {
     <p v-if="known" class="intel">
       🔎 {{ known.source }}: {{ Object.entries(known.army).filter(([, n]) => n).map(([k, n]) => `${fmt(n as number)}× ${UNITS[k as keyof typeof UNITS].name}`).join(', ') || 'keine Abwehr' }}
     </p>
-    <p v-else-if="!isBoss" class="unknown">❔ Abwehr unbekannt – schicke Späherdrohnen.</p>
+    <p v-else-if="!isBoss && !isWeekly" class="unknown">❔ Abwehr unbekannt – schicke Späherdrohnen.</p>
     <p v-if="intel?.intel.res && !isWild" class="intel">💰 Lager: {{ fmt(intel.intel.res.erz) }} Erz · {{ fmt(intel.intel.res.kristall) }} Kristall · {{ fmt(intel.intel.res.plasma) }} Plasma</p>
 
-    <div v-if="!isBoss" class="modes">
+    <div v-if="!isBoss && !isWeekly" class="modes">
       <button :class="{ on: mode === 'attack' }" @click="mode = 'attack'">⚔ Angriff</button>
       <button :class="{ on: mode === 'scout' }" @click="mode = 'scout'">🛰 Spionieren</button>
     </div>
@@ -260,7 +286,7 @@ async function launch() {
         <template v-if="confirmLoss"> Klicke erneut, um trotzdem anzugreifen.</template>
       </p>
       <button class="go" :disabled="busy || !plan || gateLocked || (joining && lateMin > 0)" @click="launch">
-        {{ mode === 'scout' ? '🛰 Drohnen losschicken' : isBoss ? '🔥 Uralten angreifen' : '⚔ Angriff starten' }}
+        {{ mode === 'scout' ? '🛰 Drohnen losschicken' : isBoss ? '🔥 Uralten angreifen' : isWeekly ? '🐋 Wochenwal angreifen' : '⚔ Angriff starten' }}
       </button>
     </template>
     <p v-if="error" class="err">{{ error }}</p>
@@ -324,6 +350,9 @@ async function launch() {
 .top { margin: 0; padding-left: 18px; font-size: 12px; }
 .top li span { float: right; opacity: 0.7; }
 .top li.me { color: #ffd76a; }
+.weekly { display: grid; gap: 5px; padding: 8px 10px; border-radius: 12px; border: 1px solid rgba(127,227,255,0.35); background: linear-gradient(160deg, rgba(20,50,80,0.45), rgba(8,14,36,0.5)); }
+.wkrule { margin: 0; font-size: 12px; color: #bfefff; }
+.wkstat { margin: 0; font-size: 12px; color: var(--text); }
 .rest { margin: 0; color: #9fb4ff; }
 .need { margin: 0; color: #7dffb0; font-size: 12px; }
 .heropick { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; margin: 6px 0; }
