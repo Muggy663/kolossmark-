@@ -10,7 +10,7 @@ export interface Fleet {
   owner: string
   ownerName: string
   target: string
-  targetKind: 'player' | 'wild' | 'boss' | 'void' | 'swarm' | 'field' | 'outpost' | 'fleet'
+  targetKind: 'player' | 'wild' | 'boss' | 'void' | 'swarm' | 'field' | 'outpost' | 'fleet' | 'point'
   targetName: string
   ships: Ships
   speed: number

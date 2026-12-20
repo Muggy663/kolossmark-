@@ -46,6 +46,7 @@ import { canInstall, installed, isIos, installApp } from './pwa'
 import HarvestPanel, { type MapField } from './components/HarvestPanel.vue'
 import OutpostPanel from './components/OutpostPanel.vue'
 import FleetPanel from './components/FleetPanel.vue'
+import ParkPanel from './components/ParkPanel.vue'
 import type { OutpostPublic } from './shared/outposts'
 import TickerBar from './components/TickerBar.vue'
 import { isExpert, expertFlag, setExpert } from './onboarding'
@@ -504,6 +505,9 @@ onBeforeUnmount(() => { stopAuth(); stopListeners(); unsubHerd(); unsubRaids(); 
       <OutpostPanel v-if="live && myColossus" :outpost="outpost" :home="myColossus" :live="live" :now="now" :mine="outpost.owner === user?.uid"
         :ally="isHerdmate(outpost.owner)"
         :garrison="ownFleets.filter((f) => f.target === outpost.id && f.status !== 'returning' && f.mission === 'defend')" @launched="mapRef?.clearSelection()" />
+    </template>
+    <template #park="{ spot }">
+      <ParkPanel v-if="live && myColossus" :spot="spot" :home="myColossus" :live="live" :now="now" @launched="mapRef?.clearSelection()" />
     </template>
     <template #fleet="{ fleet, close }">
       <FleetPanel v-if="live && myColossus && user" :fleet="fleet" :home="myColossus" :live="live" :now="now" :my-id="user.uid" :colossi="colossi" @done="close()" />

@@ -45,6 +45,7 @@ import {
 } from '../../src/shared/units'
 import { simulate, plunder, hashSeed, type Army } from '../../src/shared/combat'
 import { DEFEND_HOURS } from '../../src/shared/missions'
+import { parseParkId, PARK_MAX_MS } from '../../src/shared/parking'
 import {
   planFlight, planReturn, wildDefense, wildResources, fleetPos, PROTECTION_MS,
 } from '../../src/shared/missions'
@@ -97,7 +98,7 @@ interface FleetDoc {
   ownerName: string
   ownerHerd?: string | null
   target: string               // Spieler-UID, Wild-ID oder 'urkoloss'
-  targetKind: 'player' | 'wild' | 'boss' | 'void' | 'swarm' | 'field' | 'outpost' | 'fleet'
+  targetKind: 'player' | 'wild' | 'boss' | 'void' | 'swarm' | 'field' | 'outpost' | 'fleet' | 'point'
   targetName: string
   ships: Ships
   speed: number
@@ -381,7 +382,7 @@ export const launchFleet = onCall(async (req) => {
   }
   if (mission === 'scout' && !ships.spaeher) throw new HttpsError('invalid-argument', 'Schicke mindestens eine Späherdrohne.')
   if (mission === 'expedition' && !EXPEDITION_HOURS.includes(hours)) throw new HttpsError('invalid-argument', 'Ungültige Expeditionsdauer.')
-  if (mission === 'defend' && !parseOutpostId(targetId) && !DEFEND_HOURS.includes(hours)) throw new HttpsError('invalid-argument', 'Ungültige Dauer für die Verstärkung.')
+  if (mission === 'defend' && !parseOutpostId(targetId) && !targetId.startsWith('pt:') && !DEFEND_HOURS.includes(hours)) throw new HttpsError('invalid-argument', 'Ungültige Dauer für die Verstärkung.')
   if (targetId === uid) throw new HttpsError('invalid-argument', 'Du kannst deinen eigenen Koloss nicht angreifen.')
 
   const active = await fleets.where('owner', '==', uid).count().get()
@@ -415,10 +416,15 @@ export const launchFleet = onCall(async (req) => {
     const tgtFleetSnap = isFleetT ? await tx.get(fleets.doc(targetId.slice(3))) : null
     const tgtFleet = tgtFleetSnap?.data() as FleetDoc | undefined
     const tgtHomeSnap = tgtFleet && !isNpc(tgtFleet.owner) ? await tx.get(colossusRef(tgtFleet.owner)) : null
-    const isPlayer = mission !== 'expedition' && mission !== 'harvest' && !wild && !isBoss && !isSwarm && !opT && !isFleetT
+    // Parken im freien All: Ziel ist ein Punkt (?pt:<x>,<y>?)
+    const isParkT = targetId.startsWith('pt:')
+    if (isParkT && mission !== 'defend') throw new HttpsError('invalid-argument', 'Im freien All kannst du nur parken.')
+    const parkSpot = isParkT ? parseParkId(targetId) : null
+    if (isParkT && !parkSpot) throw new HttpsError('invalid-argument', 'Dieser Punkt liegt zu weit drau?en.')
+    const isPlayer = mission !== 'expedition' && mission !== 'harvest' && !wild && !isBoss && !isSwarm && !opT && !isFleetT && !isParkT
     // Einsammeln: Trümmerfeld oder Komet
     const fieldSnap = mission === 'harvest' && targetId.startsWith('d-') ? await tx.get(fieldRef(targetId)) : null
-    if (mission === 'defend' && !isPlayer && !opT) throw new HttpsError('invalid-argument', 'Verstärkung geht nur an Kolosse deiner Herde.')
+    if (mission === 'defend' && !isPlayer && !opT && !isParkT) throw new HttpsError('invalid-argument', 'Verstärkung geht nur an Kolosse deiner Herde.')
     const targetCol = isPlayer ? await tx.get(colossusRef(targetId)) : null
     const opOwnerSnap = opT ? await tx.get(playerRef(opT.uid)) : null
     const opColSnap = opT ? await tx.get(colossusRef(opT.uid)) : null
@@ -478,6 +484,12 @@ export const launchFleet = onCall(async (req) => {
       if (!hp || hp.arriveAt > until) throw new HttpsError('failed-precondition', 'Das Feld ist verschwunden, bevor deine Flotte ankäme. Nimm schnellere Schiffe.')
       fleet = { ...base, target: targetId, targetKind: 'field', targetName: comet && comet.id === targetId ? comet.name : fd!.name,
         speed, arriveAt: hp.arriveAt, point: hp.point, nextAt: hp.arriveAt }
+    } else if (isParkT) {
+      if (fromId) throw new HttpsError('invalid-argument', 'Zum Parken starten Flotten am eigenen Koloss.')
+      const speed = fleetSpeed(ships) * sMult
+      const hp = planToField(colossusPos(colossus, now), now, speed, () => parkSpot!)
+      if (!hp) throw new HttpsError('failed-precondition', 'Dieser Punkt ist von hier aus nicht erreichbar.')
+      fleet = { ...base, target: targetId, targetKind: 'point', targetName: 'Parkposition im All', speed, arriveAt: hp.arriveAt, point: hp.point, nextAt: hp.arriveAt, hours: 0 }
     } else if (isFleetT) {
       if (fromId) throw new HttpsError('invalid-argument', 'Flotten spähst du vom eigenen Koloss aus.')
       if (!tgtFleet || (tgtFleet.status !== 'outbound' && tgtFleet.status !== 'returning')) throw new HttpsError('failed-precondition', 'Diese Flotte ist nicht mehr unterwegs.')
@@ -598,7 +610,7 @@ export const launchFleet = onCall(async (req) => {
       tx.update(colossusRef(uid), { protectedUntil: 0 })
     }
     tx.update(playerRef(uid), update)
-    if (mission === 'defend' && !(opT && opT.uid === uid)) incoming = { uid: opT ? opT.uid : targetId, title: opT ? '🛡 Besatzung für deinen Außenposten' : '🛡 Verstärkung im Anflug', body: `${doc.name} schickt dir Schiffe zur Verteidigung.`, tag: 'defend' }
+    if (mission === 'defend' && !isParkT && !(opT && opT.uid === uid)) incoming = { uid: opT ? opT.uid : targetId, title: opT ? '🛡 Besatzung für deinen Außenposten' : '🛡 Verstärkung im Anflug', body: `${doc.name} schickt dir Schiffe zur Verteidigung.`, tag: 'defend' }
     if (mission === 'attack' && opT) {
       incoming = { uid: opT.uid, title: '⚠ Außenposten im Visier!', body: `${doc.name} greift deinen Außenposten an.`, tag: 'attack' }
       const hid = (opColSnap?.data() as { herdId?: string | null } | undefined)?.herdId
@@ -748,6 +760,13 @@ async function resolveHarvest(tx: Transaction, ref: FirebaseFirestore.DocumentRe
 
 /** Verstärkung kommt beim Verbündeten an und bleibt dort stationiert. */
 async function arriveDefend(tx: Transaction, ref: FirebaseFirestore.DocumentReference, f: FleetDoc, out: Push[]) {
+  if (f.targetKind === 'point') {
+    // Geparkt: wartet am Punkt, bis du sie zur?ckrufst (h?chstens 24 Stunden)
+    const until = f.arriveAt + PARK_MAX_MS
+    tx.update(ref, { status: 'stationed', nextAt: until, returnAt: until })
+    out.push({ uid: f.owner, title: '? Flotte geparkt', body: 'Deine Flotte ist am Parkpunkt angekommen und wartet dort.', tag: 'defend' })
+    return
+  }
   const opT = f.targetKind === 'outpost' ? parseOutpostId(f.target) : null
   if (opT) {
     // Besatzung am Außenposten: bleibt bis zum Rückruf (höchstens 30 Tage)

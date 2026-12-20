@@ -145,10 +145,30 @@ function skinTextures(hue: number) {
     g.fillStyle = `hsla(${hue + (Math.random() * 20 - 10)},40%,${30 + Math.random() * 18}%,0.25)`
     g.beginPath(); g.ellipse(x, y, r * 1.6, r, 0, 0, Math.PI * 2); g.fill()
   }
+  // Dunkle Rippen l?ngs des K?rpers, wie bei einem Furchenwal
+  for (let k = 0; k < 14; k++) {
+    const y0 = H * (0.06 + k * 0.05), amp = 5 + (k % 3) * 3, ph = k * 1.3
+    g.strokeStyle = `hsla(${hue},45%,12%,0.38)`; g.lineWidth = 3; g.beginPath()
+    for (let x = 0; x <= W; x += 8) { const y = y0 + Math.sin(x / 70 + ph) * amp; if (x) g.lineTo(x, y); else g.moveTo(x, y) }
+    g.stroke()
+  }
+  // Helle Flecken wie Seepocken und Narben
+  for (let i = 0; i < 160; i++) {
+    const x = Math.random() * W, y = Math.random() * H * 0.55, r = 1.5 + Math.random() * 3.5
+    g.fillStyle = `hsla(${hue + 20},30%,${68 + Math.random() * 18}%,0.55)`; g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill()
+  }
   const e = document.createElement('canvas'); e.width = W; e.height = H
   const eg = e.getContext('2d')!
   eg.fillStyle = '#000'; eg.fillRect(0, 0, W, H)
   const col = `hsl(${(hue + 40) % 360},100%,70%)`
+  // Leuchtende Adern, die sich ?ber den R?cken winden
+  for (let k = 0; k < 7; k++) {
+    const y0 = H * (0.1 + k * 0.08), amp = 10 + k * 2, ph = k * 2.1
+    eg.strokeStyle = col; eg.globalAlpha = 0.55; eg.lineWidth = 2.2; eg.shadowColor = col; eg.shadowBlur = 10; eg.beginPath()
+    for (let x = 0; x <= W; x += 6) { const y = y0 + Math.sin(x / 55 + ph) * amp + Math.sin(x / 17 + k) * 2; if (x) eg.lineTo(x, y); else eg.moveTo(x, y) }
+    eg.stroke()
+  }
+  eg.globalAlpha = 1; eg.shadowBlur = 0
   for (let i = 0; i < 260; i++) {
     const x = (i * 97) % W, y = i % 4 === 0 ? H * 0.5 + Math.sin(i) * 6 : (i * 53) % (H * 0.9)
     const r = i % 4 === 0 ? 3 : 1.4

@@ -27,7 +27,7 @@ const ownerHome = computed(() => props.colossi.find((c) => c.id === props.fleet.
 const mission = computed(() => {
   const f = props.fleet
   if (f.status === 'returning') return 'Rückflug'
-  if (f.status === 'stationed') return 'Wache'
+  if (f.status === 'stationed') return f.targetKind === 'point' ? 'Geparkt im All' : 'Wache'
   return f.mission === 'scout' ? 'Spionage' : f.mission === 'expedition' ? 'Expedition' : f.mission === 'defend' ? 'Verstärkung' : f.mission === 'harvest' ? 'Einsammeln' : 'Angriff'
 })
 const icon = computed(() => (npc.value ? Skull : props.fleet.mission === 'scout' ? Radar : props.fleet.mission === 'expedition' ? Orbit : props.fleet.mission === 'defend' ? ShieldPlus : Swords))
@@ -55,7 +55,7 @@ async function recall() {
   busy.value = true; error.value = ''
   try { await api.recallFleet({ fleetId: props.fleet.id }); sfx('launch'); toast('Flotte zurückgerufen', props.fleet.targetName, 'info', 2500); emit('done') } catch (e) { error.value = failMsg(e) } finally { busy.value = false; confirm.value = false }
 }
-const canRecall = computed(() => mine.value && props.fleet.status !== 'stationed' && props.fleet.status !== 'returning')
+const canRecall = computed(() => mine.value && props.fleet.status !== 'returning')
 // Fremde Flotte: Späherdrohnen schicken
 const drones = ref(1)
 const have = computed(() => props.live.ships.spaeher ?? 0)

@@ -1200,6 +1200,21 @@ ok(!!fameTw?.firsts?.['tower-10'], 'Ruhmeshalle: erste(r) auf Etage 10')
   await rejects(call('launchFleet', { target: 'fl-gibtesnicht', ships: { jaeger: 1 }, mission: 'attack' }), 'Fremde Flotte nur mit Späherdrohnen', 'Späherdrohnen')
   await rejects(call('launchFleet', { target: 'fl-gibtesnicht', ships: { spaeher: 1 }, mission: 'scout' }), 'Flotte, die nicht mehr fliegt, abgelehnt', 'nicht mehr unterwegs')
 }
+// Parken im freien All: Punkt anfliegen, dort warten, zurückrufen
+{
+  for (const d of (await adb.collection('fleets').where('owner', '==', uidA).get()).docs) await d.ref.delete()
+  await adb.doc(`players/${uidA}`).update({ ships: { jaeger: 10 }, lastUpdate: Date.now() })
+  await rejects(call('launchFleet', { target: 'pt:90000,0', ships: { jaeger: 3 }, mission: 'defend' }), 'Parkpunkt zu weit draußen abgelehnt', 'zu weit')
+  await rejects(call('launchFleet', { target: 'pt:300,300', ships: { jaeger: 3 }, mission: 'attack' }), 'Im All kann man nur parken', 'nur parken')
+  const pk = await call('launchFleet', { target: 'pt:300,300', ships: { jaeger: 3 }, mission: 'defend' })
+  { const fd = (await adb.doc(`fleets/${pk.data.fleetId}`).get()).data(); ok(fd.targetKind === 'point' && fd.point.x === 300 && fd.point.y === 300, 'Parkflug zum Punkt gestartet') }
+  await adb.doc(`fleets/${pk.data.fleetId}`).update({ arriveAt: Date.now() - 1000, nextAt: Date.now() - 1000 })
+  await call('sync')
+  { const fd = (await adb.doc(`fleets/${pk.data.fleetId}`).get()).data(); ok(fd.status === 'stationed' && fd.nextAt > Date.now() + 23 * 3_600_000, 'Flotte parkt am Punkt (bis zu 24 Stunden)') }
+  await call('recallFleet', { fleetId: pk.data.fleetId })
+  { const fd = (await adb.doc(`fleets/${pk.data.fleetId}`).get()).data(); ok(fd.status === 'returning', 'Geparkte Flotte lässt sich zurückrufen') }
+  for (const d of (await adb.collection('fleets').where('owner', '==', uidA).get()).docs) await d.ref.delete()
+}
 // Wal-Ringe: Nach Stufe 20 öffnet sich der nächste Ring (Stufen 21 bis 40, ohne Ende)
 {
   const libCol = requireFn('./lib/src/shared/colonies.js'), libWild = requireFn('./lib/src/shared/wild.js'), libVorrh = requireFn('./lib/src/shared/vorrh.js')

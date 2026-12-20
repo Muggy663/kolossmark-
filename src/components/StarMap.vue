@@ -26,7 +26,8 @@ import { kolossTier } from '../shared/economy'
 import { WILD_IDS, wildVisible, wildUnlocked, wildAbove, wildNextLevel, wildRingOf, wildEff, WILD_TANK_H } from '../shared/wild'
 import { eliteToday } from '../shared/elite'
 import { dayOf } from '../shared/daily'
-import { Crosshair, Telescope, CloudLightning, Target } from 'lucide-vue-next'
+import { Crosshair, Telescope, CloudLightning, Target, Anchor } from 'lucide-vue-next'
+import { PARK_RADIUS } from '../shared/parking'
 import type { Fleet } from '../shared/types'
 
 const props = defineProps<{
@@ -127,6 +128,10 @@ function toggleMap3d() {
   map3dOn.value = !map3dOn.value; localStorage.setItem('km-3dmap', map3dOn.value ? '1' : '0')
 }
 const selPlanet = ref<Planet | null>(null)
+// Parken: Punkt im freien All w?hlen, an dem eine Flotte wartet
+const parkMode = ref(false)
+const parkSpot = ref<Vec | null>(null)
+function toggleParkMode() { parkMode.value = !parkMode.value; if (parkMode.value) { selected.value = null; selField.value = null; selOutpost.value = null; selFleetId.value = null; selPlanet.value = null; parkSpot.value = null } }
 const planetNear = computed(() => selPlanet.value ? Math.round(dist(colossusPos(meRef.value, simNow.value), planetPos(selPlanet.value, simNow.value))) : 0)
 const timeScale = ref(1)            // 1 = Echtzeit; höhere Werte sind nur eine Vorschau
 const fleetSpeed = 220               // Einheiten pro Stunde
@@ -1073,6 +1078,15 @@ function frame(now: number) {
       ctx.fillStyle = '#7dffb0'; ctx.beginPath(); ctx.arc(g.x + Math.cos(a) * 22, g.y + Math.sin(a) * 22, 3, 0, Math.PI * 2); ctx.fill()
       continue
     }
+    if (f.status === 'stationed' && f.targetKind === 'point') {
+      // Geparkt: Anker mit kreisenden Schiffen am Parkpunkt
+      const p = toScreen(f.point, w, h), a = now / 1800
+      ctx.save(); ctx.strokeStyle = 'rgba(125,255,176,0.6)'; ctx.lineWidth = 1.2; ctx.setLineDash([3, 5]); ctx.beginPath(); ctx.arc(p.x, p.y, 17, a, a + Math.PI * 1.6); ctx.stroke(); ctx.setLineDash([])
+      if (selFleetId.value === f.id) { ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.6; ctx.shadowColor = '#7dffb0'; ctx.shadowBlur = 12; ctx.beginPath(); ctx.arc(p.x, p.y, 22 + Math.sin(now / 220) * 1.5, 0, Math.PI * 2); ctx.stroke() }
+      const sh0 = (f.ships ?? {}) as Partial<Record<ShipKey, number>>, ks = SHIP_ORDER.filter((k) => (sh0[k] ?? 0) > 0), ld: ShipKey = ks.length ? ks[ks.length - 1] : 'jaeger'
+      ctx.translate(p.x, p.y); ctx.rotate(-Math.PI / 2 + Math.sin(now / 1500) * 0.1); drawShip(ctx, ld, 6, now, '#7dffb0'); ctx.restore()
+      continue
+    }
     const { pos, to, hidden } = fleetPos(f, home, simTime)
     if (hidden) continue   // gerade hinter dem Sprungtor
     const s = toScreen(pos, w, h), e = toScreen(to, w, h)
@@ -1103,6 +1117,13 @@ function frame(now: number) {
     }
   }
 
+  // Gew?hlter Parkpunkt
+  if (parkSpot.value) {
+    const p = toScreen(parkSpot.value, w, h), k = 1 + Math.sin(now / 300) * 0.08
+    ctx.save(); ctx.strokeStyle = '#7dffb0'; ctx.lineWidth = 1.6; ctx.shadowColor = '#7dffb0'; ctx.shadowBlur = 10
+    ctx.beginPath(); ctx.arc(p.x, p.y, 14 * k, 0, Math.PI * 2); ctx.stroke()
+    ctx.beginPath(); ctx.moveTo(p.x - 20, p.y); ctx.lineTo(p.x - 8, p.y); ctx.moveTo(p.x + 8, p.y); ctx.lineTo(p.x + 20, p.y); ctx.moveTo(p.x, p.y - 20); ctx.lineTo(p.x, p.y - 8); ctx.moveTo(p.x, p.y + 8); ctx.lineTo(p.x, p.y + 20); ctx.stroke(); ctx.restore()
+  }
   // Abfangkurs
   const ic = interceptInfo.value
   if (ic) {
@@ -1162,10 +1183,10 @@ function onUp(e: PointerEvent) {
       const cx = e.clientX - r.left, cy = e.clientY - r.top
       let hit: string | null = null, hd = 22
       for (const f of props.fleets ?? []) {
-        if (f.status === 'stationed') continue
+        if (f.status === 'stationed' && f.targetKind !== 'point') continue
         const hm = allColossi.value.find((c) => c.id === f.owner) ?? null
         if (!hm && !f.from) continue
-        const fp = fleetPos(f, hm, simTime)
+        const fp = f.status === 'stationed' ? { pos: f.point, hidden: false } : fleetPos(f, hm, simTime)
         if (fp.hidden) continue
         const sp = toScreen(fp.pos, r.width, r.height)
         const d = Math.hypot(sp.x - cx, sp.y - cy)
@@ -1174,7 +1195,19 @@ function onUp(e: PointerEvent) {
       selFleetId.value = null
       if (hit) { drag = null; selected.value = null; selField.value = null; selOutpost.value = null; selPlanet.value = null; selFleetId.value = hit; return }
     }
+    if (parkMode.value) {
+      parkMode.value = false
+      if (Math.hypot(wp.x, wp.y) <= PARK_RADIUS) { drag = null; selected.value = null; selField.value = null; selOutpost.value = null; selPlanet.value = null; parkSpot.value = { x: Math.round(wp.x), y: Math.round(wp.y) } }
+      return
+    }
+    parkSpot.value = null
     if (props.rift) { const rs = riftScreen(r.width, r.height); if (Math.hypot(rs.x - (e.clientX - r.left), rs.y - (e.clientY - r.top)) < 30) { drag = null; selected.value = null; emit('rift'); return } }
+    // Tr?mmer und Beute liegen oft direkt neben oder unter einem Koloss: das kleine Feld hat Vorrang vor dem gro?en K?rper
+    {
+      let bf0: MapField | null = null, bfd0 = 26 / cam.zoom
+      for (const fl of mapFields.value) { const d = Math.hypot(fl.pos.x - wp.x, fl.pos.y - wp.y); if (d < bfd0) { bf0 = fl; bfd0 = d } }
+      if (bf0) { drag = null; selected.value = null; selOutpost.value = null; selPlanet.value = null; selField.value = bf0; return }
+    }
     let best: Colossus | null = null, bestD = 40 / cam.zoom
     for (const c of allColossi.value) {
       if (isCloaked(c) && c.id !== props.myId) continue
@@ -1256,7 +1289,7 @@ function focusWild() {
   selected.value = best
   return true
 }
-defineExpose({ focusMe, focusWild, clearSelection: () => { selected.value = null; selField.value = null; selOutpost.value = null; selFleetId.value = null } })
+defineExpose({ focusMe, focusWild, clearSelection: () => { parkSpot.value = null; parkMode.value = false; selected.value = null; selField.value = null; selOutpost.value = null; selFleetId.value = null } })
 watch(selected, (s) => emit('select', s))
 function resetTime() { timeScale.value = 1; previewOffset = 0; simTime = gameNow() }
 // Zurück auf Echtzeit = auch zurück zum Jetzt-Zeitpunkt
@@ -1292,6 +1325,7 @@ const fmtTime = (t: number) => new Date(t).toLocaleString('de-DE', { weekday: 's
         </select>
       </label>
       <button v-if="timeScale !== 1 || Math.abs(previewMs) > 5000" @click="resetTime">Jetzt</button>
+      <button :class="['parkbtn', { on: parkMode }]" title="Flotte im freien All parken: Punkt auf der Karte antippen" @click="toggleParkMode"><Anchor :size="15" /></button>
       <span :class="['stormchip', { active: stormInfo.active }]" :title="stormInfo.text + ' – im Sturm weniger Erz/Kristall, aber mehr Plasma. Verbündete in der Nähe schirmen ab.'">
         <CloudLightning :size="14" /> <span>{{ stormInfo.short }}</span>
       </span>
@@ -1320,6 +1354,12 @@ const fmtTime = (t: number) => new Date(t).toLocaleString('de-DE', { weekday: 's
       <button class="close" @click="selField = null">×</button>
       <h3>{{ selField.kind === 'comet' ? '☄' : '♻' }} {{ selField.name }}</h3>
       <slot name="field" :field="selField" />
+    </div>
+    <div v-if="parkMode" class="hud preview"><Anchor :size="15" /> Tippe auf einen Punkt im All, an dem deine Flotte warten soll <button @click="parkMode = false">Abbrechen</button></div>
+    <div v-if="parkSpot && !selected && !selField && !selOutpost && !selFleet" class="hud panel big">
+      <button class="close" @click="parkSpot = null">?</button>
+      <h3>? Parkpunkt im All</h3>
+      <slot name="park" :spot="parkSpot" :close="() => (parkSpot = null)" />
     </div>
     <div v-if="selFleet && !selected && !selField && !selOutpost" class="hud panel big">
       <button class="close" @click="selFleetId = null">×</button>
@@ -1392,6 +1432,8 @@ canvas { width: 100%; height: 100%; display: block; touch-action: none; cursor: 
   background: linear-gradient(90deg, #ffffff, #c9d6ff); -webkit-background-clip: text; background-clip: text; color: transparent; }
 .sys { font-size: 11px; color: var(--muted); letter-spacing: 1px; }
 .prev { display: flex; align-items: center; gap: 4px; color: var(--muted); }
+.parkbtn { display: inline-flex; align-items: center; padding: 5px 8px !important; }
+.parkbtn.on { border-color: var(--mint) !important; color: var(--mint); box-shadow: 0 0 12px rgba(125,255,176,0.55); }
 .panel { top: 64px; right: 10px; width: 280px; max-height: calc(100% - 140px); overflow-y: auto; z-index: 3; padding: 12px 14px; }
 .planet .ptitle { color: var(--gold); font-weight: 600; font-family: var(--display); }
 .planet .plore { font-size: 12px; color: #dfe4f7; line-height: 1.45; }

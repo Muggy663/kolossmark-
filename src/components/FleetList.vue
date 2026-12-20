@@ -44,10 +44,10 @@ const lootText = (f: Fleet) => {
   for (const g of GOOD_KEYS) if (f.goods?.[g]) parts.push(`${GOODS[g].icon} ${f.goods[g]} ${GOODS[g].name}`)
   return parts.join(' · ')
 }
-const missionLabel = (f: Fleet) => f.status === 'returning' ? 'Rückflug' : f.status === 'stationed' ? 'Wache'
+const missionLabel = (f: Fleet) => f.status === 'returning' ? 'Rückflug' : f.status === 'stationed' ? (f.targetKind === 'point' ? 'Geparkt' : 'Wache')
   : f.mission === 'scout' ? 'Spionage' : f.mission === 'expedition' ? 'Expedition' : f.mission === 'defend' ? 'Verstärkung' : 'Angriff'
 const icon = (f: Fleet) => f.mission === 'scout' ? Radar : f.mission === 'expedition' ? Orbit : f.mission === 'defend' ? ShieldPlus : Swords
-const timeText = (f: Fleet) => f.status === 'returning' ? 'Heimkehr in' : f.status === 'stationed' ? 'Wache endet in'
+const timeText = (f: Fleet) => f.status === 'returning' ? 'Heimkehr in' : f.status === 'stationed' ? (f.targetKind === 'point' ? 'Parkzeit endet in' : 'Wache endet in')
   : f.mission === 'expedition' ? 'Erkundung endet in' : 'Ankunft in'
 /** Fortschritt der aktuellen Etappe (0–1). */
 function progress(f: Fleet) {

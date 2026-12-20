@@ -52,6 +52,14 @@ export interface ChangelogEntry { version: string; date: string; items: string[]
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.74.0', date: '2026-12-19',
+    items: [
+      '? Flotten parken: Mit dem Anker-Knopf oben auf der Sternenkarte tippst du einen Punkt im freien All an und schickst Schiffe dorthin. Sie warten dort bis zum R?ckruf (h?chstens 24 Stunden), sind f?r andere unsichtbar und k?mpfen nicht. Antippen der geparkten Flotte zeigt Infos und den R?ckruf',
+      '? Tr?mmerfelder neben oder unter einem Koloss (zum Beispiel beim Urkoloss) lassen sich jetzt antippen: Das Feld hat Vorrang vor dem gro?en K?rper',
+      '?? Der Wal sieht lebendiger aus: L?ngsfurchen wie bei einem Furchenwal, helle Narben und leuchtende Adern, die sich ?ber den R?cken winden',
+    ],
+  },
+  {
     version: '0.73.2', date: '2026-12-19',
     items: [
       '?? Die Stadt auf dem Kolossr?cken wirkt jetzt lebendig statt wie ein Raster: Die Wege sind leuchtende, geschwungene Adern mit Lichtperlen, die Baupl?tze haben runde Leuchtr?nder, und ?ber den R?cken wachsen Sporenpflanzen mit glimmenden Knospen',
