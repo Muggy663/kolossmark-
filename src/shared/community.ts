@@ -52,6 +52,12 @@ export interface ChangelogEntry { version: string; date: string; items: string[]
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.73.1', date: '2026-12-19',
+    items: [
+      '?? Neue T?rme in der 3D-Kampfansicht: Stachelturm als Knochenhorn mit leuchtender Spitze, Nesselfeld mit wogenden F?den, Plasmawerfer als Kapsel mit Spulenringen, Sporenkanone mit Rohr und pulsierendem Sporensack, Membran als durchscheinende Zelle mit kreisenden Ringen. Bei Treffern leuchten sie auf',
+    ],
+  },
+  {
     version: '0.73.0', date: '2026-12-19',
     items: [
       '?? Die App holt sich neue Versionen jetzt selbst: Sie pr?ft im Hintergrund und l?dt sich neu, sobald eine neue Version online ist (nicht mitten im Tauchgang). Nach diesem Update einmal von Hand komplett neu starten, danach nie wieder',

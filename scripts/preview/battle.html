@@ -7,7 +7,7 @@ import '/src/style.css'
 import R from '/src/components/BattleReplay.vue'
 import { simulate } from '/src/shared/combat.ts'
 localStorage.setItem('km-replay3d', '1')
-const battle = simulate({ jaeger: 120, lanze: 30, wespe: 40, leviathan: 4 }, { jaeger: 60, lanze: 20, stachel: 24, plasmawerfer: 10, sporenkanone: 4, membran: 3 }, 424242)
+const battle = simulate({ jaeger: 120, lanze: 30, wespe: 40, leviathan: 4 }, { jaeger: 60, lanze: 20, stachel: 14, nessel: 8, plasmawerfer: 10, sporenkanone: 4, membran: 3 }, 424242)
 const report = { id: 'demo', participants: [], createdAt: Date.now(), attackerName: 'Kira Vell', defenderName: 'Sternwal (Kraal)', targetKind: 'player', battle, loot: { erz: 4200, kristall: 2100, plasma: 600 } }
 createApp({ render: () => h(R, { report, myName: 'Kira Vell', onClose: () => {} }) }).mount('#app')
 </script></body></html>
