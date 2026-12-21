@@ -38,12 +38,13 @@ const a = await createUserWithEmailAndPassword(auth, `a${rnd}@test.de`, 'geheim1
 const uidA = a.user.uid
 await rejects(call('joinWorld', { name: 'x', colossusName: 'Gut' }), 'zu kurzer Name abgelehnt')
 await rejects(call('joinWorld', { name: '<script>', colossusName: 'Gut' }), 'Sonderzeichen im Namen abgelehnt')
-await call('joinWorld', { name: `Nova${rnd}`, colossusName: 'Ankerherz' })
+await call('joinWorld', { name: `Nova${rnd}`, colossusName: 'Ankerherz', source: 'e2e-test' })
 ok(true, 'Spieler A beigetreten')
 await rejects(call('joinWorld', { name: `Nova${rnd}x`, colossusName: 'Zweiter' }), 'doppelter Beitritt abgelehnt')
 
 const pA = (await getDoc(doc(db, 'players', uidA))).data()
 ok(pA?.name === `Nova${rnd}` && pA.res.erz === 500, 'Spielstand A angelegt mit Startrohstoffen')
+ok(pA?.source === 'e2e-test', 'Herkunft beim Beitritt gespeichert')
 const cols = await getDocs(collection(db, 'world', 'seraph7', 'colossi'))
 ok(cols.docs.some((d) => d.id === uidA && d.data().name === 'Ankerherz'), 'Koloss A sichtbar in der Welt')
 
@@ -637,7 +638,7 @@ const chM0 = (await adb.doc(`players/${uidB}`).get()).data().chronit
 await withSession('setMentor', 'geraet-ffffffff', { name: `Nova${rnd}` })
 const bM = (await adb.doc(`players/${uidB}`).get()).data()
 const aM = (await adb.doc(`players/${uidA}`).get()).data()
-ok(bM.mentor === uidA && aM.mentees?.[uidB]?.paid === 0 && bM.chronit - chM0 === 5, 'Mentor gewählt, Startgeschenk für den Schützling')
+ok(bM.mentor === uidA && aM.mentees?.[uidB]?.paid === 0 && bM.chronit - chM0 === 20, 'Mentor gewählt, Startgeschenk für den Schützling (+20 Chronit)')
 await rejects(withSession('setMentor', 'geraet-ffffffff', { name: `Nova${rnd}` }), 'Mentor nur einmal', 'schon einen Mentor')
 await adb.doc(`players/${uidB}`).update({ 'buildings.nervenzentrum': 4 })
 await asA()

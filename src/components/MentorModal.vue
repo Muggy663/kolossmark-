@@ -4,7 +4,8 @@ import { MENTOR_WINDOW_MS, MENTOR_MIN_HERZ, MENTOR_MAX, MENTOR_STEPS, MENTEE_GIF
 import { api, errMsg, failMsg } from '../firebase'
 import { toast } from '../toast'
 import { fmt, fmtDur } from '../format'
-import { GraduationCap, X } from 'lucide-vue-next'
+import { GraduationCap, X, UserPlus, Share2, Copy } from 'lucide-vue-next'
+import { inviteLink } from '../invite'
 
 const props = defineProps<{
   myName: string; herz: number; now: number
@@ -26,9 +27,13 @@ async function choose() {
     toast('🎓 Mentor gewählt', `${name.value} begleitet dich. Startgeschenk: +${MENTEE_GIFT.chronit} Chronit und Rohstoffe.`, 'epic', 5000)
   } catch (e) { error.value = failMsg(e) } finally { busy.value = false }
 }
-const link = computed(() => `${location.origin}/?mentor=${encodeURIComponent(props.myName)}`)
+const link = computed(() => inviteLink(props.myName))
+const shareText = computed(() => `Spiel mit mir Kolossmark: Wir bauen Städte auf dem Rücken von Sternenwalen. Kostenlos und ohne Pay-to-Win. Mit meinem Link bekommst du +${MENTEE_GIFT.chronit} Chronit zum Start.`)
 const copied = ref(false)
-async function copy() { try { await navigator.clipboard.writeText(link.value); copied.value = true; setTimeout(() => { copied.value = false }, 1500) } catch { /* Kopieren nicht erlaubt */ } }
+async function copy() { try { await navigator.clipboard.writeText(`${shareText.value} ${link.value}`); copied.value = true; setTimeout(() => { copied.value = false }, 1800) } catch { /* Kopieren nicht erlaubt */ } }
+const canShare = typeof navigator !== 'undefined' && typeof navigator.share === 'function'
+async function share() { try { await navigator.share({ title: 'Kolossmark', text: shareText.value, url: link.value }) } catch { /* abgebrochen */ } }
+const selectAll = (e: Event) => (e.target as HTMLInputElement).select()
 async function claim() {
   busy.value = true; error.value = ''
   try {
@@ -42,9 +47,20 @@ async function claim() {
   <div class="overlay" @click.self="emit('close')">
     <div class="modal">
       <button class="close" title="Schließen" @click="emit('close')"><X :size="18" /></button>
-      <h2><GraduationCap :size="18" /> Mentoren</h2>
-      <p class="lead">Erfahrene Kommandanten begleiten Neulinge. Wächst der Schützling, bekommt der Mentor Chronit und Rohstoffe –
-        für Kolossherz {{ MENTOR_STEPS.map((s) => s.herz).join(', ') }} des Schützlings.</p>
+      <h2><UserPlus :size="18" /> Freunde einladen</h2>
+      <section class="invite">
+        <template v-if="herz >= MENTOR_MIN_HERZ">
+          <p>Schick deinen Link an Freunde. Wer darüber startet, bekommt sofort <b>+{{ MENTEE_GIFT.chronit }} Chronit</b> und ein Rohstoffpaket, und du wirst sein Mentor.</p>
+          <p>Du bekommst <b v-for="(st, i) in MENTOR_STEPS" :key="st.herz">{{ i ? ' und ' : '' }}{{ st.chronit }} Chronit, wenn er Kolossherz {{ st.herz }} erreicht</b>, dazu Rohstoffe.</p>
+          <div class="row"><input :value="link" readonly @focus="selectAll" /></div>
+          <div class="acts">
+            <button v-if="canShare" class="go" @click="share"><Share2 :size="15" /> Teilen</button>
+            <button :class="canShare ? 'ghost' : 'go'" @click="copy"><Copy :size="15" /> {{ copied ? 'Kopiert ✓' : 'Text und Link kopieren' }}</button>
+          </div>
+          <p class="small">Höchstens {{ MENTOR_MAX }} Schützlinge. Neue Spieler können deinen Namen <b>{{ myName }}</b> auch beim Start von Hand eintragen.</p>
+        </template>
+        <p v-else class="small">Ab Kolossherz {{ MENTOR_MIN_HERZ }} kannst du Freunde einladen und ihr Mentor werden. Bis dahin kannst du selbst einen Mentor wählen.</p>
+      </section>
 
       <section>
         <h3>Dein Mentor</h3>
@@ -57,12 +73,8 @@ async function claim() {
       </section>
 
       <section>
-        <h3>Deine Schützlinge <span>{{ list.length }}/{{ MENTOR_MAX }}</span></h3>
-        <p v-if="herz < MENTOR_MIN_HERZ" class="small">Ab Kolossherz {{ MENTOR_MIN_HERZ }} kannst du Mentor werden.</p>
-        <template v-else>
-          <p class="small">Neue Spieler tragen beim Start deinen Namen <b>{{ myName }}</b> ein – oder sie öffnen deinen Einladungslink:</p>
-          <div class="row"><input :value="link" readonly @focus="($event.target as HTMLInputElement).select()" /><button @click="copy">{{ copied ? '✓' : 'Kopieren' }}</button></div>
-        </template>
+        <h3><span class="t"><GraduationCap :size="14" /> Deine Schützlinge</span> <span>{{ list.length }}/{{ MENTOR_MAX }}</span></h3>
+        <p v-if="!list.length" class="small">Noch niemand. Wächst ein Schützling, bekommst du Chronit und Rohstoffe für Kolossherz {{ MENTOR_STEPS.map((s) => s.herz).join(' und ') }}.</p>
         <ul v-if="list.length">
           <li v-for="m in list" :key="m.uid">{{ m.name }} <span>{{ m.paid }}/{{ MENTOR_STEPS.length }} Meilensteine</span></li>
         </ul>
@@ -86,6 +98,12 @@ section p { margin: 0 0 6px; font-size: 13px; }
 .row { display: flex; gap: 6px; } .row input { flex: 1; min-width: 0; background: #0d1430; color: #fff; border: 1px solid #3a4a8a; border-radius: 8px; padding: 6px; }
 ul { margin: 6px 0; padding-left: 18px; font-size: 13px; } li span { float: right; color: var(--muted); font-size: 11px; }
 .claim { width: 100%; }
+.invite { border-color: rgba(125,255,176,0.35); background: linear-gradient(160deg, rgba(30,90,60,0.28), rgba(20,26,60,0.4)); }
+.invite b { color: var(--mint); }
+.acts { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0 6px; }
+.acts button { flex: 1 1 140px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 8px 12px !important; border-radius: 12px !important; font-weight: 600; }
+.acts .go { color: #04140b !important; border: none !important; background: linear-gradient(100deg, #7dffb0, #7fe3ff) !important; }
+h3 .t { display: inline-flex; align-items: center; gap: 6px; color: var(--text); }
 .close { position: absolute; top: 10px; right: 10px; border: none !important; background: none !important; box-shadow: none !important; }
 .err { color: #ff8a8a; margin: 0; font-size: 12px; }
 </style>

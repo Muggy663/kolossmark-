@@ -15,7 +15,7 @@ import { celebrate } from './celebrate'
 import type { BerufungKey } from './shared/berufung'
 import { kolossTier } from './shared/economy'
 import { toast } from './toast'
-import { FileText, Download, LayoutGrid, GraduationCap, Award, Orbit, Building2, Siren, MessageSquareHeart, Trophy, Volume2, VolumeX, Music, ShieldCheck, MailCheck, CircleHelp, LogOut, Bell, BellOff, Menu, Sparkles, Castle, Waves, House, Sun, ClipboardList, Coffee } from 'lucide-vue-next'
+import { FileText, Download, LayoutGrid, GraduationCap, Award, Orbit, Building2, Siren, MessageSquareHeart, Trophy, Volume2, VolumeX, Music, ShieldCheck, MailCheck, CircleHelp, LogOut, Bell, BellOff, Menu, Sparkles, Castle, Waves, House, Sun, ClipboardList, Coffee, UserPlus } from 'lucide-vue-next'
 import { notifyOn, enableNotifications, disableNotifications, registerSW, scheduleUpcoming, localNotify, type Upcoming } from './notify'
 import { BUILDINGS } from './shared/economy'
 import { GENES } from './shared/genome'
@@ -548,6 +548,7 @@ onBeforeUnmount(() => { stopAuth(); stopListeners(); unsubWeekly(); unsubHerd();
         <button v-if="diveShown" class="tb divemenu" @click="diveOpen = true"><Waves :size="16" /><span class="mlbl">Tauchgänge</span></button>
           <button v-if="towerShown" class="tb towermenu" @click="towerOpen = true"><Castle :size="16" /><span class="mlbl">Leerenturm</span></button>
         <button class="tb titlesbtn" @click="titlesOpen = true"><Award :size="16" /><span class="mlbl">Ehrentitel</span></button>
+        <button class="tb invitebtn" @click="mentorOpen = true"><UserPlus :size="16" /><span class="mlbl">Freunde einladen</span></button>
         <button class="tb mentorbtn" @click="mentorOpen = true"><GraduationCap :size="16" /><span class="mlbl">Mentoren</span></button>
         <button class="tb" :title="expertFlag ? 'Einsteigeransicht' : 'Alles anzeigen'" @click="setExpert(!expertFlag)"><LayoutGrid :size="16" /><span class="mlbl">{{ expertFlag ? 'Einsteigeransicht' : 'Alles anzeigen' }}</span></button>
         <hr />
@@ -655,6 +656,7 @@ onBeforeUnmount(() => { stopAuth(); stopListeners(); unsubWeekly(); unsubHerd();
 /* Obere Leiste: Hauptaktionen in der Leiste, alles Weitere im Menü (auf allen Größen) */
 @media (max-width: 1599px) { .lbl.wide { display: none; } }
 .tbmore .tb.coffeebtn { color: #ffe3b0; }
+.tbmore .tb.invitebtn { color: var(--mint); }
 .tb.gate { color: #9fe8ff; border-color: rgba(127,227,255,0.45); white-space: nowrap; }
 .tb.game { color: #bdf4ff; border-color: rgba(127,227,255,0.5); position: relative; }
 .tb.divebtn { color: #9fe6ff; border-color: rgba(90,200,255,0.5); }

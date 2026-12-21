@@ -12,6 +12,8 @@ import { initLegalHash } from './legal'
 initLegalHash()
 import { initPwa } from './pwa'
 initPwa()
+import { captureInvite } from './invite'
+captureInvite()
 // iPhone ignoriert user-scalable=no: Pinch-Gesten der Seite selbst abfangen. Karten und Stadt bekommen
 // ihre Touch-Ereignisse vorher und zoomen weiter mit eigener Logik.
 const stopZoom = (e: Event) => e.preventDefault()

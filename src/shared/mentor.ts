@@ -9,7 +9,7 @@ export const MENTOR_STEPS = [
   { herz: 8, chronit: 50, res: 80000 },
 ]
 /** Startgeschenk für den Schützling beim Wählen eines Mentors. */
-export const MENTEE_GIFT = { chronit: 5, erz: 3000, kristall: 2000, plasma: 800 }
+export const MENTEE_GIFT = { chronit: 20, erz: 3000, kristall: 2000, plasma: 800 }
 export interface MenteeInfo { name: string; paid: number }   // paid = Anzahl ausgezahlter Meilensteine
 /** Welche Meilensteine sind bei Herz `herz` neu fällig (Indizes)? */
 export function mentorDue(herz: number, paid: number): number[] {

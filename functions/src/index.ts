@@ -148,6 +148,8 @@ export const joinWorld = onCall(async (req) => {
   const uid = requireAuth(req)
   const name = String(req.data?.name ?? '').trim()
   const colossusName = String(req.data?.colossusName ?? '').trim()
+  // Herkunft (?von=…), nur für die eigene Auswertung
+  const source = /^[a-z0-9-]{1,20}$/.test(String(req.data?.source ?? '')) ? String(req.data.source) : null
   if (!NAME_RE.test(name)) throw new HttpsError('invalid-argument', 'Name: 3–20 Zeichen, Buchstaben, Ziffern, Leerzeichen, _ oder -.')
   if (!NAME_RE.test(colossusName)) throw new HttpsError('invalid-argument', 'Kolossname: 3–20 Zeichen, Buchstaben, Ziffern, Leerzeichen, _ oder -.')
 
@@ -164,7 +166,7 @@ export const joinWorld = onCall(async (req) => {
     tx.set(worldRef, { playerCount: index + 1, seed: WORLD_SEED }, { merge: true })
     tx.set(nameRef, { uid })
     tx.set(colossusRef(uid), { ...colossus, protectedUntil, herz: 1 })
-    tx.set(playerRef(uid), { name, colossusId: uid, protectedUntil, joinedAt: now, ...newPlayerState(now) })
+    tx.set(playerRef(uid), { name, colossusId: uid, protectedUntil, joinedAt: now, ...(source ? { source } : {}), ...newPlayerState(now) })
     if (!/^testpilot[a-z0-9]{1,5}$/i.test(name)) tickerAdd(tx, `🐣 Ein neuer Koloss ist geschlüpft: ${colossusName} von ${name}`, now)
   })
   return { ok: true }

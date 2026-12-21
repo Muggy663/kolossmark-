@@ -5,20 +5,25 @@ import { signOut } from 'firebase/auth'
 import { api, auth, errMsg } from '../firebase'
 import { toast } from '../toast'
 import LegalLinks from './LegalLinks.vue'
+import { invitedBy, inviteSource, clearInvite } from '../invite'
 
 const name = ref('')
 const colossusName = ref('')
 // Einladungslink: ?mentor=Name trägt den Mentor schon ein
-const mentor = ref(new URLSearchParams(location.search).get('mentor')?.slice(0, 20) ?? '')
+const mentor = ref(new URLSearchParams(location.search).get('mentor')?.slice(0, 20) || invitedBy())
 const error = ref('')
 const busy = ref(false)
 
 async function join() {
   error.value = ''; busy.value = true
   try {
-    await api.joinWorld({ name: name.value.trim(), colossusName: colossusName.value.trim() })
+    const source = inviteSource()
+    await api.joinWorld({ name: name.value.trim(), colossusName: colossusName.value.trim(), ...(source ? { source } : {}) })
     // Mentor ist freiwillig – ein Fehler hier soll den Start nicht verhindern
-    if (mentor.value.trim()) await api.setMentor({ name: mentor.value.trim() }).catch((e) => toast('🎓 Mentor nicht eingetragen', `${errMsg(e)} Du kannst ihn später im Menü unter „Mentoren“ wählen.`, 'info', 7000))
+    if (mentor.value.trim()) await api.setMentor({ name: mentor.value.trim() })
+      .then(() => toast('🎓 Willkommen in Seraph-7', `${mentor.value.trim()} begleitet dich als Mentor. Dein Startgeschenk liegt schon bereit.`, 'epic', 7000))
+      .catch((e) => toast('🎓 Mentor nicht eingetragen', `${errMsg(e)} Du kannst ihn später im Menü unter „Mentoren“ wählen.`, 'info', 7000))
+    clearInvite()
   }
   catch (e) { error.value = errMsg(e) }
   finally { busy.value = false }

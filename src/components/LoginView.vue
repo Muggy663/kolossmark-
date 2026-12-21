@@ -16,6 +16,10 @@ import { auth, errMsg } from '../firebase'
 import { APP_VERSION } from '../version'
 import { openLegal } from '../legal'
 import DonateLink from './DonateLink.vue'
+import { invitedBy } from '../invite'
+import { MENTEE_GIFT } from '../shared/mentor'
+/** Über einen Einladungslink gekommen: Name des Einladenden. */
+const inviter = invitedBy()
 import LegalLinks from './LegalLinks.vue'
 
 const mode = ref<'login' | 'register'>('login')
@@ -135,6 +139,7 @@ const TICKER = ['⚔ Kämpfe in 3D', '🐋 20 Wal-Stufen', '🎖 Kommandanten', 
 
       <main class="layout">
         <section class="pitch">
+          <p v-if="inviter" class="invited"><b>{{ inviter }}</b> hat dich eingeladen. Du startest mit +{{ MENTEE_GIFT.chronit }} Chronit und einem Rohstoffpaket, und {{ inviter }} begleitet dich als Mentor.</p>
           <p class="eyebrow"><span>Kostenlos</span><span>Browser und App</span><span>Ohne Pay-to-Win</span></p>
           <h1>Deine Stadt auf dem Rücken eines <em>Sternenwals</em>.</h1>
           <p class="sub">Baue eine leuchtende Stadt, züchte Schwärme und zieh mit deinem Koloss durch das Sternsystem Seraph-7. In kurzen Runden, wann immer du Zeit hast.</p>
@@ -219,7 +224,7 @@ const TICKER = ['⚔ Kämpfe in 3D', '🐋 20 Wal-Stufen', '🎖 Kommandanten', 
 
     <div class="marquee" aria-hidden="true"><div class="track"><span v-for="(t, i) in [...TICKER, ...TICKER]" :key="i">{{ t }}</span></div></div>
     <p class="promise">Kostenlos spielbar · ohne Pay-to-Win · ein Spiel für Zwischendurch</p>
-    <footer class="foot"><p class="coffee">Kolossmark ist kostenlos und werbefrei. Wenn es dir gefällt:<br /><DonateLink /></p>Community-Projekt in Entwicklung · Spielstände können in der Alpha zurückgesetzt werden<br /><LegalLinks /></footer>
+    <footer class="foot"><p class="coffee">Kolossmark ist kostenlos und werbefrei. Wenn es dir gefällt:<br /><DonateLink /></p>Community-Projekt in Entwicklung · Spielstände können in der Alpha zurückgesetzt werden · <a class="newslink" href="/neu/">Was ist neu</a><br /><LegalLinks /></footer>
   </div>
 </template>
 
@@ -265,6 +270,9 @@ const TICKER = ['⚔ Kämpfe in 3D', '🐋 20 Wal-Stufen', '🎖 Kommandanten', 
 
 .layout { position: relative; z-index: 4; flex: 1; display: grid; grid-template-columns: minmax(0, 580px) 380px; justify-content: space-between; align-items: center; gap: 40px;
   padding: 32px 32px 56px; max-width: 1240px; width: 100%; margin: 0 auto; box-sizing: border-box; }
+.invited { margin: 0 0 14px; padding: 9px 14px; border-radius: 14px; font-size: 14px; line-height: 1.45; color: #dfffee; max-width: 520px;
+  background: linear-gradient(120deg, rgba(40,120,80,0.4), rgba(20,40,60,0.5)); border: 1px solid rgba(125,255,176,0.5); box-shadow: 0 0 22px rgba(125,255,176,0.18); backdrop-filter: blur(10px); }
+.invited b { color: var(--mint); }
 .eyebrow { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 16px; }
 .eyebrow span { font-size: 11.5px; font-weight: 600; letter-spacing: 0.4px; padding: 4px 10px; border-radius: 999px; color: #d8f6ff; background: rgba(127,227,255,0.1); border: 1px solid rgba(127,227,255,0.3); }
 .pitch h1 { font-family: var(--display); font-size: clamp(32px, 4.4vw, 58px); line-height: 1.04; margin: 0 0 16px; letter-spacing: -0.8px; text-shadow: 0 6px 30px rgba(0,0,0,0.6); }
@@ -359,6 +367,7 @@ const TICKER = ['⚔ Kämpfe in 3D', '🐋 20 Wal-Stufen', '🎖 Kommandanten', 
 .track { display: flex; width: max-content; gap: 34px; animation: scrollx 40s linear infinite; }
 .track span { white-space: nowrap; font-size: 12.5px; letter-spacing: 0.6px; color: #c8d6ff; }
 .promise { position: relative; z-index: 2; margin: 0; padding: 8px 16px 0; text-align: center; font-size: 12px; letter-spacing: 0.4px; color: #bdf4ff; opacity: 0.85; }
+.foot .newslink { color: rgba(190,220,255,0.8); }
 .foot .coffee { margin: 0 0 14px; font-size: 12.5px; color: rgba(220,226,255,0.72); line-height: 2; }
 .foot { position: relative; z-index: 2; text-align: center; font-size: 11.5px; color: rgba(200,210,255,0.5); padding: 6px 16px 18px; }
 

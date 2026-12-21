@@ -53,6 +53,15 @@ export interface ChangelogEntry { version: string; date: string; items: string[]
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.83.0', date: '2026-12-20',
+    items: [
+      '🤝 Freunde einladen (Menü): Teile deinen Link per WhatsApp und Co. Wer darüber startet, bekommt +20 Chronit und ein Rohstoffpaket, du wirst sein Mentor und bekommst Chronit, wenn er Kolossherz 5 und 8 erreicht',
+      '🔗 Einladungen gehen nicht mehr verloren, auch wenn man sich erst registriert oder über Google anmeldet. Die Startseite zeigt, wer dich eingeladen hat',
+      '📰 Neue Seite „Was ist neu“ unter kolossmark.de/neu, auch ohne Anmeldung lesbar',
+      '🖼 Geteilte Links zeigen jetzt ein Vorschaubild mit Titel',
+    ],
+  },
+  {
     version: '0.82.0', date: '2026-12-20',
     items: [
       '🏠 Neue Adresse: Kolossmark wohnt jetzt unter kolossmark.de. Dein Spielstand ist derselbe, du meldest dich dort nur einmal neu an. Die alte Adresse leitet automatisch weiter. Wer das Spiel als App installiert hat, installiert es auf kolossmark.de neu',
