@@ -38,7 +38,7 @@ const shown = computed(() => toasts.slice(small ? -2 : -3))
 .t-leave-active { transition: all 0.35s; }
 .t-leave-to { opacity: 0; transform: translateY(-10px); }
 @media (max-width: 760px), (max-height: 520px) {
-  .toasts { bottom: auto; top: 58px; gap: 6px; }
+  .toasts { bottom: auto; top: calc(58px + var(--bar2, 0px)); gap: 6px; }
   .toast { padding: 7px 11px; font-size: 12px; border-radius: 14px; }
   .toast strong { font-size: 13px; } .epic strong { font-size: 14px; letter-spacing: 0.5px; }
   .toast span { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }

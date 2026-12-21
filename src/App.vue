@@ -15,7 +15,7 @@ import { celebrate } from './celebrate'
 import type { BerufungKey } from './shared/berufung'
 import { kolossTier } from './shared/economy'
 import { toast } from './toast'
-import { FileText, Download, LayoutGrid, GraduationCap, Award, Orbit, Building2, Siren, MessageSquareHeart, Trophy, Volume2, VolumeX, Music, ShieldCheck, MailCheck, CircleHelp, LogOut, Bell, BellOff, Menu, Sparkles, Castle, Waves, House, Sun, ClipboardList } from 'lucide-vue-next'
+import { FileText, Download, LayoutGrid, GraduationCap, Award, Orbit, Building2, Siren, MessageSquareHeart, Trophy, Volume2, VolumeX, Music, ShieldCheck, MailCheck, CircleHelp, LogOut, Bell, BellOff, Menu, Sparkles, Castle, Waves, House, Sun, ClipboardList, Coffee } from 'lucide-vue-next'
 import { notifyOn, enableNotifications, disableNotifications, registerSW, scheduleUpcoming, localNotify, type Upcoming } from './notify'
 import { BUILDINGS } from './shared/economy'
 import { GENES } from './shared/genome'
@@ -72,6 +72,7 @@ const TowerModal = defineAsyncComponent(() => import('./components/TowerModal.vu
 const DiveModal = defineAsyncComponent(() => import('./components/DiveModal.vue'))
 import { initUpdater } from './updater'
 import { herzGateOn, DIVE_PUBLIC } from './shared/herzgate'
+import { DONATE_URL } from './legal'
 import type { DiveState } from './shared/dungeon'
 import CityView from './components/CityView.vue'
 import GalaxyView from './components/GalaxyView.vue'
@@ -192,6 +193,8 @@ async function doInstall() {
   if (await installApp()) toast('📲 Installiert', 'Kolossmark liegt jetzt auf deinem Startbildschirm.', 'success', 4000)
 }
 const tutDone = computed(() => (player.value?.quests ?? []).includes('e10'))
+/** Freiwillige Spende in neuem Tab öffnen. */
+const openDonate = () => window.open(DONATE_URL, '_blank', 'noopener,noreferrer')
 const mentorOpen = ref(false)
 const moreOpen = ref(false)
 // Offenes Menü: Meldungen treten zurück, damit sie die oberen Einträge nicht verdecken
@@ -262,6 +265,8 @@ async function claim() {
     const cu = r.data.catchUp
     if (cu) toast('🌬 Rückenwind für deinen Koloss', `${cu.days} Tage +50 % Produktion und +${cu.chronit} Chronit${cu.ships ? ` · dazu eine kleine Flotte: ${cu.ships.jaeger} Schwarmjäger, ${cu.ships.frachter} Frachtlarven, ${cu.ships.lanze} Lanzenkreuzer` : ''}. Damit kommst du schnell über Kolossherz 4.`, 'epic', 11000)
     if (b) toast(`🔥 Tagesserie: ${b.streak} ${b.streak === 1 ? 'Tag' : 'Tage'}`, `Willkommen zurück! +${b.chronit} Chronit${b.herd ? ` (davon ${b.herd} vom Resonanzchor)` : ''} · +${b.erz.toLocaleString('de-DE')} Erz`, 'epic', 6000)
+    // Neue Adresse: Wer noch über eine alte Adresse spielt, bekommt einmal pro Sitzung einen Hinweis
+    if (/(\.web\.app|\.firebaseapp\.com|\.vercel\.app)$/.test(location.hostname)) toast('🏠 Neue Adresse: kolossmark.de', 'Kolossmark wohnt jetzt unter kolossmark.de. Dein Spielstand ist dort derselbe, du meldest dich nur einmal neu an. Wer das Spiel als App installiert hat, installiert es dort neu.', 'epic', 15000)
     api.adminStatus().then((r) => { isAdmin.value = r.data.admin; needsVerify.value = !!r.data.needsVerify }).catch(() => {})
     sessionLost.value = false
   } catch (e) { syncError.value = errMsg(e) }
@@ -555,6 +560,7 @@ onBeforeUnmount(() => { stopAuth(); stopListeners(); unsubWeekly(); unsubHerd();
         <button v-else-if="needsVerify" class="tb adminbtn" title="Für Admin-Zugang E-Mail bestätigen" @click="verifyEmail"><MailCheck :size="16" /><span class="mlbl">E-Mail bestätigen</span></button>
         <button class="tb" @click="showBase = true; startTutorial()"><CircleHelp :size="16" /><span class="mlbl">Einführung &amp; Hilfe</span></button>
         <button class="tb" @click="accountOpen = true"><FileText :size="16" /><span class="mlbl">Konto &amp; Datenschutz</span></button>
+        <button class="tb coffeebtn" title="Freiwillige Spende über PayPal. Bringt im Spiel keinen Vorteil." @click="openDonate"><Coffee :size="16" /><span class="mlbl">Spendier mir einen Kaffee</span></button>
           <button class="tb logout" @click="signOut(auth)"><LogOut :size="16" /><span class="mlbl">Abmelden</span></button>
       </div>
     </template>
@@ -648,6 +654,7 @@ onBeforeUnmount(() => { stopAuth(); stopListeners(); unsubWeekly(); unsubHerd();
 .grow { flex: 1; }
 /* Obere Leiste: Hauptaktionen in der Leiste, alles Weitere im Menü (auf allen Größen) */
 @media (max-width: 1599px) { .lbl.wide { display: none; } }
+.tbmore .tb.coffeebtn { color: #ffe3b0; }
 .tb.gate { color: #9fe8ff; border-color: rgba(127,227,255,0.45); white-space: nowrap; }
 .tb.game { color: #bdf4ff; border-color: rgba(127,227,255,0.5); position: relative; }
 .tb.divebtn { color: #9fe6ff; border-color: rgba(90,200,255,0.5); }
@@ -682,7 +689,8 @@ onBeforeUnmount(() => { stopAuth(); stopListeners(); unsubWeekly(); unsubHerd();
   .tbmore { right: -2px; width: min(270px, calc(100vw - 16px)); }
 }
 /* Handy: Leerenturm wandert ins Menü, damit „Missionen“ in die Leiste passt */
-@media (max-width: 760px) { .tb.towerbtn, .tb.divebtn { display: none !important; } }
+/* Handy hochkant hat eine eigene Knopfzeile: dort passen Leerenturm und Tauchgänge mit hinein (im Menü bleiben sie auch) */
+@media (max-width: 760px) and (max-height: 520px) { .tb.towerbtn, .tb.divebtn { display: none !important; } }
 @media (min-width: 761px) { .tbmore .towermenu, .tbmore .divemenu { display: none !important; } }
 @media (max-height: 520px) { .tbmore { max-height: calc(100dvh - 56px); } }
 /* Ansichtswechsel unten: Stadt · System · Galaxie */

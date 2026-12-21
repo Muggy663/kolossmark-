@@ -236,7 +236,7 @@ function toggle3D() {
 .cityview :deep(.c3d) { position: absolute; inset: 0; }
 .flat { position: absolute; top: 112px; left: 0; right: 0; bottom: 70px; display: grid; place-items: center; padding: 0 14px; }
 @media (min-width: 761px) and (min-height: 521px) { .flat { left: 340px; } }
-@media (max-width: 760px) { .flat { top: 100px; bottom: calc(var(--base-space, 0px) + 56px); padding: 0 8px; } }
+@media (max-width: 760px) { .flat { top: calc(100px + var(--bar2, 0px)); bottom: calc(var(--base-space, 0px) + 56px); padding: 0 8px; } }
 @media (max-height: 520px) { .flat { top: 50px; bottom: 50px; left: 48vw; } }
 .flat :deep(.cview) { width: min(980px, 100%); }
 .tags { position: absolute; inset: 0; pointer-events: none; }

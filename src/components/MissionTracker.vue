@@ -365,9 +365,9 @@ button { background: linear-gradient(180deg, rgba(40,52,110,0.85), rgba(22,30,70
 .pill { display: flex; align-items: center; gap: 7px; white-space: nowrap; overflow: hidden; }
 .pill .pt { font-weight: 600; overflow: hidden; text-overflow: ellipsis; flex: 1; }
 @media (max-width: 760px) {
-  .mt { top: 100px; bottom: auto; left: 6px; right: 54px; width: auto; padding: 7px 10px; }
+  .mt { top: calc(100px + var(--bar2, 0px)); bottom: auto; left: 6px; right: 54px; width: auto; padding: 7px 10px; }
   .mt.open { max-height: 45vh; }
-  .mt.popup { top: 76px; right: 6px; max-height: calc(100dvh - 90px); z-index: 12; }
+  .mt.popup { top: calc(76px + var(--bar2, 0px)); right: 6px; max-height: calc(100dvh - 90px - var(--bar2, 0px)); z-index: 12; }
   .cur .rw, .story .lore { display: none; }
 }
 @media (max-height: 520px) {

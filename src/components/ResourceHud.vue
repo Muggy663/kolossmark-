@@ -22,6 +22,6 @@ defineProps<{ live: PlayerState }>()
 .rp.full { border-color: rgba(255,107,129,0.55); } .rp.full b { color: #ff6b81; }
 /* Desktop: Basisfenster links lässt Platz */
 @media (min-width: 761px) and (min-height: 521px) { .hudres { left: calc(50% + 170px); } }
-@media (max-width: 760px) { .hudres { top: 58px; gap: 4px; } .rp { min-width: 0; padding: 4px 8px; } .rp b { font-size: 12px; } }
+@media (max-width: 760px) { .hudres { top: calc(58px + var(--bar2, 0px)); gap: 4px; } .rp { min-width: 0; padding: 4px 8px; } .rp b { font-size: 12px; } }
 @media (max-height: 520px) { .hudres { top: 48px; left: auto; right: 12px; transform: none; } }
 </style>

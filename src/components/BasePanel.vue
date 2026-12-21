@@ -806,7 +806,7 @@ h2 { font-family: var(--display); font-weight: 700; background: linear-gradient(
   .base { top: auto; left: 6px; right: 6px; width: auto; height: 46vh; bottom: 6px; transition: height .3s; padding: 10px; }
   .base.compact { height: auto; max-height: 40vh; }
   /* Groß gezogen: deckt alles bis zur oberen Leiste ab (Rohstoffleiste, Missionen, Ticker, Ansichtswahl) */
-  .base.tall { height: calc(100vh - 64px); height: calc(100dvh - 64px); z-index: 7; box-shadow: 0 -20px 60px rgba(0,0,0,0.6); background: linear-gradient(160deg, rgba(16,21,50,0.97), rgba(7,10,26,0.98)); }
+  .base.tall { height: calc(100vh - 64px - var(--bar2, 0px)); height: calc(100dvh - 64px - var(--bar2, 0px)); z-index: 7; box-shadow: 0 -20px 60px rgba(0,0,0,0.6); background: linear-gradient(160deg, rgba(16,21,50,0.97), rgba(7,10,26,0.98)); }
   /* Kompakte Karten: Beschreibungen zweizeilig, weniger Innenabstand */
   .blist li { padding: 9px 10px; }
 .blist .desc { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-size: 12px; margin: 2px 0 4px; }

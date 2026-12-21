@@ -124,3 +124,7 @@ form.card > p.tag { margin: 0 0 6px; text-align: center; opacity: 0.8; font-size
 .modal, .acc, .legal, .overlay > div, .mg-back > div { box-sizing: border-box; max-width: 100%; }
 @media (max-width: 760px) { .modal { overflow-x: hidden; } }
 aside.base { overflow-x: hidden; }
+
+/* Handy hochkant: Die oberste Leiste hat zwei Zeilen. So viel tiefer sitzt alles, was darunter hängt. */
+:root { --bar2: 0px; }
+@media (max-width: 760px) and (min-height: 521px) { :root { --bar2: 40px; } }

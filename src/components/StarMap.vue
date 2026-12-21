@@ -1374,6 +1374,7 @@ const fmtTime = (t: number) => new Date(t).toLocaleString('de-DE', { weekday: 's
       <span v-if="eventInfo" :class="['eventchip', { active: eventInfo.active }]" :title="eventInfo.title">
         <span>{{ eventInfo.icon }}</span><span v-if="eventInfo.name" class="evname">{{ eventInfo.name }} ·</span><span class="evtime">{{ eventInfo.short }}</span>
       </span>
+      <i class="brk" aria-hidden="true" />
       <slot name="toolbar" />
     </header>
     <slot />
@@ -1483,6 +1484,7 @@ canvas { width: 100%; height: 100%; display: block; touch-action: none; cursor: 
 .weeklychip.ready { color: #bfefff; border-color: rgba(127,227,255,0.6) !important; box-shadow: 0 0 10px rgba(127,227,255,0.35); }
 @media (max-width: 1099px) { .weeklychip .wkname { display: none; } }
 .parkbtn { display: inline-flex; align-items: center; padding: 5px 8px !important; }
+.brk { display: none; }
 .parkbtn.on { border-color: var(--mint) !important; color: var(--mint); box-shadow: 0 0 12px rgba(125,255,176,0.55); }
 .panel { top: 64px; right: 10px; width: 280px; max-height: calc(100% - 140px); overflow-y: auto; z-index: 3; padding: 12px 14px; }
 .planet .ptitle { color: var(--gold); font-weight: 600; font-family: var(--display); }
@@ -1544,6 +1546,29 @@ select { background: rgba(22,30,70,0.7); color: var(--text); border: 1px solid r
   :deep(.top button) { padding: 6px 6px; }
   .eventchip, .stormchip { min-width: 0; flex: 0 1 auto; padding: 4px 6px; overflow: hidden; }
   .eventchip .evtime, .stormchip span { overflow: hidden; text-overflow: ellipsis; max-width: 56px; }
+}
+/* Handy hochkant: zwei Zeilen. Oben Status (Sturm, Wochenwal, Ereignis) gut lesbar, unten die Knöpfe. */
+@media (max-width: 760px) and (min-height: 521px) {
+  .top { flex-wrap: wrap; row-gap: 5px; gap: 5px; padding: 6px 7px; }
+  .brk { display: block; flex-basis: 100%; height: 0; }
+  .eventchip, .stormchip, .weeklychip { padding: 4px 9px !important; overflow: visible; }
+  /* Zeile 1: Logo und Status. Zeile 2: alle Knöpfe (auch der Anker). Das Ereignis füllt den Rest von Zeile 1 und kürzt seinen Namen statt umzubrechen. */
+  .top > :deep(*) { order: 2; }
+  .brand, .stormchip, .weeklychip, .eventchip { order: 0; }
+  .brk { order: 1; }
+  .eventchip { flex: 1 1 0; min-width: 0; justify-content: center; overflow: hidden; }
+  .eventchip .evname { display: inline; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; flex: 0 1 auto; }
+  .eventchip .evtime { flex: 0 0 auto; }
+  .eventchip:not(.active) .evtime, .eventchip .evtime { display: inline; max-width: none; overflow: visible; }
+  .stormchip span { display: inline; max-width: none; overflow: visible; }
+  .weeklychip .wkname { display: none; }
+  .panel { top: calc(104px + var(--bar2)); max-height: calc(54vh - 110px - var(--bar2)); }
+  .panel.big { top: calc(60px + var(--bar2)); }
+  .preview { top: calc(104px + var(--bar2)); }
+  .gps { top: calc(56px + var(--bar2)); }
+  .mapmode { top: calc(102px + var(--bar2)); }
+  .huntbtn { top: calc(140px + var(--bar2)); }
+  .huntmenu { top: calc(140px + var(--bar2)); }
 }
 /* ───────── Handy quer: Panels links/rechts statt übereinander ───────── */
 @media (max-height: 520px) {

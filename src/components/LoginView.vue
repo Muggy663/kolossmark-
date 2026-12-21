@@ -15,6 +15,7 @@ import { HEROES } from '../shared/heroes'
 import { auth, errMsg } from '../firebase'
 import { APP_VERSION } from '../version'
 import { openLegal } from '../legal'
+import DonateLink from './DonateLink.vue'
 import LegalLinks from './LegalLinks.vue'
 
 const mode = ref<'login' | 'register'>('login')
@@ -122,7 +123,7 @@ const TICKER = ['⚔ Kämpfe in 3D', '🐋 20 Wal-Stufen', '🎖 Kommandanten', 
     <section class="hero">
       <div class="bg" aria-hidden="true"><img src="/shots/stadt.jpg" alt="" width="1280" height="720" fetchpriority="high" decoding="async" /></div>
       <div class="veil" aria-hidden="true" />
-      <TransitionGroup tag="div" name="ev" class="feed" aria-hidden="true">
+      <TransitionGroup tag="div" name="ev" class="feed ftop" aria-hidden="true">
         <div v-for="(e, i) in feed" :key="e.id" :class="['ev', e.c]" :style="{ '--k': i }">{{ e.t }}</div>
       </TransitionGroup>
 
@@ -147,6 +148,10 @@ const TICKER = ['⚔ Kämpfe in 3D', '🐋 20 Wal-Stufen', '🎖 Kommandanten', 
           <p class="live"><span class="dot" /> {{ liveText }}</p>
         </section>
 
+        <div class="side">
+        <TransitionGroup tag="div" name="ev" class="feed fside" aria-hidden="true">
+          <div v-for="(e, i) in feed" :key="e.id" :class="['ev', e.c]" :style="{ '--k': i }">{{ e.t }}</div>
+        </TransitionGroup>
         <form class="card" @submit.prevent="submit">
           <div class="seg" role="tablist">
             <button type="button" role="tab" :aria-selected="mode === 'login'" :class="{ on: mode === 'login' }" @click="mode = 'login'">Anmelden</button>
@@ -173,6 +178,7 @@ const TICKER = ['⚔ Kämpfe in 3D', '🐋 20 Wal-Stufen', '🎖 Kommandanten', 
             <a v-if="mode === 'login'" href="#" @click.prevent="reset">Passwort vergessen?</a>
           </p>
         </form>
+        </div>
       </main>
       <a class="more" href="#ablauf" aria-label="Mehr entdecken"><span>Mehr entdecken</span><ChevronDown :size="18" /></a>
     </section>
@@ -213,7 +219,7 @@ const TICKER = ['⚔ Kämpfe in 3D', '🐋 20 Wal-Stufen', '🎖 Kommandanten', 
 
     <div class="marquee" aria-hidden="true"><div class="track"><span v-for="(t, i) in [...TICKER, ...TICKER]" :key="i">{{ t }}</span></div></div>
     <p class="promise">Kostenlos spielbar · ohne Pay-to-Win · ein Spiel für Zwischendurch</p>
-    <footer class="foot">Community-Projekt in Entwicklung · Spielstände können in der Alpha zurückgesetzt werden<br /><LegalLinks /></footer>
+    <footer class="foot"><p class="coffee">Kolossmark ist kostenlos und werbefrei. Wenn es dir gefällt:<br /><DonateLink /></p>Community-Projekt in Entwicklung · Spielstände können in der Alpha zurückgesetzt werden<br /><LegalLinks /></footer>
   </div>
 </template>
 
@@ -232,7 +238,13 @@ const TICKER = ['⚔ Kämpfe in 3D', '🐋 20 Wal-Stufen', '🎖 Kommandanten', 
 @keyframes kenburns { to { transform: scale(1.22) translateX(-1.5%); } }
 .veil { position: absolute; inset: 0; pointer-events: none; background: radial-gradient(ellipse at 18% 55%, rgba(4,5,12,0.85), transparent 55%), linear-gradient(180deg, rgba(4,5,12,0.55) 0%, transparent 20%); }
 
-.feed { position: absolute; z-index: 3; left: calc(50% - 30px); top: 92px; width: 290px; display: grid; gap: 8px; pointer-events: none; }
+.feed { display: grid; gap: 8px; pointer-events: none; }
+/* PC: Meldungen in der rechten Spalte direkt über dem Formular. Fester Platz für drei Meldungen, damit nichts springt oder überdeckt. */
+.side { display: grid; gap: 12px; min-width: 0; }
+.fside { position: relative; height: 128px; align-content: end; }
+.fside .ev { max-width: 100%; overflow: hidden; text-overflow: ellipsis; box-sizing: border-box; }
+.ftop { display: none; }
+@media (max-height: 720px) { .fside { height: 84px; } .fside .ev:nth-child(n+3) { display: none; } }
 .ev { justify-self: start; padding: 8px 14px; border-radius: 14px; font-size: 13px; font-weight: 600; color: #eef3ff; white-space: nowrap;
   background: linear-gradient(160deg, rgba(20,26,60,0.78), rgba(8,11,28,0.82)); border: 1px solid var(--line); border-left: 3px solid var(--acc, var(--cyan));
   backdrop-filter: blur(14px) saturate(1.4); -webkit-backdrop-filter: blur(14px) saturate(1.4); box-shadow: 0 12px 30px rgba(0,0,0,0.4);
@@ -347,6 +359,7 @@ const TICKER = ['⚔ Kämpfe in 3D', '🐋 20 Wal-Stufen', '🎖 Kommandanten', 
 .track { display: flex; width: max-content; gap: 34px; animation: scrollx 40s linear infinite; }
 .track span { white-space: nowrap; font-size: 12.5px; letter-spacing: 0.6px; color: #c8d6ff; }
 .promise { position: relative; z-index: 2; margin: 0; padding: 8px 16px 0; text-align: center; font-size: 12px; letter-spacing: 0.4px; color: #bdf4ff; opacity: 0.85; }
+.foot .coffee { margin: 0 0 14px; font-size: 12.5px; color: rgba(220,226,255,0.72); line-height: 2; }
 .foot { position: relative; z-index: 2; text-align: center; font-size: 11.5px; color: rgba(200,210,255,0.5); padding: 6px 16px 18px; }
 
 /* ── Himmel ── */
@@ -376,8 +389,6 @@ const TICKER = ['⚔ Kämpfe in 3D', '🐋 20 Wal-Stufen', '🎖 Kommandanten', 
 @keyframes shimmer2 { to { background-position: 200% center; } }
 @keyframes scrollx { to { transform: translateX(-50%); } }
 
-/* Mittlere Breiten: Meldungen würden den Text überdecken */
-@media (max-width: 1180px) { .feed { display: none; } }
 @media (max-width: 1100px) { .loopgrid { grid-template-columns: 1fr 1fr; } .loopgrid .step:last-child { grid-column: span 2; } }
 
 /* Handy hoch: Stadtbild oben, darunter Titel, Knopf, Formular */
@@ -388,7 +399,8 @@ const TICKER = ['⚔ Kämpfe in 3D', '🐋 20 Wal-Stufen', '🎖 Kommandanten', 
   @keyframes kenburnsM { to { transform: translateX(-50%) scale(1.1); } }
   .alpha { font-size: 10px; padding: 2px 7px; }
   .veil { background: linear-gradient(180deg, rgba(4,5,12,0.5) 0%, transparent 18%, transparent 30%, rgba(4,5,12,0.75) 52%, #04050c 70%); }
-  .feed { display: grid; left: 16px; right: 16px; top: 64px; width: auto; }
+  .ftop { display: grid; position: absolute; z-index: 3; left: 16px; right: 16px; top: 64px; width: auto; }
+  .fside { display: none; }
   .ev { font-size: 12px; padding: 6px 11px; }
   .ev:not(:first-child) { display: none; }
   .brand { padding: 14px 16px 0; }
@@ -416,7 +428,7 @@ const TICKER = ['⚔ Kämpfe in 3D', '🐋 20 Wal-Stufen', '🎖 Kommandanten', 
   .hero { min-height: 0; }
   .layout { grid-template-columns: minmax(0, 1fr) 340px; gap: 20px; padding: 10px 18px 20px; }
   .bg { height: 100%; }
-  .feed, .more, .eyebrow, .stats { display: none; }
+  .feed, .fside, .more, .eyebrow, .stats { display: none; }
   .pitch h1 { margin: 0 0 8px; font-size: 26px; }
   .sub { margin-bottom: 10px; font-size: 13px; }
   .ctas { margin-bottom: 10px; }

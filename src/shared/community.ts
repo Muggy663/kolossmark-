@@ -53,6 +53,15 @@ export interface ChangelogEntry { version: string; date: string; items: string[]
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.82.0', date: '2026-12-20',
+    items: [
+      '🏠 Neue Adresse: Kolossmark wohnt jetzt unter kolossmark.de. Dein Spielstand ist derselbe, du meldest dich dort nur einmal neu an. Die alte Adresse leitet automatisch weiter. Wer das Spiel als App installiert hat, installiert es auf kolossmark.de neu',
+      '📱 Auf dem Handy hat die oberste Leiste zwei Zeilen: oben Sturm, Wochenwal und Ereignis gut lesbar, unten alle Knöpfe, jetzt auch Leerenturm und Tauchgänge',
+      '☕ Wer mag, kann Kolossmark mit einem Kaffee unterstützen (Startseite und Menü). Das ist freiwillig und bringt im Spiel keinen Vorteil',
+      '📄 Datenschutzerklärung aktualisiert: Hosting jetzt bei Google Firebase statt Vercel, dazu Hinweise zum Bot-Schutz und zu Spenden',
+    ],
+  },
+  {
     version: '0.81.0', date: '2026-12-20',
     items: [
       '⚔ Angriffe abfangen: Tippe eine anfliegende Angriffsflotte auf der Karte an und schicke ihr deine Kampfschiffe entgegen. Sie stellen die Angreifer im All, bevor sie einschlagen. Überlebende fliegen geschwächt weiter, ohne Überlebende ist der Angriff vorbei. Das geht auch für Herdenmitglieder und Außenposten',

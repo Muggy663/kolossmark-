@@ -26,4 +26,6 @@ export function initLegalHash() {
 }
 
 export const OPERATOR = { name: 'Marcel Bünger', street: 'Luisenstr. 10', city: '37574 Einbeck', mail: 'muggy89@gmx.de' }
-export const LEGAL_STAND = 'Stand: Dezember 2026'
+export const LEGAL_STAND = 'Stand: 21. Dezember 2026'
+/** Freiwillige Spende (PayPal). Bringt im Spiel keinen Vorteil. */
+export const DONATE_URL = 'https://paypal.me/marcelbuenger1989'
