@@ -1,5 +1,6 @@
 # Offene Punkte und Wünsche (Stand 21.12.2026)
 ## Erledigt am 21.12.
+- v0.84 bis v0.86: Stärkeschutz (1/5 der Ranglistenpunkte, Ausnahmen Vergeltung 48 h und 7 Tage inaktiv), Bilder in Baumenü, Werft und Genlabor, eigene 3D-Schiffe; Englisch und Französisch (`src/i18n.ts`, Texte sammeln mit `node scripts/i18n-extract.mjs`); neues App-Icon; Roadmap aktualisiert; Kapitel 7 „Erbe der Uralten“ (s26 bis s31, Finale s25 Tiefe 10); Kolossgesang (`src/shared/song.ts`, `functions/src/song.ts`).
 - v0.78: Neue Schiffe, neuer Walkörper, Fasen an Gebäuden; Spähflüge ohne Flottenslot; Flottenzahl im eingeklappten Reiter.
 - v0.79: Tresorkammer (feste Menge je Rohstoff vor Plünderung sicher), plünderbare Menge im Spionagebericht, geschützte Vorräte im Kampfbericht. Alte Testkonten gelöscht.
 - v0.80: Tauchgänge für alle (Kapitel 6 sichtbar, Tiefenmarken für das Kolossherz ab Stufe 8 gelten jetzt für alle). Walzeichen als Beute (drei Plätze, fünf Seltenheiten, nur im Riss wirksam). Echo eines Herdenmitglieds taucht mit. Saison als Endspiel ab Kolossherz 8 (monatlich nachjustierbar, siehe `docs/endspiel-konzept.md` Abschnitt 5). Plasma-Nachbrenner beim Flottenstart. Rückenwind für festhängende Kolosse bis Kolossherz 4. Selten genutzte Fenster laden erst bei Bedarf.
@@ -16,6 +17,7 @@
 ## Weitere Ideen
 - Endspiel-Missionen nach Kapitel 6, Gruppen-Tauchgänge mit mehreren echten Spielern gleichzeitig (siehe `docs/konzept-tauchgaenge.md`).
 ## Nächste Schritte
+0. Kolossgesang beobachten: Wird er genutzt, ist die Verwirrung (−15 % Angriff, 6 h) zu stark? Stellschrauben in `src/shared/song.ts` (SONG_WIRR_ATTACK, SONGS.*.hours, songCost, SONG_COOLDOWN).
 1. Ende Dezember: Saison-Wertung `world/seraph7/season/s2026-12` ansehen und Januar per `SEASON_SCALE` einstellen. Die Auszahlung läuft am 1.1. um 02:15 Uhr.
 2. Leerenturm: Wächteretagen (jede 5.) sind etwa 1,7- bis 1,8-mal so stark wie die Etage davor. Beobachten, ob das zu steil ist (Stellschrauben: `1.3` in `floorValue` und `g = 1.1` in `towerMods`).
 3. Tauchgänge Stufe 3 aus dem Konzept: mehrere echte Spieler gleichzeitig, Gruppensuche (braucht eine Ergänzung der Datenschutzerklärung).
