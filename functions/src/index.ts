@@ -424,7 +424,8 @@ export const launchFleet = onCall(async (req) => {
     if (opT && mission !== 'attack' && mission !== 'defend') throw new HttpsError('invalid-argument', 'Zu einem Außenposten gehen nur Angriffe und Besatzung.')
     // Fremde Flotte ausspähen: Ziel ist die Flotte selbst („fl-<ID>“), die Drohnen fangen sie unterwegs ab
     const isFleetT = targetId.startsWith('fl-')
-    if (isFleetT && mission !== 'scout') throw new HttpsError('invalid-argument', 'Fremde Flotten kann man nur mit Späherdrohnen ausspähen.')
+    if (isFleetT && mission !== 'scout' && mission !== 'attack') throw new HttpsError('invalid-argument', 'Fremde Flotten kann man nur ausspähen oder abfangen.')
+    if (isFleetT && joinId) throw new HttpsError('invalid-argument', 'Abfangen kann man nur allein.')
     const tgtFleetSnap = isFleetT ? await tx.get(fleets.doc(targetId.slice(3))) : null
     const tgtFleet = tgtFleetSnap?.data() as FleetDoc | undefined
     const tgtHomeSnap = tgtFleet && !isNpc(tgtFleet.owner) ? await tx.get(colossusRef(tgtFleet.owner)) : null
@@ -523,8 +524,17 @@ export const launchFleet = onCall(async (req) => {
       if (probe.hidden) throw new HttpsError('failed-precondition', 'Diese Flotte ist hinter dem Sprungtor und für Drohnen nicht erreichbar.')
       const speed = fleetSpeed(ships) * sMult
       const hp = planToField(colossusPos(colossus, now), now, speed, (t) => fleetPos(tgtFleet, tHome, t).pos)
-      if (!hp || hp.arriveAt > tgtFleet.nextAt - 20_000) throw new HttpsError('failed-precondition', 'Die Flotte ist am Ziel, bevor deine Drohnen sie erreichen. Schicke mehr oder schnellere Drohnen.')
-      fleet = { ...base, target: targetId, targetKind: 'fleet', targetName: `Flotte von ${tgtFleet.ownerName}`, speed, arriveAt: hp.arriveAt, point: hp.point, nextAt: hp.arriveAt }
+      if (mission === 'attack') {
+        // Abfangen: nur Angriffe, die noch unterwegs sind, auf dich, deine Außenposten oder deine Herde
+        if (tgtFleet.status !== 'outbound' || (tgtFleet.mission ?? 'attack') !== 'attack') throw new HttpsError('failed-precondition', 'Abfangen kannst du nur Angriffe, die noch unterwegs sind.')
+        const victim = tgtFleet.targetKind === 'player' ? tgtFleet.target : tgtFleet.targetKind === 'outpost' ? parseOutpostId(tgtFleet.target)?.uid ?? null : null
+        if (!victim) throw new HttpsError('failed-precondition', 'Abfangen kannst du nur Angriffe auf Kolosse und Außenposten.')
+        let mineV = victim === uid
+        if (!mineV && doc.herdId) mineV = ((await tx.get(colossusRef(victim))).data() as { herdId?: string | null } | undefined)?.herdId === doc.herdId
+        if (!mineV) throw new HttpsError('failed-precondition', 'Abfangen kannst du nur Angriffe auf dich und deine Herde.')
+      }
+      if (!hp || hp.arriveAt > tgtFleet.nextAt - 20_000) throw new HttpsError('failed-precondition', mission === 'attack' ? 'Die Angreifer schlagen ein, bevor deine Flotte sie erreicht. Nimm schnellere Schiffe oder den Plasma-Nachbrenner.' : 'Die Flotte ist am Ziel, bevor deine Drohnen sie erreichen. Schicke mehr oder schnellere Drohnen.')
+      fleet = { ...base, target: targetId, targetKind: 'fleet', targetName: mission === 'attack' ? `Abfangen: Flotte von ${tgtFleet.ownerName}` : `Flotte von ${tgtFleet.ownerName}`, speed, arriveAt: hp.arriveAt, point: hp.point, nextAt: hp.arriveAt }
     } else if (opT) {
       // Außenposten: fester Punkt im Gürtel. Angriff gegen fremde, Besatzung für eigene und Herdenmitglieder.
       if (fromId) throw new HttpsError('invalid-argument', 'Außenposten fliegt man nur vom eigenen Koloss aus an.')
@@ -622,7 +632,7 @@ export const launchFleet = onCall(async (req) => {
     for (const k of SHIP_KEYS) state.ships[k] -= ships[k]
     tx.set(fleetRef, fleet)
     // Herdenangriff ankündigen bzw. Beitritt eintragen (für die Herde sichtbar)
-    if (doc.herdId && mission === 'attack' && !isSwarm && !isWeekly) {
+    if (doc.herdId && mission === 'attack' && !isSwarm && !isWeekly && !isFleetT) {
       if (leader) tx.set(raidRef(doc.herdId, joinId), { members: FieldValue.arrayUnion(doc.name), ships: FieldValue.increment(countUnits(ships)) }, { merge: true })
       else tx.set(raidRef(doc.herdId, fleetRef.id), {
         leaderId: fleetRef.id, owner: uid, ownerName: doc.name, target: targetId, targetName: fleet.targetName, targetKind: fleet.targetKind,
@@ -697,6 +707,46 @@ function sendHome(tx: Transaction, ref: FirebaseFirestore.DocumentReference, f: 
   } else {
     tx.delete(ref)
   }
+}
+
+/** Abfangkampf im All: eigene Flotte gegen eine anfliegende Angriffsflotte. Überlebende Angreifer fliegen geschwächt weiter. */
+async function resolveIntercept(tx: Transaction, ref: FirebaseFirestore.DocumentReference, fleetId: string, f: FleetDoc, out: Push[]) {
+  const home = (await tx.get(colossusRef(f.owner))).data() as Colossus | undefined
+  const tRef = fleets.doc(f.target.slice(3))
+  const tf = (await tx.get(tRef)).data() as FleetDoc | undefined
+  if (!tf || tf.status !== 'outbound' || tf.arriveAt < f.arriveAt) {
+    const rr = reports.doc()
+    tx.set(rr, { kind: 'blocked', participants: [f.owner], createdAt: f.arriveAt, attackerName: f.ownerName, defenderName: f.targetName, targetKind: 'fleet', text: 'Die Angreifer waren schon am Ziel, als deine Flotte ankam.' })
+    sendHome(tx, ref, f, home, { ...emptyShips(), ...f.ships }, null, null, rr.id)
+    return
+  }
+  const battle = simulate({ ...f.ships } as Army, { ...tf.ships } as Army, hashSeed(fleetId), {
+    attackerHull: f.hullMult, attackerAttack: f.attackMult, attackerShield: f.shieldMult,
+    defenderHull: tf.hullMult, defenderAttack: tf.attackMult, defenderShield: tf.shieldMult, noRebuild: true,
+  })
+  const mineLeft: Ships = emptyShips(), theirLeft: Ships = emptyShips()
+  for (const k of SHIP_KEYS) { mineLeft[k] = battle.attackerEnd[k] ?? 0; theirLeft[k] = battle.defenderEnd[k] ?? 0 }
+  const wiped = countUnits(theirLeft) === 0
+  if (wiped) {
+    tx.delete(tRef)
+    if (tf.ownerHerd && !tf.jointId) tx.delete(raidRef(tf.ownerHerd, tRef.id))
+  } else tx.update(tRef, { ships: theirLeft, intercepted: true })
+  const victim = tf.targetKind === 'outpost' ? parseOutpostId(tf.target)?.uid ?? null : tf.target
+  const npcT = isNpc(tf.owner)
+  const reportRef = reports.doc()
+  tx.set(reportRef, {
+    kind: 'battle', intercept: true,
+    participants: [...new Set([f.owner, ...(npcT ? [] : [tf.owner]), ...(victim && victim !== f.owner ? [victim] : [])])],
+    createdAt: f.arriveAt, attackerName: f.ownerName, defenderName: `${npcT ? 'Piraten' : 'Flotte von ' + tf.ownerName} (unterwegs zu ${tf.targetName})`,
+    targetKind: 'fleet', battle, loot: { erz: 0, kristall: 0, plasma: 0 }, goods: null, boss: null,
+    ...(f.hero ? { hero: f.hero } : {}),
+  })
+  tx.set(playerRef(f.owner), { stats: { battles: FieldValue.increment(1), ...(wiped ? { intercepts: FieldValue.increment(1) } : {}) } }, { merge: true })
+  sendHome(tx, ref, f, home, mineLeft, null, null, reportRef.id)
+  const verdict = wiped ? 'Angriff gestoppt' : battle.winner === 'attacker' ? 'Angreifer geschwächt' : 'Abfangen gescheitert'
+  out.push({ uid: f.owner, title: `⚔ Abfangkampf: ${verdict}`, body: `Gegen ${npcT ? 'Piraten' : tf.ownerName}`, tag: 'report' })
+  if (!npcT) out.push({ uid: tf.owner, title: '💥 Deine Flotte wurde abgefangen', body: `${f.ownerName} hat sie unterwegs gestellt${wiped ? '. Der Angriff ist vorbei.' : '. Die Überlebenden fliegen weiter.'}`, tag: 'report' })
+  if (victim && victim !== f.owner && !npcT) out.push({ uid: victim, title: '🛡 Die Herde hat dich geschützt', body: `${f.ownerName} hat einen Angriff auf dich abgefangen.`, tag: 'report' })
 }
 
 /** Spionage auswerten. */
@@ -959,7 +1009,12 @@ async function resolveExpedition(tx: Transaction, ref: FirebaseFirestore.Documen
 }
 
 /** Löst ein fälliges Flottenereignis auf (Kampf, Spionage, Expedition oder Rückkehr). Idempotent. */
-async function processFleet(fleetId: string) {
+async function processFleet(fleetId: string, nested = false) {
+  // Erst fällige Abfangflotten auswerten: Sie treffen die Angreifer immer vor deren Einschlag
+  if (!nested) {
+    const ic = await fleets.where('target', '==', 'fl-' + fleetId).get()
+    for (const d of ic.docs) { const x = d.data() as FleetDoc; if (x.status === 'outbound' && x.mission === 'attack' && x.nextAt <= Date.now()) await processFleet(d.id, true) }
+  }
   let mine: Push[] = []
   let fameEvents: { key: string; text: string }[] = []
   await db.runTransaction(async (tx) => {
@@ -983,6 +1038,7 @@ async function processFleet(fleetId: string) {
     if (f.status === 'stationed') return endGuard(tx, fSnap.ref, f, now)
     if (f.mission === 'defend') return arriveDefend(tx, fSnap.ref, f, mine)
     if (f.mission === 'scout') return resolveScout(tx, fSnap.ref, f, now, mine)
+    if (f.targetKind === 'fleet') return resolveIntercept(tx, fSnap.ref, fleetId, f, mine)
     if (f.mission === 'expedition') return resolveExpedition(tx, fSnap.ref, fleetId, f, now, mine)
     if (f.mission === 'harvest') return resolveHarvest(tx, fSnap.ref, f, now, mine)
 

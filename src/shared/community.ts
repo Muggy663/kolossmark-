@@ -53,6 +53,14 @@ export interface ChangelogEntry { version: string; date: string; items: string[]
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.81.0', date: '2026-12-20',
+    items: [
+      '⚔ Angriffe abfangen: Tippe eine anfliegende Angriffsflotte auf der Karte an und schicke ihr deine Kampfschiffe entgegen. Sie stellen die Angreifer im All, bevor sie einschlagen. Überlebende fliegen geschwächt weiter, ohne Überlebende ist der Angriff vorbei. Das geht auch für Herdenmitglieder und Außenposten',
+      '🔥 Der Plasma-Nachbrenner hilft beim Abfangen, wenn deine Schiffe sonst zu spät kämen',
+      '🏅 Neuer Ehrentitel „Wächter der Bahnen“ für 5 vollständig abgefangene Angriffe',
+    ],
+  },
+  {
     version: '0.80.0', date: '2026-12-20',
     items: [
       '🌊 Tauchgänge für alle ab Kolossherz 4 mit Berufung: Kapitel 6 „Der Riss“ ist jetzt sichtbar. Ab Kolossherz 8 braucht der Ausbau des Kolossherzens Tiefenmarken aus dem Riss',

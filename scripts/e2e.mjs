@@ -1314,8 +1314,38 @@ ok(!!fameTw?.firsts?.['tower-10'], 'Ruhmeshalle: erste(r) auf Etage 10')
 // Fremde Flotten ausspähen: nur mit Späherdrohnen, nur solange sie unterwegs sind
 {
   await adb.doc(`players/${uidA}`).update({ ships: { jaeger: 5, spaeher: 5 }, lastUpdate: Date.now() })
-  await rejects(call('launchFleet', { target: 'fl-gibtesnicht', ships: { jaeger: 1 }, mission: 'attack' }), 'Fremde Flotte nur mit Späherdrohnen', 'Späherdrohnen')
+  await rejects(call('launchFleet', { target: 'fl-gibtesnicht', ships: { jaeger: 1 }, mission: 'harvest' }), 'Fremde Flotte nur ausspähen oder abfangen', 'abfangen')
   await rejects(call('launchFleet', { target: 'fl-gibtesnicht', ships: { spaeher: 1 }, mission: 'scout' }), 'Flotte, die nicht mehr fliegt, abgelehnt', 'nicht mehr unterwegs')
+}
+// Abfangen: einen anfliegenden Angriff unterwegs stellen
+{
+  const cA = (await adb.doc(`world/seraph7/colossi/${uidA}`).get()).data()
+  const p0 = (await adb.doc(`players/${uidA}`).get()).data()
+  await adb.doc(`players/${uidA}`).update({ ships: { ...p0.ships, jaeger: 400, lanze: 80 }, dive: null, lastUpdate: Date.now() })
+  await adb.doc(`world/seraph7/colossi/${uidA}`).update({ divingUntil: 0 })
+  for (const d of (await adb.collection('fleets').where('owner', '==', uidA).get()).docs) await d.ref.delete()
+  const t0 = Date.now(), arr = t0 + 2 * 3_600_000
+  const hit = libWorld.colossusPos(cA, arr)
+  const from = { x: hit.x + 400, y: hit.y + 300 }
+  const mk = (id, target, targetKind, ships) => adb.doc(`fleets/${id}`).set({ owner: uidB, ownerName: `Kraal${rnd}`, ownerHerd: null, target, targetKind, targetName: 'Ziel', ships: { jaeger: 0, frachter: 0, lanze: 0, spaeher: 0, ...ships }, speed: 250, launchAt: t0 - 60_000, arriveAt: arr, from, point: hit, status: 'outbound', returnAt: null, loot: null, nextAt: arr, reportId: null, mission: 'attack', hullMult: 1, attackMult: 1, shieldMult: 1 })
+  await mk('e2e-ic-atk', uidA, 'player', { jaeger: 60 })
+  await mk('e2e-ic-wild', 'wild0', 'wild', { jaeger: 5 })
+  await rejects(call('launchFleet', { target: 'fl-e2e-ic-wild', mission: 'attack', ships: { jaeger: 10 } }), 'nur Angriffe auf Kolosse abfangen', 'Kolosse')
+  await rejects(call('launchFleet', { target: 'fl-e2e-ic-atk', mission: 'harvest', ships: { jaeger: 10 } }), 'Flotten nur ausspähen oder abfangen', 'abfangen')
+  const ic = await call('launchFleet', { target: 'fl-e2e-ic-atk', mission: 'attack', ships: { jaeger: 300, lanze: 80 } })
+  const icf = (await adb.doc(`fleets/${ic.data.fleetId}`).get()).data()
+  ok(icf.targetKind === 'fleet' && icf.arriveAt < arr - 20_000, `Abfangkurs gesetzt, Treffpunkt ${Math.round((arr - icf.arriveAt) / 60_000)} min vor dem Einschlag`)
+  // Beide sind fällig: Das Abfangen wird zuerst ausgewertet, die Angreifer erreichen A nicht mehr
+  await adb.doc(`fleets/${ic.data.fleetId}`).update({ arriveAt: Date.now() - 3000, nextAt: Date.now() - 3000 })
+  await adb.doc('fleets/e2e-ic-atk').update({ arriveAt: Date.now() - 1000, nextAt: Date.now() - 1000 })
+  await call('sync')
+  const rep = (await adb.collection('reports').where('participants', 'array-contains', uidA).orderBy('createdAt', 'desc').limit(5).get()).docs.map((d) => d.data()).find((r) => r.intercept)
+  const icAfter = (await adb.doc(`fleets/${ic.data.fleetId}`).get()).data()
+  const pA = (await adb.doc(`players/${uidA}`).get()).data()
+  ok(!!rep && rep.battle.winner === 'attacker' && !(await adb.doc('fleets/e2e-ic-atk').get()).exists && icAfter?.status === 'returning' && pA.stats.intercepts === 1, `Angriff abgefangen und vernichtet (${rep?.battle?.rounds?.length} Runden), eigene Flotte kehrt heim`)
+  ok(!(await adb.collection('reports').where('participants', 'array-contains', uidA).get()).docs.some((d) => { const r = d.data(); return r.kind === 'battle' && !r.intercept && r.attackerName === `Kraal${rnd}` && r.createdAt > t0 }), 'Der abgefangene Angriff schlägt nicht mehr ein')
+  for (const id of ['e2e-ic-wild', ic.data.fleetId]) await adb.doc(`fleets/${id}`).delete()
+  await adb.doc(`players/${uidA}`).update({ ships: p0.ships, 'stats.intercepts': 0, lastUpdate: Date.now() })
 }
 // Parken im freien All: Punkt anfliegen, dort warten, zurückrufen
 {

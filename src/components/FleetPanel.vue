@@ -1,13 +1,16 @@
 <script setup lang="ts">
 // Flotte auf der Sternenkarte angetippt: Informationen, bei eigenen Flotten Zurückrufen, bei fremden Späherdrohnen schicken.
-import { computed, ref } from 'vue'
-import { Swords, Radar, Orbit, ShieldPlus, Skull, Undo2, Eye } from 'lucide-vue-next'
+import { computed, reactive, ref, watch } from 'vue'
+import { Swords, Radar, Orbit, ShieldPlus, Skull, Undo2, Eye, Crosshair, Flame } from 'lucide-vue-next'
 import type { Fleet } from '../shared/types'
 import type { Colossus } from '../shared/world'
 import { colossusPos } from '../shared/world'
 import { fleetPos } from '../shared/missions'
 import { planToField } from '../shared/fields'
-import { SHIP_KEYS, UNITS, fleetSpeed } from '../shared/units'
+import { SHIP_KEYS, UNITS, fleetSpeed, emptyShips, type Ships } from '../shared/units'
+import { estimateWin } from '../shared/frontier'
+import { parseOutpostId } from '../shared/outposts'
+import { AFTERBURNER_MULT, afterburnerCost } from '../shared/afterburner'
 import { warpSpeed, type PlayerState } from '../shared/economy'
 import { fleetSpeedMult } from '../shared/genome'
 import { equipSpeed } from '../shared/equipment'
@@ -70,6 +73,41 @@ const plan = computed(() => {
 })
 const reachable = computed(() => !!plan.value && plan.value.arriveAt <= props.fleet.nextAt - 20_000)
 const hidden = computed(() => fleetPos(props.fleet, ownerHome.value, props.now).hidden === true)
+// Abfangen: eigene Kampfschiffe stellen einen Angriff auf dich oder deine Herde unterwegs
+const myHerd = computed(() => props.colossi.find((c) => c.id === props.myId)?.herdId ?? null)
+const victim = computed(() => props.fleet.targetKind === 'outpost' ? parseOutpostId(props.fleet.target)?.uid ?? null : props.fleet.targetKind === 'player' ? props.fleet.target : null)
+const canIntercept = computed(() => {
+  const f = props.fleet
+  if (mine.value || f.status !== 'outbound' || (f.mission ?? 'attack') !== 'attack' || !victim.value) return false
+  if (victim.value === props.myId) return true
+  return !!myHerd.value && props.colossi.find((c) => c.id === victim.value)?.herdId === myHerd.value
+})
+const ROWS = SHIP_KEYS.filter((k) => k !== 'spaeher' && k !== 'frachter')
+const pick = reactive<Ships>(emptyShips())
+const sel = computed<Ships>(() => { const s = emptyShips(); for (const k of ROWS) s[k] = Math.max(0, Math.min(props.live.ships[k] ?? 0, Math.floor(pick[k] || 0))); return s })
+const selTotal = computed(() => ROWS.reduce((a, k) => a + sel.value[k], 0))
+function pickAll() { for (const k of ROWS) pick[k] = props.live.ships[k] ?? 0 }
+const boost = ref(false)
+const boostCost = computed(() => afterburnerCost(sel.value))
+const boostOk = computed(() => props.live.res.plasma >= boostCost.value)
+watch(boostOk, (okNow) => { if (!okNow) boost.value = false })
+const icPlan = computed(() => {
+  if (!selTotal.value || !canIntercept.value) return null
+  const sMult = fleetSpeedMult(props.live.genes, false) * herdSpeedMult(herdProjects.value) * relicSpeed(props.live.relics) * equipSpeed(props.live.equipment) * warpSpeed(props.live.buildings.warpkern) * (boost.value ? AFTERBURNER_MULT : 1)
+  const f = props.fleet
+  return planToField(colossusPos(props.home, props.now), props.now, fleetSpeed(sel.value) * sMult, (t) => fleetPos(f, ownerHome.value, t).pos)
+})
+const icReach = computed(() => !!icPlan.value && icPlan.value.arriveAt <= props.fleet.nextAt - 20_000)
+const icChance = computed(() => (!selTotal.value || props.fleet.sonar ? null : estimateWin(sel.value, props.live.genes, { ...props.fleet.ships })))
+async function intercept() {
+  busy.value = true; error.value = ''
+  try {
+    sfx('launch')
+    await api.launchFleet({ target: 'fl-' + props.fleet.id, ships: { ...sel.value }, mission: 'attack', ...(boost.value ? { boost: true } : {}) })
+    toast('⚔ Abfangkurs gesetzt', `Deine Flotte stellt ${npc.value ? 'die Piraten' : props.fleet.ownerName}${icPlan.value ? ` um ${fmtClock(icPlan.value.arriveAt)}` : ''}`, 'success', 4000)
+    emit('done')
+  } catch (e) { error.value = failMsg(e) } finally { busy.value = false }
+}
 async function spy() {
   busy.value = true; error.value = ''
   try {
@@ -103,6 +141,21 @@ async function spy() {
       <button :class="['ghost', { danger: confirm }]" :disabled="busy" @click="recall"><Undo2 :size="15" /> {{ confirm ? 'Wirklich zurückrufen?' : 'Zurückrufen' }}</button>
     </div>
 
+    <section v-if="canIntercept" class="spy ic">
+      <h4><Crosshair :size="14" /> Abfangen</h4>
+      <p class="muted">Deine Flotte stellt die Angreifer im All, bevor sie einschlagen. Überlebende fliegen geschwächt weiter, ohne sie ist der Angriff vorbei.</p>
+      <template v-if="hidden"><p class="muted">Diese Flotte ist hinter dem Sprungtor und nicht erreichbar.</p></template>
+      <template v-else>
+        <div v-for="k in ROWS" v-show="live.ships[k]" :key="k" class="row"><label>{{ UNITS[k].name }}</label><input v-model.number="pick[k]" type="number" min="0" :max="live.ships[k]" inputmode="numeric" /><span class="avail">/ {{ fmt(live.ships[k]) }}</span></div>
+        <button class="mini" @click="pickAll">Alle Kampfschiffe</button>
+        <label v-if="selTotal" :class="['burn', { on: boost, off: !boostOk }]"><input v-model="boost" type="checkbox" :disabled="!boostOk || busy" /> <Flame :size="14" /> Nachbrenner +{{ Math.round((AFTERBURNER_MULT - 1) * 100) }} % · {{ fmt(boostCost) }} Plasma</label>
+        <p v-if="icChance !== null" class="eta">Siegchance ≈ <b>{{ Math.round(icChance * 100) }} %</b></p>
+        <p v-else-if="selTotal && fleet.sonar" class="muted">Die genaue Flotte kennst du erst nach einem Spähflug.</p>
+        <p v-if="icPlan && icReach" class="eta">Treffpunkt {{ fmtClock(icPlan.arriveAt) }} ({{ fmtDur(icPlan.arriveAt - now) }}), Einschlag wäre {{ fmtClock(fleet.nextAt) }}</p>
+        <p v-else-if="selTotal" class="miss">Zu langsam: Die Angreifer schlagen vorher ein. Schnellere Schiffe oder den Nachbrenner nehmen.</p>
+        <button class="go icgo" :disabled="busy || !selTotal || !icReach" @click="intercept"><Crosshair :size="15" /> Abfangen</button>
+      </template>
+    </section>
     <section v-if="!mine && fleet.status !== 'stationed'" class="spy">
       <h4><Eye :size="14" /> Ausspähen</h4>
       <template v-if="hidden"><p class="muted">Diese Flotte ist hinter dem Sprungtor und für Drohnen nicht erreichbar.</p></template>
@@ -139,4 +192,9 @@ h4 { margin: 8px 0 2px; font-size: 12px; color: #9fb4ff; display: flex; align-it
 .avail { opacity: 0.6; font-size: 11px; }
 .go { display: inline-flex; align-items: center; justify-content: center; gap: 6px; width: 100%; padding: 8px !important; border-radius: 12px !important; }
 .err { color: #ff8a8a; margin: 0; font-size: 12px; }
+.ic h4 { color: #ffb0b0; }
+.mini { justify-self: start; font-size: 11px; padding: 3px 10px !important; }
+.burn { display: flex; align-items: center; gap: 6px; padding: 5px 8px; border-radius: 10px; border: 1px solid rgba(255,138,224,0.3); background: rgba(80,20,70,0.22); font-size: 12px; }
+.burn.on { border-color: rgba(255,138,224,0.75); } .burn.off { opacity: 0.55; }
+.icgo { border-color: #ff5a5a !important; color: #ffb0b0 !important; background: #3a1018 !important; }
 </style>

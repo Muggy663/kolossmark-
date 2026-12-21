@@ -28,6 +28,7 @@ export const TITLES: TitleDef[] = [
   { id: 'tiefenmeister', name: 'Tiefenmeister', desc: 'Tiefe 5 im Riss erreicht', progress: (c) => n(c.stats.diveBest, 5) },
   { id: 'tiefenherr', name: 'Herr der Tiefe', desc: 'Tiefe 10 im Riss erreicht', progress: (c) => n(c.stats.diveBest, 10) },
   { id: 'kriegsherr', name: 'Kriegsherr', desc: '25 Kommandanten besiegt', progress: (c) => n(c.stats.pvpWon, 25) },
+  { id: 'bahnwaechter', name: 'Wächter der Bahnen', desc: '5 Angriffe unterwegs abgefangen und vernichtet', progress: (c) => n(c.stats.intercepts, 5) },
   { id: 'saisonheld', name: 'Held der Saison', desc: 'In einem Monat alle Saisonziele auf Gold gebracht', progress: (c) => n(c.stats.seasonsGold, 1) },
   { id: 'tiefengefaehrte', name: 'Tiefengefährte', desc: '10-mal als Echo im Tauchgang der Herde mitgekämpft', progress: (c) => n(c.stats.diveAssists, 10) },
 ]

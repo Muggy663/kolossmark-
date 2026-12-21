@@ -3,7 +3,7 @@
 import { chromium } from 'playwright'
 import { mkdirSync, readFileSync, existsSync } from 'node:fs'
 
-const APP_URL = process.argv[2] ?? 'https://kolossmark.vercel.app/'
+const APP_URL = process.argv[2] ?? 'https://kolossmark.web.app/'
 mkdirSync('test-output', { recursive: true })
 const rnd = Math.random().toString(36).slice(2, 7)
 const email = `livetest-${rnd}@example.com`
