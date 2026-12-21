@@ -233,6 +233,7 @@ const TICKER = ['⚔ Kämpfe in 3D', '🐋 20 Wal-Stufen', '🎖 Kommandanten', 
 
 <style scoped>
 .herolang { position: absolute; top: 12px; right: 12px; z-index: 6; backdrop-filter: blur(18px) saturate(1.5); }
+@media (max-width: 760px) { .herolang { top: 60px; right: 10px; } }
 .landing { position: fixed; inset: 0; overflow-y: auto; overflow-x: hidden; color: var(--text); font-family: var(--font); scroll-behavior: smooth;
   background: radial-gradient(ellipse at 70% 30%, rgba(90,50,170,0.35), transparent 60%), radial-gradient(ellipse at 20% 80%, rgba(20,90,170,0.3), transparent 60%), #04050c; }
 
