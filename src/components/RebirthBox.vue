@@ -23,14 +23,12 @@ async function go() {
 
 <template>
   <section class="rb">
-    <h4>🔥 Wiedergeburt <span v-if="live.rebirths">bisher {{ live.rebirths }}×</span></h4>
-    <p>Ab Kolossherz {{ REBIRTH_HERZ }} kann dein Koloss freiwillig neu schlüpfen. Gebäude, Gene, Schiffe und Rohstoffe beginnen von vorn –
-      dafür produziert er für immer <b>+{{ nextBonus() }} %</b> (höchstens +50 %) und du bekommst {{ REBIRTH_CHRONIT }} Chronit.
-      Es bleiben: Chronit, Sondergüter, Relikte, Ruf, Titel und deine Kolonien (wieder auf Stufe 1).</p>
+    <h4>{{ $t('🔥 Wiedergeburt') }} <span v-if="live.rebirths">{{ $t(`bisher ${live.rebirths}×`) }}</span></h4>
+    <p v-html="$tr(`Ab Kolossherz ${REBIRTH_HERZ} kann dein Koloss freiwillig neu schlüpfen. Gebäude, Gene, Schiffe und Rohstoffe beginnen von vorn – dafür produziert er für immer <b>+${nextBonus()} %</b> (höchstens +50 %) und du bekommst ${REBIRTH_CHRONIT} Chronit. Es bleiben: Chronit, Sondergüter, Relikte, Ruf, Titel und deine Kolonien (wieder auf Stufe 1).`)" />
     <button :class="{ danger: step === 1 }" :disabled="busy || live.buildings.nervenzentrum < REBIRTH_HERZ" @click="go">
-      {{ live.buildings.nervenzentrum < REBIRTH_HERZ ? `Ab Kolossherz ${REBIRTH_HERZ}` : step === 1 ? 'Wirklich? Alles beginnt neu – noch einmal tippen' : 'Neu schlüpfen' }}
+      {{ live.buildings.nervenzentrum < REBIRTH_HERZ ? $t(`Ab Kolossherz ${REBIRTH_HERZ}`) : step === 1 ? $t('Wirklich? Alles beginnt neu – noch einmal tippen') : $t('Neu schlüpfen') }}
     </button>
-    <button v-if="step === 1" class="cancel" @click="step = 0">Abbrechen</button>
+    <button v-if="step === 1" class="cancel" @click="step = 0">{{ $t('Abbrechen') }}</button>
     <p v-if="error" class="err">{{ error }}</p>
   </section>
 </template>

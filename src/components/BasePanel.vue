@@ -29,6 +29,7 @@ import type { BerufungKey } from '../shared/berufung'
 import { herzMarken } from '../shared/herzgate'
 import QueueActions from './QueueActions.vue'
 import { buildingImage } from '../buildingImages'
+import { t as tl } from '../i18n'
 import { Shield, CloudFog, Hammer, Dna, Rocket, Navigation, ScrollText, Scale, Users, Pickaxe, Gem, Droplets, Warehouse, Heart, FlaskConical, HeartPulse, Egg, Container, Radar, ChevronUp, ChevronDown, Satellite, Boxes, Magnet, Atom, RadioTower, ShieldHalf, Grid3x3, Vault, Lock } from 'lucide-vue-next'
 import { vaultSafe, speedCost, refundShare, isOverloaded, OVERLOAD_DECAY, hasSlot2, SLOT2_COST, SLOT2_HOURS, BUILD_QUEUE_MAX, plannedLevel, queuedCost, buildingRequirements, missingRequirement } from '../shared/economy'
 import TradeTab from './TradeTab.vue'
@@ -189,9 +190,9 @@ watch(() => [Math.floor(props.now / 60000), props.live.outposts?.length ?? 0], (
   passEta.value = m
 }, { immediate: true })
 const passText = (beltId: string) => {
-  if (belt.value?.id === beltId) return 'Dein Koloss steht gerade im Gürtel: Der Vorrat wird geliefert.'
+  if (belt.value?.id === beltId) return tl('Dein Koloss steht gerade im Gürtel: Der Vorrat wird geliefert.')
   const t = passEta.value[beltId]
-  return t == null ? 'In den nächsten 10 Tagen zieht dein Koloss nicht durch diesen Gürtel.' : `Nächste Lieferung in etwa ${fmtDur(t - props.now)}, wenn dein Koloss durch den Gürtel zieht.`
+  return t == null ? tl('In den nächsten 10 Tagen zieht dein Koloss nicht durch diesen Gürtel.') : tl(`Nächste Lieferung in etwa ${fmtDur(t - props.now)}, wenn dein Koloss durch den Gürtel zieht.`)
 }
 const stockPct = (beltId: string, resource: 'erz' | 'kristall' | 'plasma') => { const o = props.live.outposts?.find((x) => x.belt === beltId); return o ? Math.min(100, ((o.stock ?? 0) / outpostCapStock(resource, o.level)) * 100) : 0 }
 // Außenposten
@@ -200,12 +201,12 @@ const opBlock = (beltId: string) => outpostBuildBlock(props.live.outposts, beltI
 const opAffordable = (level: number) => { const c = outpostCost(level); return RESOURCE_KEYS.every((k) => props.live.res[k] >= c[k]) }
 async function buildOp(belt: string) {
   error.value = ''; busy.value = true
-  try { await api.buildOutpost({ belt }); fire('o:' + belt, outpostCost(1), '🛰 gebaut'); toast('🛰 Außenposten steht', 'Er sammelt jetzt Vorrat und liefert ihn, sobald dein Koloss durch diesen Gürtel zieht. Dort wirkt auch der Gürtelbonus stärker.', 'success', 5000) } catch (e) { error.value = failMsg(e) } finally { busy.value = false }
+  try { await api.buildOutpost({ belt }); fire('o:' + belt, outpostCost(1), tl('🛰 gebaut')); toast('🛰 Außenposten steht', 'Er sammelt jetzt Vorrat und liefert ihn, sobald dein Koloss durch diesen Gürtel zieht. Dort wirkt auch der Gürtelbonus stärker.', 'success', 5000) } catch (e) { error.value = failMsg(e) } finally { busy.value = false }
 }
 async function upOp(belt: string) {
   error.value = ''; busy.value = true
   const oc = outpostCost((opOf(belt)?.level ?? 0) + 1), nl = (opOf(belt)?.level ?? 0) + 1
-  try { await api.upgradeOutpost({ belt }); fire('o:' + belt, oc, `⬆ Stufe ${nl}`) } catch (e) { error.value = failMsg(e) } finally { busy.value = false }
+  try { await api.upgradeOutpost({ belt }); fire('o:' + belt, oc, tl(`⬆ Stufe ${nl}`)) } catch (e) { error.value = failMsg(e) } finally { busy.value = false }
 }
 const cap = computed(() => capacity(props.live.buildings.lager))
 /** Von der Tresorkammer gesicherte Menge je Rohstoff. */
@@ -266,13 +267,13 @@ async function buySlot() {
 async function upModule(id: string, module: ColonyModuleKey) {
   error.value = ''; busy.value = true
   const mc = colonyModuleCost((props.live.colonies?.find((x) => x.id === id)?.modules?.[module] ?? 0) + 1)
-  try { await api.upgradeColonyModule({ id, module }); fire('c:' + id, mc, '⬆ Gebäude ausgebaut') } catch (e) { error.value = failMsg(e) } finally { busy.value = false }
+  try { await api.upgradeColonyModule({ id, module }); fire('c:' + id, mc, tl('⬆ Gebäude ausgebaut')) } catch (e) { error.value = failMsg(e) } finally { busy.value = false }
 }
 const modAffordable = (n: number) => { const c = colonyModuleCost(n); return RESOURCE_KEYS.every((k) => props.live.res[k] >= c[k]) }
 async function upColony(id: string) {
   error.value = ''; busy.value = true
   const cl = props.live.colonies?.find((x) => x.id === id), uc = colonyUpgradeCost((cl?.level ?? 0) + 1)
-  try { await api.upgradeColony({ id }); fire('c:' + id, uc, `⬆ Stufe ${(cl?.level ?? 0) + 1}`) } catch (e) { error.value = failMsg(e) } finally { busy.value = false }
+  try { await api.upgradeColony({ id }); fire('c:' + id, uc, tl(`⬆ Stufe ${(cl?.level ?? 0) + 1}`)) } catch (e) { error.value = failMsg(e) } finally { busy.value = false }
 }
 const nearPlanets = computed(() => planetsNear(props.colossus, props.now))
 const qAffordable = (b: BuildingKey) => { const c = queuedCost(props.live, b).cost; return RESOURCE_KEYS.every((k) => props.live.res[k] >= c[k]) }
@@ -289,7 +290,7 @@ const fillOf = (k: (typeof RESOURCE_KEYS)[number]) => Math.min(1, props.live.res
 
 /** "1.200 Erz · 300 Plasma" – was zum Bezahlen noch fehlt. */
 function lackText(c: Record<(typeof RESOURCE_KEYS)[number], number>) {
-  return RESOURCE_KEYS.filter((k) => props.live.res[k] < c[k]).map((k) => `${fmt(Math.ceil(c[k] - props.live.res[k]))} ${labels[k]}`).join(' · ')
+  return RESOURCE_KEYS.filter((k) => props.live.res[k] < c[k]).map((k) => `${fmt(Math.ceil(c[k] - props.live.res[k]))} ${tl(labels[k])}`).join(' · ')
 }
 /** Tiefenmarken, die der nächste Ausbau kostet (nur das Kolossherz, nur mit Sperre). */
 const needMarken = (b: BuildingKey) => props.markenGate && b === 'nervenzentrum' ? herzMarken(props.live.buildings[b] + 1) : 0
@@ -320,7 +321,7 @@ async function doBuild(b: BuildingKey) {
     await api.build({ building: b })
     launching.value = {
       b, id: Date.now(),
-      text: RESOURCE_KEYS.filter((k) => c[k]).map((k) => `−${fmt(c[k])} ${labels[k]}`).join('  '),
+      text: RESOURCE_KEYS.filter((k) => c[k]).map((k) => `−${fmt(c[k])} ${tl(labels[k])}`).join('  '),
     }
     setTimeout(() => { if (launching.value?.b === b) launching.value = null }, 1600)
     view.value?.startBuild(b)
@@ -361,233 +362,232 @@ watch(() => UNIT_KEYS.map(unitCount), (now, old) => {
     <div class="titlebar">
       <div>
         <h2>{{ colossus.name }}</h2>
-        <div class="rank" :title="tier.next ? `Nächster Rang: ${tier.next.name} (Kolossherz ${tier.next.level})` : 'Höchster Rang'">
-          {{ tier.icon }} {{ tier.name }} · Kolossherz {{ live.buildings.nervenzentrum }}<template v-if="evo.stage"> · {{ formLabel(evo.form, evo.stage) }}</template><template v-if="live.rebirths"> · 🔥×{{ live.rebirths }}</template>
+        <div class="rank" :title="tier.next ? $t(`Nächster Rang: ${tier.next.name} (Kolossherz ${tier.next.level})`) : $t('Höchster Rang')">
+          {{ tier.icon }} {{ $t(tier.name) }} · {{ $t(`Kolossherz ${live.buildings.nervenzentrum}`) }}<template v-if="evo.stage"> · {{ $t(formLabel(evo.form, evo.stage)) }}</template><template v-if="live.rebirths"> · 🔥×{{ live.rebirths }}</template>
           <span v-if="tier.next" class="rankbar"><i :style="{ width: tierProgress * 100 + '%' }" /></span>
         </div>
       </div>
-      <button :class="['protbtn', { on: shieldOn || live.cloakedSince }]" title="Schutz: Schildkuppel und Tarnnebel" @click="$emit('protection')">
+      <button :class="['protbtn', { on: shieldOn || live.cloakedSince }]" :title="$t('Schutz: Schildkuppel und Tarnnebel')" @click="$emit('protection')">
         <Shield v-if="!live.cloakedSince" :size="15" /><CloudFog v-else :size="15" />
       </button>
       <span v-if="!isPhone" class="szbtns">
-        <button v-if="size !== 'mini'" class="szbtn shrink" :title="size === 'tall' ? 'Fenster verkleinern' : 'Fenster einklappen'" @click="shrink"><ChevronUp v-if="!isPhone" :size="17" /><ChevronDown v-else :size="17" /></button>
-        <button v-if="canGrow" class="szbtn grow" :title="size === 'mini' ? 'Fenster ausklappen' : 'Fenster vergrößern'" @click="grow"><ChevronDown v-if="!isPhone" :size="17" /><ChevronUp v-else :size="17" /></button>
+        <button v-if="size !== 'mini'" class="szbtn shrink" :title="size === 'tall' ? $t('Fenster verkleinern') : $t('Fenster einklappen')" @click="shrink"><ChevronUp v-if="!isPhone" :size="17" /><ChevronDown v-else :size="17" /></button>
+        <button v-if="canGrow" class="szbtn grow" :title="size === 'mini' ? $t('Fenster ausklappen') : $t('Fenster vergrößern')" @click="grow"><ChevronDown v-if="!isPhone" :size="17" /><ChevronUp v-else :size="17" /></button>
       </span>
     </div>
     <!-- Handy: Größen-Griff sitzt fest an der Oberkante des Fensters und scrollt nie weg -->
     <Teleport to="body">
       <div v-if="isPhone" class="sizehandle">
-        <button v-if="size !== 'mini'" class="szbtn shrink" title="Fenster einklappen" @click="shrink"><ChevronDown :size="18" /></button>
-        <button v-else class="szbtn grow" title="Fenster öffnen" @click="grow"><ChevronUp :size="18" /></button>
+        <button v-if="size !== 'mini'" class="szbtn shrink" :title="$t('Fenster einklappen')" @click="shrink"><ChevronDown :size="18" /></button>
+        <button v-else class="szbtn grow" :title="$t('Fenster öffnen')" @click="grow"><ChevronUp :size="18" /></button>
       </div>
     </Teleport>
-    <button v-if="compact" class="minirow" title="Fenster ausklappen" @click="grow">
-      <span v-if="live.queue" class="mq"><Hammer :size="13" /> {{ BUILDINGS[live.queue.building].name }} → {{ live.queue.level }} <b>{{ fmtDur(live.queue.finishAt - now) }}</b><i class="mbar"><i :style="{ width: queueProgress * 100 + '%' }" /></i></span>
-      <span v-else class="mq idle"><Hammer :size="13" /> Bauplatz frei</span>
-      <span v-if="live.queue2" class="mq"><Hammer :size="13" /> {{ BUILDINGS[live.queue2.building].name }} <b>{{ fmtDur(live.queue2.finishAt - now) }}</b></span>
+    <button v-if="compact" class="minirow" :title="$t('Fenster ausklappen')" @click="grow">
+      <span v-if="live.queue" class="mq"><Hammer :size="13" /> {{ $t(BUILDINGS[live.queue.building].name) }} → {{ live.queue.level }} <b>{{ fmtDur(live.queue.finishAt - now) }}</b><i class="mbar"><i :style="{ width: queueProgress * 100 + '%' }" /></i></span>
+      <span v-else class="mq idle"><Hammer :size="13" /> {{ $t('Bauplatz frei') }}</span>
+      <span v-if="live.queue2" class="mq"><Hammer :size="13" /> {{ $t(BUILDINGS[live.queue2.building].name) }} <b>{{ fmtDur(live.queue2.finishAt - now) }}</b></span>
       <span v-if="live.research" class="mq gen"><Dna :size="13" /> <b>{{ fmtDur(live.research.finishAt - now) }}</b></span>
-      <span v-if="incomingCount" class="mq alarm">⚠ {{ incomingCount }} im Anflug</span>
+      <span v-if="incomingCount" class="mq alarm">{{ $t(`⚠ ${incomingCount} im Anflug`) }}</span>
     </button>
     <nav v-if="compact && isPhone && shownTabs.length" class="minitabs" :style="{ gridTemplateColumns: `repeat(${shownTabs.length}, 1fr)` }">
       <button v-for="t in shownTabs" :key="t" :data-tab="t" :class="{ alarm: t === 'flotten' && incomingCount }" @click="openTab(t)">
-        <component :is="TAB_ICON[t]" :size="17" /><span>{{ TAB_LABEL[t] }}</span>
+        <component :is="TAB_ICON[t]" :size="17" /><span>{{ $t(TAB_LABEL[t]) }}</span>
         <i v-if="t === 'berichte' && unreadReports" class="mb">{{ unreadReports > 9 ? '9+' : unreadReports }}</i>
         <i v-else-if="t === 'flotten' && incomingCount" class="mb warn">!</i>
-        <i v-else-if="t === 'flotten' && ownCount" class="mb" :title="`${ownCount} eigene Flotten unterwegs`">{{ ownCount > 9 ? '9+' : ownCount }}</i>
+        <i v-else-if="t === 'flotten' && ownCount" class="mb" :title="$t(`${ownCount} eigene Flotten unterwegs`)">{{ ownCount > 9 ? '9+' : ownCount }}</i>
       </button>
     </nav>
     <div v-show="!compact" class="pbody">
-    <div v-if="tall && isPhone" class="miniRes" title="Deine Rohstoffe">
-      <span v-for="k in RESOURCE_KEYS" :key="k" :class="['mr', k, { full: live.res[k] >= cap }]"><small>{{ labels[k] }}</small><b>{{ fmt(live.res[k]) }}</b></span>
+    <div v-if="tall && isPhone" class="miniRes" :title="$t('Deine Rohstoffe')">
+      <span v-for="k in RESOURCE_KEYS" :key="k" :class="['mr', k, { full: live.res[k] >= cap }]"><small>{{ $t(labels[k]) }}</small><b>{{ fmt(live.res[k]) }}</b></span>
       <span class="mr chr"><small>⧗</small><b>{{ live.chronit }}</b></span>
     </div>
     <div v-show="!compact && !hideView" class="viewwrap">
       <Colossus3D v-if="use3D && !hideView" ref="view" :live="live" :hue="colossus.hue" :now="now" :storm="factors.storm" @pick="onPick" @failed="use3D = false; notify3dFailed()" />
       <ColossusView v-else-if="!hideView" ref="view" :live="live" :hue="colossus.hue" :now="now" :storm="factors.storm" @pick="onPick" />
-      <button class="dim" :title="use3D ? 'Zur 2D-Ansicht (spart Akku)' : 'Zur 3D-Ansicht'" @click="toggle3D">{{ use3D ? '2D' : '3D' }}</button>
+      <button class="dim" :title="use3D ? $t('Zur 2D-Ansicht (spart Akku)') : $t('Zur 3D-Ansicht')" @click="toggle3D">{{ use3D ? '2D' : '3D' }}</button>
     </div>
     <p class="sub">
-      <template v-if="belt">Im {{ belt.name }}: ×{{ opOf(belt.id) ? OUTPOST_BELT_BONUS : BELT_BONUS }} {{ labels[belt.resource] }}<span v-if="opOf(belt.id)" class="reso"> (Außenposten versorgt)</span></template>
-      <template v-else>Im freien Raum</template>
-      <span v-if="resoPct > 0" class="reso"> · Schwarmresonanz +{{ resoPct }} %</span>
-      <span v-if="boosted" class="reso" :title="'Junge Kolosse wachsen schneller, damit Neulinge aufholen können.'"> · 🐣 Jungtier-Schub +{{ Math.round((NEWBIE_BOOST - 1) * 100) }} % <span class="nw">noch {{ fmtDur((live.boostUntil ?? 0) - now) }}</span></span>
-      <span v-for="pl in nearPlanets" :key="pl.id" class="pl"> · 🪐 {{ pl.name }}: {{ traitOf(pl)?.effect.replace(' in der Nähe', '') }}</span>
+      <template v-if="belt">{{ $t(`Im ${belt.name}: ×${opOf(belt.id) ? OUTPOST_BELT_BONUS : BELT_BONUS} ${labels[belt.resource]}`) }}<span v-if="opOf(belt.id)" class="reso"> {{ $t('(Außenposten versorgt)') }}</span></template>
+      <template v-else>{{ $t('Im freien Raum') }}</template>
+      <span v-if="resoPct > 0" class="reso"> · {{ $t(`Schwarmresonanz +${resoPct} %`) }}</span>
+      <span v-if="boosted" class="reso" :title="$t('Junge Kolosse wachsen schneller, damit Neulinge aufholen können.')"> · {{ $t(`🐣 Jungtier-Schub +${Math.round((NEWBIE_BOOST - 1) * 100)} %`) }} <span class="nw">{{ $t(`noch ${fmtDur((live.boostUntil ?? 0) - now)}`) }}</span></span>
+      <span v-for="pl in nearPlanets" :key="pl.id" class="pl"> · 🪐 {{ pl.name }}: {{ $t((traitOf(pl)?.effect ?? '').replace(' in der Nähe', '')) }}</span>
     </p>
     <p v-if="factors.storm" class="stormwarn">
-      ⚡ Im Leerensturm! Erz/Kristall ×{{ factors.erz.toFixed(2) }}, Plasma ×{{ factors.plasma.toFixed(1) }}
-      <template v-if="stormShelter > 0"> · 🐋 {{ stormShelter }} Verbündete schirmen ab</template>
+      {{ $t(`⚡ Im Leerensturm! Erz/Kristall ×${factors.erz.toFixed(2)}, Plasma ×${factors.plasma.toFixed(1)}`) }}
+      <template v-if="stormShelter > 0"> · {{ $t(`🐋 ${stormShelter} Verbündete schirmen ab`) }}</template>
     </p>
 
     <div class="res">
       <div v-if="!hideRes" class="tiles">
         <div v-for="k in RESOURCE_KEYS" :key="k" :class="['r', k]">
-          <span class="n">{{ labels[k] }}</span>
+          <span class="n">{{ $t(labels[k]) }}</span>
           <span class="v" :class="{ full: live.res[k] >= cap, over: live.res[k] > cap * 1.001 }">{{ fmt(live.res[k]) }}</span>
           <span class="p">+{{ fmt(prod[k]) }}/h</span>
-          <span class="fill" :title="`${Math.round(fillOf(k) * 100)} % des Lagers`"><i :style="{ width: fillOf(k) * 100 + '%' }" /></span>
+          <span class="fill" :title="$t(`${Math.round(fillOf(k) * 100)} % des Lagers`)"><i :style="{ width: fillOf(k) * 100 + '%' }" /></span>
         </div>
       </div>
-      <div v-if="overloaded" class="overwarn" :title="`Der Überschuss verdunstet (${OVERLOAD_DECAY * 100} %/h) und lockt Piraten an.`">⚠ Lager voll: ausgeben, handeln oder Frachtgewölbe ausbauen</div>
-      <div class="cap">Lager: {{ fmt(cap) }} <span v-if="safeAmt" class="safe" :title="`Die Tresorkammer schützt ${fmt(safeAmt)} von jedem Rohstoff vor Plünderung.`"><Lock :size="11" /> {{ fmt(safeAmt) }} sicher</span> <span v-if="!hideRes" class="chronit" title="Chronit: Zeitwährung zum Beschleunigen. Gibt es für Missionen.">⧗ {{ live.chronit }}</span>
-        <span v-for="g in GOOD_KEYS" v-show="live.goods[g]" :key="g" class="goodpill" :title="GOODS[g].name">{{ GOODS[g].icon }} {{ live.goods[g] }}</span>
+      <div v-if="overloaded" class="overwarn" :title="$t(`Der Überschuss verdunstet (${OVERLOAD_DECAY * 100} %/h) und lockt Piraten an.`)">{{ $t('⚠ Lager voll: ausgeben, handeln oder Frachtgewölbe ausbauen') }}</div>
+      <div class="cap">{{ $t(`Lager: ${fmt(cap)}`) }} <span v-if="safeAmt" class="safe" :title="$t(`Die Tresorkammer schützt ${fmt(safeAmt)} von jedem Rohstoff vor Plünderung.`)"><Lock :size="11" /> {{ $t(`${fmt(safeAmt)} sicher`) }}</span> <span v-if="!hideRes" class="chronit" :title="$t('Chronit: Zeitwährung zum Beschleunigen. Gibt es für Missionen.')">⧗ {{ live.chronit }}</span>
+        <span v-for="g in GOOD_KEYS" v-show="live.goods[g]" :key="g" class="goodpill" :title="$t(GOODS[g].name)">{{ GOODS[g].icon }} {{ live.goods[g] }}</span>
       </div>
     </div>
 
     <nav v-show="shownTabs.length > 1" ref="tabsEl" :class="['tabs', { stuck }]" :style="{ gridTemplateColumns: `repeat(${shownTabs.length}, 1fr)` }">
-      <button v-if="tv('bau')" data-tab="bau" :class="{ on: tab === 'bau' }" @click="pickTab('bau')"><i><Hammer :size="16" /></i>Bauen</button>
-      <button v-if="tv('genom')" data-tab="genom" :class="{ on: tab === 'genom', glow: !!live.research }" @click="pickTab('genom')"><i><Dna :size="16" /></i>Genom</button>
-      <button v-if="tv('werft')" data-tab="werft" :class="{ on: tab === 'werft' }" @click="pickTab('werft')"><i><Rocket :size="16" /></i>Werft</button>
+      <button v-if="tv('bau')" data-tab="bau" :class="{ on: tab === 'bau' }" @click="pickTab('bau')"><i><Hammer :size="16" /></i>{{ $t('Bauen') }}</button>
+      <button v-if="tv('genom')" data-tab="genom" :class="{ on: tab === 'genom', glow: !!live.research }" @click="pickTab('genom')"><i><Dna :size="16" /></i>{{ $t('Genom') }}</button>
+      <button v-if="tv('werft')" data-tab="werft" :class="{ on: tab === 'werft' }" @click="pickTab('werft')"><i><Rocket :size="16" /></i>{{ $t('Werft') }}</button>
       <button v-if="tv('flotten')" data-tab="flotten" :class="{ on: tab === 'flotten', alarm: incomingCount }" @click="pickTab('flotten')">
-        <i><Navigation :size="16" /></i>Flotten<span v-if="ownCount || incomingCount" class="badge">{{ incomingCount ? '⚠' + incomingCount : ownCount }}</span>
+        <i><Navigation :size="16" /></i>{{ $t('Flotten') }}<span v-if="ownCount || incomingCount" class="badge">{{ incomingCount ? '⚠' + incomingCount : ownCount }}</span>
       </button>
-      <button v-if="tv('berichte')" data-tab="berichte" :class="{ on: tab === 'berichte' }" @click="pickTab('berichte')"><i><ScrollText :size="16" /></i>Berichte<span v-if="unreadReports && tab !== 'berichte'" class="badge new" :title="`${unreadReports} neue Berichte`">{{ unreadReports > 9 ? '9+' : unreadReports }}</span></button>
-      <button v-if="tv('handel')" data-tab="handel" :class="{ on: tab === 'handel' }" @click="pickTab('handel')"><i><Scale :size="16" /></i>Handel</button>
-      <button v-if="tv('herde')" data-tab="herde" :class="{ on: tab === 'herde' }" @click="pickTab('herde')"><i><Users :size="16" /></i>Herde</button>
+      <button v-if="tv('berichte')" data-tab="berichte" :class="{ on: tab === 'berichte' }" @click="pickTab('berichte')"><i><ScrollText :size="16" /></i>{{ $t('Berichte') }}<span v-if="unreadReports && tab !== 'berichte'" class="badge new" :title="$t(`${unreadReports} neue Berichte`)">{{ unreadReports > 9 ? '9+' : unreadReports }}</span></button>
+      <button v-if="tv('handel')" data-tab="handel" :class="{ on: tab === 'handel' }" @click="pickTab('handel')"><i><Scale :size="16" /></i>{{ $t('Handel') }}</button>
+      <button v-if="tv('herde')" data-tab="herde" :class="{ on: tab === 'herde' }" @click="pickTab('herde')"><i><Users :size="16" /></i>{{ $t('Herde') }}</button>
     </nav>
 
     <template v-if="tab === 'bau'">
       <div v-if="live.queue" class="queue">
-        🏗 {{ BUILDINGS[live.queue.building].name }} → Stufe {{ live.queue.level }}
+        🏗 {{ $t(`${BUILDINGS[live.queue.building].name} → Stufe ${live.queue.level}`) }}
         <strong>{{ fmtDur(live.queue.finishAt - now) }}</strong>
         <div class="pbar"><div class="pfill" :style="{ width: queueProgress * 100 + '%' }" /></div>
         <QueueActions kind="build" :cost="speedCost(live, 'build', now)" :chronit="live.chronit" :refund="refundShare(live, 'build', 0, now)" />
       </div>
       <div v-if="live.queue2" class="queue q2">
-        <span class="slot">2. Bauplatz</span> 🏗 {{ BUILDINGS[live.queue2.building].name }} → Stufe {{ live.queue2.level }}
+        <span class="slot">{{ $t('2. Bauplatz') }}</span> 🏗 {{ $t(`${BUILDINGS[live.queue2.building].name} → Stufe ${live.queue2.level}`) }}
         <strong>{{ fmtDur(live.queue2.finishAt - now) }}</strong>
         <div class="pbar"><div class="pfill" :style="{ width: queue2Progress * 100 + '%' }" /></div>
         <QueueActions kind="build2" :cost="speedCost(live, 'build2', now)" :chronit="live.chronit" :refund="refundShare(live, 'build2', 0, now)" />
       </div>
       <div v-if="live.buildQueue?.length" class="bq">
-        <div class="bqh">⏳ Warteschlange ({{ live.buildQueue.length }}/{{ BUILD_QUEUE_MAX }}) – startet automatisch nacheinander</div>
+        <div class="bqh">{{ $t(`⏳ Warteschlange (${live.buildQueue.length}/${BUILD_QUEUE_MAX}) – startet automatisch nacheinander`) }}</div>
         <div v-for="(q, i) in live.buildQueue" :key="i + q.building + q.level" class="bqr">
-          <span>{{ i + 1 }}. {{ BUILDINGS[q.building].name }} → Stufe {{ q.level }} <small>(+{{ Math.round(q.surcharge * 100) }} %)</small></span>
-          <button :disabled="busy" title="Streichen – volle Erstattung" @click="unqueue(i)">✕</button>
+          <span>{{ i + 1 }}. {{ $t(`${BUILDINGS[q.building].name} → Stufe ${q.level}`) }} <small>(+{{ Math.round(q.surcharge * 100) }} %)</small></span>
+          <button :disabled="busy" :title="$t('Streichen – volle Erstattung')" @click="unqueue(i)">✕</button>
         </div>
       </div>
       <div v-if="live.queue" class="slot2">
         <template v-if="slot2On">
-          <span>⧗ Zweiter Bauplatz aktiv · noch {{ fmtDur((live.slot2Until ?? 0) - now) }}</span>
+          <span>{{ $t(`⧗ Zweiter Bauplatz aktiv · noch ${fmtDur((live.slot2Until ?? 0) - now)}`) }}</span>
           <button class="ext" :disabled="busy || live.chronit < SLOT2_COST" @click="buySlot">+24 h ({{ SLOT2_COST }} ⧗)</button>
         </template>
         <template v-else>
-          <span>Zwei Gebäude gleichzeitig bauen? Zweiter Bauplatz für {{ SLOT2_HOURS }} h.</span>
-          <button class="ext" :disabled="busy || live.chronit < SLOT2_COST" @click="buySlot">Freischalten ({{ SLOT2_COST }} ⧗)</button>
+          <span>{{ $t(`Zwei Gebäude gleichzeitig bauen? Zweiter Bauplatz für ${SLOT2_HOURS} h.`) }}</span>
+          <button class="ext" :disabled="busy || live.chronit < SLOT2_COST" @click="buySlot">{{ $t(`Freischalten (${SLOT2_COST} ⧗)`) }}</button>
         </template>
       </div>
       <div v-if="visibleCats.length > 1" class="bcats">
-        <button v-for="c in visibleCats" :key="c.key" :class="{ on: bcat === c.key }" @click="bcat = c.key">{{ c.name }}<span v-if="catBusy(c.key)" class="busyico" :title="'Hier wird gerade gebaut'"><Hammer :size="10" :stroke-width="2.6" /></span></button>
+        <button v-for="c in visibleCats" :key="c.key" :class="{ on: bcat === c.key }" @click="bcat = c.key">{{ $t(c.name) }}<span v-if="catBusy(c.key)" class="busyico" :title="$t('Hier wird gerade gebaut')"><Hammer :size="10" :stroke-width="2.6" /></span></button>
       </div>
       <ul class="blist">
         <li v-for="b in catBuildings" :key="b" :data-b="b" :style="{ '--acc': B_ACCENT[b] }" :class="{ launch: launching?.b === b, active: live.queue?.building === b || live.queue2?.building === b, heart: b === 'nervenzentrum', picked: pickedB === b, empty: !live.buildings[b] }">
           <span v-if="launching?.b === b" :key="launching.id" class="float">{{ launching.text }}</span>
-          <img class="bimg" :src="buildingImage(b, live.buildings[b])" :alt="BUILDINGS[b].name" width="76" height="76" loading="lazy" decoding="async" />
+          <img class="bimg" :src="buildingImage(b, live.buildings[b])" :alt="$t(BUILDINGS[b].name)" width="76" height="76" loading="lazy" decoding="async" />
           <div class="head">
-            <strong class="bname"><span class="bico"><component :is="B_ICON[b]" :size="14" /></span>{{ BUILDINGS[b].name }}</strong>
-            <span class="lvl">Stufe {{ live.buildings[b] }}<small> / {{ capOf(b) }}</small></span>
+            <strong class="bname"><span class="bico"><component :is="B_ICON[b]" :size="14" /></span>{{ $t(BUILDINGS[b].name) }}</strong>
+            <span class="lvl">{{ $t(`Stufe ${live.buildings[b]}`) }}<small> / {{ capOf(b) }}</small></span>
           </div>
-          <p class="desc">{{ BUILDINGS[b].desc }}</p>
+          <p class="desc">{{ $t(BUILDINGS[b].desc) }}</p>
           <p class="effect">
-            <span class="now">{{ live.buildings[b] ? buildingEffect(b, live.buildings[b]) : 'noch nicht gebaut' }}</span>
+            <span class="now">{{ live.buildings[b] ? $t(buildingEffect(b, live.buildings[b])) : $t('noch nicht gebaut') }}</span>
             <span class="arrow">➜</span>
-            <span class="up">{{ buildingEffect(b, live.buildings[b] + 1) }}</span>
+            <span class="up">{{ $t(buildingEffect(b, live.buildings[b] + 1)) }}</span>
           </p>
           <div class="cost">
             <template v-for="k in RESOURCE_KEYS" :key="k">
               <span v-if="cost(b, live.buildings[b] + 1)[k]" :class="k"
                 :style="{ opacity: live.res[k] >= cost(b, live.buildings[b] + 1)[k] ? 1 : 0.45 }">
-                {{ labels[k] }} {{ fmt(cost(b, live.buildings[b] + 1)[k]) }}
+                {{ $t(labels[k]) }} {{ fmt(cost(b, live.buildings[b] + 1)[k]) }}
               </span>
             </template>
-            <span v-if="needMarken(b)" class="marken" :style="{ opacity: (live.marken ?? 0) >= needMarken(b) ? 1 : 0.5 }" title="Tiefenmarken bekommst du im Riss (Tauchgänge)">🌀 {{ fmt(needMarken(b)) }} Tiefenmarken</span>
+            <span v-if="needMarken(b)" class="marken" :style="{ opacity: (live.marken ?? 0) >= needMarken(b) ? 1 : 0.5 }" :title="$t('Tiefenmarken bekommst du im Riss (Tauchgänge)')">{{ $t(`🌀 ${fmt(needMarken(b))} Tiefenmarken`) }}</span>
             <span class="time">⏱ {{ fmtDur(buildTime(b, live.buildings[b] + 1, live.buildings.nervenzentrum, live.genes) * relicBuild(live.relics)) }}</span>
           </div>
           <p v-if="buildingRequirements(b, live.buildings[b] + 1).length" class="reqs">
-            <span v-for="q in buildingRequirements(b, live.buildings[b] + 1)" :key="q.building" :class="{ ok: (live.buildings[q.building] ?? 0) >= q.level }">{{ (live.buildings[q.building] ?? 0) >= q.level ? '✓' : '🔒' }} {{ BUILDINGS[q.building].name }} {{ q.level }}</span>
+            <span v-for="q in buildingRequirements(b, live.buildings[b] + 1)" :key="q.building" :class="{ ok: (live.buildings[q.building] ?? 0) >= q.level }">{{ (live.buildings[q.building] ?? 0) >= q.level ? '✓' : '🔒' }} {{ $t(BUILDINGS[q.building].name) }} {{ q.level }}</span>
           </p>
-          <p v-if="!lockedBy(b) && live.buildings[b] < capOf(b) && canStart(b) && !affordable(b)" class="lack">Es fehlen: {{ lackText(cost(b, live.buildings[b] + 1)) }}</p>
-          <button v-if="lockedBy(b)" disabled>🔒 Benötigt Kolossherz {{ lockedBy(b) }}</button>
-          <button v-else-if="missingRequirement(live, b, live.buildings[b] + 1) && !(live.queue?.building === b)" disabled>🔒 Erst {{ BUILDINGS[missingRequirement(live, b, live.buildings[b] + 1)!.building].name }} Stufe {{ missingRequirement(live, b, live.buildings[b] + 1)!.level }}</button>
-          <button v-else-if="live.buildings[b] >= capOf(b)" disabled>🔒 Kolossherz ausbauen (Grenze {{ capOf(b) }})</button>
+          <p v-if="!lockedBy(b) && live.buildings[b] < capOf(b) && canStart(b) && !affordable(b)" class="lack">{{ $t(`Es fehlen: ${lackText(cost(b, live.buildings[b] + 1))}`) }}</p>
+          <button v-if="lockedBy(b)" disabled>{{ $t(`🔒 Benötigt Kolossherz ${lockedBy(b)}`) }}</button>
+          <button v-else-if="missingRequirement(live, b, live.buildings[b] + 1) && !(live.queue?.building === b)" disabled>{{ $t(`🔒 Erst ${BUILDINGS[missingRequirement(live, b, live.buildings[b] + 1)!.building].name} Stufe ${missingRequirement(live, b, live.buildings[b] + 1)!.level}`) }}</button>
+          <button v-else-if="live.buildings[b] >= capOf(b)" disabled>{{ $t(`🔒 Kolossherz ausbauen (Grenze ${capOf(b)})`) }}</button>
           <button v-else-if="canStart(b) || !live.queue" :class="{ main: b === 'nervenzentrum' }" :disabled="busy || !canStart(b) || !affordable(b)" @click="doBuild(b)">
-            Ausbauen auf {{ live.buildings[b] + 1 }}
+            {{ $t(`Ausbauen auf ${live.buildings[b] + 1}`) }}
           </button>
-          <button v-else-if="!queueUi" disabled>⏳ Bauplatz belegt</button>
+          <button v-else-if="!queueUi" disabled>{{ $t('⏳ Bauplatz belegt') }}</button>
           <button v-else-if="(live.buildQueue?.length ?? 0) < BUILD_QUEUE_MAX && plannedLevel(live, b) <= capOf(b)" class="qbtn" :disabled="busy || !qAffordable(b)" @click="queueIt(b)">
-            ⏳ In Warteschlange: Stufe {{ plannedLevel(live, b) }} (+{{ Math.round(queuedCost(live, b).surcharge * 100) }} %)
+            {{ $t(`⏳ In Warteschlange: Stufe ${plannedLevel(live, b)} (+${Math.round(queuedCost(live, b).surcharge * 100)} %)`) }}
           </button>
-          <button v-else disabled>{{ (live.buildQueue?.length ?? 0) >= BUILD_QUEUE_MAX ? 'Warteschlange voll' : '🔒 Grenze erreicht' }}</button>
+          <button v-else disabled>{{ (live.buildQueue?.length ?? 0) >= BUILD_QUEUE_MAX ? $t('Warteschlange voll') : $t('🔒 Grenze erreicht') }}</button>
         </li>
       </ul>
       <RebirthBox v-if="live.buildings.nervenzentrum >= 12 || live.rebirths" :live="live" />
       <TipBox id="bauzeit" class="tipafter" title="Bauzeit verkürzen">
-        <li><b>Kolossherz ausbauen:</b> jede Stufe verkürzt alle Bauzeiten. Jetzt −{{ herzPct(live.buildings.nervenzentrum) }} %, mit Stufe {{ live.buildings.nervenzentrum + 1 }} −{{ herzPct(live.buildings.nervenzentrum + 1) }} %.</li>
-        <li><b>⧗ Chronit:</b> in der Bauleiste auf „Beschleunigen“ tippen – 1 Chronit je 5 Minuten Restzeit. Du hast {{ live.chronit }}. Chronit gibt es für Missionen, Tagesmissionen, die Tagesserie, Piratenabwehr und den Urkoloss.</li>
-        <li><b>Planen:</b> Kurze Ausbauten, solange du spielst – lange über Nacht. Die Zeit läuft auch, wenn du offline bist.</li>
-        <li><b>Abbrechen</b> gibt die Rohstoffe anteilig zur Restzeit zurück (höchstens 95 %).</li>
+        <li v-html="$tr(`<b>Kolossherz ausbauen:</b> jede Stufe verkürzt alle Bauzeiten. Jetzt −${herzPct(live.buildings.nervenzentrum)} %, mit Stufe ${live.buildings.nervenzentrum + 1} −${herzPct(live.buildings.nervenzentrum + 1)} %.`)" />
+        <li v-html="$tr(`<b>⧗ Chronit:</b> in der Bauleiste auf „Beschleunigen“ tippen – 1 Chronit je 5 Minuten Restzeit. Du hast ${live.chronit}. Chronit gibt es für Missionen, Tagesmissionen, die Tagesserie, Piratenabwehr und den Urkoloss.`)" />
+        <li v-html="$tr('<b>Planen:</b> Kurze Ausbauten, solange du spielst – lange über Nacht. Die Zeit läuft auch, wenn du offline bist.')" />
+        <li v-html="$tr('<b>Abbrechen</b> gibt die Rohstoffe anteilig zur Restzeit zurück (höchstens 95 %).')" />
       </TipBox>
-      <p v-if="hiddenBuildings" class="colhint more">✨ {{ hiddenBuildings }} weitere Gebäude schalten sich mit höherem Kolossherz frei.</p>
+      <p v-if="hiddenBuildings" class="colhint more">{{ $t(`✨ ${hiddenBuildings} weitere Gebäude schalten sich mit höherem Kolossherz frei.`) }}</p>
       <template v-if="live.buildings.nervenzentrum >= COLONY_FIRST_HERZ - 1 || live.colonies?.length">
-      <h4 class="colh">🐋 Kolonien <span>{{ live.colonies?.length ?? 0 }}/{{ colonySlots(live.buildings.nervenzentrum) }}</span></h4>
+      <h4 class="colh">{{ $t('🐋 Kolonien') }} <span>{{ live.colonies?.length ?? 0 }}/{{ colonySlots(live.buildings.nervenzentrum) }}</span></h4>
       <p v-if="!live.colonies?.length" class="colhint">
-        Besiege einen wilden Koloss {{ TAME_WINS }}-mal, dann kannst du ihn im Zielfenster zähmen. Kolonien ziehen ihre eigene Bahn
-        und liefern rund um die Uhr Rohstoffe. Erste Kolonie ab Kolossherz {{ COLONY_FIRST_HERZ }}, weitere ab 11, 14 und 18.
+        {{ $t(`Besiege einen wilden Koloss ${TAME_WINS}-mal, dann kannst du ihn im Zielfenster zähmen. Kolonien ziehen ihre eigene Bahn und liefern rund um die Uhr Rohstoffe. Erste Kolonie ab Kolossherz ${COLONY_FIRST_HERZ}, weitere ab 11, 14 und 18.`) }}
       </p>
       <ul v-else class="clist">
         <li v-for="c in live.colonies" :key="c.id" :class="{ 'fx-on': on('c:' + c.id) }">
           <span v-if="on('c:' + c.id)" :key="fx!.id" class="fx-float">{{ fx!.text }}</span>
-          <div class="head"><strong class="bname"><span class="bico">🐋</span>{{ c.name }}</strong><span class="lvl">Stufe {{ c.level }}<small> / {{ Math.min(COLONY_MAX_LEVEL, live.buildings.nervenzentrum + 2) }}</small></span></div>
-          <p class="effect"><span class="now">+{{ fmt(colonyOutput(c).erz) }} Erz · +{{ fmt(colonyOutput(c).kristall) }} Kristall · +{{ fmt(colonyOutput(c).plasma) }} Plasma /h</span></p>
-          <p class="colhint">{{ c.level >= COLONY_LAUNCH_LEVEL ? '🚀 Brutbucht offen: Angriffe und Spionage können hier starten (Zielfenster → Start von).' : `🚀 Ab Kolonie-Stufe ${COLONY_LAUNCH_LEVEL} können Flotten von hier starten.` }}</p>
+          <div class="head"><strong class="bname"><span class="bico">🐋</span>{{ c.name }}</strong><span class="lvl">{{ $t(`Stufe ${c.level}`) }}<small> / {{ Math.min(COLONY_MAX_LEVEL, live.buildings.nervenzentrum + 2) }}</small></span></div>
+          <p class="effect"><span class="now">{{ $t(`+${fmt(colonyOutput(c).erz)} Erz · +${fmt(colonyOutput(c).kristall)} Kristall · +${fmt(colonyOutput(c).plasma)} Plasma /h`) }}</span></p>
+          <p class="colhint">{{ c.level >= COLONY_LAUNCH_LEVEL ? $t('🚀 Brutbucht offen: Angriffe und Spionage können hier starten (Zielfenster → Start von).') : $t(`🚀 Ab Kolonie-Stufe ${COLONY_LAUNCH_LEVEL} können Flotten von hier starten.`) }}</p>
           <template v-if="c.level < Math.min(COLONY_MAX_LEVEL, live.buildings.nervenzentrum + 2)">
-            <p class="effect"><span class="arrow">➜</span><span class="up">+{{ fmt(colonyOutput({ ...c, level: c.level + 1 }).erz) }} Erz/h</span></p>
+            <p class="effect"><span class="arrow">➜</span><span class="up">{{ $t(`+${fmt(colonyOutput({ ...c, level: c.level + 1 }).erz)} Erz/h`) }}</span></p>
             <div class="cost">
-              <span v-for="k in RESOURCE_KEYS" :key="k" :class="k" :style="{ opacity: live.res[k] >= colonyUpgradeCost(c.level + 1)[k] ? 1 : 0.45 }">{{ labels[k] }} {{ fmt(colonyUpgradeCost(c.level + 1)[k]) }}</span>
+              <span v-for="k in RESOURCE_KEYS" :key="k" :class="k" :style="{ opacity: live.res[k] >= colonyUpgradeCost(c.level + 1)[k] ? 1 : 0.45 }">{{ $t(labels[k]) }} {{ fmt(colonyUpgradeCost(c.level + 1)[k]) }}</span>
             </div>
-            <button :disabled="busy || RESOURCE_KEYS.some((k) => live.res[k] < colonyUpgradeCost(c.level + 1)[k])" @click="upColony(c.id)">Kolonie ausbauen (sofort)</button>
+            <button :disabled="busy || RESOURCE_KEYS.some((k) => live.res[k] < colonyUpgradeCost(c.level + 1)[k])" @click="upColony(c.id)">{{ $t('Kolonie ausbauen (sofort)') }}</button>
           </template>
           <div class="cmods">
-            <p class="cmhead">Kolonie-Gebäude <span>{{ colonyModuleSum(c) }}/{{ c.level }} Bauplätze</span></p>
+            <p class="cmhead">{{ $t('Kolonie-Gebäude') }} <span>{{ $t(`${colonyModuleSum(c)}/${c.level} Bauplätze`) }}</span></p>
             <div v-for="k in COLONY_MODULE_KEYS" :key="k" class="cmod">
-              <span class="cmname">{{ COLONY_MODULES[k].icon }} {{ COLONY_MODULES[k].name }} <b>{{ c.modules?.[k] ?? 0 }}/{{ COLONY_MODULE_MAX }}</b></span>
-              <small>{{ COLONY_MODULES[k].desc }}</small>
+              <span class="cmname">{{ COLONY_MODULES[k].icon }} {{ $t(COLONY_MODULES[k].name) }} <b>{{ c.modules?.[k] ?? 0 }}/{{ COLONY_MODULE_MAX }}</b></span>
+              <small>{{ $t(COLONY_MODULES[k].desc) }}</small>
               <span v-if="!colonyModuleBlock(c, k)" class="cmcost">
-                <span v-for="r in RESOURCE_KEYS" :key="r" :class="r" :style="{ opacity: live.res[r] >= colonyModuleCost((c.modules?.[k] ?? 0) + 1)[r] ? 1 : 0.45 }">{{ labels[r] }} {{ fmt(colonyModuleCost((c.modules?.[k] ?? 0) + 1)[r]) }}</span>
+                <span v-for="r in RESOURCE_KEYS" :key="r" :class="r" :style="{ opacity: live.res[r] >= colonyModuleCost((c.modules?.[k] ?? 0) + 1)[r] ? 1 : 0.45 }">{{ $t(labels[r]) }} {{ fmt(colonyModuleCost((c.modules?.[k] ?? 0) + 1)[r]) }}</span>
               </span>
-              <button class="cmbtn" :disabled="busy || !!colonyModuleBlock(c, k) || !modAffordable((c.modules?.[k] ?? 0) + 1)" :title="colonyModuleBlock(c, k) ?? ''" @click="upModule(c.id, k)">{{ colonyModuleBlock(c, k) ? (c.modules?.[k] ?? 0) >= COLONY_MODULE_MAX ? 'Max' : 'Voll' : 'Ausbauen' }}</button>
+              <button class="cmbtn" :disabled="busy || !!colonyModuleBlock(c, k) || !modAffordable((c.modules?.[k] ?? 0) + 1)" :title="$t(colonyModuleBlock(c, k) ?? '')" @click="upModule(c.id, k)">{{ colonyModuleBlock(c, k) ? (c.modules?.[k] ?? 0) >= COLONY_MODULE_MAX ? $t('Max') : $t('Voll') : $t('Ausbauen') }}</button>
             </div>
           </div>
         </li>
       </ul>
       </template>
       <template v-if="live.buildings.nervenzentrum >= OUTPOST_FIRST_HERZ - 1 || live.outposts?.length">
-      <h4 class="colh">🛰 Außenposten <span>{{ live.outposts?.length ?? 0 }}/{{ outpostSlots(live.buildings.nervenzentrum) }}</span></h4>
-      <p class="colhint">Ein Außenposten sammelt den Rohstoff seines Gürtels als Vorrat (bis {{ OUTPOST_STOCK_H }} Stunden) und liefert ihn, sobald dein Koloss durch diesen Gürtel zieht. Dort steigt auch der Gürtelbonus von ×{{ BELT_BONUS }} auf ×{{ OUTPOST_BELT_BONUS }}. Plane deine Bahn mit dem Fernrohr. Plätze ab Kolossherz {{ OUTPOST_FIRST_HERZ }}, 9 und 12. Andere Kommandanten sehen ihn auf der Karte und können ihn plündern. Tippe ihn dort an und stationiere Schiffe als Besatzung.</p>
+      <h4 class="colh">{{ $t('🛰 Außenposten') }} <span>{{ live.outposts?.length ?? 0 }}/{{ outpostSlots(live.buildings.nervenzentrum) }}</span></h4>
+      <p class="colhint">{{ $t(`Ein Außenposten sammelt den Rohstoff seines Gürtels als Vorrat (bis ${OUTPOST_STOCK_H} Stunden) und liefert ihn, sobald dein Koloss durch diesen Gürtel zieht. Dort steigt auch der Gürtelbonus von ×${BELT_BONUS} auf ×${OUTPOST_BELT_BONUS}. Plane deine Bahn mit dem Fernrohr. Plätze ab Kolossherz ${OUTPOST_FIRST_HERZ}, 9 und 12. Andere Kommandanten sehen ihn auf der Karte und können ihn plündern. Tippe ihn dort an und stationiere Schiffe als Besatzung.`) }}</p>
       <ul class="clist oplist">
         <li v-for="b in belts" :key="b.id" :data-op="b.id" :class="['op', b.resource, { own: !!opOf(b.id), 'fx-on': on('o:' + b.id) }]">
           <span v-if="on('o:' + b.id)" :key="fx!.id" class="fx-float">{{ fx!.text }}</span>
           <div class="head">
-            <strong class="bname"><span class="bico"><Satellite :size="14" /></span>{{ b.name }}</strong>
-            <span v-if="opOf(b.id)" class="lvl">Stufe {{ opOf(b.id)!.level }}<small> / {{ outpostCap(live.buildings.nervenzentrum) }}</small></span>
+            <strong class="bname"><span class="bico"><Satellite :size="14" /></span>{{ $t(b.name) }}</strong>
+            <span v-if="opOf(b.id)" class="lvl">{{ $t(`Stufe ${opOf(b.id)!.level}`) }}<small> / {{ outpostCap(live.buildings.nervenzentrum) }}</small></span>
           </div>
           <template v-if="opOf(b.id)">
             <p class="effect">
-              <span class="now">+{{ fmt(outpostOutput(b.resource, opOf(b.id)!.level)) }} {{ labels[b.resource] }}/h</span>
-              <template v-if="opOf(b.id)!.level < outpostCap(live.buildings.nervenzentrum)"><span class="arrow">➜</span><span class="up">+{{ fmt(outpostOutput(b.resource, opOf(b.id)!.level + 1)) }} {{ labels[b.resource] }}/h</span></template>
+              <span class="now">+{{ fmt(outpostOutput(b.resource, opOf(b.id)!.level)) }} {{ $t(labels[b.resource]) }}/h</span>
+              <template v-if="opOf(b.id)!.level < outpostCap(live.buildings.nervenzentrum)"><span class="arrow">➜</span><span class="up">+{{ fmt(outpostOutput(b.resource, opOf(b.id)!.level + 1)) }} {{ $t(labels[b.resource]) }}/h</span></template>
             </p>
-            <div class="opstock"><span>Vorrat {{ fmt(opOf(b.id)!.stock ?? 0) }} / {{ fmt(outpostCapStock(b.resource, opOf(b.id)!.level)) }}</span><i><i :style="{ width: stockPct(b.id, b.resource) + '%' }" /></i></div>
+            <div class="opstock"><span>{{ $t(`Vorrat ${fmt(opOf(b.id)!.stock ?? 0)} / ${fmt(outpostCapStock(b.resource, opOf(b.id)!.level))}`) }}</span><i><i :style="{ width: stockPct(b.id, b.resource) + '%' }" /></i></div>
             <p class="colhint">{{ passText(b.id) }}</p>
             <template v-if="opOf(b.id)!.level < outpostCap(live.buildings.nervenzentrum)">
-              <div class="cost"><span v-for="k in RESOURCE_KEYS" :key="k" :class="k" :style="{ opacity: live.res[k] >= outpostCost(opOf(b.id)!.level + 1)[k] ? 1 : 0.45 }">{{ labels[k] }} {{ fmt(outpostCost(opOf(b.id)!.level + 1)[k]) }}</span></div>
-              <button :disabled="busy || !opAffordable(opOf(b.id)!.level + 1)" @click="upOp(b.id)">Ausbauen auf {{ opOf(b.id)!.level + 1 }} (sofort)</button>
+              <div class="cost"><span v-for="k in RESOURCE_KEYS" :key="k" :class="k" :style="{ opacity: live.res[k] >= outpostCost(opOf(b.id)!.level + 1)[k] ? 1 : 0.45 }">{{ $t(labels[k]) }} {{ fmt(outpostCost(opOf(b.id)!.level + 1)[k]) }}</span></div>
+              <button :disabled="busy || !opAffordable(opOf(b.id)!.level + 1)" @click="upOp(b.id)">{{ $t(`Ausbauen auf ${opOf(b.id)!.level + 1} (sofort)`) }}</button>
             </template>
-            <p v-else class="colhint">{{ opOf(b.id)!.level >= 10 ? 'Voll ausgebaut.' : 'Höhere Stufen mit höherem Kolossherz.' }}</p>
+            <p v-else class="colhint">{{ opOf(b.id)!.level >= 10 ? $t('Voll ausgebaut.') : $t('Höhere Stufen mit höherem Kolossherz.') }}</p>
           </template>
           <template v-else>
-            <p class="effect"><span class="now">noch kein Außenposten</span><span class="arrow">➜</span><span class="up">+{{ fmt(outpostOutput(b.resource, 1)) }} {{ labels[b.resource] }}/h</span></p>
-            <div class="cost"><span v-for="k in RESOURCE_KEYS" :key="k" :class="k" :style="{ opacity: live.res[k] >= outpostCost(1)[k] ? 1 : 0.45 }">{{ labels[k] }} {{ fmt(outpostCost(1)[k]) }}</span></div>
-            <p v-if="opBlock(b.id)" class="lack">{{ opBlock(b.id) }}.</p>
-            <button class="opbuild" :disabled="busy || !!opBlock(b.id) || !opAffordable(1)" @click="buildOp(b.id)">Außenposten bauen</button>
+            <p class="effect"><span class="now">{{ $t('noch kein Außenposten') }}</span><span class="arrow">➜</span><span class="up">+{{ fmt(outpostOutput(b.resource, 1)) }} {{ $t(labels[b.resource]) }}/h</span></p>
+            <div class="cost"><span v-for="k in RESOURCE_KEYS" :key="k" :class="k" :style="{ opacity: live.res[k] >= outpostCost(1)[k] ? 1 : 0.45 }">{{ $t(labels[k]) }} {{ fmt(outpostCost(1)[k]) }}</span></div>
+            <p v-if="opBlock(b.id)" class="lack">{{ $t(opBlock(b.id)!) }}.</p>
+            <button class="opbuild" :disabled="busy || !!opBlock(b.id) || !opAffordable(1)" @click="buildOp(b.id)">{{ $t('Außenposten bauen') }}</button>
           </template>
         </li>
       </ul>
@@ -668,8 +668,8 @@ h2 { margin: 0; color: #ffd76a; letter-spacing: 1px; }
 .erz .n, span.erz { color: #e0a878; }
 .kristall .n, span.kristall { color: #7fe3ff; }
 .plasma .n, span.plasma { color: #ff8ae0; }
-.tabs { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; margin-bottom: 10px; position: sticky; top: -12px; background: rgba(8,12,28,0.95); padding: 4px 0; z-index: 1; }
-.tabs button { padding: 3px 0 4px; font-size: 9.5px; display: grid; justify-items: center; gap: 1px; position: relative; }
+.tabs { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; margin-bottom: 10px; position: sticky; top: -12px; background: rgba(8,12,28,0.95); padding: 4px 0; z-index: 1; }
+.tabs button { padding: 3px 0 4px; font-size: 9.5px; display: grid; justify-items: center; gap: 1px; position: relative; min-width: 0; white-space: nowrap; }
 .tabs button i { font-style: normal; line-height: 0; display: grid; place-items: center; height: 17px; }
 .tabs button.glow { border-color: rgba(125,255,176,0.6); box-shadow: 0 0 8px rgba(125,255,176,0.3); }
 .tabs .badge { position: absolute; top: -4px; right: -3px; background: #3a4a8a; border-radius: 6px; padding: 0 3px; font-size: 9px; }

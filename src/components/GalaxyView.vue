@@ -3,6 +3,7 @@
 import { computed, defineAsyncComponent, onBeforeUnmount, ref } from 'vue'
 import { Lock, MapPin } from 'lucide-vue-next'
 import { GATE_WARPKERN } from '../shared/vorrh'
+import { t } from '../i18n'
 import { galaxyRegion, placeLabels, type GalaxySys, type LabelPos } from '../galaxyLayout'
 // 3D-Galaxie wird nachgeladen; ohne WebGL zeichnet die 2D-Fassung unten
 const Galaxy3D = defineAsyncComponent(() => import('./Galaxy3D.vue'))
@@ -15,11 +16,11 @@ const canvas = ref<HTMLCanvasElement | null>(null)
 type Sys = GalaxySys
 const vorrhOpen = computed(() => props.warpkern >= GATE_WARPKERN)
 const systems = computed<Sys[]>(() => [
-  { id: 'seraph', name: 'Seraph-7', sub: 'Heimatsystem · du bist hier', r: 0.34, a: 0.6, hue: 45, state: 'home' },
-  { id: 'vorrh', name: 'Vorrh-12', sub: vorrhOpen.value ? 'Über das Sprungtor erreichbar' : `Sprungtor ab Warpkern ${GATE_WARPKERN}`, r: 0.52, a: 2.1, hue: 190, state: vorrhOpen.value ? 'open' : 'locked' },
-  { id: 'x1', name: 'Kaelum-3', sub: 'Unerforscht', r: 0.66, a: 3.9, hue: 300, state: 'unknown' },
-  { id: 'x2', name: 'Thessar-9', sub: 'Unerforscht', r: 0.44, a: 4.9, hue: 120, state: 'unknown' },
-  { id: 'x3', name: 'Ondra-1', sub: 'Unerforscht', r: 0.74, a: 0.0, hue: 20, state: 'unknown' },
+  { id: 'seraph', name: 'Seraph-7', sub: t('Heimatsystem · du bist hier'), r: 0.34, a: 0.6, hue: 45, state: 'home' },
+  { id: 'vorrh', name: 'Vorrh-12', sub: vorrhOpen.value ? t('Über das Sprungtor erreichbar') : t(`Sprungtor ab Warpkern ${GATE_WARPKERN}`), r: 0.52, a: 2.1, hue: 190, state: vorrhOpen.value ? 'open' : 'locked' },
+  { id: 'x1', name: 'Kaelum-3', sub: t('Unerforscht'), r: 0.66, a: 3.9, hue: 300, state: 'unknown' },
+  { id: 'x2', name: 'Thessar-9', sub: t('Unerforscht'), r: 0.44, a: 4.9, hue: 120, state: 'unknown' },
+  { id: 'x3', name: 'Ondra-1', sub: t('Unerforscht'), r: 0.74, a: 0.0, hue: 20, state: 'unknown' },
 ])
 const pos = ref<LabelPos>({})
 const root = ref<HTMLDivElement | null>(null)
@@ -144,7 +145,7 @@ function choose(s: Sys) {
   <div ref="root" class="galaxy">
     <Galaxy3D v-if="use3d" :systems="systems" :vorrh-open="vorrhOpen" @pos="setPos" @failed="fallback2d" />
     <canvas v-else ref="canvas" />
-    <div class="title"><h2>Leerenspirale</h2><p>Die bekannte Galaxie. Ziehen dreht, tippe ein Sternsystem an.</p></div>
+    <div class="title"><h2>{{ $t('Leerenspirale') }}</h2><p>{{ $t('Die bekannte Galaxie. Ziehen dreht, tippe ein Sternsystem an.') }}</p></div>
     <button v-for="s in systems" v-show="pos[s.id]" :key="s.id" :class="['sys', s.state, { hov: hover === s.id }]" :data-sys="s.id"
       :style="pos[s.id] ? { transform: `translate(${pos[s.id].x}px, ${pos[s.id].y}px)` } : {}" :disabled="s.state === 'unknown' || s.state === 'locked'"
       @mouseenter="hover = s.id" @mouseleave="hover = null" @click="choose(s)">

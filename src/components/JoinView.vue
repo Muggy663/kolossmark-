@@ -34,15 +34,15 @@ async function join() {
   <div class="screen">
     <HeroBackdrop />
     <form class="card" @submit.prevent="join">
-      <h1>System Seraph-7</h1>
-      <p class="tag">Ein junger Sternenkoloss wartet auf seinen Kommandanten. Wähle deinen Namen und taufe ihn.</p>
-      <input v-model="name" placeholder="Dein Kommandantenname" minlength="3" maxlength="20" required />
-      <input v-model="colossusName" placeholder="Name deines Kolosses" minlength="3" maxlength="20" required />
-      <input v-model="mentor" placeholder="Mentor (optional, Spielername)" maxlength="20" />
-      <button type="submit" :disabled="busy">Koloss erwecken</button>
+      <h1>{{ $t('System Seraph-7') }}</h1>
+      <p class="tag">{{ $t('Ein junger Sternenkoloss wartet auf seinen Kommandanten. Wähle deinen Namen und taufe ihn.') }}</p>
+      <input v-model="name" :placeholder="$t('Dein Kommandantenname')" minlength="3" maxlength="20" required />
+      <input v-model="colossusName" :placeholder="$t('Name deines Kolosses')" minlength="3" maxlength="20" required />
+      <input v-model="mentor" :placeholder="$t('Mentor (optional, Spielername)')" maxlength="20" />
+      <button type="submit" :disabled="busy">{{ $t('Koloss erwecken') }}</button>
       <p class="lf"><LegalLinks /></p>
       <p v-if="error" class="err">{{ error }}</p>
-      <p class="links"><a href="#" @click.prevent="signOut(auth)">Abmelden</a></p>
+      <p class="links"><a href="#" @click.prevent="signOut(auth)">{{ $t('Abmelden') }}</a></p>
     </form>
   </div>
 </template>

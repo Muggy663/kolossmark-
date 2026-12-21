@@ -3,6 +3,7 @@
 import { ref } from 'vue'
 import { getMessaging, getToken, isSupported } from 'firebase/messaging'
 import { app, api } from './firebase'
+import { t } from './i18n'
 
 /** Öffentlicher Web-Push-Schlüssel (Firebase-Konsole → Projekteinstellungen → Cloud Messaging → Web-Push-Zertifikate). */
 const VAPID_KEY = import.meta.env.VITE_VAPID_KEY ?? ''
@@ -22,10 +23,10 @@ export async function registerSW() {
 /** Benachrichtigungen einschalten: Erlaubnis holen, Push-Token beim Server hinterlegen. */
 export async function enableNotifications(): Promise<string> {
   if (!notifySupported) return isIOS && !isStandalone
-    ? 'Auf dem iPhone: Kolossmark über „Teilen → Zum Home-Bildschirm“ installieren und dort öffnen.'
-    : 'Dieser Browser unterstützt keine Benachrichtigungen.'
+    ? t('Auf dem iPhone: Kolossmark über „Teilen → Zum Home-Bildschirm“ installieren und dort öffnen.')
+    : t('Dieser Browser unterstützt keine Benachrichtigungen.')
   const p = await Notification.requestPermission()
-  if (p !== 'granted') return 'Benachrichtigungen wurden nicht erlaubt.'
+  if (p !== 'granted') return t('Benachrichtigungen wurden nicht erlaubt.')
   notifyOn.value = true
   localStorage.setItem('km-notify', '1')
   if (!reg) await registerSW()

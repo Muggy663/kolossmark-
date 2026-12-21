@@ -3,6 +3,7 @@ import { ref } from 'vue'
 import { api, errMsg, failMsg } from '../firebase'
 import { toast } from '../toast'
 import { sfx } from '../sound'
+import { t } from '../i18n'
 
 // Hinweis: Boolean-Props sind in Vue ohne Vorgabe „false“ – deshalb ausdrücklich true als Standard
 const props = withDefaults(defineProps<{ kind: 'build' | 'build2' | 'research' | 'research2' | 'units'; index?: number; cost?: number; chronit: number; speed?: boolean; refund?: number }>(), { speed: true })
@@ -30,10 +31,10 @@ async function cancel() {
 
 <template>
   <div class="qa">
-    <button v-if="props.speed !== false && cost" class="sp" :disabled="busy || chronit < cost" :title="chronit < cost ? `Du hast ${chronit} Chronit` : 'Sofort fertigstellen'" @click="doSpeed">
-      ⚡ Sofort fertig · <b>{{ cost }} ⧗</b>
+    <button v-if="props.speed !== false && cost" class="sp" :disabled="busy || chronit < cost" :title="chronit < cost ? $t(`Du hast ${chronit} Chronit`) : $t('Sofort fertigstellen')" @click="doSpeed">
+      ⚡ {{ $t('Sofort fertig') }} · <b>{{ cost }} ⧗</b>
     </button>
-    <button class="cx" :class="{ sure: confirm }" :disabled="busy" @click="cancel">{{ confirm ? `Abbrechen? +${Math.round((refund ?? 0) * 100)} % zurück` : '✕' }}</button>
+    <button class="cx" :class="{ sure: confirm }" :disabled="busy" @click="cancel">{{ confirm ? $t(`Abbrechen? +${Math.round((refund ?? 0) * 100)} % zurück`) : '✕' }}</button>
     <span v-if="error" class="err">{{ error }}</span>
   </div>
 </template>

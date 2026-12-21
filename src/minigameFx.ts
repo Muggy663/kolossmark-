@@ -1,6 +1,7 @@
 // Grafik für die Minispiele: Partikel, Bildschütteln, Farbthemen je Spiel, Timer-Leiste, Combo-Anzeige und hübschere Sprites.
 // Reine Zeichenfunktionen für Canvas 2D (kein Zustand außer der Partikelliste), damit sie sich leicht testen und wiederverwenden lassen.
 import type { MinigameKey } from './shared/minigame'
+import { t as tl } from './i18n'
 
 export interface Theme { a: string; b: string; glow: string; star: string }
 /** Jedes Spiel hat eine eigene Stimmung: Hintergrundfarben (oben/unten), Leuchtfarbe, Sternfarbe. */
@@ -133,7 +134,7 @@ export function drawCombo(ctx: CanvasRenderingContext2D, W: number, H: number, c
   ctx.font = '800 22px "Space Grotesk", Inter, sans-serif'
   ctx.shadowColor = hot ? '#ffb020' : '#7fe3ff'; ctx.shadowBlur = hot ? 20 : 10
   ctx.fillStyle = hot ? '#ffe08a' : '#bdf4ff'
-  ctx.fillText(`${combo}× COMBO`, 0, 0)
+  ctx.fillText(tl(`${combo}× COMBO`), 0, 0)
   ctx.restore()
 }
 

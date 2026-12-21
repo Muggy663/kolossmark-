@@ -5,6 +5,7 @@ import { Castle, X, Swords, Coins, Crown, Play } from 'lucide-vue-next'
 const TowerScene = defineAsyncComponent(() => import('./TowerScene.vue'))
 import { api, errMsg, failMsg } from '../firebase'
 import { toast } from '../toast'
+import { t as tl } from '../i18n'
 import { fmt } from '../format'
 import { winChance, type BattleResult } from '../shared/combat'
 import { armyValue } from '../shared/boss'
@@ -43,7 +44,7 @@ const canSold = computed(() => soldOpen.value && soldReady({ ...props.tower, bes
 // Leiter: die nächsten Etagen von oben nach unten
 const ladder = computed(() => Array.from({ length: 6 }, (_, i) => towerFloor(t.value.best + 6 - i)))
 const units = (a: Partial<Record<UnitKey, number>>) => (Object.entries(a) as [UnitKey, number][]).filter(([, n]) => n > 0)
-const chanceText = computed(() => !Object.keys(army.value).length ? 'keine Kampfschiffe' : chance.value >= 0.85 ? 'sehr gut' : chance.value >= 0.55 ? 'gut' : chance.value >= 0.25 ? 'knapp' : chance.value > 0 ? 'gering' : 'aussichtslos')
+const chanceText = computed(() => !Object.keys(army.value).length ? tl('keine Kampfschiffe') : chance.value >= 0.85 ? tl('sehr gut') : chance.value >= 0.55 ? tl('gut') : chance.value >= 0.25 ? tl('knapp') : chance.value > 0 ? tl('gering') : tl('aussichtslos'))
 
 async function fight(count: number) {
   busy.value = true; error.value = ''
@@ -69,7 +70,7 @@ function watchFight() {
   if (!l) return
   emit('replay', {
     id: `turm-${l.floor}-${Date.now()}`, kind: 'battle', participants: [], createdAt: Date.now(),
-    attackerName: props.myName, defenderName: `Echo von Etage ${l.floor}`, targetKind: 'void',
+    attackerName: props.myName, defenderName: tl(`Echo von Etage ${l.floor}`), targetKind: 'void',
     battle: l.battle, loot: { erz: 0, kristall: 0, plasma: 0 },
   } as Report)
 }
@@ -78,61 +79,67 @@ function watchFight() {
 <template>
   <div class="overlay" @click.self="emit('close')">
     <div class="modal tower">
-      <button class="close" title="Schließen" @click="emit('close')"><X :size="18" /></button>
-      <h2><Castle :size="19" /> Leerenturm</h2>
-      <p class="lead">Ein Turm aus geronnener Leere. Jede Etage spiegelt eine stärkere Echo-Flotte. Deine Schiffe kämpfen gegen Spiegelbilder und gehen dabei <b>nicht verloren</b>. Siege kosten nichts, jede Niederlage verbraucht einen Versuch.</p>
+      <button class="close" :title="$t('Schließen')" @click="emit('close')"><X :size="18" /></button>
+      <h2><Castle :size="19" /> {{ $t('Leerenturm') }}</h2>
+      <p class="lead" v-html="$tr('Ein Turm aus geronnener Leere. Jede Etage spiegelt eine stärkere Echo-Flotte. Deine Schiffe kämpfen gegen Spiegelbilder und gehen dabei <b>nicht verloren</b>. Siege kosten nichts, jede Niederlage verbraucht einen Versuch.')" />
 
       <TowerScene :best="t.best" :busy="busy" :result-key="resultKey" :result="last ? { won: last.won, cleared: last.cleared, floor: last.floor } : null" />
       <div class="chips">
-        <span class="chip gold"><Crown :size="14" /> Höchste Etage <b>{{ t.best }}</b></span>
-        <span :class="['chip', { low: tries <= 1 }]"><Swords :size="14" /> Versuche heute <b>{{ tries }} / {{ TOWER_TRIES }}</b></span>
-        <button v-if="canSold" class="chip sold" :disabled="busy" @click="claimSold"><Coins :size="14" /> Turmsold abholen</button>
+        <span class="chip gold"><Crown :size="14" /> {{ $t('Höchste Etage') }} <b>{{ t.best }}</b></span>
+        <span :class="['chip', { low: tries <= 1 }]"><Swords :size="14" /> {{ $t('Versuche heute') }} <b>{{ tries }} / {{ TOWER_TRIES }}</b></span>
+        <button v-if="canSold" class="chip sold" :disabled="busy" @click="claimSold"><Coins :size="14" /> {{ $t('Turmsold abholen') }}</button>
       </div>
-      <p v-if="canSold" class="soldinfo">Turmsold heute: {{ fmt(sold.res.erz) }} Erz · {{ fmt(sold.res.kristall) }} Kristall · {{ fmt(sold.res.plasma) }} Plasma<template v-if="sold.chronit"> · {{ sold.chronit }} Chronit</template>. Je höher du stehst, desto mehr gibt es.</p>
+      <p v-if="canSold" class="soldinfo">{{ sold.chronit
+        ? $t(`Turmsold heute: ${fmt(sold.res.erz)} Erz · ${fmt(sold.res.kristall)} Kristall · ${fmt(sold.res.plasma)} Plasma · ${sold.chronit} Chronit. Je höher du stehst, desto mehr gibt es.`)
+        : $t(`Turmsold heute: ${fmt(sold.res.erz)} Erz · ${fmt(sold.res.kristall)} Kristall · ${fmt(sold.res.plasma)} Plasma. Je höher du stehst, desto mehr gibt es.`) }}</p>
 
       <div class="grid">
-        <ol class="ladder" aria-label="Die nächsten Etagen">
+        <ol class="ladder" :aria-label="$t('Die nächsten Etagen')">
           <li v-for="f in ladder" :key="f.floor" :class="{ next: f.floor === next.floor, guard: f.guardian }">
-            <span class="no">{{ f.floor }}</span><span class="rn">{{ f.guardian ? 'Wächter · ' : '' }}{{ f.rule.name }}</span>
+            <span class="no">{{ f.floor }}</span><span class="rn">{{ f.guardian ? $t('Wächter · ') : '' }}{{ $t(f.rule.name) }}</span>
           </li>
-          <li class="done"><span class="no">{{ t.best || '–' }}</span><span class="rn">bezwungen</span></li>
+          <li class="done"><span class="no">{{ t.best || '–' }}</span><span class="rn">{{ $t('bezwungen') }}</span></li>
         </ol>
 
         <section class="floor">
-          <h3>Etage {{ next.floor }}<span v-if="next.guardian" class="gtag">Wächter</span></h3>
-          <p class="rule"><b>{{ next.rule.name }}:</b> {{ next.rule.desc }}<template v-if="next.guardian"> Der Wächter ist 30 % stärker und kämpft 10 % härter.</template></p>
+          <h3>{{ $t(`Etage ${next.floor}`) }}<span v-if="next.guardian" class="gtag">{{ $t('Wächter') }}</span></h3>
+          <p class="rule"><b>{{ $t(next.rule.name) }}:</b> {{ $t(next.rule.desc) }}<template v-if="next.guardian"> {{ $t('Der Wächter ist 30 % stärker und kämpft 10 % härter.') }}</template></p>
           <div class="cols">
             <div>
-              <h4>Echo-Flotte</h4>
-              <ul class="units"><li v-for="[k, n] in units(next.army)" :key="k">{{ fmt(n) }}× {{ UNITS[k].name }}</li></ul>
-              <small>Wert ≈ {{ fmt(next.value / 1000) }} Tsd.<template v-if="next.scale > 1"> · Echos {{ next.scale.toFixed(1) }}× zäher</template></small>
+              <h4>{{ $t('Echo-Flotte') }}</h4>
+              <ul class="units"><li v-for="[k, n] in units(next.army)" :key="k">{{ fmt(n) }}× {{ $t(UNITS[k].name) }}</li></ul>
+              <small>{{ next.scale > 1 ? $t(`Wert ≈ ${fmt(next.value / 1000)} Tsd. · Echos ${next.scale.toFixed(1)}× zäher`) : $t(`Wert ≈ ${fmt(next.value / 1000)} Tsd.`) }}</small>
             </div>
             <div>
-              <h4>Deine ganze Flotte</h4>
-              <ul v-if="units(army).length" class="units"><li v-for="[k, n] in units(army)" :key="k">{{ fmt(n) }}× {{ UNITS[k].name }}</li></ul>
-              <p v-else class="muted">Noch keine Kampfschiffe. Frachter und Späher kämpfen nicht mit.</p>
-              <small v-if="units(army).length">Wert ≈ {{ fmt(myValue / 1000) }} Tsd.<template v-if="awayCount"> · inkl. {{ awayCount }} Flotte{{ awayCount > 1 ? 'n' : '' }} unterwegs</template></small>
+              <h4>{{ $t('Deine ganze Flotte') }}</h4>
+              <ul v-if="units(army).length" class="units"><li v-for="[k, n] in units(army)" :key="k">{{ fmt(n) }}× {{ $t(UNITS[k].name) }}</li></ul>
+              <p v-else class="muted">{{ $t('Noch keine Kampfschiffe. Frachter und Späher kämpfen nicht mit.') }}</p>
+              <small v-if="units(army).length">{{ awayCount ? $t(awayCount > 1 ? `Wert ≈ ${fmt(myValue / 1000)} Tsd. · inkl. ${awayCount} Flotten unterwegs` : `Wert ≈ ${fmt(myValue / 1000)} Tsd. · inkl. ${awayCount} Flotte unterwegs`) : $t(`Wert ≈ ${fmt(myValue / 1000)} Tsd.`) }}</small>
             </div>
           </div>
           <div class="odds">
-            <span>Siegchance: <b :class="chance >= 0.55 ? 'good' : chance >= 0.25 ? 'mid' : 'bad'">{{ chanceText }} ({{ Math.round(chance * 100) }} %)</b></span>
-            <span>Belohnung: {{ fmt(reward.res.erz) }} Erz · {{ fmt(reward.res.kristall) }} Kristall · {{ fmt(reward.res.plasma) }} Plasma<template v-if="reward.chronit"> · {{ reward.chronit }} Chronit</template></span>
+            <span>{{ $t('Siegchance:') }} <b :class="chance >= 0.55 ? 'good' : chance >= 0.25 ? 'mid' : 'bad'">{{ chanceText }} ({{ Math.round(chance * 100) }} %)</b></span>
+            <span>{{ $t(reward.chronit
+              ? `Belohnung: ${fmt(reward.res.erz)} Erz · ${fmt(reward.res.kristall)} Kristall · ${fmt(reward.res.plasma)} Plasma · ${reward.chronit} Chronit`
+              : `Belohnung: ${fmt(reward.res.erz)} Erz · ${fmt(reward.res.kristall)} Kristall · ${fmt(reward.res.plasma)} Plasma`) }}</span>
           </div>
           <div class="actions">
-            <button class="primary" :disabled="busy || !tries || !units(army).length" @click="fight(1)"><Swords :size="15" /> Etage {{ next.floor }} angreifen</button>
-            <button :disabled="busy || !tries || !units(army).length" title="Kämpft Etage für Etage, bis zu 10, und stoppt bei der ersten Niederlage" @click="fight(10)"><Play :size="15" /> Sturmlauf (bis 10)</button>
+            <button class="primary" :disabled="busy || !tries || !units(army).length" @click="fight(1)"><Swords :size="15" /> {{ $t(`Etage ${next.floor} angreifen`) }}</button>
+            <button :disabled="busy || !tries || !units(army).length" :title="$t('Kämpft Etage für Etage, bis zu 10, und stoppt bei der ersten Niederlage')" @click="fight(10)"><Play :size="15" /> {{ $t('Sturmlauf (bis 10)') }}</button>
           </div>
         </section>
       </div>
 
       <div v-if="last" :class="['result', last.won ? 'win' : 'loss']">
-        <p v-if="last.cleared.length"><b>{{ last.cleared.length > 1 ? `Etagen ${last.cleared[0]}–${last.cleared[last.cleared.length - 1]} bezwungen` : `Etage ${last.cleared[0]} bezwungen` }}.</b>
-          +{{ fmt(last.reward.erz) }} Erz · +{{ fmt(last.reward.kristall) }} Kristall · +{{ fmt(last.reward.plasma) }} Plasma<template v-if="last.reward.chronit"> · +{{ last.reward.chronit }} Chronit</template></p>
-        <p v-if="!last.won">Das Echo von Etage {{ last.floor }} war zu stark. Stärke deine Flotte oder versuche es noch einmal – jeder Kampf verläuft etwas anders.</p>
-        <button @click="watchFight">Letzten Kampf ansehen</button>
+        <p v-if="last.cleared.length"><b>{{ $t(last.cleared.length > 1 ? `Etagen ${last.cleared[0]}–${last.cleared[last.cleared.length - 1]} bezwungen` : `Etage ${last.cleared[0]} bezwungen`) }}.</b>
+          {{ $t(last.reward.chronit
+            ? `+${fmt(last.reward.erz)} Erz · +${fmt(last.reward.kristall)} Kristall · +${fmt(last.reward.plasma)} Plasma · +${last.reward.chronit} Chronit`
+            : `+${fmt(last.reward.erz)} Erz · +${fmt(last.reward.kristall)} Kristall · +${fmt(last.reward.plasma)} Plasma`) }}</p>
+        <p v-if="!last.won">{{ $t(`Das Echo von Etage ${last.floor} war zu stark. Stärke deine Flotte oder versuche es noch einmal – jeder Kampf verläuft etwas anders.`) }}</p>
+        <button @click="watchFight">{{ $t('Letzten Kampf ansehen') }}</button>
       </div>
       <p v-if="error" class="err">{{ error }}</p>
-      <p class="foot">Etagen 10, 25, 50, 75 und 100: Wer sie als Erste(r) erreicht, kommt in die Ruhmeshalle. Rangliste unter Ranglisten → Leerenturm.</p>
+      <p class="foot">{{ $t('Etagen 10, 25, 50, 75 und 100: Wer sie als Erste(r) erreicht, kommt in die Ruhmeshalle. Rangliste unter Ranglisten → Leerenturm.') }}</p>
     </div>
   </div>
 </template>

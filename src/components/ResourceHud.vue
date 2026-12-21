@@ -8,8 +8,8 @@ defineProps<{ live: PlayerState }>()
 
 <template>
   <div class="hudres">
-    <span v-for="k in RESOURCE_KEYS" :key="k" :class="['rp', k, { full: live.res[k] >= capacity(live.buildings.lager) }]"><b>{{ fmt(live.res[k]) }}</b><small>{{ RES_LABEL[k] }}</small></span>
-    <span class="rp chronit"><b>⧗ {{ live.chronit }}</b><small>Chronit</small></span>
+    <span v-for="k in RESOURCE_KEYS" :key="k" :class="['rp', k, { full: live.res[k] >= capacity(live.buildings.lager) }]"><b>{{ fmt(live.res[k]) }}</b><small>{{ $t(RES_LABEL[k]) }}</small></span>
+    <span class="rp chronit"><b>⧗ {{ live.chronit }}</b><small>{{ $t('Chronit') }}</small></span>
   </div>
 </template>
 

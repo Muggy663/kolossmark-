@@ -13,6 +13,7 @@ import { X, Sparkles } from 'lucide-vue-next'
 import { fragName } from '../shared/relics'
 import { webglOk } from '../webgl'
 import type { Mg3D, Item3D } from '../mg3d'
+import { t as tl } from '../i18n'
 
 const props = defineProps<{ playsLeft: number }>()
 const emit = defineEmits<{ close: [] }>()
@@ -182,7 +183,7 @@ function hit(e: PointerEvent) {
       const ms = t - rx.at, pts = ms < 300 ? 5 : ms < 450 ? 3 : ms < 700 ? 2 : 1
       add(pts, W / 2, H / 2 - 60, '#ffd76a'); hud.value = `${Math.round(ms)} ms`
       rx = { state: 'cool', at: t + 600 }
-    } else if (rx.state === 'wait') { add(-2, W / 2, H / 2 - 60); hud.value = 'zu früh!'; rx = { state: 'wait', at: t + 1200 + Math.random() * 1800 } }
+    } else if (rx.state === 'wait') { add(-2, W / 2, H / 2 - 60); hud.value = tl('zu früh!'); rx = { state: 'wait', at: t + 1200 + Math.random() * 1800 } }
     return
   }
   if (g === 'herzschlag') {
@@ -191,7 +192,7 @@ function hit(e: PointerEvent) {
     if (!ring) return
     const d = Math.abs(ring.rad - R0)
     ring.r.hit = true
-    if (d < 9) add(2, W / 2, H / 2 - R0 - 20, '#ff8ae0'); else if (d < 22) add(1, W / 2, H / 2 - R0 - 20); else { combo.value = 0; pops.push({ x: W / 2, y: H / 2 - R0 - 20, t, text: 'daneben', color: '#9aa6cc' }) }
+    if (d < 9) add(2, W / 2, H / 2 - R0 - 20, '#ff8ae0'); else if (d < 22) add(1, W / 2, H / 2 - R0 - 20); else { combo.value = 0; pops.push({ x: W / 2, y: H / 2 - R0 - 20, t, text: tl('daneben'), color: '#9aa6cc' }) }
     return
   }
   if (g === 'sternbild') {
@@ -325,7 +326,7 @@ function frame() {
         if (g === 'schwarmsog') {
           const dx = W / 2 - o.x, dy = H / 2 - o.y, d = Math.hypot(dx, dy) || 1, sp = 50 + el2 * 3
           o.vx = (dx / d) * sp + (-dy / d) * sp * 0.8; o.vy = (dy / d) * sp + (dx / d) * sp * 0.8
-          if (d < 22 && !o.dead) { o.dead = true; combo.value = 0; pops.push({ x: W / 2, y: H / 2 - 30, t, text: 'verschluckt', color: '#9aa6cc' }) }
+          if (d < 22 && !o.dead) { o.dead = true; combo.value = 0; pops.push({ x: W / 2, y: H / 2 - 30, t, text: tl('verschluckt'), color: '#9aa6cc' }) }
         }
         o.x += o.vx * dt * (g === 'sternschnuppen' ? 1 : o.z); o.y += o.vy * dt; o.rot += 0.01
       }
@@ -344,7 +345,7 @@ function frame() {
         }
         if (o.kind === 'jelly') drawJelly(ctx, o, t); else if (o.kind === 'streak') drawStreak(ctx, o); else drawShard(ctx, o, t)
       }
-      if (g === 'farbwechsel') hud.value = `Ziel: ${target === 'shard' ? 'Blau' : target === 'gold' ? 'Gold' : 'Pink'}`
+      if (g === 'farbwechsel') hud.value = tl(target === 'shard' ? 'Ziel: Blau' : target === 'gold' ? 'Ziel: Gold' : 'Ziel: Pink')
     } else if (g === 'zahlenfolge') {
       ctx.font = '700 15px "Space Grotesk", Inter, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'
       for (const o of orbs) {
@@ -352,7 +353,7 @@ function frame() {
         else orbGlow(ctx, o.x, o.y, 16, o.n === nextOrb ? 'rgba(255,215,106,0.8)' : 'rgba(127,227,255,0.6)')
         ctx.fillStyle = '#06081a'; ctx.fillText(String(o.n), o.x, o.y + 1)
       }
-      hud.value = `Nächste: ${nextOrb}`
+      hud.value = tl(`Nächste: ${nextOrb}`)
     } else if (g === 'memory') {
       ctx.textAlign = 'center'; ctx.textBaseline = 'middle'
       for (const c of cards) {
@@ -375,7 +376,7 @@ function frame() {
       if (D3) items.push({ type: 'core', x: W / 2, y: H / 2, s: lit ? 46 : 26, color: lit ? '#ffd76a' : '#5a6ad0', lit })
       else orbGlow(ctx, W / 2, H / 2, lit ? 46 : 26, lit ? 'rgba(255,215,106,0.9)' : 'rgba(90,100,180,0.5)', lit ? 1 : 0.4)
       ctx.fillStyle = '#dfe4f7'; ctx.font = '600 14px Inter, sans-serif'; ctx.textAlign = 'center'
-      ctx.fillText(lit ? 'JETZT!' : rx.state === 'wait' ? 'warten …' : '', W / 2, H / 2 + 80)
+      ctx.fillText(lit ? tl('JETZT!') : rx.state === 'wait' ? tl('warten …') : '', W / 2, H / 2 + 80)
     } else if (g === 'asteroiden') {
       if (t - lastSpawn > Math.max(260, 600 - el2 * 10)) {
         lastSpawn = t
@@ -390,7 +391,7 @@ function frame() {
       ctx.fillStyle = zg; ctx.fillRect(0, zy, W, H - zy)
       ctx.strokeStyle = 'rgba(127,227,255,0.25)'; ctx.setLineDash([4, 6]); ctx.beginPath(); ctx.moveTo(14, zy); ctx.lineTo(W - 14, zy); ctx.stroke(); ctx.setLineDash([])
       ctx.fillStyle = 'rgba(189,244,255,0.45)'; ctx.font = '600 12px Inter, sans-serif'; ctx.textAlign = 'center'
-      ctx.fillText('Hier wischen zum Steuern', W / 2, H - pad / 2 + 22)
+      ctx.fillText(tl('Hier wischen zum Steuern'), W / 2, H - pad / 2 + 22)
       ctx.beginPath(); ctx.arc(sx, H - pad / 2 + 2, 5, 0, Math.PI * 2); ctx.fill()
       for (const o of things) {
         o.x += o.vx * dt; o.y += o.vy * dt; o.rot += 0.02
@@ -437,7 +438,7 @@ function frame() {
         if (D3) items.push({ type: 'orb', x: p.x * W, y: p.y * H, s: i === lit ? 24 : 14, color: i === lit ? '#ffd76a' : '#7fe3ff', lit: i === lit })
         else orbGlow(ctx, p.x * W, p.y * H, i === lit ? 26 : 14, i === lit ? 'rgba(255,215,106,0.95)' : 'rgba(127,227,255,0.45)', i === lit ? 1 : 0.5)
       })
-      hud.value = showing ? 'Merken …' : `Nachtippen ${inputIdx}/${seq.length}`
+      hud.value = showing ? tl('Merken …') : tl(`Nachtippen ${inputIdx}/${seq.length}`)
     }
     drawTimer(ctx, W, 1 - el2 / DURATION, left.value, t)
     drawCombo(ctx, W, H, combo.value, t)
@@ -472,9 +473,9 @@ if (import.meta.env.DEV) (window as unknown as { __mg?: () => unknown }).__mg = 
   <div class="mg-back" @click.self="phase !== 'play' && phase !== 'ready' && emit('close')">
     <div class="mg">
       <header>
-        <strong><Sparkles :size="16" /> {{ game.icon }} {{ game.name }}</strong>
-        <span v-if="phase === 'play'" class="hud">⏱ {{ left }} s · ✦ {{ score }}<template v-if="combo >= 3"> · Combo {{ combo }}</template><template v-if="hud"> · {{ hud }}</template></span>
-        <button class="x" :disabled="phase === 'play' || phase === 'ready'" title="Schließen" @click="emit('close')"><X :size="16" /></button>
+        <strong><Sparkles :size="16" /> {{ game.icon }} {{ $t(game.name) }}</strong>
+        <span v-if="phase === 'play'" class="hud">⏱ {{ left }} s · ✦ {{ score }}<template v-if="combo >= 3"> · {{ $t(`Combo ${combo}`) }}</template><template v-if="hud"> · {{ hud }}</template></span>
+        <button class="x" :disabled="phase === 'play' || phase === 'ready'" :title="$t('Schließen')" @click="emit('close')"><X :size="16" /></button>
       </header>
       <div class="stage">
         <canvas ref="back" class="layer" v-show="use3d" />
@@ -482,26 +483,26 @@ if (import.meta.env.DEV) (window as unknown as { __mg?: () => unknown }).__mg = 
         <canvas ref="canvas" class="layer front" @pointerdown="hit" @pointermove="move" />
       </div>
       <div v-if="phase === 'intro'" class="over">
-        <p class="kicker">Minispiel des Tages · 1 von {{ MINIGAMES.length }}</p>
+        <p class="kicker">{{ $t(`Minispiel des Tages · 1 von ${MINIGAMES.length}`) }}</p>
         <div class="bigicon" aria-hidden="true">{{ game.icon }}</div>
-        <h3>{{ game.name }}</h3>
-        <p class="chips"><span>⏱ {{ DURATION }} s</span><span>🎯 {{ playsLeft }} / {{ MINIGAME_PLAYS }} Runden</span><span>⧗ ab 18 Punkten</span></p>
-        <p>{{ game.rules }}</p>
-        <p class="small">{{ DURATION }} Sekunden. Jeder Punkt bringt etwa eine Minute deiner Produktion, ab 18 Punkten Chronit.
-          Noch {{ playsLeft }} von {{ MINIGAME_PLAYS }} Runden heute. Morgen: {{ tomorrow.icon }} {{ tomorrow.name }}.</p>
-        <ol v-if="top.length" class="top"><li v-for="(e, i) in top.slice(0, 5)" :key="e.uid" :class="{ me: e.uid === myUid }"><span>{{ i + 1 }}. {{ e.name }}</span><b>{{ e.score }}</b></li><li v-if="myRank >= 5" class="me"><span>{{ myRank + 1 }}. Du</span><b>{{ top[myRank].score }}</b></li></ol>
-        <button class="go" :disabled="playsLeft <= 0" @click="start">{{ playsLeft > 0 ? 'Los geht’s' : 'Morgen wieder' }}</button>
+        <h3>{{ $t(game.name) }}</h3>
+        <p class="chips"><span>⏱ {{ DURATION }} s</span><span>🎯 {{ $t(`${playsLeft} / ${MINIGAME_PLAYS} Runden`) }}</span><span>⧗ {{ $t('ab 18 Punkten') }}</span></p>
+        <p>{{ $t(game.rules) }}</p>
+        <p class="small">{{ $t(`${DURATION} Sekunden. Jeder Punkt bringt etwa eine Minute deiner Produktion, ab 18 Punkten Chronit.`) }}
+          {{ $t(`Noch ${playsLeft} von ${MINIGAME_PLAYS} Runden heute.`) }} {{ $t(`Morgen: ${tomorrow.icon} ${tomorrow.name}.`) }}</p>
+        <ol v-if="top.length" class="top" :data-title="$t('Bestenliste heute')"><li v-for="(e, i) in top.slice(0, 5)" :key="e.uid" :class="{ me: e.uid === myUid }"><span>{{ i + 1 }}. {{ e.name }}</span><b>{{ e.score }}</b></li><li v-if="myRank >= 5" class="me"><span>{{ myRank + 1 }}. {{ $t('Du') }}</span><b>{{ top[myRank].score }}</b></li></ol>
+        <button class="go" :disabled="playsLeft <= 0" @click="start">{{ playsLeft > 0 ? $t('Los geht’s') : $t('Morgen wieder') }}</button>
       </div>
       <div v-else-if="phase === 'done'" class="over">
-        <h3>✦ {{ shownScore }} Punkte</h3>
+        <h3>✦ {{ $t(`${shownScore} Punkte`) }}</h3>
         <div class="starsrow" aria-hidden="true"><span v-for="i in 3" :key="i" :class="{ on: i <= starCount }" :style="{ animationDelay: i * 0.25 + 's' }">★</span></div>
-        <p v-if="myRank === 0 && top.length > 1" class="champ">🏆 Platz 1 heute!</p>
-        <p v-if="busy">Wird gutgeschrieben …</p>
-        <p v-else-if="result">+{{ fmt(result.res.erz) }} Erz · +{{ fmt(result.res.kristall) }} Kristall · +{{ fmt(result.res.plasma) }} Plasma<template v-if="result.chronit"> · +{{ result.chronit }} ⧗</template></p>
-        <p v-if="foundFrag" class="fragf">🧩 Relikt-Fragment: {{ fragName(foundFrag) }}</p>
+        <p v-if="myRank === 0 && top.length > 1" class="champ">🏆 {{ $t('Platz 1 heute!') }}</p>
+        <p v-if="busy">{{ $t('Wird gutgeschrieben …') }}</p>
+        <p v-else-if="result">{{ $t(`+${fmt(result.res.erz)} Erz · +${fmt(result.res.kristall)} Kristall · +${fmt(result.res.plasma)} Plasma`) }}<template v-if="result.chronit"> · +{{ result.chronit }} ⧗</template></p>
+        <p v-if="foundFrag" class="fragf">🧩 {{ $t(`Relikt-Fragment: ${fragName(foundFrag)}`) }}</p>
         <p v-if="error" class="err">{{ error }}</p>
-        <ol v-if="top.length" class="top"><li v-for="(e, i) in top.slice(0, 5)" :key="e.uid" :class="{ me: e.uid === myUid }"><span>{{ i + 1 }}. {{ e.name }}</span><b>{{ e.score }}</b></li><li v-if="myRank >= 5" class="me"><span>{{ myRank + 1 }}. Du</span><b>{{ top[myRank].score }}</b></li></ol>
-        <button class="go" @click="emit('close')">Weiter</button>
+        <ol v-if="top.length" class="top" :data-title="$t('Bestenliste heute')"><li v-for="(e, i) in top.slice(0, 5)" :key="e.uid" :class="{ me: e.uid === myUid }"><span>{{ i + 1 }}. {{ e.name }}</span><b>{{ e.score }}</b></li><li v-if="myRank >= 5" class="me"><span>{{ myRank + 1 }}. {{ $t('Du') }}</span><b>{{ top[myRank].score }}</b></li></ol>
+        <button class="go" @click="emit('close')">{{ $t('Weiter') }}</button>
       </div>
     </div>
   </div>
@@ -543,5 +544,5 @@ canvas { touch-action: none; cursor: crosshair; }
 .top { list-style: none; margin: 0 auto; padding: 8px 12px; min-width: 220px; display: grid; gap: 3px; border-radius: 12px; background: rgba(8,12,30,0.7); border: 1px solid rgba(255,215,106,0.3); font-size: 13px; text-align: left; }
 .top li.me { color: var(--mint); font-weight: 600; }
 .top li { display: flex; justify-content: space-between; gap: 12px; } .top b { color: var(--gold); }
-.top::before { content: 'Bestenliste heute'; font-size: 10px; letter-spacing: 1px; text-transform: uppercase; color: var(--gold); }
+.top::before { content: attr(data-title); font-size: 10px; letter-spacing: 1px; text-transform: uppercase; color: var(--gold); }
 </style>

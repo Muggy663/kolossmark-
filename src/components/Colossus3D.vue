@@ -7,6 +7,7 @@ import { buildTime, BUILDINGS, TECH_BUILDINGS, type BuildingKey, type PlayerStat
 import type { CityTag, Landmark } from '../view'
 import { ACCENT, glow, makeBuilding as mkBuilding, std } from '../city3d/models'
 import { createSky, type Sky } from '../skyBackdrop'
+import { t as tl } from '../i18n'
 
 // full = Stadtansicht im Vollbild: Ziehen verschiebt über den Rücken, Mausrad/zwei Finger zoomen, Namensschilder als Overlay
 const props = defineProps<{ live: PlayerState; hue: number; now: number; storm?: boolean; full?: boolean }>()
@@ -336,7 +337,7 @@ function pointerMove(e: PointerEvent) {
     lastX = e.clientX; lastY = e.clientY
   } else if (e.pointerType === 'mouse') {
     const p = pickAt(e)
-    label.value = props.full ? '' : p?.b ? `${BUILDINGS[p.b].name} · Stufe ${props.live.buildings[p.b] ?? 0}` : ''
+    label.value = props.full ? '' : p?.b ? `${tl(BUILDINGS[p.b].name)} · ${tl(`Stufe ${props.live.buildings[p.b] ?? 0}`)}` : ''
     if (host.value) host.value.style.cursor = p ? 'pointer' : 'grab'
   }
 }
@@ -346,7 +347,7 @@ function pointerUp(e: PointerEvent) {
   dragging = false
   if (moved < 6) {
     const p = pickAt(e)
-    if (p?.b) { if (!props.full) label.value = `${BUILDINGS[p.b].name} · Stufe ${props.live.buildings[p.b] ?? 0}`; emit('pick', p.b); celebrateSoft(p.b) }
+    if (p?.b) { if (!props.full) label.value = `${tl(BUILDINGS[p.b].name)} · ${tl(`Stufe ${props.live.buildings[p.b] ?? 0}`)}`; emit('pick', p.b); celebrateSoft(p.b) }
     else if (p?.lm) emit('landmark', p.lm)
   }
 }
@@ -417,7 +418,7 @@ onBeforeUnmount(() => {
   <div ref="host" :class="['c3d', { full }]" @pointerdown="pointerDown" @pointermove="pointerMove" @pointerup="pointerUp" @pointercancel="pointerUp"
     @pointerleave="if (!full) { dragging = false; label = '' }" @wheel="onWheel" @contextmenu.prevent>
     <span v-if="label" class="lab">{{ label }}</span>
-    <span v-if="!full" class="hint">Ziehen zum Drehen · Gebäude antippen</span>
+    <span v-if="!full" class="hint">{{ $t('Ziehen zum Drehen · Gebäude antippen') }}</span>
   </div>
 </template>
 

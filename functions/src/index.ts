@@ -433,11 +433,11 @@ export const launchFleet = onCall(async (req) => {
     const tgtFleetSnap = isFleetT ? await tx.get(fleets.doc(targetId.slice(3))) : null
     const tgtFleet = tgtFleetSnap?.data() as FleetDoc | undefined
     const tgtHomeSnap = tgtFleet && !isNpc(tgtFleet.owner) ? await tx.get(colossusRef(tgtFleet.owner)) : null
-    // Parken im freien All: Ziel ist ein Punkt (?pt:<x>,<y>?)
+    // Parken im freien All: Ziel ist ein Punkt („pt:<x>,<y>“)
     const isParkT = targetId.startsWith('pt:')
     if (isParkT && mission !== 'defend') throw new HttpsError('invalid-argument', 'Im freien All kannst du nur parken.')
     const parkSpot = isParkT ? parseParkId(targetId) : null
-    if (isParkT && !parkSpot) throw new HttpsError('invalid-argument', 'Dieser Punkt liegt zu weit drau?en.')
+    if (isParkT && !parkSpot) throw new HttpsError('invalid-argument', 'Dieser Punkt liegt zu weit draußen.')
     // Wochenwal: jeder kämpft allein, drei Kämpfe am Tag
     const isWeekly = targetId === WEEKLY_ID
     if (isWeekly && mission !== 'attack') throw new HttpsError('invalid-argument', 'Den Wochenwal kann man nur angreifen. Seine Abwehr steht offen im Zielfenster.')

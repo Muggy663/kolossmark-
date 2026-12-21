@@ -1,5 +1,6 @@
 // Schiffe, die gerade unterwegs sind (eigene Flotten). Wird in App.vue gepflegt.
 import { ref } from 'vue'
+import { t } from './i18n'
 import { SHIP_KEYS, emptyShips, type Ships } from './shared/units'
 import type { Fleet } from './shared/types'
 import type { HerdProjects } from './shared/herds'
@@ -23,5 +24,5 @@ export function shareOfTotal(home: number, k: keyof Ships, p: number) {
 /** Text „(gesamt X)“, wenn Schiffe unterwegs sind, sonst leer. */
 export function totalHint(home: number, k: keyof Ships) {
   const a = shipsAway.value[k] ?? 0
-  return a > 0 ? `(gesamt ${home + a})` : ''
+  return a > 0 ? t(`(gesamt ${home + a})`) : ''
 }

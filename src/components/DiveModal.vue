@@ -5,6 +5,7 @@ import { Waves, X, Shield, HeartPulse, Swords, Eye, Sparkles, Bot, LogOut, Troph
 import { api, failMsg } from '../firebase'
 import { toast } from '../toast'
 import { fmt } from '../format'
+import { t, intlLocale } from '../i18n'
 import { BERUFUNGEN, type BerufungKey } from '../shared/berufung'
 import {
   CARDS, ABILITY, MECH_NAME, ROLE_NAME, BERUFUNG_ROLE, DIVE_MAX_PER_DAY, DIVE_MIN_HERZ, autopilot, buildPruefungParty, powerMult, usedBefore, diveDef,
@@ -84,82 +85,82 @@ async function leave() {
   busy.value = true; error.value = ''
   try { await api.leaveDive() } catch (e) { error.value = failMsg(e) } finally { busy.value = false }
 }
-const overText = computed(() => ({ won: 'Geschafft! Du bist wieder aufgetaucht.', lost: 'Die Gruppe ist gefallen. Das kostet keine Schiffe. Ein Versuch zählt aber für das Tageslimit.', left: 'Du bist früher aufgetaucht.', timeout: 'Die Zeit im Riss ist abgelaufen. Dein Wal ist wieder aufgetaucht.' } as Record<string, string>)[props.dive?.over ?? 'timeout'] ?? '')
+const overText = computed(() => ({ won: t('Geschafft! Du bist wieder aufgetaucht.'), lost: t('Die Gruppe ist gefallen. Das kostet keine Schiffe. Ein Versuch zählt aber für das Tageslimit.'), left: t('Du bist früher aufgetaucht.'), timeout: t('Die Zeit im Riss ist abgelaufen. Dein Wal ist wieder aufgetaucht.') } as Record<string, string>)[props.dive?.over ?? 'timeout'] ?? '')
 </script>
 <template>
   <div class="overlay" @click.self="emit('close')">
     <div class="modal dive">
-      <button class="x" title="Schließen" @click="emit('close')"><X :size="18" /></button>
-      <h2><Waves :size="20" /> Tauchgänge</h2>
+      <button class="x" :title="$t('Schließen')" @click="emit('close')"><X :size="18" /></button>
+      <h2><Waves :size="20" /> {{ $t('Tauchgänge') }}</h2>
       <div class="rift" :class="{ deep: running }" aria-hidden="true"><i /><i /><i /></div>
-      <p v-if="!berufung" class="empty">Wähle zuerst im Genom-Tab eine Berufung für deinen Wal. Sie bestimmt deine Rolle im Riss.</p>
+      <p v-if="!berufung" class="empty">{{ $t('Wähle zuerst im Genom-Tab eine Berufung für deinen Wal. Sie bestimmt deine Rolle im Riss.') }}</p>
       <template v-else>
         <header class="sub">
-          <b>{{ def.name }}</b>
-          <span v-if="running" class="chip live">Im Riss · noch {{ mins }} Min.</span>
-          <span v-else class="chip">Heute noch {{ left }} von {{ DIVE_MAX_PER_DAY }}</span>
-          <span v-if="marken" class="chip">Tiefenmarken {{ fmt(marken) }}</span>
+          <b>{{ $t(def.name) }}</b>
+          <span v-if="running" class="chip live">{{ $t(`Im Riss · noch ${mins} Min.`) }}</span>
+          <span v-else class="chip">{{ $t(`Heute noch ${left} von ${DIVE_MAX_PER_DAY}`) }}</span>
+          <span v-if="marken" class="chip">{{ $t(`Tiefenmarken ${fmt(marken)}`) }}</span>
         </header>
-        <p class="lore">{{ def.lore }}</p>
+        <p class="lore">{{ $t(def.lore) }}</p>
 
         <section class="party">
           <div v-for="s in slots" :key="s.id" :class="['pc', s.role, { me: s.id === myId, down: !s.alive }]">
             <span class="ic"><component :is="ICON[s.role]" :size="18" /></span>
-            <b>{{ s.id === myId ? s.name + ' (du)' : s.name }}</b>
-            <small v-if="!s.npc && s.id !== myId" class="echo">Echo aus der Herde</small>
-            <em>{{ ROLE_NAME[s.role] }}</em>
+            <b>{{ s.id === myId ? $t(`${s.name} (du)`) : s.name }}</b>
+            <small v-if="!s.npc && s.id !== myId" class="echo">{{ $t('Echo aus der Herde') }}</small>
+            <em>{{ $t(ROLE_NAME[s.role]) }}</em>
             <div class="bar"><i :style="{ width: (running || finished ? pct(s) : 100) + '%' }" /></div>
           </div>
         </section>
 
         <!-- Vor dem Eintauchen -->
         <section v-if="!running && !finished" class="start">
-          <p>Dein Wal taucht mit den Kommandanten Saia, Brak, Kira und Tamsin ein, oder mit dem Echo eines Herdenmitglieds. Du spielst als <b>{{ myRole ? ROLE_NAME[myRole] : '' }}</b> ({{ berufung ? BERUFUNGEN[berufung].name : '' }}). Je schwerer die Stufe, desto mehr Akte und desto länger der Lauf. Du verlierst keine Schiffe, und dein Wal ist im Riss unsichtbar.</p>
+          <p v-html="$tr(`Dein Wal taucht mit den Kommandanten Saia, Brak, Kira und Tamsin ein, oder mit dem Echo eines Herdenmitglieds. Du spielst als <b>${myRole ? ROLE_NAME[myRole] : ''}</b> (${berufung ? BERUFUNGEN[berufung].name : ''}). Je schwerer die Stufe, desto mehr Akte und desto länger der Lauf. Du verlierst keine Schiffe, und dein Wal ist im Riss unsichtbar.`)" />
           <div class="depth">
-            <div class="dsel"><button class="step" :disabled="busy || depthSel <= 1" @click="depthSel--">−</button><span class="dv"><small>Tiefe</small><b>{{ depthSel }}</b></span><button class="step" :disabled="busy || depthSel >= best + 1" @click="depthSel++">+</button></div>
+            <div class="dsel"><button class="step" :disabled="busy || depthSel <= 1" @click="depthSel--">−</button><span class="dv"><small>{{ $t('Tiefe') }}</small><b>{{ depthSel }}</b></span><button class="step" :disabled="busy || depthSel >= best + 1" @click="depthSel++">+</button></div>
             <ul class="dinfo">
-              <li><b>{{ def.acts.length }}</b> Akte</li>
-              <li>Gegner: <b>{{ depthSel <= best ? 'bekannt' : 'neu' }}</b>, passend zu deiner Flottenstärke</li>
-              <li>Belohnung: <b>{{ depthSel > best ? def.reward.marken : depthSel === best ? def.reward.marken : Math.max(1, Math.floor(def.reward.marken / 3)) }} Tiefenmarken</b><template v-if="depthSel > best"> · {{ def.reward.chronit }} Chronit<template v-if="def.reward.titel"> · Titel „{{ def.reward.titel }}“</template></template></li>
-              <li class="hint">Tiefste bestandene Tiefe: <b>{{ best || '–' }}</b>. Jede Tiefe ist schwerer, und es geht beliebig weiter.</li>
+              <li v-html="$tr(`<b>${def.acts.length}</b> Akte`)" />
+              <li v-html="$tr(depthSel <= best ? 'Gegner: <b>bekannt</b>, passend zu deiner Flottenstärke' : 'Gegner: <b>neu</b>, passend zu deiner Flottenstärke')" />
+              <li>{{ $t(`Belohnung: ${depthSel > best ? def.reward.marken : depthSel === best ? def.reward.marken : Math.max(1, Math.floor(def.reward.marken / 3))} Tiefenmarken`) }}<template v-if="depthSel > best"> · {{ $t(`${def.reward.chronit} Chronit`) }}<template v-if="def.reward.titel"> · {{ $t(`Titel „${def.reward.titel}“`) }}</template></template></li>
+              <li class="hint" v-html="$tr(`Tiefste bestandene Tiefe: <b>${best || '–'}</b>. Jede Tiefe ist schwerer, und es geht beliebig weiter.`)" />
             </ul>
             <div v-if="allies.length" class="allies">
-              <span class="ah"><Users :size="14" /> Mit der Herde tauchen</span>
-              <label :class="['al', { on: !allySel }]"><input v-model="allySel" type="radio" value="" /> Nur Kommandanten</label>
-              <label v-for="a in allies" :key="a.uid" :class="['al', { on: allySel === a.uid, off: !!a.why }]" :title="a.why ?? ''">
+              <span class="ah"><Users :size="14" /> {{ $t('Mit der Herde tauchen') }}</span>
+              <label :class="['al', { on: !allySel }]"><input v-model="allySel" type="radio" value="" /> {{ $t('Nur Kommandanten') }}</label>
+              <label v-for="a in allies" :key="a.uid" :class="['al', { on: allySel === a.uid, off: !!a.why }]" :title="a.why ? $t(a.why) : ''">
                 <input v-model="allySel" type="radio" :value="a.uid" :disabled="!!a.why" />
                 <b>{{ a.name }}</b>
-                <small v-if="a.why">{{ a.why }}</small>
-                <small v-else-if="a.berufung && isBerufung(a.berufung)">{{ ROLE_NAME[BERUFUNG_ROLE[a.berufung]] }} · Kolossherz {{ a.herz }} · Stärke {{ a.pm.toLocaleString('de-DE') }}</small>
+                <small v-if="a.why">{{ $t(a.why) }}</small>
+                <small v-else-if="a.berufung && isBerufung(a.berufung)">{{ $t(`${ROLE_NAME[BERUFUNG_ROLE[a.berufung]]} · Kolossherz ${a.herz} · Stärke ${a.pm.toLocaleString(intlLocale())}`) }}</small>
               </label>
-              <small class="hint">Das Echo kämpft mit dem Autopiloten auf dem Platz seiner Rolle und bekommt bei einem Sieg die Hälfte deiner Tiefenmarken. Jedes Mitglied kann zweimal am Tag mittauchen.</small>
+              <small class="hint">{{ $t('Das Echo kämpft mit dem Autopiloten auf dem Platz seiner Rolle und bekommt bei einem Sieg die Hälfte deiner Tiefenmarken. Jedes Mitglied kann zweimal am Tag mittauchen.') }}</small>
             </div>
-            <button class="go big" :disabled="busy || left <= 0 || herz < DIVE_MIN_HERZ" @click="start()"><Waves :size="17" /> In Tiefe {{ depthSel }} eintauchen</button>
+            <button class="go big" :disabled="busy || left <= 0 || herz < DIVE_MIN_HERZ" @click="start()"><Waves :size="17" /> {{ $t(`In Tiefe ${depthSel} eintauchen`) }}</button>
           </div>
           <div class="zeichen">
-            <span class="ah"><Gem :size="14" /> Walzeichen <small>wirken nur im Riss</small></span>
+            <span class="ah"><Gem :size="14" /> {{ $t('Walzeichen') }} <small>{{ $t('wirken nur im Riss') }}</small></span>
             <div class="zs">
               <div v-for="x in zeichenList" :key="x.sl" class="z" :style="x.z ? { '--zc': RARITY[x.z.rarity].color } : {}">
-                <b>{{ SLOT_NAME[x.sl] }}</b>
-                <small v-if="x.z">{{ RARITY[x.z.rarity].name }} · +{{ x.z.pct }} % {{ SLOT_EFFECT[x.sl] }}</small>
-                <small v-else>leer · {{ SLOT_EFFECT[x.sl] }}</small>
+                <b>{{ $t(SLOT_NAME[x.sl]) }}</b>
+                <small v-if="x.z">{{ $t(`${RARITY[x.z.rarity].name} · +${x.z.pct} % ${SLOT_EFFECT[x.sl]}`) }}</small>
+                <small v-else>{{ $t(`leer · ${SLOT_EFFECT[x.sl]}`) }}</small>
               </div>
             </div>
-            <small class="hint">Jeder Sieg kann ein Zeichen bringen, tiefer öfter und seltener. Ein selteneres ersetzt das alte, ein schwächeres wird zu Tiefenmarken.</small>
+            <small class="hint">{{ $t('Jeder Sieg kann ein Zeichen bringen, tiefer öfter und seltener. Ein selteneres ersetzt das alte, ein schwächeres wird zu Tiefenmarken.') }}</small>
           </div>
           <div v-if="gate" class="herzgate">
-            <span>Nächstes Kolossherz (Stufe {{ herz + 1 }})</span>
-            <b v-if="needMarken > 0">{{ fmt(marken ?? 0) }} / {{ fmt(needMarken) }} Tiefenmarken</b><b v-else>keine Tiefenmarken nötig</b>
+            <span>{{ $t(`Nächstes Kolossherz (Stufe ${herz + 1})`) }}</span>
+            <b v-if="needMarken > 0">{{ $t(`${fmt(marken ?? 0)} / ${fmt(needMarken)} Tiefenmarken`) }}</b><b v-else>{{ $t('keine Tiefenmarken nötig') }}</b>
             <div v-if="needMarken > 0" class="bar"><i :style="{ width: Math.min(100, ((marken ?? 0) / needMarken) * 100) + '%' }" /></div>
-            <small>Ab Kolossherz 8 braucht jeder Ausbau des Kolossherzens Tiefenmarken. Du bekommst sie nur im Riss.</small>
+            <small>{{ $t('Ab Kolossherz 8 braucht jeder Ausbau des Kolossherzens Tiefenmarken. Du bekommst sie nur im Riss.') }}</small>
           </div>
-          <p v-if="left <= 0" class="hint">Für heute sind die Tauchgänge aufgebraucht.</p>
+          <p v-if="left <= 0" class="hint">{{ $t('Für heute sind die Tauchgänge aufgebraucht.') }}</p>
         </section>
 
         <!-- Letzter Akt -->
         <section v-if="last && dive" class="res">
-          <h3>{{ last.actName }} · <span :class="last.won ? 'win' : 'lose'">{{ last.won ? 'Sieg' : 'Niederlage' }}</span> nach {{ last.rounds }} Runden</h3>
-          <ol class="log"><li v-for="(l, i) in last.log" :key="i" :style="{ '--i': i }">{{ l }}</li></ol>
+          <h3>{{ $t(last.actName) }} · <span :class="last.won ? 'win' : 'lose'">{{ last.won ? $t('Sieg') : $t('Niederlage') }}</span> {{ $t(`nach ${last.rounds} Runden`) }}</h3>
+          <ol class="log"><li v-for="(l, i) in last.log" :key="i" :style="{ '--i': i }">{{ $t(l) }}</li></ol>
           <div class="stats">
             <div v-for="s in last.stats" :key="s.id" class="st">
               <span class="nm"><component :is="ICON[roleOf(s.id, dive.slots)]" :size="13" /> {{ nameOf(s.id, dive.slots) }}</span>
@@ -171,31 +172,31 @@ const overText = computed(() => ({ won: 'Geschafft! Du bist wieder aufgetaucht.'
 
         <!-- Nächster Akt -->
         <section v-if="running && myRole" class="brief">
-          <h3>Akt {{ actIdx + 1 }} von {{ def.acts.length }}: {{ act.name }}</h3>
-          <p class="lore">{{ act.lore }}</p>
-          <ul v-if="act.mech.length" class="mech"><li v-for="m in act.mech" :key="m">⚠ {{ MECH_NAME[m] }}</li></ul>
+          <h3>{{ $t(`Akt ${actIdx + 1} von ${def.acts.length}: ${act.name}`) }}</h3>
+          <p class="lore">{{ $t(act.lore) }}</p>
+          <ul v-if="act.mech.length" class="mech"><li v-for="m in act.mech" :key="m">⚠ {{ $t(MECH_NAME[m]) }}</li></ul>
           <div class="cards">
             <button v-for="c in CARDS[myRole]" :key="c.key" :class="['card', { on: card === c.key }]" :disabled="busy" @click="card = c.key">
-              <b>{{ c.name }}</b><small>{{ c.desc }}</small>
-              <span v-if="rec && rec.card === c.key" class="rec">Empfohlen</span>
+              <b>{{ $t(c.name) }}</b><small>{{ $t(c.desc) }}</small>
+              <span v-if="rec && rec.card === c.key" class="rec">{{ $t('Empfohlen') }}</span>
             </button>
           </div>
-          <label :class="['abil', { off: abilityUsed }]"><input v-model="ability" type="checkbox" :disabled="busy || abilityUsed"> <Sparkles :size="14" /> <b>{{ ABILITY[myRole].name }}</b> <small>{{ abilityUsed ? '(schon benutzt)' : ABILITY[myRole].desc }}</small></label>
+          <label :class="['abil', { off: abilityUsed }]"><input v-model="ability" type="checkbox" :disabled="busy || abilityUsed"> <Sparkles :size="14" /> <b>{{ $t(ABILITY[myRole].name) }}</b> <small>{{ abilityUsed ? $t('(schon benutzt)') : $t(ABILITY[myRole].desc) }}</small></label>
           <div class="acts">
-            <button class="go" :disabled="busy || !card" @click="go(false)">Los</button>
-            <button class="ghost" :disabled="busy" title="Der Autopilot spielt diesen Akt für dich" @click="go(true)"><Bot :size="15" /> Autopilot</button>
-            <button class="ghost out" :disabled="busy" @click="leave"><LogOut :size="15" /> Auftauchen</button>
+            <button class="go" :disabled="busy || !card" @click="go(false)">{{ $t('Los') }}</button>
+            <button class="ghost" :disabled="busy" :title="$t('Der Autopilot spielt diesen Akt für dich')" @click="go(true)"><Bot :size="15" /> {{ $t('Autopilot') }}</button>
+            <button class="ghost out" :disabled="busy" @click="leave"><LogOut :size="15" /> {{ $t('Auftauchen') }}</button>
           </div>
         </section>
 
         <!-- Ende -->
         <section v-if="finished && dive" class="end">
           <p :class="['verdict', dive.over]">{{ overText }}</p>
-          <p v-if="dive.reward" class="reward"><Trophy :size="15" /> +{{ dive.reward.marken }} Tiefenmarken<template v-if="dive.reward.chronit"> · +{{ dive.reward.chronit }} Chronit</template><template v-if="dive.reward.titel"> · Titel „{{ dive.reward.titel }}“ freigeschaltet</template></p>
-          <p v-if="dive.reward?.zeichen" class="found" :style="{ '--zc': RARITY[dive.reward.zeichen.rarity].color }"><Gem :size="15" /> Walzeichen gefunden: <b>{{ zeichenName(dive.reward.zeichen) }}</b> (+{{ dive.reward.zeichen.pct }} % {{ SLOT_EFFECT[dive.reward.zeichen.slot] }}) · {{ dive.reward.zeichen.equipped ? 'angelegt' : `eingeschmolzen zu ${dive.reward.zeichen.scrap} Tiefenmarken` }}</p>
-          <p v-if="dive.ally && dive.reward?.allyMarken" class="hint">{{ dive.ally.name }} bekommt {{ dive.reward.allyMarken }} Tiefenmarken für die Hilfe.</p>
-          <div class="acts"><button class="go" :disabled="busy || left <= 0" @click="start(dive.depth)"><Waves :size="17" /> {{ dive.over === 'won' ? 'Noch einmal' : 'Nochmal versuchen' }}</button><button v-if="dive.over === 'won' && dive.depth + 1 <= best + 1" class="ghost" :disabled="busy || left <= 0" @click="start(dive.depth + 1)">Tiefer: Tiefe {{ dive.depth + 1 }}</button></div>
-          <p v-if="left <= 0" class="hint">Für heute sind die Tauchgänge aufgebraucht.</p>
+          <p v-if="dive.reward" class="reward"><Trophy :size="15" /> {{ $t(`+${dive.reward.marken} Tiefenmarken`) }}<template v-if="dive.reward.chronit"> · {{ $t(`+${dive.reward.chronit} Chronit`) }}</template><template v-if="dive.reward.titel"> · {{ $t(`Titel „${dive.reward.titel}“ freigeschaltet`) }}</template></p>
+          <p v-if="dive.reward?.zeichen" class="found" :style="{ '--zc': RARITY[dive.reward.zeichen.rarity].color }"><Gem :size="15" /> {{ $t('Walzeichen gefunden:') }} <b>{{ $t(zeichenName(dive.reward.zeichen)) }}</b> ({{ $t(`+${dive.reward.zeichen.pct} % ${SLOT_EFFECT[dive.reward.zeichen.slot]}`) }}) · {{ dive.reward.zeichen.equipped ? $t('angelegt') : $t(`eingeschmolzen zu ${dive.reward.zeichen.scrap} Tiefenmarken`) }}</p>
+          <p v-if="dive.ally && dive.reward?.allyMarken" class="hint">{{ $t(`${dive.ally.name} bekommt ${dive.reward.allyMarken} Tiefenmarken für die Hilfe.`) }}</p>
+          <div class="acts"><button class="go" :disabled="busy || left <= 0" @click="start(dive.depth)"><Waves :size="17" /> {{ dive.over === 'won' ? $t('Noch einmal') : $t('Nochmal versuchen') }}</button><button v-if="dive.over === 'won' && dive.depth + 1 <= best + 1" class="ghost" :disabled="busy || left <= 0" @click="start(dive.depth + 1)">{{ $t(`Tiefer: Tiefe ${dive.depth + 1}`) }}</button></div>
+          <p v-if="left <= 0" class="hint">{{ $t('Für heute sind die Tauchgänge aufgebraucht.') }}</p>
         </section>
         <p v-if="error" class="err">{{ error }}</p>
       </template>

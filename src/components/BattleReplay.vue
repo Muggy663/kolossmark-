@@ -3,6 +3,7 @@
 // Geschossen, Explosionen mit Druckwelle und Trümmern, Zeitlupe beim entscheidenden Treffer.
 // Rein visuell, berechnet aus den Rundenständen des Berichts.
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { t as tl } from '../i18n'
 import { SkipForward, RotateCcw, X } from 'lucide-vue-next'
 import { rng } from '../shared/world'
 import { hashSeed, type Army } from '../shared/combat'
@@ -27,7 +28,7 @@ const finished = ref(false)
 const W = 960, H = 540
 const b = props.report.battle
 /** Kommandant der Angreifer (falls dabei). */
-const heroName = isHeroKey(props.report.hero) ? `${HEROES[props.report.hero].name}, ${HEROES[props.report.hero].role}` : ''
+const heroName = computed(() => isHeroKey(props.report.hero) ? `${tl(HEROES[props.report.hero].name)}, ${tl(HEROES[props.report.hero].role)}` : '')
 const INTRO = 2600, ROUND = b.rounds.length > 5 ? 2500 : 3200
 const END = INTRO + b.rounds.length * ROUND
 const calm = typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -174,7 +175,7 @@ function step(dt: number) {
     roundsStarted++
     round.value = roundsStarted + 1
     const t0 = INTRO + roundsStarted * ROUND
-    cards.push({ text: roundsStarted === b.rounds.length - 1 && b.rounds.length > 1 && !b.retreat ? 'Letzte Runde' : `Runde ${roundsStarted + 1}`, t0 })
+    cards.push({ text: roundsStarted === b.rounds.length - 1 && b.rounds.length > 1 && !b.retreat ? tl('Letzte Runde') : tl(`Runde ${roundsStarted + 1}`), t0 })
     planRound(roundsStarted, t0)
     if (roundsStarted === b.rounds.length - 1) lastKill = Math.max(...shots.filter((s) => s.kill).map((s) => s.t0 + s.dur), 0)
   }
@@ -467,7 +468,7 @@ function drawOverlay(ctx: CanvasRenderingContext2D, dpr: number) {
     const a = Math.min(1, st / 300) * Math.max(0, 1 - Math.max(0, st - 1300) / 400)
     ctx.save(); ctx.globalAlpha = a; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.shadowColor = 'rgba(0,0,0,0.9)'; ctx.shadowBlur = 16
     ctx.font = '800 30px "Space Grotesk", Inter, sans-serif'; ctx.fillStyle = '#ffb36a'; ctx.fillText(props.report.attackerName, W / 2, H / 2 - 30)
-    ctx.font = '700 16px Inter, sans-serif'; ctx.fillStyle = '#c9d4ff'; ctx.fillText(heroName ? `greift an, geführt von ${heroName}` : 'greift an', W / 2, H / 2)
+    ctx.font = '700 16px Inter, sans-serif'; ctx.fillStyle = '#c9d4ff'; ctx.fillText(heroName.value ? tl(`greift an, geführt von ${heroName.value}`) : tl('greift an'), W / 2, H / 2)
     ctx.font = '800 30px "Space Grotesk", Inter, sans-serif'; ctx.fillStyle = '#7fe3ff'; ctx.fillText(props.report.defenderName, W / 2, H / 2 + 30)
     ctx.restore()
   }
@@ -548,51 +549,51 @@ onBeforeUnmount(() => { cancelAnimationFrame(raf); b3?.dispose(); b3 = null })
 /** Verlustaufstellung beider Seiten, die eigene zuerst. */
 const summary = computed(() => summarize(props.report, props.myName ?? ''))
 const sides = computed(() => [summary.value.me, summary.value.foe])
-const sideTitle = (x: { mine: boolean; attacker: boolean; name: string }) => x.mine ? (x.attacker ? 'Deine Angriffsflotte' : 'Deine Verteidigung') : x.name
+const sideTitle = (x: { mine: boolean; attacker: boolean; name: string }) => x.mine ? (x.attacker ? tl('Deine Angriffsflotte') : tl('Deine Verteidigung')) : x.name
 const isTower = (k: UnitKey) => (DEFENSE_KEYS as string[]).includes(k)
 const pct = (a: number, b: number) => b ? Math.round((a / b) * 100) : 0
 const myResult = computed(() => {
   if (!summary.value.known) return null
-  if (b.winner === 'draw') return { text: 'Unentschieden', cls: 'draw' }
-  return (b.winner === 'attacker') === summary.value.iAttacked ? { text: 'Sieg', cls: 'win' } : { text: 'Niederlage', cls: 'loss' }
+  if (b.winner === 'draw') return { text: tl('Unentschieden'), cls: 'draw' }
+  return (b.winner === 'attacker') === summary.value.iAttacked ? { text: tl('Sieg'), cls: 'win' } : { text: tl('Niederlage'), cls: 'loss' }
 })
-const winnerTitle = computed(() => b.retreat === 'attacker' ? 'Rückzug!' : b.winner === 'attacker' ? 'Durchbruch!' : b.winner === 'defender' ? 'Abgewehrt!' : 'Patt')
-const winnerText = computed(() => b.retreat === 'attacker' ? `${props.report.attackerName} dreht ab – ${props.report.defenderName} hält stand`
-  : (b.winner === 'attacker' ? `${props.report.attackerName} siegt` : b.winner === 'defender' ? `${props.report.defenderName} hält stand` : 'Unentschieden') + (b.points ? ' (nach Punkten)' : ''))
+const winnerTitle = computed(() => tl(b.retreat === 'attacker' ? 'Rückzug!' : b.winner === 'attacker' ? 'Durchbruch!' : b.winner === 'defender' ? 'Abgewehrt!' : 'Patt'))
+const winnerText = computed(() => b.retreat === 'attacker' ? tl(`${props.report.attackerName} dreht ab – ${props.report.defenderName} hält stand`)
+  : (b.winner === 'attacker' ? tl(`${props.report.attackerName} siegt`) : b.winner === 'defender' ? tl(`${props.report.defenderName} hält stand`) : tl('Unentschieden')) + (b.points ? ' ' + tl('(nach Punkten)') : ''))
 </script>
 
 <template>
   <div class="overlay" @click.self="emit('close')">
     <div class="modal">
-      <button class="x" title="Schließen" @click="emit('close')"><X :size="18" /></button>
+      <button class="x" :title="$t('Schließen')" @click="emit('close')"><X :size="18" /></button>
       <h3>{{ report.attackerName }} ⚔ {{ report.defenderName }}<small v-if="heroName" class="hero">🎖 {{ heroName }}</small></h3>
       <div class="stage">
         <canvas v-show="mode3d && ready3d" ref="canvas3d" class="c3d" />
         <canvas ref="canvas" :class="{ over: mode3d && ready3d }" />
-        <button class="mode" :title="mode3d ? 'Zur 2D-Ansicht (spart Akku)' : 'Zur 3D-Ansicht'" @click="toggle3d">{{ mode3d ? '2D' : '3D' }}</button>
-        <div class="round">{{ round ? `Runde ${round} / ${b.rounds.length}` : 'Anflug …' }}<span v-if="scale > 1"> · 1 Symbol = {{ scale }} Einheiten</span></div>
-        <button v-if="!finished" class="skip" @click="skip"><SkipForward :size="14" /> Überspringen</button>
+        <button class="mode" :title="mode3d ? $t('Zur 2D-Ansicht (spart Akku)') : $t('Zur 3D-Ansicht')" @click="toggle3d">{{ mode3d ? '2D' : '3D' }}</button>
+        <div class="round">{{ round ? $t(`Runde ${round} / ${b.rounds.length}`) : $t('Anflug …') }}<span v-if="scale > 1"> · {{ $t(`1 Symbol = ${scale} Einheiten`) }}</span></div>
+        <button v-if="!finished" class="skip" @click="skip"><SkipForward :size="14" /> {{ $t('Überspringen') }}</button>
       </div>
       <div class="acts">
-        <button v-if="finished" @click="replay"><RotateCcw :size="14" /> Nochmal ansehen</button>
+        <button v-if="finished" @click="replay"><RotateCcw :size="14" /> {{ $t('Nochmal ansehen') }}</button>
         <span v-if="finished && myResult" :class="['badge', myResult.cls]">{{ myResult.text }}</span>
         <span v-if="finished" class="res">{{ winnerText }}</span>
       </div>
-      <p class="legend"><b>Vorher</b> = vor dem Kampf · <b class="lostc">Verloren</b> = zerstört · <b class="leftc">Übrig</b> = danach noch da</p>
+      <p class="legend"><b>{{ $t('Vorher') }}</b> {{ $t('= vor dem Kampf') }} · <b class="lostc">{{ $t('Verloren') }}</b> {{ $t('= zerstört') }} · <b class="leftc">{{ $t('Übrig') }}</b> {{ $t('= danach noch da') }}</p>
       <div class="sides">
         <section v-for="x in sides" :key="x.name + x.attacker" :class="['side', { mine: x.mine }]">
           <h4>{{ sideTitle(x) }}</h4>
           <p class="tot">
-            <span class="lostc">−{{ fmt(x.lost) }}</span> verloren von {{ fmt(x.before) }} ({{ pct(x.lost, x.before) }} %) · <span class="leftc">{{ fmt(x.left) }}</span> übrig
-            <span v-if="x.back" class="rb"> · schon abgezogen: {{ fmt(x.back) }} gerettet (repariert oder neu gebaut)</span>
+            <span class="lostc">−{{ fmt(x.lost) }}</span> {{ $t(`verloren von ${fmt(x.before)} (${pct(x.lost, x.before)} %)`) }} · <span class="leftc">{{ fmt(x.left) }}</span> {{ $t('übrig') }}
+            <span v-if="x.back" class="rb"> · {{ $t(`schon abgezogen: ${fmt(x.back)} gerettet (repariert oder neu gebaut)`) }}</span>
           </p>
           <table>
-            <thead><tr><th>Einheit</th><th>Vorher</th><th>Verloren</th><th>Übrig</th></tr></thead>
+            <thead><tr><th>{{ $t('Einheit') }}</th><th>{{ $t('Vorher') }}</th><th>{{ $t('Verloren') }}</th><th>{{ $t('Übrig') }}</th></tr></thead>
             <tbody>
               <tr v-for="row in x.rows" :key="row.key">
-                <td>{{ UNITS[row.key].name }}</td>
+                <td>{{ $t(UNITS[row.key].name) }}</td>
                 <td>{{ fmt(row.before) }}</td>
-                <td :class="row.lost ? 'lostc' : 'zero'">{{ row.lost ? '−' + fmt(row.lost) : '0' }}<small v-if="row.back" class="rb">{{ fmt(row.back) }} {{ isTower(row.key) ? 'neu gebaut' : 'repariert' }}</small></td>
+                <td :class="row.lost ? 'lostc' : 'zero'">{{ row.lost ? '−' + fmt(row.lost) : '0' }}<small v-if="row.back" class="rb">{{ fmt(row.back) }} {{ isTower(row.key) ? $t('neu gebaut') : $t('repariert') }}</small></td>
                 <td class="leftc">{{ fmt(row.left) }}</td>
               </tr>
             </tbody>
@@ -600,10 +601,11 @@ const winnerText = computed(() => b.retreat === 'attacker' ? `${props.report.att
         </section>
       </div>
       <p v-if="report.loot.erz + report.loot.kristall + report.loot.plasma > 0" class="loot">
-        Beute: {{ fmt(report.loot.erz) }} Erz · {{ fmt(report.loot.kristall) }} Kristall · {{ fmt(report.loot.plasma) }} Plasma
+        {{ $t(`Beute: ${fmt(report.loot.erz)} Erz · ${fmt(report.loot.kristall)} Kristall · ${fmt(report.loot.plasma)} Plasma`) }}
       </p>
-      <p v-if="report.safe" class="loot safe" title="Tresorkammer und Deflektorgitter des Verteidigers">
-        Geschützt: {{ fmt(report.safe.erz) }} Erz · {{ fmt(report.safe.kristall) }} Kristall · {{ fmt(report.safe.plasma) }} Plasma
+      <p v-if="report.safe" class="loot safe" 
+        :title="$t('Tresorkammer und Deflektorgitter des Verteidigers')">
+        {{ $t(`Geschützt: ${fmt(report.safe.erz)} Erz · ${fmt(report.safe.kristall)} Kristall · ${fmt(report.safe.plasma)} Plasma`) }}
       </p>
     </div>
   </div>

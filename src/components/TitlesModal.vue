@@ -25,17 +25,17 @@ const pct = (p: [number, number]) => Math.min(100, (p[0] / p[1]) * 100)
 <template>
   <div class="overlay" @click.self="emit('close')">
     <div class="modal">
-      <button class="close" title="Schließen" @click="emit('close')"><X :size="18" /></button>
-      <h2><Award :size="18" /> Ehrentitel</h2>
-      <p class="lead">Rein kosmetisch: Ein verdienter Titel steht für alle sichtbar neben deinem Namen auf der Karte.
-        <template v-if="worn"> Du trägst <b>„{{ worn }}“</b>. <a href="#" @click.prevent="wear('', null)">ablegen</a></template></p>
+      <button class="close" :title="$t('Schließen')" @click="emit('close')"><X :size="18" /></button>
+      <h2><Award :size="18" /> {{ $t('Ehrentitel') }}</h2>
+      <p class="lead">{{ $t('Rein kosmetisch: Ein verdienter Titel steht für alle sichtbar neben deinem Namen auf der Karte.') }}
+        <template v-if="worn"> <span v-html="$tr(`Du trägst <b>„${worn}“</b>.`)" /> <a href="#" @click.prevent="wear('', null)">{{ $t('ablegen') }}</a></template></p>
       <ul>
         <li v-for="t in TITLES" :key="t.id" :class="{ earned: titleEarned(t, props.ctx), on: worn === t.name }">
-          <div class="row"><strong>{{ t.name }}</strong><span>{{ t.progress(props.ctx)[0] }} / {{ t.progress(props.ctx)[1] }}</span></div>
-          <small>{{ t.desc }}</small>
+          <div class="row"><strong>{{ $t(t.name) }}</strong><span>{{ t.progress(props.ctx)[0] }} / {{ t.progress(props.ctx)[1] }}</span></div>
+          <small>{{ $t(t.desc) }}</small>
           <div class="bar"><i :style="{ width: pct(t.progress(props.ctx)) + '%' }" /></div>
-          <button v-if="titleEarned(t, props.ctx) && worn !== t.name" :disabled="!!busy" @click="wear(t.id, t.name)">Tragen</button>
-          <span v-else-if="worn === t.name" class="worn">✓ getragen</span>
+          <button v-if="titleEarned(t, props.ctx) && worn !== t.name" :disabled="!!busy" @click="wear(t.id, t.name)">{{ $t('Tragen') }}</button>
+          <span v-else-if="worn === t.name" class="worn">{{ $t('✓ getragen') }}</span>
         </li>
       </ul>
       <p v-if="error" class="err">{{ error }}</p>

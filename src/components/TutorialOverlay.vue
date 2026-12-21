@@ -77,13 +77,13 @@ const cardStyle = computed(() => {
     <div v-if="spot" class="spot" :style="{ left: spot.left + 'px', top: spot.top + 'px', width: spot.width + 'px', height: spot.height + 'px' }" />
     <div class="card" :style="cardStyle">
       <div class="prog">{{ tutorial.step + 1 }} / {{ steps.length }}</div>
-      <h3>{{ step.title }}</h3>
-      <p>{{ step.text }}</p>
-      <p v-if="step.task" class="task">👉 {{ step.task }}</p>
+      <h3>{{ $t(step.title) }}</h3>
+      <p>{{ $t(step.text) }}</p>
+      <p v-if="step.task" class="task">👉 {{ $t(step.task) }}</p>
       <div class="btns">
-        <button v-if="!tutorial.mandatory" class="skip" @click="stopTutorial">Beenden</button>
-        <button v-if="tutorial.step > 0" @click="prevStep">Zurück</button>
-        <button class="next" @click="nextStep(steps.length)">{{ step.task ? 'Überspringen' : tutorial.step === steps.length - 1 ? 'Los geht’s!' : 'Weiter' }}</button>
+        <button v-if="!tutorial.mandatory" class="skip" @click="stopTutorial">{{ $t('Beenden') }}</button>
+        <button v-if="tutorial.step > 0" @click="prevStep">{{ $t('Zurück') }}</button>
+        <button class="next" @click="nextStep(steps.length)">{{ step.task ? $t('Überspringen') : tutorial.step === steps.length - 1 ? $t('Los geht’s!') : $t('Weiter') }}</button>
       </div>
     </div>
   </div>

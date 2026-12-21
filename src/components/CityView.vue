@@ -10,6 +10,7 @@ import { fmt, fmtDur, RES_LABEL } from '../format'
 import { api, failMsg } from '../firebase'
 import { sfx } from '../sound'
 import { toast } from '../toast'
+import { t as tl } from '../i18n'
 import { isExpert } from '../onboarding'
 import { webglOk, notify3dFailed } from '../webgl'
 import type { CityTag, Landmark, MainView } from '../view'
@@ -25,9 +26,9 @@ const sel = ref<CityTag | null>(null)
 const selPos = ref({ x: 0, y: 0 })
 
 const LM: Record<Landmark, { name: string; icon: typeof Castle; text: () => string }> = {
-  turm: { name: 'Leerenturm', icon: Castle, text: () => `Höchste Etage: ${props.towerBest ?? 0}. Echo-Kämpfe ohne Verluste.` },
-  dock: { name: 'Raumdock', icon: Navigation, text: () => props.fleetsOut ? `${props.fleetsOut} Flotte${props.fleetsOut > 1 ? 'n' : ''} unterwegs.` : 'Alle Flotten liegen im Dock.' },
-  basar: { name: 'Nomaden-Basar', icon: Scale, text: () => 'Tausche Rohstoffe und Sondergüter mit den Nomaden.' },
+  turm: { name: 'Leerenturm', icon: Castle, text: () => tl(`Höchste Etage: ${props.towerBest ?? 0}. Echo-Kämpfe ohne Verluste.`) },
+  dock: { name: 'Raumdock', icon: Navigation, text: () => props.fleetsOut ? (props.fleetsOut > 1 ? tl(`${props.fleetsOut} Flotten unterwegs.`) : tl(`${props.fleetsOut} Flotte unterwegs.`)) : tl('Alle Flotten liegen im Dock.') },
+  basar: { name: 'Nomaden-Basar', icon: Scale, text: () => tl('Tausche Rohstoffe und Sondergüter mit den Nomaden.') },
 }
 const tagName = (t: CityTag) => t.b ? BUILDINGS[t.b].name : LM[t.lm!].name
 
@@ -169,7 +170,7 @@ function toggle3D() {
     <div v-if="use3D" class="tags">
       <button v-for="t in shownTags" :key="t.id" :class="['tag', { lm: !!t.lm, busy: t.progress !== undefined, on: sel?.id === t.id, locked: !!t.locked, empty: !!t.b && !t.level && !t.locked && t.progress === undefined, room: !!t.b && !t.mini, mini: !!t.mini }]" :data-tag="t.id"
         :style="{ transform: `translate(${t.x}px, ${t.y}px) ${t.mini ? 'translate(-50%, -50%)' : 'translate(-50%, -100%)'}` }" @pointerdown="view3d?.pointerDown($event)" @wheel.prevent="view3d?.wheel($event)" @contextmenu.prevent @click.stop="tagTap(t.id)">
-        <span v-if="!t.mini" class="nm">{{ tagName(t) }}</span>
+        <span v-if="!t.mini" class="nm">{{ $t(tagName(t)) }}</span>
         <span v-if="t.locked" class="lk"><Lock :size="10" /> {{ t.locked }}</span>
         <span v-else-if="t.b" :class="['lv', { up: t.up }]"><ArrowUp v-if="t.up" :size="10" :stroke-width="3" />{{ t.level }}</span>
         <i v-if="t.progress !== undefined" class="pg"><b :style="{ width: Math.round(t.progress * 100) + '%' }" /></i>
@@ -179,37 +180,37 @@ function toggle3D() {
     <!-- Karte zum angetippten Gebäude -->
     <transition name="pop">
       <div v-if="sel" class="card" :style="cardStyle" role="dialog">
-        <button class="x" title="Schließen" @click="sel = null"><X :size="15" /></button>
+        <button class="x" :title="$t('Schließen')" @click="sel = null"><X :size="15" /></button>
         <template v-if="sel.b">
-          <h3>{{ BUILDINGS[sel.b].name }} <small>Stufe {{ live.buildings[sel.b] ?? 0 }}</small></h3>
-          <p>{{ BUILDINGS[sel.b].desc }}</p>
-          <p v-if="selLock" class="busy">🔒 Dieser Raum wird mit Kolossherz Stufe {{ selLock }} freigelegt.</p>
-          <p v-if="selQueue" class="busy">Ausbau auf Stufe {{ selQueue.level }} · noch {{ fmtDur(selQueue.finishAt - now) }}</p>
+          <h3>{{ $t(BUILDINGS[sel.b].name) }} <small>{{ $t(`Stufe ${live.buildings[sel.b] ?? 0}`) }}</small></h3>
+          <p>{{ $t(BUILDINGS[sel.b].desc) }}</p>
+          <p v-if="selLock" class="busy">{{ $t(`🔒 Dieser Raum wird mit Kolossherz Stufe ${selLock} freigelegt.`) }}</p>
+          <p v-if="selQueue" class="busy">{{ $t(`Ausbau auf Stufe ${selQueue.level} · noch ${fmtDur(selQueue.finishAt - now)}`) }}</p>
           <template v-if="selInfo && !selLock">
             <p v-if="selInfo.now || selInfo.next" class="eff"><span v-if="selInfo.now">{{ selInfo.now }}</span><template v-if="selInfo.next"><span v-if="selInfo.now" class="ar">➜</span><b>{{ selInfo.next }}</b></template></p>
             <template v-if="selInfo.lv < selInfo.cap && !selQueue">
-              <p class="costs"><span v-for="k in RESOURCE_KEYS" v-show="selInfo.cost[k]" :key="k" :class="[k, { no: live.res[k] < selInfo.cost[k] }]">{{ RES_LABEL[k] }} {{ fmt(selInfo.cost[k]) }}</span><span class="tm">⏱ {{ fmtDur(selInfo.time) }}</span></p>
-              <p v-if="selInfo.req" class="warn">🔒 Erst {{ BUILDINGS[selInfo.req.building].name }} Stufe {{ selInfo.req.level }}</p>
-              <p v-else-if="selInfo.slotFree && selInfo.lack" class="warn">Es fehlen: {{ selInfo.lack }}</p>
-              <p v-else-if="selInfo.queueFull" class="muted">Bauplatz und Warteschlange sind belegt.</p>
-              <p v-else-if="!selInfo.slotFree && !selInfo.canQueue" class="muted">Der Bauplatz ist gerade belegt.</p>
+              <p class="costs"><span v-for="k in RESOURCE_KEYS" v-show="selInfo.cost[k]" :key="k" :class="[k, { no: live.res[k] < selInfo.cost[k] }]">{{ $t(RES_LABEL[k]) }} {{ fmt(selInfo.cost[k]) }}</span><span class="tm">⏱ {{ fmtDur(selInfo.time) }}</span></p>
+              <p v-if="selInfo.req" class="warn">{{ $t(`🔒 Erst ${$t(BUILDINGS[selInfo.req.building].name)} Stufe ${selInfo.req.level}`) }}</p>
+              <p v-else-if="selInfo.slotFree && selInfo.lack" class="warn">{{ $t(`Es fehlen: ${selInfo.lack}`) }}</p>
+              <p v-else-if="selInfo.queueFull" class="muted">{{ $t('Bauplatz und Warteschlange sind belegt.') }}</p>
+              <p v-else-if="!selInfo.slotFree && !selInfo.canQueue" class="muted">{{ $t('Der Bauplatz ist gerade belegt.') }}</p>
             </template>
-            <p v-else-if="selInfo.lv >= selInfo.cap" class="muted">🔒 Grenze {{ selInfo.cap }} erreicht: Kolossherz ausbauen.</p>
+            <p v-else-if="selInfo.lv >= selInfo.cap" class="muted">{{ $t(`🔒 Grenze ${selInfo.cap} erreicht: Kolossherz ausbauen.`) }}</p>
           </template>
           <div class="acts">
-            <button v-if="selLock" class="primary" @click="act('herz')"><Hammer :size="15" /> Zum Kolossherz</button>
+            <button v-if="selLock" class="primary" @click="act('herz')"><Hammer :size="15" /> {{ $t('Zum Kolossherz') }}</button>
             <template v-else-if="selInfo && !selQueue && selInfo.lv < selInfo.cap && !selInfo.req">
-              <button v-if="selInfo.slotFree" class="primary" :disabled="busyBuild || !!selInfo.lack" @click="buildNow(false)"><Hammer :size="15" /> {{ selInfo.lv ? `Ausbauen auf ${selInfo.lv + 1}` : 'Bauen' }}</button>
-              <button v-else-if="selInfo.canQueue" class="primary" :disabled="busyBuild || selInfo.qLack" @click="buildNow(true)">⏳ In Warteschlange (+{{ Math.round((selInfo.qCost?.surcharge ?? 0) * 100) }} %)</button>
+              <button v-if="selInfo.slotFree" class="primary" :disabled="busyBuild || !!selInfo.lack" @click="buildNow(false)"><Hammer :size="15" /> {{ selInfo.lv ? $t(`Ausbauen auf ${selInfo.lv + 1}`) : $t('Bauen') }}</button>
+              <button v-else-if="selInfo.canQueue" class="primary" :disabled="busyBuild || selInfo.qLack" @click="buildNow(true)">{{ $t(`⏳ In Warteschlange (+${Math.round((selInfo.qCost?.surcharge ?? 0) * 100)} %)`) }}</button>
             </template>
-            <button @click="act('bau')">Details</button>
-            <button v-if="ACTION[sel.b]" @click="act('extra')"><component :is="ACTION[sel.b]!.icon" :size="15" /> {{ ACTION[sel.b]!.label }}</button>
+            <button @click="act('bau')">{{ $t('Details') }}</button>
+            <button v-if="ACTION[sel.b]" @click="act('extra')"><component :is="ACTION[sel.b]!.icon" :size="15" /> {{ $t(ACTION[sel.b]!.label) }}</button>
           </div>
         </template>
         <template v-else-if="sel.lm">
-          <h3><component :is="LM[sel.lm].icon" :size="17" /> {{ LM[sel.lm].name }}</h3>
+          <h3><component :is="LM[sel.lm].icon" :size="17" /> {{ $t(LM[sel.lm].name) }}</h3>
           <p>{{ LM[sel.lm].text() }}</p>
-          <div class="acts"><button class="primary" @click="act('lm')">{{ sel.lm === 'turm' ? 'Turm betreten' : sel.lm === 'dock' ? 'Flotten ansehen' : 'Zum Basar' }}</button></div>
+          <div class="acts"><button class="primary" @click="act('lm')">{{ sel.lm === 'turm' ? $t('Turm betreten') : sel.lm === 'dock' ? $t('Flotten ansehen') : $t('Zum Basar') }}</button></div>
         </template>
       </div>
     </transition>
@@ -218,15 +219,15 @@ function toggle3D() {
     <!-- Kamera -->
     <div class="cam">
       <template v-if="use3D">
-        <button title="Herauszoomen" @click="view3d?.zoom(-1)"><ZoomOut :size="16" /></button>
-        <button title="Zur Mitte" @click="view3d?.recenter()"><LocateFixed :size="16" /></button>
-        <button title="Hineinzoomen" @click="view3d?.zoom(1)"><ZoomIn :size="16" /></button>
-        <button class="rot" title="Nach links drehen" @click="view3d?.rotate(-1)"><RotateCcw :size="16" /></button>
-        <button class="rot" title="Nach rechts drehen" @click="view3d?.rotate(1)"><RotateCw :size="16" /></button>
+        <button :title="$t('Herauszoomen')" @click="view3d?.zoom(-1)"><ZoomOut :size="16" /></button>
+        <button :title="$t('Zur Mitte')" @click="view3d?.recenter()"><LocateFixed :size="16" /></button>
+        <button :title="$t('Hineinzoomen')" @click="view3d?.zoom(1)"><ZoomIn :size="16" /></button>
+        <button class="rot" :title="$t('Nach links drehen')" @click="view3d?.rotate(-1)"><RotateCcw :size="16" /></button>
+        <button class="rot" :title="$t('Nach rechts drehen')" @click="view3d?.rotate(1)"><RotateCw :size="16" /></button>
       </template>
-      <button class="dim" :title="use3D ? 'Zur 2D-Ansicht (spart Akku)' : 'Zur 3D-Ansicht'" @click="toggle3D">{{ use3D ? '2D' : '3D' }}</button>
+      <button class="dim" :title="use3D ? $t('Zur 2D-Ansicht (spart Akku)') : $t('Zur 3D-Ansicht')" @click="toggle3D">{{ use3D ? '2D' : '3D' }}</button>
     </div>
-    <p v-if="use3D" class="hint">Ziehen = verschieben · Mausrad = Zoom · rechte Maustaste = drehen · Gebäude antippen</p>
+    <p v-if="use3D" class="hint">{{ $t('Ziehen = verschieben · Mausrad = Zoom · rechte Maustaste = drehen · Gebäude antippen') }}</p>
   </div>
 </template>
 

@@ -7,8 +7,8 @@ defineProps<{ compact?: boolean }>()
 
 <template>
   <a class="donate" :class="{ compact }" :href="DONATE_URL" target="_blank" rel="noopener noreferrer"
-    title="Freiwillige Spende über PayPal. Kolossmark bleibt kostenlos, eine Spende bringt im Spiel keinen Vorteil.">
-    <Coffee :size="compact ? 14 : 15" /><span>Spendier mir einen Kaffee</span>
+    :title="$t('Freiwillige Spende über PayPal. Kolossmark bleibt kostenlos, eine Spende bringt im Spiel keinen Vorteil.')">
+    <Coffee :size="compact ? 14 : 15" /><span>{{ $t('Spendier mir einen Kaffee') }}</span>
   </a>
 </template>
 

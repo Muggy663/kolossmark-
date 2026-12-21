@@ -5,6 +5,7 @@
 import { drawShip, drawTrail, drawTurret, shipTint } from '../sprites2d'
 import { SHIP_KEYS, type ShipKey, type DefenseKey } from '../shared/units'
 import { onBeforeUnmount, onMounted, ref } from 'vue'
+import { t as tl } from '../i18n'
 import { TECH_BUILDINGS, buildTime, BUILDINGS, type BuildingKey, type PlayerState } from '../shared/economy'
 
 const props = defineProps<{ live: PlayerState; hue: number; now: number; storm?: boolean }>()
@@ -550,7 +551,7 @@ function frame() {
   // Name des Gebäudes unter dem Finger/Mauszeiger
   const label = hover ?? (picked.b && t - picked.t < 1200 ? picked.b : null)
   if (label) {
-    const text = `${BUILDINGS[label].name} · Stufe ${s.buildings[label] ?? 0}`
+    const text = `${tl(BUILDINGS[label].name)} · ${tl(`Stufe ${s.buildings[label] ?? 0}`)}`
     ctx.font = '600 11px Inter, system-ui, sans-serif'
     const w = ctx.measureText(text).width + 16, x = Math.max(4, Math.min(W - w - 4, SLOTS[label] * W - w / 2)), y = 8
     ctx.fillStyle = 'rgba(8,12,30,0.85)'; rr(ctx, x, y, w, 20, 10); ctx.fill()

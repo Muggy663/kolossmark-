@@ -51,7 +51,7 @@ onBeforeUnmount(() => { cancelAnimationFrame(raf); window.removeEventListener('r
 <template>
   <div class="celebrate" aria-hidden="true">
     <canvas ref="canvas" />
-    <div v-if="title" :key="key" class="ctitle"><b>{{ title }}</b><small v-if="sub">{{ sub }}</small></div>
+    <div v-if="title" :key="key" class="ctitle"><b>{{ $t(title) }}</b><small v-if="sub">{{ $t(sub) }}</small></div>
   </div>
 </template>
 

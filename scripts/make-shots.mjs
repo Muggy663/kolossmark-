@@ -16,7 +16,7 @@ const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=sw
 const errors = []
 const day = 86_400_000
 async function shot(name, url, vp, run, el) {
-  const page = await browser.newPage({ viewport: vp })
+  const page = await browser.newPage({ locale: 'de-DE', viewport: vp })
   page.on('pageerror', (e) => errors.push(`${name}: ${e.message}`))
   await page.addInitScript((d) => { const real = Date.now; Date.now = () => real() + d }, name === 'minispiel' ? day : 0)
   await page.goto(BASE + url)

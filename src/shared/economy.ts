@@ -245,7 +245,8 @@ export function buildingOutput(b: BuildingKey, level: number): number {
 export function buildingEffect(b: BuildingKey, level: number): string {
   const d = BUILDINGS[b]
   const n = (x: number) => Math.round(x).toLocaleString('de-DE')
-  if (d.produces) return `+${n(buildingOutput(b, level))} ${d.produces[0].toUpperCase() + d.produces.slice(1)}/h`
+  // Ganze Texte je Rohstoff, damit die Übersetzung sie als Muster findet
+  if (d.produces) { const v = n(buildingOutput(b, level)); return d.produces === 'erz' ? `+${v} Erz/h` : d.produces === 'kristall' ? `+${v} Kristall/h` : `+${v} Plasma/h` }
   switch (b) {
     case 'lager': return `Lager ${n(capacity(level))}`
     case 'tresor': return level ? `${n(vaultSafe(level))} je Rohstoff sicher` : 'nichts gesichert'

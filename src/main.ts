@@ -20,4 +20,9 @@ const stopZoom = (e: Event) => e.preventDefault()
 document.addEventListener('gesturestart', stopZoom, { passive: false })
 document.addEventListener('gesturechange', stopZoom, { passive: false })
 document.addEventListener('touchmove', (e) => { if (e.touches.length > 1) e.preventDefault() }, { passive: false })
-createApp(App).mount('#app')
+import { initI18n, t, tr } from './i18n'
+const app = createApp(App)
+app.config.globalProperties.$t = t
+app.config.globalProperties.$tr = tr
+// Wörterbuch vor dem ersten Rendern laden (bei Deutsch sofort fertig)
+initI18n().finally(() => app.mount('#app'))

@@ -4,9 +4,9 @@ import { openLegal } from '../legal'
 
 <template>
   <span class="legal-links">
-    <a href="#impressum" @click.prevent="openLegal('impressum')">Impressum</a>
-    <a href="#datenschutz" @click.prevent="openLegal('datenschutz')">Datenschutz</a>
-    <a href="#nutzung" @click.prevent="openLegal('nutzung')">Nutzungsbedingungen</a>
+    <a href="#impressum" @click.prevent="openLegal('impressum')">{{ $t('Impressum') }}</a>
+    <a href="#datenschutz" @click.prevent="openLegal('datenschutz')">{{ $t('Datenschutz') }}</a>
+    <a href="#nutzung" @click.prevent="openLegal('nutzung')">{{ $t('Nutzungsbedingungen') }}</a>
   </span>
 </template>
 

@@ -3,12 +3,13 @@
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { cometAt, nextCometAt } from '../shared/fields'
 import { fmtDur } from '../format'
+import { t } from '../i18n'
 
 const props = defineProps<{ items: { text: string; at: number }[]; now: number }>()
 const lines = computed(() => {
-  const out = props.items.filter((i) => props.now - i.at < 24 * 3_600_000).map((i) => i.text)
+  const out = props.items.filter((i) => props.now - i.at < 24 * 3_600_000).map((i) => t(i.text))
   const c = cometAt(props.now)
-  out.unshift(c ? `☄ ${c.name} zieht durchs System – Frachtlarven können Kristall einsammeln (noch ${fmtDur(c.until - props.now)})` : `☄ Nächster Komet in ${fmtDur(nextCometAt(props.now) - props.now)}`)
+  out.unshift(c ? t(`☄ ${c.name} zieht durchs System – Frachtlarven können Kristall einsammeln (noch ${fmtDur(c.until - props.now)})`) : t(`☄ Nächster Komet in ${fmtDur(nextCometAt(props.now) - props.now)}`))
   return out
 })
 const idx = ref(0)

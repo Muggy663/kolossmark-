@@ -17,6 +17,7 @@ import { RESONANCE_RANGE } from '../shared/herds'
 import { SERAPH_BOSS_COLOSSI, isBossId, bossHealth, isBossAlive, type BossState, type BossId } from '../shared/boss'
 import { stormAt, nextStorm, STORM_INNER, STORM_OUTER, STORM_WIDTH } from '../shared/storm'
 import { fmtDur } from '../format'
+import { t as tl, intlLocale } from '../i18n'
 import { eventAt, nextEvent } from '../shared/events'
 import { SWARM_COLOSSUS, SWARM_ID } from '../shared/swarm'
 import { PLANET_RANGE, traitOf } from '../shared/planets'
@@ -140,9 +141,9 @@ const selInfo = ref<{ title: string; lines: string[] } | null>(null)
 const RES_NAME = { erz: 'Erz', kristall: 'Kristall', plasma: 'Plasma' } as const
 function infoAt(wp: Vec): { title: string; lines: string[] } | null {
   const r = Math.hypot(wp.x, wp.y)
-  if (r < 70) return { title: '☀ Sonne Seraph', lines: ['Alle Kolosse ziehen auf ihren Bahnen um die Sonne.', 'Aus ihr brechen die Sonnenstürme: Im Sturmkeil sinken Erz und Kristall, dafür gibt es viel mehr Plasma.'] }
+  if (r < 70) return { title: tl('☀ Sonne Seraph'), lines: [tl('Alle Kolosse ziehen auf ihren Bahnen um die Sonne.'), tl('Aus ihr brechen die Sonnenstürme: Im Sturmkeil sinken Erz und Kristall, dafür gibt es viel mehr Plasma.')] }
   const b = sys.belts.find((x) => r >= x.inner - 12 && r <= x.outer + 12)
-  if (b) return { title: `🪨 ${b.name}`, lines: [`Solange dein Koloss durch diesen Gürtel zieht, liefern deine ${RES_NAME[b.resource]}-Gebäude dreimal so viel.`, `Ab Kolossherz 6 kannst du hier einen Außenposten bauen. Er sammelt ${RES_NAME[b.resource]} und erhöht den Gürtelbonus auf das Vierfache.`] }
+  if (b) return { title: `🪨 ${tl(b.name)}`, lines: [tl(`Solange dein Koloss durch diesen Gürtel zieht, liefern deine ${RES_NAME[b.resource]}-Gebäude dreimal so viel.`), tl(`Ab Kolossherz 6 kannst du hier einen Außenposten bauen. Er sammelt ${RES_NAME[b.resource]} und erhöht den Gürtelbonus auf das Vierfache.`)] }
   return null
 }
 // Parken: Punkt im freien All w?hlen, an dem eine Flotte wartet
@@ -294,7 +295,7 @@ function drawHuntCompass(ctx: CanvasRenderingContext2D, w: number, h: number) {
   ctx.save(); ctx.strokeStyle = 'rgba(150,255,190,0.85)'; ctx.lineWidth = 2; ctx.shadowColor = '#8dffc0'; ctx.shadowBlur = 10
   ctx.beginPath(); ctx.arc(b.x, b.y, 24 + 4 * pulse, 0, Math.PI * 2); ctx.stroke()
   ctx.shadowBlur = 0; ctx.font = '600 10.5px Inter, system-ui'; ctx.textAlign = 'center'
-  const jl = `🎯 Jagdziel · ${t.name} · Stufe ${wLevelOf(t)}`, jw = ctx.measureText(jl).width + 16, jy = b.y - 34
+  const jl = tl(`🎯 Jagdziel · ${t.name} · Stufe ${wLevelOf(t)}`), jw = ctx.measureText(jl).width + 16, jy = b.y - 34
   ctx.fillStyle = 'rgba(6,24,18,0.72)'; ctx.strokeStyle = 'rgba(141,255,192,0.55)'; ctx.lineWidth = 1
   ctx.beginPath(); ctx.roundRect(b.x - jw / 2, jy - 12, jw, 17, 8.5); ctx.fill(); ctx.stroke()
   ctx.fillStyle = '#b8ffd8'; ctx.fillText(jl, b.x, jy)
@@ -539,7 +540,7 @@ function drawColossus(ctx: CanvasRenderingContext2D, c: Colossus, t: number, w: 
     if (isSwarm) { ctx.fillStyle = '#ff7ae0'; ctx.font = 'bold 12px Inter, system-ui' }
     const tm = props.tamed?.[c.id]
     if (tm) { ctx.fillStyle = tm.tamedBy === props.myId ? '#7dffb0' : '#c9b6ff' }
-    const label = c.owner ? `${tag}${c.name} · ${c.owner}${c.herz ? ` · ${kolossTier(c.herz).icon} Herz ${c.herz}` : ''}${c.title ? ` · ${c.title.slice(0, 22)}` : ''}${c.rebirths ? ` · 🔥${c.rebirths}` : ''}` : isBoss ? `🔥 ${c.name}` : isSwarm ? `☠ ${c.name}` : tm ? `🐋 ${c.name} · Kolonie von ${tm.tamedName}` : `${c.name} · Stufe ${wildLevel(c)}`
+    const label = c.owner ? `${tag}${c.name} · ${c.owner}${c.herz ? ` · ${kolossTier(c.herz).icon} ${tl(`Herz ${c.herz}`)}` : ''}${c.title ? ` · ${c.title.slice(0, 22)}` : ''}${c.rebirths ? ` · 🔥${c.rebirths}` : ''}` : isBoss ? `🔥 ${tl(c.name)}` : isSwarm ? `☠ ${tl(c.name)}` : tm ? `🐋 ${tl(`${c.name} · Kolonie von ${tm.tamedName}`)}` : tl(`${c.name} · Stufe ${wildLevel(c)}`)
     const ly = s.y - L * 1.45 - 6
     const tw = ctx.measureText(label).width + 14
     const font = ctx.font, fill = ctx.fillStyle
@@ -644,7 +645,7 @@ function drawFields(ctx: CanvasRenderingContext2D, t: number, w: number, h: numb
       const hg = ctx.createRadialGradient(s.x, s.y, 0, s.x, s.y, r * 2)
       hg.addColorStop(0, '#ffffff'); hg.addColorStop(0.4, 'rgba(160,230,255,0.9)'); hg.addColorStop(1, 'transparent')
       ctx.fillStyle = hg; ctx.beginPath(); ctx.arc(s.x, s.y, r * 2, 0, Math.PI * 2); ctx.fill()
-      ctx.fillStyle = '#bdf4ff'; ctx.font = '600 11px Inter, system-ui'; ctx.textAlign = 'center'; ctx.fillText(`☄ ${fl.name}`, s.x, s.y - r * 2 - 4)
+      ctx.fillStyle = '#bdf4ff'; ctx.font = '600 11px Inter, system-ui'; ctx.textAlign = 'center'; ctx.fillText(`☄ ${tl(fl.name)}`, s.x, s.y - r * 2 - 4)
     } else {
       const r = Math.max(6, 10 * Math.pow(cam.zoom, 0.6))
       for (let i = 0; i < 14; i++) {
@@ -653,7 +654,7 @@ function drawFields(ctx: CanvasRenderingContext2D, t: number, w: number, h: numb
         ctx.fillStyle = `rgba(214,200,170,${glint})`
         ctx.fillRect(s.x + Math.cos(a) * d, s.y + Math.sin(a) * d, 1.8, 1.8)
       }
-      ctx.fillStyle = 'rgba(214,200,170,0.85)'; ctx.font = '600 10px Inter, system-ui'; ctx.textAlign = 'center'; ctx.fillText('♻ Trümmer', s.x, s.y - r - 5)
+      ctx.fillStyle = 'rgba(214,200,170,0.85)'; ctx.font = '600 10px Inter, system-ui'; ctx.textAlign = 'center'; ctx.fillText(tl('♻ Trümmer'), s.x, s.y - r - 5)
     }
   }
 }
@@ -672,7 +673,7 @@ function drawGate(ctx: CanvasRenderingContext2D, t: number, w: number, h: number
   }
   ctx.restore()
   ctx.fillStyle = '#9fe8ff'; ctx.font = '600 11px Inter, system-ui'; ctx.textAlign = 'center'
-  ctx.fillText('🌀 Sprungtor · Vorrh-12', s.x, s.y + r + 14)
+  ctx.fillText(tl('🌀 Sprungtor · Vorrh-12'), s.x, s.y + r + 14)
 }
 /** Riss neben dem eigenen Wal: pulsierendes Portal, antippen öffnet die Tauchgänge. */
 function riftScreen(w: number, h: number) {
@@ -694,7 +695,7 @@ function drawRift(ctx: CanvasRenderingContext2D, t: number, w: number, h: number
   }
   ctx.restore()
   ctx.fillStyle = '#c9b8ff'; ctx.font = '600 10.5px Inter, system-ui'; ctx.textAlign = 'center'
-  ctx.fillText('Riss', s.x, s.y + 38)
+  ctx.fillText(tl('Riss'), s.x, s.y + 38)
 }
 function drawSleepingBoss(ctx: CanvasRenderingContext2D, c: Colossus, t: number, w: number, h: number) {
   const s = toScreen(colossusPos(c, t), w, h)
@@ -702,7 +703,7 @@ function drawSleepingBoss(ctx: CanvasRenderingContext2D, c: Colossus, t: number,
   ctx.fillStyle = `rgba(120,140,200,${0.12 + 0.06 * Math.sin(performance.now() / 1500)})`
   ctx.beginPath(); ctx.arc(s.x, s.y, r, 0, Math.PI * 2); ctx.fill()
   ctx.fillStyle = 'rgba(180,190,220,0.6)'; ctx.font = '11px Inter, system-ui'; ctx.textAlign = 'center'
-  ctx.fillText(`💤 ${c.name} ruht`, s.x, s.y - r - 4)
+  ctx.fillText(tl(`💤 ${c.name} ruht`), s.x, s.y - r - 4)
 }
 
 function drawRoute(ctx: CanvasRenderingContext2D, c: Colossus, t: number, w: number, h: number, hours: number, color: string) {
@@ -761,15 +762,15 @@ function drawStorm(ctx: CanvasRenderingContext2D, angle: number, sun: Vec, now: 
 const eventInfo = computed(() => {
   const t = simNow.value
   const cur = eventAt(t)
-  if (cur) return { active: true, icon: cur.icon, name: cur.name, short: fmtDur(cur.endsAt - t), title: `${cur.name} läuft noch ${fmtDur(cur.endsAt - t)}: ${cur.desc}` }
+  if (cur) return { active: true, icon: cur.icon, name: tl(cur.name), short: fmtDur(cur.endsAt - t), title: tl(`${cur.name} läuft noch ${fmtDur(cur.endsAt - t)}: ${cur.desc}`) }
   const nx = nextEvent(t)
-  return nx ? { active: false, icon: nx.icon, name: '', short: fmtDur(nx.startsAt - t), title: `Nächstes Ereignis: ${nx.name} in ${fmtDur(nx.startsAt - t)}. ${nx.desc}` } : null
+  return nx ? { active: false, icon: nx.icon, name: '', short: fmtDur(nx.startsAt - t), title: tl(`Nächstes Ereignis: ${nx.name} in ${fmtDur(nx.startsAt - t)}. ${nx.desc}`) } : null
 })
 const stormInfo = computed(() => {
   const s = nextStorm(simNow.value)
   return s.active || (simNow.value >= s.startsAt && simNow.value < s.endsAt)
-    ? { active: true, text: `Leerensturm tobt · noch ${fmtDur(s.endsAt - simNow.value)}`, short: fmtDur(s.endsAt - simNow.value) }
-    : { active: false, text: `Nächster Leerensturm in ${fmtDur(s.startsAt - simNow.value)}`, short: fmtDur(s.startsAt - simNow.value) }
+    ? { active: true, tip: tl(`Leerensturm tobt · noch ${fmtDur(s.endsAt - simNow.value)} – im Sturm weniger Erz/Kristall, aber mehr Plasma. Verbündete in der Nähe schirmen ab.`), short: fmtDur(s.endsAt - simNow.value) }
+    : { active: false, tip: tl(`Nächster Leerensturm in ${fmtDur(s.startsAt - simNow.value)} – im Sturm weniger Erz/Kristall, aber mehr Plasma. Verbündete in der Nähe schirmen ab.`), short: fmtDur(s.startsAt - simNow.value) }
 })
 
 let lastIntercept = 0
@@ -950,7 +951,7 @@ function frame(now: number) {
     }
     }
     if (cam.zoom > 0.35) {
-      const nm = p.name.toUpperCase(), ny = s.y + pr + 13
+      const nm = tl(p.name).toUpperCase(), ny = s.y + pr + 13
       queueLabel(5, () => ({ x: s.x - nm.length * 3.6, y: ny - 10, w: nm.length * 7.2, h: 13, draw: () => {
         ctx.fillStyle = 'rgba(200,210,240,0.55)'; ctx.font = '500 10px "Inter", system-ui'; ctx.textAlign = 'center'
         ctx.fillText(nm, s.x, ny)
@@ -984,7 +985,7 @@ function frame(now: number) {
     ctx.restore()
     queueLabel(20, () => ({ x: s.x - st.name.length * 3.4, y: s.y + 11, w: st.name.length * 6.8, h: 14, draw: () => {
       ctx.fillStyle = '#7dffb0'; ctx.font = '11px Inter, system-ui'; ctx.textAlign = 'center'
-      ctx.fillText(st.name, s.x, s.y + 22)
+      ctx.fillText(tl(st.name), s.x, s.y + 22)
     } }))
   }
 
@@ -1008,7 +1009,7 @@ function frame(now: number) {
       ctx.save(); ctx.strokeStyle = 'rgba(125,255,176,0.75)'; ctx.lineWidth = 1.4; ctx.shadowColor = '#7dffb0'; ctx.shadowBlur = 8
       ctx.beginPath(); ctx.arc(s.x, s.y, 11, 0, Math.PI * 2); ctx.stroke(); ctx.restore()
     }
-    const label = `Außenposten · Stufe ${o.level}${o.stock ? ` · Vorrat ${o.stock >= 1000 ? Math.round(o.stock / 1000) + ' k' : Math.round(o.stock)}` : ''}${garrison ? ` · 🛡 ${garrison}` : ''}`
+    const label = `${tl(`Außenposten · Stufe ${o.level}`)}${o.stock ? ` · ${tl(`Vorrat ${o.stock >= 1000 ? Math.round(o.stock / 1000) + ' k' : Math.round(o.stock)}`)}` : ''}${garrison ? ` · 🛡 ${garrison}` : ''}`
     queueLabel(22, () => ({ x: s.x - label.length * 3, y: s.y + 10, w: label.length * 6, h: 14, draw: () => {
       ctx.fillStyle = col; ctx.font = '600 10.5px Inter, system-ui'; ctx.textAlign = 'center'
       ctx.fillText(label, s.x, s.y + 20)
@@ -1033,7 +1034,7 @@ function frame(now: number) {
     ctx.fillRect(-13, -2, 7, 4); ctx.fillRect(6, -2, 7, 4)
     ctx.restore()
     if (cam.zoom >= 0.5 || selOutpost.value?.id === o.id) {
-      const label = `${o.ownerName} · Außenposten ${o.level}`
+      const label = `${o.ownerName} · ${tl(`Außenposten ${o.level}`)}`
       queueLabel(21, () => ({ x: s.x - label.length * 3, y: s.y + 9, w: label.length * 6, h: 14, draw: () => {
         ctx.fillStyle = col; ctx.globalAlpha = 0.85; ctx.font = '600 10px Inter, system-ui'; ctx.textAlign = 'center'
         ctx.fillText(label, s.x, s.y + 19); ctx.globalAlpha = 1
@@ -1332,6 +1333,13 @@ function focusWeekly() {
 }
 defineExpose({ focusMe, focusWild, focusWeekly, clearSelection: () => { selInfo.value = null; parkSpot.value = null; parkMode.value = false; selected.value = null; selField.value = null; selOutpost.value = null; selFleetId.value = null } })
 watch(selected, (s) => emit('select', s))
+function whoText(c: NonNullable<typeof selected.value>) {
+  if (!c.owner) return tl(`Wilder Koloss · Stufe ${wildLevel(c)} (herrenlos)`)
+  let w = tl(`Kommandant: ${c.owner}`)
+  if (c.herz) w += ` · ${kolossTier(c.herz).icon} ${tl(kolossTier(c.herz).name)}, ${tl(`Herz ${c.herz}`)}`
+  if (isNewbie(c, simNow.value)) w += ` · ${tl('🛡 Neulingsschutz')}`
+  return w
+}
 function resetTime() { timeScale.value = 1; previewOffset = 0; simTime = gameNow() }
 // Zurück auf Echtzeit = auch zurück zum Jetzt-Zeitpunkt
 watch(timeScale, (v) => { if (v === 1) resetTime() })
@@ -1343,7 +1351,7 @@ function fmtOffset(ms: number) {
   const h = Math.floor(ms / HOUR), m = Math.floor((ms % HOUR) / 60_000)
   return h ? `${h} h ${m} min` : `${m} min`
 }
-const fmtTime = (t: number) => new Date(t).toLocaleString('de-DE', { weekday: 'short', hour: '2-digit', minute: '2-digit' })
+const fmtTime = (t: number) => new Date(t).toLocaleString(intlLocale(), { weekday: 'short', hour: '2-digit', minute: '2-digit' })
 </script>
 
 <template>
@@ -1356,21 +1364,21 @@ const fmtTime = (t: number) => new Date(t).toLocaleString('de-DE', { weekday: 's
     />
     <header class="hud top">
       <div class="brand"><span class="logo">K</span><strong>KOLOSSMARK</strong><span class="sys">Seraph-7</span></div>
-      <label class="prev" title="Spult nur die Karte vor, um Routen zu planen">
+      <label class="prev" :title="$t('Spult nur die Karte vor, um Routen zu planen')">
         <Telescope :size="15" />
         <select v-model.number="timeScale">
-          <option :value="1">Echtzeit</option>
+          <option :value="1">{{ $t('Echtzeit') }}</option>
           <option :value="60">60×</option>
           <option :value="600">600×</option>
           <option :value="3600">3600×</option>
         </select>
       </label>
-      <button v-if="timeScale !== 1 || Math.abs(previewMs) > 5000" @click="resetTime">Jetzt</button>
-      <button :class="['parkbtn', { on: parkMode }]" title="Flotte im freien All parken: Punkt auf der Karte antippen" @click="toggleParkMode"><Anchor :size="15" /></button>
-      <span :class="['stormchip', { active: stormInfo.active }]" :title="stormInfo.text + ' – im Sturm weniger Erz/Kristall, aber mehr Plasma. Verbündete in der Nähe schirmen ab.'">
+      <button v-if="timeScale !== 1 || Math.abs(previewMs) > 5000" @click="resetTime">{{ $t('Jetzt') }}</button>
+      <button :class="['parkbtn', { on: parkMode }]" :title="$t('Flotte im freien All parken: Punkt auf der Karte antippen')" @click="toggleParkMode"><Anchor :size="15" /></button>
+      <span :class="['stormchip', { active: stormInfo.active }]" :title="stormInfo.tip">
         <CloudLightning :size="14" /> <span>{{ stormInfo.short }}</span>
       </span>
-      <button v-if="weeklyLeft != null" :class="['weeklychip', { ready: weeklyLeft > 0 }]" :title="`${weeklyCol.name}: heute noch ${weeklyLeft} von 3 Kämpfen. Antippen fliegt hin.`" @click="focusWeekly">🐋 <span class="wkname">Wochenwal</span> {{ weeklyLeft }}/3</button>
+      <button v-if="weeklyLeft != null" :class="['weeklychip', { ready: weeklyLeft > 0 }]" :title="$t(`${weeklyCol.name}: heute noch ${weeklyLeft} von 3 Kämpfen. Antippen fliegt hin.`)" @click="focusWeekly">🐋 <span class="wkname">{{ $t('Wochenwal') }}</span> {{ weeklyLeft }}/3</button>
       <span v-if="eventInfo" :class="['eventchip', { active: eventInfo.active }]" :title="eventInfo.title">
         <span>{{ eventInfo.icon }}</span><span v-if="eventInfo.name" class="evname">{{ eventInfo.name }} ·</span><span class="evtime">{{ eventInfo.short }}</span>
       </span>
@@ -1379,19 +1387,19 @@ const fmtTime = (t: number) => new Date(t).toLocaleString('de-DE', { weekday: 's
     </header>
     <slot />
     <div v-if="Math.abs(previewMs) > 60_000" class="hud preview">
-      <Telescope :size="15" /> Vorschau {{ previewMs > 0 ? '+' : '−' }}{{ fmtOffset(Math.abs(previewMs)) }} · nur Anzeige
-      <button @click="resetTime">Zurück zu jetzt</button>
+      <Telescope :size="15" /> {{ $t(`Vorschau ${previewMs > 0 ? '+' : '−'}${fmtOffset(Math.abs(previewMs))} · nur Anzeige`) }}
+      <button @click="resetTime">{{ $t('Zurück zu jetzt') }}</button>
     </div>
     <div v-if="selPlanet && !selected" class="hud panel planet">
       <button class="close" @click="selPlanet = null">×</button>
-      <h3><span class="pdot" :style="{ background: selPlanet.color }" /> {{ selPlanet.name }}</h3>
+      <h3><span class="pdot" :style="{ background: selPlanet.color }" /> {{ $t(selPlanet.name) }}</h3>
       <template v-if="traitOf(selPlanet)">
-        <p class="ptitle">{{ traitOf(selPlanet)!.title }}</p>
-        <p class="plore">{{ traitOf(selPlanet)!.lore }}</p>
-        <p class="peff">✦ {{ traitOf(selPlanet)!.effect }}</p>
+        <p class="ptitle">{{ $t(traitOf(selPlanet)!.title) }}</p>
+        <p class="plore">{{ $t(traitOf(selPlanet)!.lore) }}</p>
+        <p class="peff">✦ {{ $t(traitOf(selPlanet)!.effect) }}</p>
       </template>
-      <p class="orb">Wirkt, wenn dein Koloss näher als {{ PLANET_RANGE }} Einheiten vorbeizieht. Gerade: {{ planetNear }} Einheiten <b v-if="planetNear <= PLANET_RANGE" class="inr">· in Reichweite!</b></p>
-      <p class="orb">Umlauf {{ Math.round(selPlanet.periodH) }} h · Bahn {{ Math.round(selPlanet.orbitRadius) }}. Tipp: Mit der Vorschau (Fernrohr) siehst du, wann du ihm nahe kommst.</p>
+      <p class="orb">{{ $t(`Wirkt, wenn dein Koloss näher als ${PLANET_RANGE} Einheiten vorbeizieht. Gerade: ${planetNear} Einheiten`) }} <b v-if="planetNear <= PLANET_RANGE" class="inr">{{ $t('· in Reichweite!') }}</b></p>
+      <p class="orb">{{ $t(`Umlauf ${Math.round(selPlanet.periodH)} h · Bahn ${Math.round(selPlanet.orbitRadius)}. Tipp: Mit der Vorschau (Fernrohr) siehst du, wann du ihm nahe kommst.`) }}</p>
     </div>
     <div v-if="selInfo && !selected && !selPlanet" class="hud panel planet">
       <button class="close" @click="selInfo = null">×</button>
@@ -1400,13 +1408,13 @@ const fmtTime = (t: number) => new Date(t).toLocaleString('de-DE', { weekday: 's
     </div>
     <div v-if="selField && !selected" class="hud panel big">
       <button class="close" @click="selField = null">×</button>
-      <h3>{{ selField.kind === 'comet' ? '☄' : '♻' }} {{ selField.name }}</h3>
+      <h3>{{ selField.kind === 'comet' ? '☄' : '♻' }} {{ $t(selField.name) }}</h3>
       <slot name="field" :field="selField" />
     </div>
-    <div v-if="parkMode" class="hud preview"><Anchor :size="15" /> Tippe auf einen Punkt im All, an dem deine Flotte warten soll <button @click="parkMode = false">Abbrechen</button></div>
+    <div v-if="parkMode" class="hud preview"><Anchor :size="15" /> {{ $t('Tippe auf einen Punkt im All, an dem deine Flotte warten soll') }} <button @click="parkMode = false">{{ $t('Abbrechen') }}</button></div>
     <div v-if="parkSpot && !selected && !selField && !selOutpost && !selFleet" class="hud panel big">
-      <button class="close" @click="parkSpot = null">?</button>
-      <h3>? Parkpunkt im All</h3>
+      <button class="close" @click="parkSpot = null">✕</button>
+      <h3>📍 {{ $t('Parkpunkt im All') }}</h3>
       <slot name="park" :spot="parkSpot" :close="() => (parkSpot = null)" />
     </div>
     <div v-if="selFleet && !selected && !selField && !selOutpost" class="hud panel big">
@@ -1415,37 +1423,34 @@ const fmtTime = (t: number) => new Date(t).toLocaleString('de-DE', { weekday: 's
     </div>
     <div v-if="selOutpost && !selected && !selField" class="hud panel big">
       <button class="close" @click="selOutpost = null">×</button>
-      <h3>🛰 Außenposten · Stufe {{ selOutpost.level }}</h3>
+      <h3>🛰 {{ $t(`Außenposten · Stufe ${selOutpost.level}`) }}</h3>
       <slot name="outpost" :outpost="selOutpost" />
     </div>
     <div v-if="selected" class="hud panel big">
       <button class="close" @click="selected = null">×</button>
-      <h3>{{ selected.name }}</h3>
-      <p class="who">{{ selected.owner ? 'Kommandant: ' + selected.owner + (selected.herz ? ` · ${kolossTier(selected.herz).icon} ${kolossTier(selected.herz).name}, Herz ${selected.herz}` : '') + (isNewbie(selected, simNow) ? ' · 🛡 Neulingsschutz' : '') : 'Wilder Koloss · Stufe ' + wildLevel(selected) + ' (herrenlos)' }}</p>
-      <p class="orb">Bahnradius ≈ {{ Math.round(selected.baseRadius) }} · Umlauf {{ Math.abs(Math.round(selected.periodH)) }} h</p>
+      <h3>{{ selected.owner ? selected.name : $t(selected.name) }}</h3>
+      <p class="who">{{ whoText(selected) }}</p>
+      <p class="orb">{{ $t(`Bahnradius ≈ ${Math.round(selected.baseRadius)} · Umlauf ${Math.abs(Math.round(selected.periodH))} h`) }}</p>
       <template v-if="selected.id !== meRef.id">
         <slot name="target" :target="selected">
-          <p v-if="interceptInfo" class="hit">
-            Abfangkurs: {{ interceptInfo.etaH.toFixed(1) }} h<br />
-            Ankunft: {{ fmtTime(interceptInfo.time) }}
-          </p>
-          <p v-else class="miss">Kein Abfangen innerhalb von 72 h möglich.</p>
+          <p v-if="interceptInfo" class="hit" v-html="$tr(`Abfangkurs: ${interceptInfo.etaH.toFixed(1)} h<br />Ankunft: ${fmtTime(interceptInfo.time)}`)" />
+          <p v-else class="miss">{{ $t('Kein Abfangen innerhalb von 72 h möglich.') }}</p>
         </slot>
       </template>
-      <p v-else>Das ist dein Sternenkoloss.</p>
+      <p v-else>{{ $t('Das ist dein Sternenkoloss.') }}</p>
     </div>
-    <button v-if="seraphMax != null" :class="['huntbtn', { on: huntOpen }]" :title="'Jagd: ' + huntLabel" @click="huntOpen = !huntOpen"><Target :size="17" /></button>
+    <button v-if="seraphMax != null" :class="['huntbtn', { on: huntOpen }]" :title="$t(`Jagd: ${huntLabel}`)" @click="huntOpen = !huntOpen"><Target :size="17" /></button>
     <div v-if="huntOpen && seraphMax != null" class="hud huntmenu">
-      <h4>Jagd</h4>
-      <button :class="{ on: hunt === 'auto' }" @click="setHunt('auto')">Automatisch</button>
-      <button :class="{ on: hunt === 'all' }" @click="setHunt('all')">Alle freigeschalteten</button>
-      <div class="hl">Nur diese Stufe:</div>
+      <h4>{{ $t('Jagd') }}</h4>
+      <button :class="{ on: hunt === 'auto' }" @click="setHunt('auto')">{{ $t('Automatisch') }}</button>
+      <button :class="{ on: hunt === 'all' }" @click="setHunt('all')">{{ $t('Alle freigeschalteten') }}</button>
+      <div class="hl">{{ $t('Nur diese Stufe:') }}</div>
       <div class="lvs"><button v-for="n in huntLevels" :key="n" :class="{ on: hunt === n }" @click="setHunt(n)">{{ n }}</button></div>
-      <p class="hn">Besiegt bis Stufe {{ wildMax ?? 0 }}. Nächstes Ziel: Stufe {{ wildNextLevel(wildMax ?? 0) }}<template v-if="wildNextLevel(wildMax ?? 0) > seraphTop"> (in Vorrh-12)</template>. Höhere Wale erscheinen, sobald du sie freischaltest.</p>
+      <p class="hn">{{ wildNextLevel(wildMax ?? 0) > seraphTop ? $t(`Besiegt bis Stufe ${wildMax ?? 0}. Nächstes Ziel: Stufe ${wildNextLevel(wildMax ?? 0)} (in Vorrh-12). Höhere Wale erscheinen, sobald du sie freischaltest.`) : $t(`Besiegt bis Stufe ${wildMax ?? 0}. Nächstes Ziel: Stufe ${wildNextLevel(wildMax ?? 0)}. Höhere Wale erscheinen, sobald du sie freischaltest.`) }}</p>
     </div>
-    <button class="gps" title="Zu meinem Koloss" @click="focusMe"><Crosshair :size="22" /></button>
-    <button class="mapmode" :title="map3dOn ? 'Karte in 2D (spart Akku)' : 'Karte in 3D'" @click="toggleMap3d">{{ map3dOn ? '2D' : '3D' }}</button>
-    <div class="hud hint">Ziehen = verschieben · Mausrad/Zwei Finger = zoomen · Klick auf Koloss = Route &amp; Abfangkurs</div>
+    <button class="gps" :title="$t('Zu meinem Koloss')" @click="focusMe"><Crosshair :size="22" /></button>
+    <button class="mapmode" :title="map3dOn ? $t('Karte in 2D (spart Akku)') : $t('Karte in 3D')" @click="toggleMap3d">{{ map3dOn ? '2D' : '3D' }}</button>
+    <div class="hud hint">{{ $t('Ziehen = verschieben · Mausrad/Zwei Finger = zoomen · Klick auf Koloss = Route & Abfangkurs') }}</div>
   </div>
 </template>
 

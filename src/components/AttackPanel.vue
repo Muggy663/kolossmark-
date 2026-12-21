@@ -209,113 +209,112 @@ async function launch() {
   <div class="attack">
     <!-- Piratenschwarm -->
     <div v-if="isSwarm" class="swarm">
-      <p class="lore">☠ Das Mutterschiff der Leerenpiraten. Freiwilliger Kampf: Jeder Sieg bringt eine Belohnung, danach wartet eine stärkere Welle (bis {{ SWARM_MAX_WAVES }}). Verlierst du, sind die Schiffe weg – also gut abwägen.</p>
-      <p class="gen">Belohnung Welle {{ wave + 1 }}: {{ fmt(reward.res.erz) }} Erz · {{ fmt(reward.res.kristall) }} Kristall · {{ fmt(reward.res.plasma) }} Plasma · 🔮 {{ reward.perlen }} · ⧗ {{ reward.chronit }}<template v-if="reward.urkern"> · 🔥 Urkern</template></p>
+      <p class="lore">{{ $t(`☠ Das Mutterschiff der Leerenpiraten. Freiwilliger Kampf: Jeder Sieg bringt eine Belohnung, danach wartet eine stärkere Welle (bis ${SWARM_MAX_WAVES}). Verlierst du, sind die Schiffe weg – also gut abwägen.`) }}</p>
+      <p class="gen">{{ $t(`Belohnung Welle ${wave + 1}: ${fmt(reward.res.erz)} Erz · ${fmt(reward.res.kristall)} Kristall · ${fmt(reward.res.plasma)} Plasma · 🔮 ${reward.perlen} · ⧗ ${reward.chronit}`) }}<template v-if="reward.urkern"> · {{ $t('🔥 Urkern') }}</template></p>
     </div>
     <!-- Urkoloss -->
     <div v-if="isBoss" class="boss">
-      <p class="lore">{{ bossDef.lore }} Die Panzer der Uralten wachsen nicht nach.
-        Wer ihn erlegt, teilt die Beute nach Schadensanteil, und wer mindestens 5 % beiträgt, erhält einen 🔥 Urkern.</p>
+      <p class="lore">{{ $t(bossDef.lore) }} {{ $t('Die Panzer der Uralten wachsen nicht nach. Wer ihn erlegt, teilt die Beute nach Schadensanteil, und wer mindestens 5 % beiträgt, erhält einen 🔥 Urkern.') }}</p>
       <template v-if="boss && bossAlive">
         <div class="hpbar"><div class="hp" :style="{ width: hp * 100 + '%' }" /><span>{{ (hp * 100).toFixed(1) }} %</span></div>
-        <p class="gen"><b>Stufe {{ boss.generation + 1 }}</b> – nach jedem Fall kehrt der Uralte 50 % stärker zurück. Mehr Angreifer = mehr Beute (+10 % je Kommandant, bis +100 %). Grundbeute: {{ fmt(bossReward(boss.generation, bossId).erz) }} Erz,
-          {{ fmt(bossReward(boss.generation, bossId).kristall) }} Kristall, {{ fmt(bossReward(boss.generation, bossId).plasma) }} Plasma</p>
+        <p class="gen" v-html="$tr(`<b>Stufe ${boss.generation + 1}</b> – nach jedem Fall kehrt der Uralte 50 % stärker zurück. Mehr Angreifer = mehr Beute (+10 % je Kommandant, bis +100 %). Grundbeute: ${fmt(bossReward(boss.generation, bossId).erz)} Erz, ${fmt(bossReward(boss.generation, bossId).kristall)} Kristall, ${fmt(bossReward(boss.generation, bossId).plasma)} Plasma`)" />
         <ol v-if="topDamage.length" class="top">
           <li v-for="t in topDamage" :key="t.uid" :class="{ me: t.uid === myId }">{{ t.name }} <span>{{ t.pct.toFixed(1) }} %</span></li>
         </ol>
       </template>
-      <p v-else-if="boss" class="rest">💤 {{ target.name }} ruht<template v-if="boss.respawnAt"> bis {{ fmtClock(boss.respawnAt) }}</template>.
-        <template v-if="boss.lastKiller"> Zuletzt erlegt von {{ boss.lastKiller }}.</template></p>
-      <p v-if="!herdOk" class="need">🐋 Nur Mitglieder einer Herde können {{ target.name }} angreifen.</p>
-      <p v-else-if="!bossDef.herdOnly" class="gen">⚔ Auch allein angreifbar.</p>
-      <p v-if="!herzOk" class="need">🫀 Benötigt Kolossherz {{ bossDef.minHerz }} (du: {{ live.buildings.nervenzentrum }}).</p>
-      <p class="gen">Erwacht {{ Math.round(bossDef.respawnMs / 3600000) }} h nach dem Fall neu.</p>
+      <p v-else-if="boss" class="rest">{{ $t(`💤 ${target.name} ruht`) }}<template v-if="boss.respawnAt"> {{ $t(`bis ${fmtClock(boss.respawnAt)}`) }}</template>.
+        <template v-if="boss.lastKiller"> {{ $t(`Zuletzt erlegt von ${boss.lastKiller}.`) }}</template></p>
+      <p v-if="!herdOk" class="need">{{ $t(`🐋 Nur Mitglieder einer Herde können ${target.name} angreifen.`) }}</p>
+      <p v-else-if="!bossDef.herdOnly" class="gen">{{ $t('⚔ Auch allein angreifbar.') }}</p>
+      <p v-if="!herzOk" class="need">{{ $t(`🫀 Benötigt Kolossherz ${bossDef.minHerz} (du: ${live.buildings.nervenzentrum}).`) }}</p>
+      <p class="gen">{{ $t(`Erwacht ${Math.round(bossDef.respawnMs / 3600000)} h nach dem Fall neu.`) }}</p>
     </div>
 
     <!-- Wochenwal -->
     <div v-if="isWeekly" class="weekly">
-      <p class="wkrule">🐋 <b>Wal der Woche.</b> {{ wkDef.rule }} {{ wkDef.tip }}</p>
-      <p class="gen">Jeder kämpft allein gegen eine Abwehr passend zu deinem Kolossherz. 1 % zerstörte Abwehr = 1 Punkt, wer sie ganz vernichtet, bekommt bis zu 50 Zusatzpunkte für wenig Verluste. {{ Math.round(WEEKLY_SAVE * 100) }} % deiner Verluste kommen heim, zerstörte Abwehr bringt Rohstoffe.</p>
-      <p class="wkstat">Heute noch <b>{{ wkLeft }} von {{ WEEKLY_TRIES }}</b> Kämpfen · deine Wochenpunkte: <b>{{ wkMyPoints }}</b><template v-if="wkMyPlace"> (Platz {{ wkMyPlace }})</template></p>
+      <p class="wkrule">🐋 <b>{{ $t('Wal der Woche.') }}</b> {{ $t(wkDef.rule) }} {{ $t(wkDef.tip) }}</p>
+      <p class="gen">{{ $t(`Jeder kämpft allein gegen eine Abwehr passend zu deinem Kolossherz. 1 % zerstörte Abwehr = 1 Punkt, wer sie ganz vernichtet, bekommt bis zu 50 Zusatzpunkte für wenig Verluste. ${Math.round(WEEKLY_SAVE * 100)} % deiner Verluste kommen heim, zerstörte Abwehr bringt Rohstoffe.`) }}</p>
+      <p v-if="wkMyPlace" class="wkstat" v-html="$tr(`Heute noch <b>${wkLeft} von ${WEEKLY_TRIES}</b> Kämpfen · deine Wochenpunkte: <b>${wkMyPoints}</b> (Platz ${wkMyPlace})`)" />
+      <p v-else class="wkstat" v-html="$tr(`Heute noch <b>${wkLeft} von ${WEEKLY_TRIES}</b> Kämpfen · deine Wochenpunkte: <b>${wkMyPoints}</b>`)" />
       <ol v-if="wkTop.length" class="top">
-        <li v-for="t in wkTop" :key="t.uid" :class="{ me: t.uid === myId }">{{ t.name }} <span>{{ t.points }} Pkt.</span></li>
+        <li v-for="t in wkTop" :key="t.uid" :class="{ me: t.uid === myId }">{{ t.name }} <span>{{ $t(`${t.points} Pkt.`) }}</span></li>
       </ol>
-      <p class="gen">Wertung endet {{ fmtClock(weeklyEndAt(now)) }} (in {{ fmtDur(weeklyEndAt(now) - now) }}). Preise: ⧗ {{ WEEKLY_PRIZES.join(' / ') }} Chronit für Platz 1 bis 3, ⧗ {{ WEEKLY_TAIL_PRIZE }} für alle anderen ab {{ WEEKLY_TAIL_MIN }} Punkten.</p>
-      <p v-if="!wkHerzOk" class="need">🫀 Ab Kolossherz {{ WEEKLY_MIN_HERZ }} (du: {{ live.buildings.nervenzentrum }}).</p>
-      <p v-else-if="wkLeft <= 0" class="need">Für heute sind deine Kämpfe aufgebraucht. Morgen geht es weiter.</p>
+      <p class="gen">{{ $t(`Wertung endet ${fmtClock(weeklyEndAt(now))} (in ${fmtDur(weeklyEndAt(now) - now)}). Preise: ⧗ ${WEEKLY_PRIZES.join(' / ')} Chronit für Platz 1 bis 3, ⧗ ${WEEKLY_TAIL_PRIZE} für alle anderen ab ${WEEKLY_TAIL_MIN} Punkten.`) }}</p>
+      <p v-if="!wkHerzOk" class="need">{{ $t(`🫀 Ab Kolossherz ${WEEKLY_MIN_HERZ} (du: ${live.buildings.nervenzentrum}).`) }}</p>
+      <p v-else-if="wkLeft <= 0" class="need">{{ $t('Für heute sind deine Kämpfe aufgebraucht. Morgen geht es weiter.') }}</p>
     </div>
 
     <!-- Kolonie / Zähmung -->
-    <div v-if="tamed" class="colony">🐋 Gezähmt – Kolonie von <b>{{ tamed.tamedName }}</b>. Kolonien kann man nicht überfallen.</div>
+    <div v-if="tamed" class="colony" v-html="$tr(`🐋 Gezähmt – Kolonie von <b>${tamed.tamedName}</b>. Kolonien kann man nicht überfallen.`)" />
     <div v-else-if="isWild && (slots > 0 || coloniesUsed > 0)" class="tame">
-      <div class="tbar"><span>Zähmung: {{ Math.min(wildWins ?? 0, TAME_WINS) }}/{{ TAME_WINS }} Siege</span><i :style="{ width: Math.min(1, (wildWins ?? 0) / TAME_WINS) * 100 + '%' }" /></div>
-      <p class="thint">Nach {{ TAME_WINS }} Siegen lässt sich der Koloss zähmen ({{ fmt(TAME_COST.res.erz) }} Erz · {{ fmt(TAME_COST.res.kristall) }} Kristall · {{ fmt(TAME_COST.res.plasma) }} Plasma · ✴ {{ TAME_COST.splitter }} · 🔮 {{ TAME_COST.perlen }}). Kolonien: {{ coloniesUsed }}/{{ slots }} (mehr mit höherem Kolossherz).</p>
-      <button v-if="canTame" class="tamebtn" :disabled="taming" @click="tame">🐋 Koloss zähmen</button>
+      <div class="tbar"><span>{{ $t(`Zähmung: ${Math.min(wildWins ?? 0, TAME_WINS)}/${TAME_WINS} Siege`) }}</span><i :style="{ width: Math.min(1, (wildWins ?? 0) / TAME_WINS) * 100 + '%' }" /></div>
+      <p class="thint">{{ $t(`Nach ${TAME_WINS} Siegen lässt sich der Koloss zähmen (${fmt(TAME_COST.res.erz)} Erz · ${fmt(TAME_COST.res.kristall)} Kristall · ${fmt(TAME_COST.res.plasma)} Plasma · ✴ ${TAME_COST.splitter} · 🔮 ${TAME_COST.perlen}). Kolonien: ${coloniesUsed}/${slots} (mehr mit höherem Kolossherz).`) }}</p>
+      <button v-if="canTame" class="tamebtn" :disabled="taming" @click="tame">{{ $t('🐋 Koloss zähmen') }}</button>
     </div>
     <div v-if="isWild && !tamed" class="wildinfo">
-      <p class="wl">🐋 Stufe {{ wLvl }} · Beute-Tank {{ tankPct }} %</p>
-    <p v-if="elite" class="gen">★ Elite-Wal heute: {{ elite.name }} ({{ elite.desc }}). Beute ×{{ elite.loot }} und sicher ein Relikt-Fragment.</p>
-      <p v-if="wildLocked" class="gatelock">🔒 Gesperrt: Besiege erst einen Wal der Stufe {{ wildBelow(wLvl) }}.</p>
-      <p v-else-if="repeatN > 0" class="need">⚠ Heute schon angegriffen: Der Wal ist {{ Math.round((wildRepeatMult(repeatN) - 1) * 100) }} % stärker.</p>
-      <p v-else-if="tankPct < 40" class="need">Der Tank ist erst zu {{ tankPct }} % gefüllt, die Beute fällt kleiner aus.</p>
-      <p v-if="firstClearNew" class="gen">🏆 Erster Sieg über Stufe {{ wLvl }}: einmalig ⧗ {{ fcr.chronit }} · ✴ {{ fcr.splitter }}<template v-if="fcr.perlen"> · ◉ {{ fcr.perlen }}</template></p>
+      <p class="wl">{{ $t(`🐋 Stufe ${wLvl} · Beute-Tank ${tankPct} %`) }}</p>
+    <p v-if="elite" class="gen">{{ $t(`★ Elite-Wal heute: ${$t(elite.name)} (${$t(elite.desc)}). Beute ×${elite.loot} und sicher ein Relikt-Fragment.`) }}</p>
+      <p v-if="wildLocked" class="gatelock">{{ $t(`🔒 Gesperrt: Besiege erst einen Wal der Stufe ${wildBelow(wLvl)}.`) }}</p>
+      <p v-else-if="repeatN > 0" class="need">{{ $t(`⚠ Heute schon angegriffen: Der Wal ist ${Math.round((wildRepeatMult(repeatN) - 1) * 100)} % stärker.`) }}</p>
+      <p v-else-if="tankPct < 40" class="need">{{ $t(`Der Tank ist erst zu ${tankPct} % gefüllt, die Beute fällt kleiner aus.`) }}</p>
+      <p v-if="firstClearNew" class="gen">{{ $t(`🏆 Erster Sieg über Stufe ${wLvl}: einmalig ⧗ ${fcr.chronit} · ✴ ${fcr.splitter}`) }}<template v-if="fcr.perlen"> · ◉ {{ fcr.perlen }}</template></p>
     </div>
     <p v-if="known" class="intel">
-      🔎 {{ known.source }}: {{ Object.entries(known.army).filter(([, n]) => n).map(([k, n]) => `${fmt(n as number)}× ${UNITS[k as keyof typeof UNITS].name}`).join(', ') || 'keine Abwehr' }}
+      🔎 {{ $t(known.source) }}: {{ Object.entries(known.army).filter(([, n]) => n).map(([k, n]) => `${fmt(n as number)}× ${$t(UNITS[k as keyof typeof UNITS].name)}`).join(', ') || $t('keine Abwehr') }}
     </p>
-    <p v-else-if="!isBoss && !isWeekly" class="unknown">❔ Abwehr unbekannt – schicke Späherdrohnen.</p>
-    <p v-if="intel?.intel.res && !isWild" class="intel">💰 Lager: {{ fmt(intel.intel.res.erz) }} Erz · {{ fmt(intel.intel.res.kristall) }} Kristall · {{ fmt(intel.intel.res.plasma) }} Plasma<span v-if="intel.intel.loot"> · höchstens {{ fmt(intel.intel.loot.erz + intel.intel.loot.kristall + intel.intel.loot.plasma) }} plünderbar</span></p>
+    <p v-else-if="!isBoss && !isWeekly" class="unknown">{{ $t('❔ Abwehr unbekannt – schicke Späherdrohnen.') }}</p>
+    <p v-if="intel?.intel.res && !isWild" class="intel">{{ $t(`💰 Lager: ${fmt(intel.intel.res.erz)} Erz · ${fmt(intel.intel.res.kristall)} Kristall · ${fmt(intel.intel.res.plasma)} Plasma`) }}<span v-if="intel.intel.loot"> · {{ $t(`höchstens ${fmt(intel.intel.loot.erz + intel.intel.loot.kristall + intel.intel.loot.plasma)} plünderbar`) }}</span></p>
 
     <div v-if="!isBoss && !isWeekly" class="modes">
-      <button :class="{ on: mode === 'attack' }" @click="mode = 'attack'">⚔ Angriff</button>
-      <button :class="{ on: mode === 'scout' }" @click="mode = 'scout'">🛰 Spionieren</button>
+      <button :class="{ on: mode === 'attack' }" @click="mode = 'attack'">{{ $t('⚔ Angriff') }}</button>
+      <button :class="{ on: mode === 'scout' }" @click="mode = 'scout'">{{ $t('🛰 Spionieren') }}</button>
     </div>
 
-    <p v-if="toVorrh" :class="gateLocked ? 'gatelock' : 'gen'">🌀 Ziel in Vorrh-12: Der Flug führt durchs Sprungtor (15 min Sprung) – kein Rückruf möglich.<template v-if="gateLocked"> Dafür brauchst du einen Warpkern der Stufe {{ GATE_WARPKERN }} (du: {{ live.buildings.warpkern ?? 0 }}).</template></p>
-    <p v-if="isProtected && mode === 'attack'" class="prot">🛡 Neulingsschutz bis {{ fmtClock(target.protectedUntil!) }} – Spionage ist erlaubt.</p>
+    <p v-if="toVorrh" :class="gateLocked ? 'gatelock' : 'gen'">{{ $t('🌀 Ziel in Vorrh-12: Der Flug führt durchs Sprungtor (15 min Sprung) – kein Rückruf möglich.') }}<template v-if="gateLocked"> {{ $t(`Dafür brauchst du einen Warpkern der Stufe ${GATE_WARPKERN} (du: ${live.buildings.warpkern ?? 0}).`) }}</template></p>
+    <p v-if="isProtected && mode === 'attack'" class="prot">{{ $t(`🛡 Neulingsschutz bis ${fmtClock(target.protectedUntil!)} – Spionage ist erlaubt.`) }}</p>
     <template v-else-if="canAttack || mode === 'scout'">
       <div v-for="k in rows" :key="k" class="row">
-        <label>{{ UNITS[k].name }} <small class="us">➤{{ UNITS[k].speed }}</small></label>
+        <label>{{ $t(UNITS[k].name) }} <small class="us">➤{{ UNITS[k].speed }}</small></label>
         <input v-model.number="pick[k]" type="number" min="0" :max="live.ships[k]" />
         <span class="avail">/ {{ live.ships[k] }} <small>{{ totalHint(live.ships[k], k) }}</small></span>
       </div>
-      <ShipPercent :all-label="mode === 'scout' ? 'Alle Drohnen' : 'Alle Schiffe'" @pick="share" />
-      <label v-if="origins.length" class="origin">Start von
+      <ShipPercent :all-label="mode === 'scout' ? $t('Alle Drohnen') : $t('Alle Schiffe')" @pick="share" />
+      <label v-if="origins.length" class="origin">{{ $t('Start von') }}
         <select v-model="fromId">
-          <option value="">Eigener Koloss</option>
-          <option v-for="c in origins" :key="c.id" :value="c.id">🐋 Kolonie {{ c.name }}</option>
+          <option value="">{{ $t('Eigener Koloss') }}</option>
+          <option v-for="c in origins" :key="c.id" :value="c.id">{{ $t(`🐋 Kolonie ${c.name}`) }}</option>
         </select>
       </label>
       <HeroPicker v-model="hero" />
-      <p v-if="mode === 'scout'" class="hint">Mehr Drohnen als das Ziel besitzt = genauerer Bericht. Hat das Ziel doppelt so viele, werden deine abgefangen. Drohnen sind Einwegsonden und vergehen nach dem Bericht. Wild- und Urkolosse liefern immer einen vollständigen Bericht.</p>
+      <p v-if="mode === 'scout'" class="hint">{{ $t('Mehr Drohnen als das Ziel besitzt = genauerer Bericht. Hat das Ziel doppelt so viele, werden deine abgefangen. Drohnen sind Einwegsonden und vergehen nach dem Bericht. Wild- und Urkolosse liefern immer einen vollständigen Bericht.') }}</p>
       <div v-if="chance !== null" class="chance" :style="{ borderColor: chanceColor, color: chanceColor }">
-        Siegchance ≈ <strong>{{ Math.round(chance * 100) }} %</strong>
+        <span v-html="$tr(`Siegchance ≈ <strong>${Math.round(chance * 100)} %</strong>`)" />
         <div class="cbar"><div :style="{ width: chance * 100 + '%', background: chanceColor }" /></div>
       </div>
       <div v-if="openRaid" :class="['raid', { on: joining, late: joining && lateMin > 0 }]">
-        <label><input v-model="joinRaid" type="checkbox" /> ⚔ Dem Herdenangriff von <b>{{ openRaid.ownerName }}</b> anschließen</label>
-        <small>Gemeinsamer Einschlag um {{ fmtClock(openRaid.arriveAt) }}<template v-if="openRaid.members.length"> · schon dabei: {{ openRaid.members.join(', ') }}</template>. Alle Schiffe kämpfen zusammen, Beute nach Laderaum, Bossschaden nach Flottenwert.</small>
-        <small v-if="joining && plan && lateMin > 0" class="warn">Zu langsam: deine Flotte käme {{ lateMin }} min zu spät. Schnellere Schiffe wählen.</small>
-        <small v-else-if="joining && plan" class="okay">✓ Pünktlich – deine Flotte wartet am Ziel.</small>
+        <label><input v-model="joinRaid" type="checkbox" /> <span v-html="$tr(`⚔ Dem Herdenangriff von <b>${openRaid.ownerName}</b> anschließen`)" /></label>
+        <small>{{ $t(`Gemeinsamer Einschlag um ${fmtClock(openRaid.arriveAt)}`) }}<template v-if="openRaid.members.length"> · {{ $t(`schon dabei: ${openRaid.members.join(', ')}`) }}</template>. {{ $t('Alle Schiffe kämpfen zusammen, Beute nach Laderaum, Bossschaden nach Flottenwert.') }}</small>
+        <small v-if="joining && plan && lateMin > 0" class="warn">{{ $t(`Zu langsam: deine Flotte käme ${lateMin} min zu spät. Schnellere Schiffe wählen.`) }}</small>
+        <small v-else-if="joining && plan" class="okay">{{ $t('✓ Pünktlich – deine Flotte wartet am Ziel.') }}</small>
       </div>
       <p v-if="plan" class="eta">
-        <span class="spd">➤ {{ speed }} E/h<template v-if="sMult > 1.001"> (+{{ Math.round((sMult - 1) * 100) }} % Boni)</template></span><br />
-        Flugzeit {{ fmtDur(plan.arriveAt - now) }} · Ankunft {{ fmtClock(plan.arriveAt) }}<br />
-        <template v-if="homePlan">vom eigenen Koloss: {{ fmtDur(homePlan.arriveAt - now) }} · Rückflug immer zum eigenen Koloss<br /></template>
-        <template v-if="mode === 'attack'">Laderaum {{ fmt(fleetCargo(sel)) }}</template>
+        <span class="spd">{{ $t(`➤ ${speed} E/h`) }}<template v-if="sMult > 1.001"> ({{ $t(`+${Math.round((sMult - 1) * 100)} % Boni`) }})</template></span><br />
+        {{ $t(`Flugzeit ${fmtDur(plan.arriveAt - now)} · Ankunft ${fmtClock(plan.arriveAt)}`) }}<br />
+        <template v-if="homePlan">{{ $t(`vom eigenen Koloss: ${fmtDur(homePlan.arriveAt - now)} · Rückflug immer zum eigenen Koloss`) }}<br /></template>
+        <template v-if="mode === 'attack'">{{ $t(`Laderaum ${fmt(fleetCargo(sel))}`) }}</template>
       </p>
-      <p v-else-if="total" class="miss">Ziel ist mit diesem Tempo nicht innerhalb von 48 h erreichbar.</p>
-      <label v-if="total" :class="['burn', { on: boost, off: !boostOk }]" :title="boostOk ? 'Die Flotte verbrennt Plasma und fliegt hin und zurück schneller.' : 'Dafür fehlt dir Plasma.'">
+      <p v-else-if="total" class="miss">{{ $t('Ziel ist mit diesem Tempo nicht innerhalb von 48 h erreichbar.') }}</p>
+      <label v-if="total" :class="['burn', { on: boost, off: !boostOk }]" :title="boostOk ? $t('Die Flotte verbrennt Plasma und fliegt hin und zurück schneller.') : $t('Dafür fehlt dir Plasma.')">
         <input v-model="boost" type="checkbox" :disabled="!boostOk || busy" />
-        <span><b>Plasma-Nachbrenner</b> +{{ Math.round((AFTERBURNER_MULT - 1) * 100) }} % Tempo hin und zurück <small>{{ fmt(boostCost) }} Plasma</small></span>
+        <span v-html="$tr(`<b>Plasma-Nachbrenner</b> +${Math.round((AFTERBURNER_MULT - 1) * 100)} % Tempo hin und zurück <small>${fmt(boostCost)} Plasma</small>`)" />
       </label>
-      <p v-if="weakTarget && mode === 'attack'" class="weak">⚖ Stärkeschutz: {{ target.name }} hat weniger als ein Fünftel deiner Punkte ({{ fmt(weakTarget.them) }} gegen {{ fmt(weakTarget.me) }}). Ein Angriff geht nur, wenn er dich in den letzten 48 h angegriffen hat oder seit 7 Tagen nicht mehr da war.</p>
+      <p v-if="weakTarget && mode === 'attack'" class="weak">{{ $t(`⚖ Stärkeschutz: ${target.name} hat weniger als ein Fünftel deiner Punkte (${fmt(weakTarget.them)} gegen ${fmt(weakTarget.me)}). Ein Angriff geht nur, wenn er dich in den letzten 48 h angegriffen hat oder seit 7 Tagen nicht mehr da war.`) }}</p>
       <p v-if="losesProtection" :class="['warnprot', { loud: confirmLoss }]">
-        🛡 Achtung: Mit einem Angriff auf einen Spieler endet dein Neulingsschutz sofort.
-        <template v-if="confirmLoss"> Klicke erneut, um trotzdem anzugreifen.</template>
+        {{ $t('🛡 Achtung: Mit einem Angriff auf einen Spieler endet dein Neulingsschutz sofort.') }}
+        <template v-if="confirmLoss"> {{ $t('Klicke erneut, um trotzdem anzugreifen.') }}</template>
       </p>
       <button class="go" :disabled="busy || !plan || gateLocked || (joining && lateMin > 0)" @click="launch">
-        {{ mode === 'scout' ? '🛰 Drohnen losschicken' : isBoss ? '🔥 Uralten angreifen' : isWeekly ? '🐋 Wochenwal angreifen' : '⚔ Angriff starten' }}
+        {{ mode === 'scout' ? $t('🛰 Drohnen losschicken') : isBoss ? $t('🔥 Uralten angreifen') : isWeekly ? $t('🐋 Wochenwal angreifen') : $t('⚔ Angriff starten') }}
       </button>
     </template>
     <p v-if="error" class="err">{{ error }}</p>

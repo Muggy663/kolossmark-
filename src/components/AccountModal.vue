@@ -5,6 +5,7 @@ import { signOut } from 'firebase/auth'
 import { Download, Trash2, X } from 'lucide-vue-next'
 import { api, auth, failMsg } from '../firebase'
 import LegalLinks from './LegalLinks.vue'
+import { t } from '../i18n'
 
 const emit = defineEmits<{ close: [] }>()
 const busy = ref(false)
@@ -23,7 +24,7 @@ async function download() {
     a.download = 'kolossmark-meine-daten.json'
     document.body.appendChild(a); a.click(); a.remove()
     setTimeout(() => URL.revokeObjectURL(a.href), 4000)
-    info.value = 'Die Datei wurde heruntergeladen.'
+    info.value = t('Die Datei wurde heruntergeladen.')
   } catch (e) { error.value = failMsg(e) } finally { busy.value = false }
 }
 async function remove() {
@@ -38,20 +39,20 @@ async function remove() {
 
 <template>
   <div class="acc-back" @click.self="emit('close')">
-    <div class="acc" role="dialog" aria-modal="true" aria-label="Konto">
-      <button type="button" class="x" title="Schließen" @click="emit('close')"><X :size="18" /></button>
-      <h3>Konto und Datenschutz</h3>
-      <p class="mail">Angemeldet als {{ auth.currentUser?.email ?? 'Google-Konto' }}</p>
-      <button type="button" class="act" :disabled="busy" @click="download"><Download :size="16" /> Meine Daten herunterladen</button>
-      <p class="small">Alles, was zu deinem Konto gespeichert ist, als Datei (JSON).</p>
+    <div class="acc" role="dialog" aria-modal="true" :aria-label="$t('Konto')">
+      <button type="button" class="x" :title="$t('Schließen')" @click="emit('close')"><X :size="18" /></button>
+      <h3>{{ $t('Konto und Datenschutz') }}</h3>
+      <p class="mail">{{ $t(`Angemeldet als ${auth.currentUser?.email ?? $t('Google-Konto')}`) }}</p>
+      <button type="button" class="act" :disabled="busy" @click="download"><Download :size="16" /> {{ $t('Meine Daten herunterladen') }}</button>
+      <p class="small">{{ $t('Alles, was zu deinem Konto gespeichert ist, als Datei (JSON).') }}</p>
       <template v-if="!askDelete">
-        <button type="button" class="act danger" :disabled="busy" @click="askDelete = true"><Trash2 :size="16" /> Konto löschen</button>
+        <button type="button" class="act danger" :disabled="busy" @click="askDelete = true"><Trash2 :size="16" /> {{ $t('Konto löschen') }}</button>
       </template>
       <div v-else class="del">
-        <p>Dein Koloss, dein Spielstand und dein Name werden <b>endgültig</b> gelöscht. Das lässt sich nicht rückgängig machen. Tippe zur Bestätigung <b>LÖSCHEN</b>:</p>
+        <p v-html="$tr('Dein Koloss, dein Spielstand und dein Name werden <b>endgültig</b> gelöscht. Das lässt sich nicht rückgängig machen. Tippe zur Bestätigung <b>LÖSCHEN</b>:')" />
         <input v-model="confirmWord" type="text" placeholder="LÖSCHEN" autocomplete="off" />
-        <div class="row"><button type="button" :disabled="busy" @click="askDelete = false; confirmWord = ''">Abbrechen</button>
-          <button type="button" class="danger" :disabled="busy || confirmWord.trim().toUpperCase() !== 'LÖSCHEN'" @click="remove">Endgültig löschen</button></div>
+        <div class="row"><button type="button" :disabled="busy" @click="askDelete = false; confirmWord = ''">{{ $t('Abbrechen') }}</button>
+          <button type="button" class="danger" :disabled="busy || confirmWord.trim().toUpperCase() !== 'LÖSCHEN'" @click="remove">{{ $t('Endgültig löschen') }}</button></div>
       </div>
       <p v-if="info" class="ok">{{ info }}</p>
       <p v-if="error" class="err">{{ error }}</p>

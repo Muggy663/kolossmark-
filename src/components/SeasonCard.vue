@@ -7,6 +7,7 @@ import { db, api, failMsg } from '../firebase'
 import { fmt, fmtDur } from '../format'
 import { toast } from '../toast'
 import { celebrate } from '../celebrate'
+import { t } from '../i18n'
 import type { QuestContext } from '../shared/quests'
 import {
   seasonId, seasonDef, seasonEndAt, seasonProgress, seasonTarget, seasonTier, seasonReward, seasonTop,
@@ -31,7 +32,7 @@ const goals = computed(() => def.value.goals.map((g) => {
   const target = tier < 3 ? seasonTarget(id.value, g, tier) : seasonTarget(id.value, g, 2)
   const cur = seasonProgress(g, props.ctx.stats, props.snap, id.value)
   const r = tier < 3 ? seasonReward(props.ctx.s, tier) : null
-  return { g, tier, target, cur, ready: started.value && tier < 3 && cur >= target, reward: r ? `⧗ ${r.chronit} · ${r.marken} Tiefenmarken · ${fmt(r.res.erz)} Erz` : '' }
+  return { g, tier, target, cur, ready: started.value && tier < 3 && cur >= target, reward: r ? t(`⧗ ${r.chronit} · ${r.marken} Tiefenmarken · ${fmt(r.res.erz)} Erz`) : '' }
 }))
 const myPoints = computed(() => board.value?.points?.[props.uid] ?? 0)
 const top = computed(() => seasonTop(board.value, 5))
@@ -50,23 +51,23 @@ async function claim(goal: string, name: string) {
 
 <template>
   <div class="season">
-    <div class="dh"><span><Trophy :size="14" /> Saison · {{ def.name }}</span><span>noch {{ fmtDur(seasonEndAt(now) - now) }}</span></div>
-    <p class="desc">{{ def.lore }} Es zählt, was du in diesem Monat schaffst.</p>
-    <p v-if="!started" class="hint">Deine Saison beginnt mit dem nächsten Laden des Spiels.</p>
+    <div class="dh"><span><Trophy :size="14" /> {{ $t(`Saison · ${def.name}`) }}</span><span>{{ $t(`noch ${fmtDur(seasonEndAt(now) - now)}`) }}</span></div>
+    <p class="desc">{{ $t(def.lore) }} {{ $t('Es zählt, was du in diesem Monat schaffst.') }}</p>
+    <p v-if="!started" class="hint">{{ $t('Deine Saison beginnt mit dem nächsten Laden des Spiels.') }}</p>
     <ul class="goals">
       <li v-for="x in goals" :key="x.g.id" :class="{ ready: x.ready, gold: x.tier >= 3 }">
-        <div class="gt"><b>{{ x.g.name }}</b><span class="pips"><i v-for="(n, i) in SEASON_TIER_NAMES" :key="n" :class="['t' + i, { on: x.tier > i }]" :title="n" /></span></div>
-        <small>{{ x.g.desc }}</small>
+        <div class="gt"><b>{{ $t(x.g.name) }}</b><span class="pips"><i v-for="(n, i) in SEASON_TIER_NAMES" :key="n" :class="['t' + i, { on: x.tier > i }]" :title="$t(n)" /></span></div>
+        <small>{{ $t(x.g.desc) }}</small>
         <div class="bar"><i :style="{ width: Math.min(100, (x.cur / x.target) * 100) + '%' }" /></div>
         <div class="gr">
-          <span>{{ fmt(Math.min(x.cur, x.target)) }} / {{ fmt(x.target) }} {{ x.g.unit }}<template v-if="x.tier < 3"> · {{ SEASON_TIER_NAMES[x.tier] }}</template><template v-else> · Gold</template></span>
-          <button v-if="x.ready" class="claim" :disabled="!!busy" :title="x.reward" @click="claim(x.g.id, x.g.name)">Einlösen</button>
+          <span>{{ fmt(Math.min(x.cur, x.target)) }} / {{ fmt(x.target) }} {{ $t(x.g.unit) }} · {{ x.tier < 3 ? $t(SEASON_TIER_NAMES[x.tier]) : $t('Gold') }}</span>
+          <button v-if="x.ready" class="claim" :disabled="!!busy" :title="x.reward" @click="claim(x.g.id, x.g.name)">{{ $t('Einlösen') }}</button>
         </div>
       </li>
     </ul>
     <div class="board">
-      <span>Monatswertung · deine Punkte: <b>{{ myPoints }}</b></span>
-      <small>Preise: ⧗ {{ SEASON_PRIZES.join(' / ') }} Chronit für Platz 1 bis 3. Jede Stufe bringt Punkte (Bronze 1, Silber 2, Gold 3).</small>
+      <span v-html="$tr(`Monatswertung · deine Punkte: <b>${myPoints}</b>`)" />
+      <small>{{ $t(`Preise: ⧗ ${SEASON_PRIZES.join(' / ')} Chronit für Platz 1 bis 3. Jede Stufe bringt Punkte (Bronze 1, Silber 2, Gold 3).`) }}</small>
       <ol v-if="top.length" class="top"><li v-for="t in top" :key="t.uid" :class="{ me: t.uid === uid }">{{ t.name }} <b>{{ t.points }}</b></li></ol>
     </div>
     <p v-if="error" class="err">{{ error }}</p>

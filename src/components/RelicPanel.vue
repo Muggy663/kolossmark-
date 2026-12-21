@@ -50,38 +50,37 @@ async function complete(r: RelicKey) {
 
 <template>
   <div class="relics">
-    <h4>🧩 Relikt-Puzzles</h4>
-    <p class="lead">Fragmente findest du bei Siegen über wilde Kolosse (35 %), bei Expeditionen (40 %), beim Piratenschwarm und im Minispiel (ab 20 Punkten).
-      Das sechste Teil jedes Relikts ist selten. Doppelte Teile tauschst du hier gegen fehlende: 3 doppelte für ein Teil, 5 für das seltene sechste. Ein vollständiges Relikt stärkt deinen Koloss für immer.</p>
-    <div class="spare"><Repeat :size="14" /> Doppelte Fragmente zum Tauschen: <b>{{ spare }}</b></div>
+    <h4>{{ $t('🧩 Relikt-Puzzles') }}</h4>
+    <p class="lead">{{ $t('Fragmente findest du bei Siegen über wilde Kolosse (35 %), bei Expeditionen (40 %), beim Piratenschwarm und im Minispiel (ab 20 Punkten). Das sechste Teil jedes Relikts ist selten. Doppelte Teile tauschst du hier gegen fehlende: 3 doppelte für ein Teil, 5 für das seltene sechste. Ein vollständiges Relikt stärkt deinen Koloss für immer.') }}</p>
+    <div class="spare"><Repeat :size="14" /> <span v-html="$tr(`Doppelte Fragmente zum Tauschen: <b>${spare}</b>`)" /></div>
     <div class="grid">
       <div v-for="r in RELIC_KEYS" :key="r" :class="['relic', { done: done(r), ready: !done(r) && hasAllPieces(live.fragments, r), spin: celebrate === r }]">
         <div class="row" :style="{ '--c': COL[r] }">
-          <svg class="hex" viewBox="0 0 100 100" :aria-label="`${owned(r)} von ${RELIC_PIECES} Teilen`">
+          <svg class="hex" viewBox="0 0 100 100" :aria-label="$t(`${owned(r)} von ${RELIC_PIECES} Teilen`)">
             <defs><radialGradient :id="`g-${r}`" cx="50%" cy="50%" r="60%"><stop offset="0%" stop-color="#fff" stop-opacity="0.95" /><stop offset="55%" :stop-color="COL[r]" /><stop offset="100%" :stop-color="COL[r]" stop-opacity="0.55" /></radialGradient></defs>
             <polygon points="50,2 91.6,26 91.6,74 50,98 8.4,74 8.4,26" class="frame" />
             <polygon v-for="n in RELIC_PIECES" :key="n" :points="WEDGES[n - 1]" :class="['w', { have: done(r) || count(r, n) > 0, rare: n === RELIC_PIECES }]" :style="{ '--i': n, ...(done(r) || count(r, n) > 0 ? { fill: `url(#g-${r})` } : {}) }">
-              <title>{{ RELICS[r].pieces[n - 1] }}{{ count(r, n) > 1 ? ` (${count(r, n)}×)` : '' }}</title>
+              <title>{{ $t(RELICS[r].pieces[n - 1]) }}{{ count(r, n) > 1 ? ` (${count(r, n)}×)` : '' }}</title>
             </polygon>
             <text x="50" y="56" text-anchor="middle" class="ic">{{ RELICS[r].icon }}</text>
           </svg>
           <div class="info">
-            <div class="top"><strong>{{ RELICS[r].name }}</strong><span class="cnt">{{ done(r) ? 'vollendet' : `${owned(r)}/${RELIC_PIECES}` }}</span></div>
-            <small class="bonus">{{ RELICS[r].bonus }}</small>
+            <div class="top"><strong>{{ $t(RELICS[r].name) }}</strong><span class="cnt">{{ done(r) ? $t('vollendet') : `${owned(r)}/${RELIC_PIECES}` }}</span></div>
+            <small class="bonus">{{ $t(RELICS[r].bonus) }}</small>
             <div class="chips">
-              <span v-for="n in RELIC_PIECES" :key="n" :class="['chip', { have: done(r) || count(r, n) > 0, rare: n === RELIC_PIECES }]">{{ RELICS[r].pieces[n - 1] }}<b v-if="count(r, n) > 1">×{{ count(r, n) }}</b></span>
+              <span v-for="n in RELIC_PIECES" :key="n" :class="['chip', { have: done(r) || count(r, n) > 0, rare: n === RELIC_PIECES }]">{{ $t(RELICS[r].pieces[n - 1]) }}<b v-if="count(r, n) > 1">×{{ count(r, n) }}</b></span>
             </div>
           </div>
         </div>
-        <p v-if="!done(r)" class="lore">{{ RELICS[r].lore }}</p>
+        <p v-if="!done(r)" class="lore">{{ $t(RELICS[r].lore) }}</p>
         <div v-if="!done(r) && missing(r).length && spare >= 3" class="swap">
-          <span class="lbl"><Repeat :size="13" /> Eintauschen</span>
+          <span class="lbl"><Repeat :size="13" /> {{ $t('Eintauschen') }}</span>
           <button v-for="n in missing(r)" :key="n" :class="['sw', { rare: n === RELIC_PIECES }]" :disabled="!!busy || spare < swapCost(n)"
-            :title="`${RELICS[r].pieces[n - 1]} für ${swapCost(n)} doppelte Fragmente`" @click="swap(r, n)">
-            {{ RELICS[r].pieces[n - 1] }} <b>{{ swapCost(n) }}</b>
+            :title="$t(`${RELICS[r].pieces[n - 1]} für ${swapCost(n)} doppelte Fragmente`)" @click="swap(r, n)">
+            {{ $t(RELICS[r].pieces[n - 1]) }} <b>{{ swapCost(n) }}</b>
           </button>
         </div>
-        <button v-if="!done(r) && hasAllPieces(live.fragments, r)" class="go" :disabled="!!busy" @click="complete(r)">Relikt zusammensetzen</button>
+        <button v-if="!done(r) && hasAllPieces(live.fragments, r)" class="go" :disabled="!!busy" @click="complete(r)">{{ $t('Relikt zusammensetzen') }}</button>
       </div>
     </div>
     <p v-if="error" class="err">{{ error }}</p>

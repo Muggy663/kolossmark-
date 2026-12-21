@@ -11,6 +11,7 @@ import { wildVisible, wildRingOf, wildEff } from '../shared/wild'
 import { BOSSES, VORRH_BOSS_IDS, bossHealth, isBossAlive, type BossId, type BossState } from '../shared/boss'
 import type { Fleet } from '../shared/types'
 import { fmtDur } from '../format'
+import { t as tl } from '../i18n'
 import { ArrowLeft, Plus, Minus, X } from 'lucide-vue-next'
 
 const props = defineProps<{
@@ -79,7 +80,7 @@ function drawWhale(ctx: CanvasRenderingContext2D, c: Colossus, t: number, sel: b
   if (!label) return
   const wide = scale() > 0.25
   ctx.font = `600 ${wide ? 11 : 9.5}px Inter, system-ui, sans-serif`
-  ctx.fillText(tm ? `🐋 ${c.name}${wide ? ` · Kolonie von ${tm.tamedName}` : ''}` : wide ? `${c.name} · Stufe ${wildEff(wildLevel(c), ring.value)}` : c.name, s.x, s.y - L - 6)
+  ctx.fillText(tm ? (wide ? `🐋 ${tl(c.name)}` + tl(` · Kolonie von ${tm.tamedName}`) : `🐋 ${tl(c.name)}`) : wide ? tl(`${c.name} · Stufe ${wildEff(wildLevel(c), ring.value)}`) : tl(c.name), s.x, s.y - L - 6)
 }
 
 function frame() {
@@ -142,7 +143,7 @@ function frame() {
     pg.addColorStop(0, '#fff'); pg.addColorStop(0.3, pl.color); pg.addColorStop(1, 'rgba(0,0,0,0.8)')
     ctx.fillStyle = pg; ctx.beginPath(); ctx.arc(ps.x, ps.y, r, 0, Math.PI * 2); ctx.fill()
     }
-    ctx.fillStyle = 'rgba(200,220,255,0.6)'; ctx.font = '600 10px Inter, system-ui'; ctx.textAlign = 'center'; ctx.fillText(pl.name.toUpperCase(), ps.x, ps.y + r + 12)
+    ctx.fillStyle = 'rgba(200,220,255,0.6)'; ctx.font = '600 10px Inter, system-ui'; ctx.textAlign = 'center'; ctx.fillText(tl(pl.name).toUpperCase(), ps.x, ps.y + r + 12)
   }
   // Sprungtor (Austritt)
   const gs = toScreen(GATE_VORRH), gr = Math.max(12, 26 * scale() * 2)
@@ -153,7 +154,7 @@ function frame() {
     ctx.beginPath(); ctx.arc(0, 0, gr * (1 - i * 0.22), 0, Math.PI * 1.6); ctx.stroke()
   }
   ctx.shadowBlur = 0; ctx.restore()
-  ctx.fillStyle = '#9fe8ff'; ctx.font = '600 11px Inter, system-ui'; ctx.textAlign = 'center'; ctx.fillText('Sprungtor → Seraph-7', gs.x, gs.y + gr + 14)
+  ctx.fillStyle = '#9fe8ff'; ctx.font = '600 11px Inter, system-ui'; ctx.textAlign = 'center'; ctx.fillText(tl('Sprungtor → Seraph-7'), gs.x, gs.y + gr + 14)
   // Eigene Flotten
   for (const f of myFleets.value) {
     const fp = vorrhFleetPos(f as Parameters<typeof vorrhFleetPos>[0], props.now)
@@ -177,7 +178,7 @@ function frame() {
     ctx.fillStyle = 'rgba(40,5,5,0.85)'; ctx.fillRect(s.x - bw / 2, s.y + L * 0.8 + 6, bw, 5)
     ctx.fillStyle = alive ? '#ff5a2a' : '#666'; ctx.fillRect(s.x - bw / 2, s.y + L * 0.8 + 6, bw * hp, 5)
     ctx.fillStyle = '#ffb36a'; ctx.font = 'bold 12px Inter, system-ui'; ctx.textAlign = 'center'
-    ctx.fillText(alive ? `🔥 ${c.name}` : `💤 ${c.name}`, s.x, s.y - (threeOn ? L * 0.7 + 4 : L + 20))
+    ctx.fillText(alive ? `🔥 ${tl(c.name)}` : `💤 ${tl(c.name)}`, s.x, s.y - (threeOn ? L * 0.7 + 4 : L + 20))
   }
   if (threeOn) map3d.value!.render({ w: W, h: H, camX: cam.x, camY: cam.y, zoom: scale(), tilt: TILT, planets: framePlanets, bodies: frameBodies })
   raf = requestAnimationFrame(frame)
@@ -245,16 +246,16 @@ const nextArrival = computed(() => myFleets.value.filter((f) => f.status === 'ou
     <canvas ref="canvas" @pointerdown="down" @pointermove="move" @pointerup="up" @pointercancel="end" @wheel="wheel" />
     <header class="vbar">
       <button class="back" @click="emit('close')"><ArrowLeft :size="16" /> Seraph-7</button>
-      <div class="title"><strong>🌀 {{ VORRH_NAME }}</strong><small>Hinter dem Sprungtor · nur Flotten reisen hierher</small></div>
+      <div class="title"><strong>🌀 {{ VORRH_NAME }}</strong><small>{{ $t('Hinter dem Sprungtor · nur Flotten reisen hierher') }}</small></div>
     </header>
-    <p v-if="warpkern < GATE_WARPKERN" class="lock">Für den Sprung brauchst du einen Warpkern der Stufe {{ GATE_WARPKERN }} (du: {{ warpkern }}). Spähen und Planen geht schon.</p>
-    <p v-else-if="nextArrival" class="info">Deine Flotte erreicht {{ nextArrival.targetName }} in {{ fmtDur(nextArrival.arriveAt - now) }}</p>
-    <div class="zoom"><button title="Näher" @click="zoomBy(1.3)"><Plus :size="16" /></button><button title="Weiter weg" @click="zoomBy(1 / 1.3)"><Minus :size="16" /></button>
-      <button class="mode" :title="map3dOn ? 'Karte in 2D (spart Akku)' : 'Karte in 3D'" @click="toggle3d">{{ map3dOn ? '2D' : '3D' }}</button></div>
+    <p v-if="warpkern < GATE_WARPKERN" class="lock">{{ $t(`Für den Sprung brauchst du einen Warpkern der Stufe ${GATE_WARPKERN} (du: ${warpkern}). Spähen und Planen geht schon.`) }}</p>
+    <p v-else-if="nextArrival" class="info">{{ $t(`Deine Flotte erreicht ${nextArrival.targetName} in ${fmtDur(nextArrival.arriveAt - now)}`) }}</p>
+    <div class="zoom"><button :title="$t('Näher')" @click="zoomBy(1.3)"><Plus :size="16" /></button><button :title="$t('Weiter weg')" @click="zoomBy(1 / 1.3)"><Minus :size="16" /></button>
+      <button class="mode" :title="map3dOn ? $t('Karte in 2D (spart Akku)') : $t('Karte in 3D')" @click="toggle3d">{{ map3dOn ? '2D' : '3D' }}</button></div>
     <aside v-if="selected" class="vpanel">
-      <button class="close" title="Schließen" @click="selected = null"><X :size="16" /></button>
-      <h3>{{ selected.name }}</h3>
-      <p class="sub">{{ selected.id.startsWith('v-wild') ? `Wilder Koloss · Stufe ${wildEff(wildLevel(selected), ring)}` : 'Uralter' }} · {{ VORRH_NAME }}</p>
+      <button class="close" :title="$t('Schließen')" @click="selected = null"><X :size="16" /></button>
+      <h3>{{ $t(selected.name) }}</h3>
+      <p class="sub">{{ selected.id.startsWith('v-wild') ? $t(`Wilder Koloss · Stufe ${wildEff(wildLevel(selected), ring)}`) : $t('Uralter') }} · {{ VORRH_NAME }}</p>
       <slot name="target" :target="selected" />
     </aside>
   </div>

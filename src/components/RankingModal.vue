@@ -1,4 +1,5 @@
 ﻿<script setup lang="ts">
+import { intlLocale } from '../i18n'
 import { onBeforeUnmount, ref } from 'vue'
 import { doc, onSnapshot } from 'firebase/firestore'
 import { Trophy, X, Hammer, Dna, Rocket, Skull } from 'lucide-vue-next'
@@ -15,14 +16,14 @@ const tab = ref<'players' | 'herds' | 'tower' | 'fame'>('players')
 const fame = ref<{ text: string; at: number }[]>([])
 const unsubFame = props.demo ? () => {} : onSnapshot(doc(db, 'world', WORLD_ID, 'meta', 'fame'), (s) => { fame.value = Object.values((s.data()?.firsts ?? {}) as Record<string, { text: string; at: number }>).sort((a, b) => a.at - b.at) })
 onBeforeUnmount(() => unsubFame())
-const day = (t: number) => new Date(t).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric' })
+const day = (t: number) => new Date(t).toLocaleDateString(intlLocale(), { day: '2-digit', month: '2-digit', year: 'numeric' })
 /** Rekorde aus der Rangliste. */
 const best = (key: 'raids' | 'army' | 'genes' | 'build') => data.value?.players.slice().sort((a, b) => b[key] - a[key])[0] ?? null
 const data = ref<Rankings | null>(props.demo ?? null)
 const unsub = props.demo ? () => {} : onSnapshot(doc(db, 'world', WORLD_ID, 'meta', 'rankings'), (s) => { data.value = s.exists() ? (s.data() as Rankings) : null })
 onBeforeUnmount(() => unsub())
 
-const time = (t: number) => new Date(t).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })
+const time = (t: number) => new Date(t).toLocaleTimeString(intlLocale(), { hour: '2-digit', minute: '2-digit' })
 const towerList = () => (data.value?.players ?? []).filter((p) => (p.tower ?? 0) > 0).sort((a, b) => (b.tower ?? 0) - (a.tower ?? 0))
 const myRank = () => (data.value?.players.findIndex((p) => p.uid === props.myId) ?? -1) + 1
 </script>
@@ -30,31 +31,31 @@ const myRank = () => (data.value?.players.findIndex((p) => p.uid === props.myId)
 <template>
   <div class="overlay" @click.self="emit('close')">
     <div class="modal rank">
-      <button class="x" title="Schließen" @click="emit('close')"><X :size="18" /></button>
-      <h2><Trophy :size="19" /> Ranglisten · Seraph-7</h2>
+      <button class="x" :title="$t('Schließen')" @click="emit('close')"><X :size="18" /></button>
+      <h2><Trophy :size="19" /> {{ $t('Ranglisten · Seraph-7') }}</h2>
       <nav class="tabs">
-        <button :class="{ on: tab === 'players' }" @click="tab = 'players'">Spieler</button>
-        <button :class="{ on: tab === 'herds' }" @click="tab = 'herds'">Herden</button>
-        <button :class="{ on: tab === 'tower' }" data-tab="tower" @click="tab = 'tower'">Leerenturm</button>
-        <button :class="{ on: tab === 'fame' }" @click="tab = 'fame'">Ruhmeshalle</button>
+        <button :class="{ on: tab === 'players' }" @click="tab = 'players'">{{ $t('Spieler') }}</button>
+        <button :class="{ on: tab === 'herds' }" @click="tab = 'herds'">{{ $t('Herden') }}</button>
+        <button :class="{ on: tab === 'tower' }" data-tab="tower" @click="tab = 'tower'">{{ $t('Leerenturm') }}</button>
+        <button :class="{ on: tab === 'fame' }" @click="tab = 'fame'">{{ $t('Ruhmeshalle') }}</button>
       </nav>
       <section v-if="tab === 'fame'" class="fame">
-        <h3>Rekorde</h3>
+        <h3>{{ $t('Rekorde') }}</h3>
         <ul v-if="data" class="recs">
-          <li v-if="best('raids')"><span>Meiste Raubzüge</span><b>{{ best('raids')!.name }}</b><em>{{ fmt(best('raids')!.raids) }}</em></li>
-          <li v-if="best('army')"><span>Größte Armee</span><b>{{ best('army')!.name }}</b><em>{{ fmt(best('army')!.army) }}</em></li>
-          <li v-if="best('genes')"><span>Weitestes Genom</span><b>{{ best('genes')!.name }}</b><em>{{ fmt(best('genes')!.genes) }}</em></li>
-          <li v-if="best('build')"><span>Größte Stadt</span><b>{{ best('build')!.name }}</b><em>{{ fmt(best('build')!.build) }}</em></li>
+          <li v-if="best('raids')"><span>{{ $t('Meiste Raubzüge') }}</span><b>{{ best('raids')!.name }}</b><em>{{ fmt(best('raids')!.raids) }}</em></li>
+          <li v-if="best('army')"><span>{{ $t('Größte Armee') }}</span><b>{{ best('army')!.name }}</b><em>{{ fmt(best('army')!.army) }}</em></li>
+          <li v-if="best('genes')"><span>{{ $t('Weitestes Genom') }}</span><b>{{ best('genes')!.name }}</b><em>{{ fmt(best('genes')!.genes) }}</em></li>
+          <li v-if="best('build')"><span>{{ $t('Größte Stadt') }}</span><b>{{ best('build')!.name }}</b><em>{{ fmt(best('build')!.build) }}</em></li>
         </ul>
-        <h3>Erstleistungen</h3>
-        <p v-if="!fame.length" class="empty">Noch keine Einträge. Wer ist der Erste?</p>
-        <ul v-else class="firsts"><li v-for="f in fame" :key="f.at + f.text"><span>{{ day(f.at) }}</span> {{ f.text }}</li></ul>
+        <h3>{{ $t('Erstleistungen') }}</h3>
+        <p v-if="!fame.length" class="empty">{{ $t('Noch keine Einträge. Wer ist der Erste?') }}</p>
+        <ul v-else class="firsts"><li v-for="f in fame" :key="f.at + f.text"><span>{{ day(f.at) }}</span> {{ $t(f.text) }}</li></ul>
       </section>
-      <p v-else-if="!data" class="empty">Die erste Wertung wird gerade berechnet (alle 15 Minuten).</p>
+      <p v-else-if="!data" class="empty">{{ $t('Die erste Wertung wird gerade berechnet (alle 15 Minuten).') }}</p>
       <template v-else>
         <div class="strip">
-          <span v-if="tab === 'players' && myRank()" class="mine">Dein Platz <b>{{ myRank() }}</b> von {{ data.players.length }}</span>
-          <span class="stand">Stand {{ time(data.updatedAt) }} · Punkte = investierte Rohstoffe in Tausend</span>
+          <span v-if="tab === 'players' && myRank()" class="mine" v-html="$tr(`Dein Platz <b>${myRank()}</b> von ${data.players.length}`)" />
+          <span class="stand">{{ $t(`Stand ${time(data.updatedAt)} · Punkte = investierte Rohstoffe in Tausend`) }}</span>
         </div>
         <template v-if="tab === 'players'">
           <div v-if="data.players.length >= 3" class="podium">
@@ -72,17 +73,17 @@ const myRank = () => (data.value?.players.findIndex((p) => p.uid === props.myId)
               <span class="who"><span v-if="p.herdTag" class="tag">[{{ p.herdTag }}]</span> {{ p.name }}<small>{{ p.colossus }}</small></span>
               <strong class="sc">{{ fmt(p.score) }}</strong>
               <span class="chips">
-                <span title="Bauwert"><Hammer :size="12" />{{ fmt(p.build) }}</span>
-                <span title="Genwert"><Dna :size="12" />{{ fmt(p.genes) }}</span>
-                <span title="Armeewert"><Rocket :size="12" />{{ fmt(p.army) }}</span>
-                <span title="Raubzüge"><Skull :size="12" />{{ p.raids }}</span>
+                <span :title="$t('Bauwert')"><Hammer :size="12" />{{ fmt(p.build) }}</span>
+                <span :title="$t('Genwert')"><Dna :size="12" />{{ fmt(p.genes) }}</span>
+                <span :title="$t('Armeewert')"><Rocket :size="12" />{{ fmt(p.army) }}</span>
+                <span :title="$t('Raubzüge')"><Skull :size="12" />{{ p.raids }}</span>
               </span>
             </li>
           </ol>
         </template>
-        <p v-if="tab === 'tower' && !towerList().length" class="empty">Noch hat niemand den Leerenturm bestiegen.</p>
+        <p v-if="tab === 'tower' && !towerList().length" class="empty">{{ $t('Noch hat niemand den Leerenturm bestiegen.') }}</p>
         <table v-else-if="tab === 'tower'">
-          <thead><tr><th class="no">#</th><th>Kommandant</th><th class="num">Höchste Etage</th></tr></thead>
+          <thead><tr><th class="no">#</th><th>{{ $t('Kommandant') }}</th><th class="num">{{ $t('Höchste Etage') }}</th></tr></thead>
           <tbody>
             <tr v-for="(p, i) in towerList()" :key="p.uid" :class="{ me: p.uid === myId, top: i < 3 }">
               <td class="no"><span :class="['medal', i < 3 ? 'm' + (i + 1) : '']">{{ i + 1 }}</span></td>
@@ -91,7 +92,7 @@ const myRank = () => (data.value?.players.findIndex((p) => p.uid === props.myId)
           </tbody>
         </table>
         <table v-else-if="tab === 'herds'">
-          <thead><tr><th class="no">#</th><th>Herde</th><th class="num">Mitglieder</th><th class="num">Urkoloss</th><th class="num">Punkte</th></tr></thead>
+          <thead><tr><th class="no">#</th><th>{{ $t('Herde') }}</th><th class="num">{{ $t('Mitglieder') }}</th><th class="num">{{ $t('Urkoloss') }}</th><th class="num">{{ $t('Punkte') }}</th></tr></thead>
           <tbody>
             <tr v-for="(h, i) in data.herds" :key="h.id" :class="{ me: h.id === myHerdId, top: i < 3 }">
               <td class="no"><span :class="['medal', i < 3 ? 'm' + (i + 1) : '']">{{ i + 1 }}</span></td>

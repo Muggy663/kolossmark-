@@ -13,6 +13,7 @@ import { api, errMsg, failMsg } from '../firebase'
 import { toast } from '../toast'
 import { celebrate } from '../celebrate'
 import { fmtDur } from '../format'
+import { t as tl, intlLocale } from '../i18n'
 import SternenrufCard from './SternenrufCard.vue'
 import SeasonCard from './SeasonCard.vue'
 import { SEASON_MIN_HERZ, seasonId, seasonDef, seasonClaimable, type SeasonSnap, type SeasonGot } from '../shared/season'
@@ -73,7 +74,7 @@ const dailyReady = computed(() => dailies.value.filter((d) => dDone(d) && !dClai
 // Karrieren: Reihen ohne Ende, jede Stufe verlangt mehr
 const localTier = ref<Record<string, number>>({})
 const tierOf = (id: string) => Math.max(careerTier(props.careers, id), localTier.value[id] ?? 0)
-const short = (n: number) => n >= 1e9 ? (n / 1e9).toLocaleString('de-DE', { maximumFractionDigits: 1 }) + ' Mrd.' : n >= 1e6 ? (n / 1e6).toLocaleString('de-DE', { maximumFractionDigits: 1 }) + ' Mio.' : n.toLocaleString('de-DE')
+const short = (n: number) => n >= 1e9 ? (n / 1e9).toLocaleString(intlLocale(), { maximumFractionDigits: 1 }) + ' ' + tl('Mrd.') : n >= 1e6 ? (n / 1e6).toLocaleString(intlLocale(), { maximumFractionDigits: 1 }) + ' ' + tl('Mio.') : n.toLocaleString(intlLocale())
 const careerList = computed(() => CAREERS.map((c) => {
   const t = tierOf(c.id), [cur, max] = careerProgress(c, props.ctx, t)
   return { c, t, cur, max, ready: careerReady(c, props.ctx, t), reward: careerRewardText(careerReward(props.ctx.s, c, t)) }
@@ -119,7 +120,7 @@ async function claim(q: Quest) {
     burst.value++
   } catch (e) {
     const m = errMsg(e)
-    if (m.includes('bereits')) localClaimed.value.push(q.id)   // schon erledigt: einfach weiter
+    if (String((e as { message?: string })?.message ?? '').includes('bereits')) localClaimed.value.push(q.id)   // schon erledigt: einfach weiter
     else { error.value = m; toast('⚠ Das hat nicht geklappt', m, 'warn', 6500) }
   } finally { busy.value = '' }
 }
@@ -135,7 +136,7 @@ async function claimD(id: string, title: string) {
     burst.value++
   } catch (e) {
     const m = errMsg(e)
-    if (m.includes('bereits')) localDaily.value.push(mark)
+    if (String((e as { message?: string })?.message ?? '').includes('bereits')) localDaily.value.push(mark)
     else { error.value = m; toast('⚠ Das hat nicht geklappt', m, 'warn', 6500) }
   } finally { busy.value = '' }
 }
@@ -170,46 +171,46 @@ watch(() => tut.value && isDone(tut.value, props.ctx), (d, old) => {
     <!-- Schmale Leiste (Handy) -->
     <div v-if="mini" class="pill" @click="mini = false">
       <span class="pl">📋</span>
-      <span class="pt">{{ tut ? tut.title : story ? story.title : 'Missionen' }}</span>
+      <span class="pt">{{ tut ? $t(tut.title) : story ? $t(story.title) : $t('Missionen') }}</span>
       <span v-if="tut" class="pg">{{ prog(tut) }}</span>
       <span v-else-if="story" class="pg">{{ prog(story) }}</span>
       <span v-if="readyCount" class="badge">🎁 {{ readyCount }}</span>
       <span class="chev">▸</span>
     </div>
     <template v-else>
-    <button v-if="popup" class="minbtn x" title="Schließen" @click="emit('close')"><X :size="14" /></button>
-    <button v-else class="minbtn" title="Einklappen" @click="mini = true; open = false">–</button>
+    <button v-if="popup" class="minbtn x" :title="$t('Schließen')" @click="emit('close')"><X :size="14" /></button>
+    <button v-else class="minbtn" :title="$t('Einklappen')" @click="mini = true; open = false">–</button>
 
     <!-- Einweisung (Pflicht) -->
     <div v-if="tut" class="cur go" @click="show(tut)">
-      <div class="lbl">📋 Einweisung {{ tutIndex }}/{{ TUTORIAL.length }}</div>
-      <div class="row"><strong>{{ tut.title }}</strong><span class="pg">{{ prog(tut) }}</span></div>
-      <p class="desc">{{ tut.desc }}</p>
+      <div class="lbl">{{ $t(`📋 Einweisung ${tutIndex}/${TUTORIAL.length}`) }}</div>
+      <div class="row"><strong>{{ $t(tut.title) }}</strong><span class="pg">{{ prog(tut) }}</span></div>
+      <p class="desc">{{ $t(tut.desc) }}</p>
       <div class="bar"><div :style="{ width: pct(tut) + '%' }" /></div>
-      <div class="rw">🎁 {{ rewardText(tut.reward) }}</div>
+      <div class="rw">🎁 {{ $t(rewardText(tut.reward)) }}</div>
       <div class="btns">
-        <button v-if="isDone(tut, ctx)" class="claim" :disabled="!!busy" @click.stop="claim(tut)">🎁 Belohnung abholen</button>
-        <button v-else-if="tut.hint" class="show" @click.stop="show(tut)">👉 {{ tut.hint }}</button>
+        <button v-if="isDone(tut, ctx)" class="claim" :disabled="!!busy" @click.stop="claim(tut)">{{ $t('🎁 Belohnung abholen') }}</button>
+        <button v-else-if="tut.hint" class="show" @click.stop="show(tut)">👉 {{ $t(tut.hint) }}</button>
       </div>
     </div>
 
     <template v-else>
       <button class="head" @click="popup ? emit('close') : (open = !open)">
-        📋 Missionen
-        <span v-if="readyCount" class="badge">{{ readyCount }} bereit</span>
+        📋 {{ $t('Missionen') }}
+        <span v-if="readyCount" class="badge">{{ $t(`${readyCount} bereit`) }}</span>
         <span class="chev">{{ open ? '▾' : '▸' }}</span>
       </button>
 
       <!-- Story (optional, roter Faden) -->
       <div v-if="story" class="story go" @click="show(story)">
-        <div class="lbl">📖 {{ story.chapter }} · {{ storyIndex }}/{{ STORY.length }}</div>
-        <div class="row"><strong>{{ story.title }}</strong><span class="pg">{{ prog(story) }}</span></div>
-        <p v-if="open && story.lore" class="lore">„{{ story.lore }}“</p>
-        <p class="desc">{{ story.desc }}</p>
+        <div class="lbl">📖 {{ $t(story.chapter) }} · {{ storyIndex }}/{{ STORY.length }}</div>
+        <div class="row"><strong>{{ $t(story.title) }}</strong><span class="pg">{{ prog(story) }}</span></div>
+        <p v-if="open && story.lore" class="lore">„{{ $t(story.lore) }}“</p>
+        <p class="desc">{{ $t(story.desc) }}</p>
         <div class="bar"><div :style="{ width: pct(story) + '%' }" /></div>
         <div class="row">
-          <span class="rw">🎁 {{ rewardText(story.reward) }}</span>
-          <button v-if="isDone(story, ctx)" class="claim sm" :disabled="!!busy" @click.stop="claim(story)">Abholen</button>
+          <span class="rw">🎁 {{ $t(rewardText(story.reward)) }}</span>
+          <button v-if="isDone(story, ctx)" class="claim sm" :disabled="!!busy" @click.stop="claim(story)">{{ $t('Abholen') }}</button>
           <button v-else-if="story.hint && story.target" class="show sm" @click.stop="show(story)">👉</button>
         </div>
       </div>
@@ -218,74 +219,74 @@ watch(() => tut.value && isDone(tut.value, props.ctx), (d, old) => {
         <SeasonCard v-if="seasonOn" :uid="uid" :now="now" :ctx="ctx" :snap="seasonSnap" :got="seasonGotNow" @claimed="onSeasonClaimed" />
         <SternenrufCard :uid="uid" :now="now" :claimed="ruf" />
         <div class="daily">
-          <div class="dh">☀️ Tagesmissionen <span>neu in {{ fmtDur(nextReset(now) - now) }}</span></div>
+          <div class="dh">☀️ {{ $t('Tagesmissionen') }} <span>{{ $t(`neu in ${fmtDur(nextReset(now) - now)}`) }}</span></div>
           <div v-for="d in dailies" :key="d.id" :class="['dq', 'go', { done: dDone(d), got: dClaimed(d.id) }]" @click="go(navForDaily(d.key))">
-            <div class="row"><strong>{{ d.title }}</strong><span class="pg">{{ dCount(d) }} / {{ d.goal }}</span></div>
-            <p class="desc">{{ d.desc }}</p>
+            <div class="row"><strong>{{ $t(d.title) }}</strong><span class="pg">{{ dCount(d) }} / {{ d.goal }}</span></div>
+            <p class="desc">{{ $t(d.desc) }}</p>
             <div class="bar"><div :style="{ width: dCount(d) / d.goal * 100 + '%' }" /></div>
             <div class="row">
-              <span class="rw">🎁 {{ rewardText({ ...dailyReward(ctx.s), chronit: dailyChronit() }) }}</span>
+              <span class="rw">🎁 {{ $t(rewardText({ ...dailyReward(ctx.s), chronit: dailyChronit() })) }}</span>
               <span v-if="dClaimed(d.id)" class="got">✓</span>
-              <button v-else-if="dDone(d)" class="claim sm" :disabled="!!busy" @click.stop="claimD(d.id, d.title)">Abholen</button>
+              <button v-else-if="dDone(d)" class="claim sm" :disabled="!!busy" @click.stop="claimD(d.id, d.title)">{{ $t('Abholen') }}</button>
             </div>
           </div>
           <div :class="['chest', { ready: bonusReady, got: dClaimed(DAILY_BONUS) }]">
-            🧰 Tagestruhe ({{ dailies.filter((d) => dClaimed(d.id)).length }}/3): {{ rewardText({ ...dailyReward(ctx.s, true), chronit: dailyChronit(true) }) }}
-            <button v-if="bonusReady" class="claim sm" :disabled="!!busy" @click="claimD(DAILY_BONUS, 'Truhe')">Öffnen</button>
+            🧰 {{ $t(`Tagestruhe (${dailies.filter((d) => dClaimed(d.id)).length}/3): ${rewardText({ ...dailyReward(ctx.s, true), chronit: dailyChronit(true) })}`) }}
+            <button v-if="bonusReady" class="claim sm" :disabled="!!busy" @click="claimD(DAILY_BONUS, 'Truhe')">{{ $t('Öffnen') }}</button>
             <span v-else-if="dClaimed(DAILY_BONUS)" class="got">✓</span>
           </div>
           <!-- Tagesserie: jeder Besuch zählt, der Bonus wächst bis Tag 9 -->
-          <div class="streak lit" title="Komm jeden Tag vorbei: Der Bonus wächst mit jedem Tag in Folge. Ein verpasster Tag halbiert die Serie nur.">
-            <div class="row"><strong>🔥 Tagesserie: {{ streakDays }} {{ streakDays === 1 ? 'Tag' : 'Tage' }}</strong><span class="sub">morgen +{{ streakTomorrow.chronit }} ⧗ · {{ streakTomorrow.erz }} Erz</span></div>
+          <div class="streak lit" :title="$t('Komm jeden Tag vorbei: Der Bonus wächst mit jedem Tag in Folge. Ein verpasster Tag halbiert die Serie nur.')">
+            <div class="row"><strong>🔥 {{ streakDays === 1 ? $t(`Tagesserie: ${streakDays} Tag`) : $t(`Tagesserie: ${streakDays} Tage`) }}</strong><span class="sub">{{ $t(`morgen +${streakTomorrow.chronit} ⧗ · ${streakTomorrow.erz} Erz`) }}</span></div>
             <div class="pips"><i v-for="n in 9" :key="n" :class="{ on: n <= streakPips, big: n === 9 }">{{ Math.min(10, 1 + n) }}</i></div>
           </div>
-          <button v-if="canReroll(today)" class="dice" :disabled="!!busy" @click="reroll">🎲 Tagesmissionen neu würfeln (1× pro Tag)</button>
+          <button v-if="canReroll(today)" class="dice" :disabled="!!busy" @click="reroll">🎲 {{ $t('Tagesmissionen neu würfeln (1× pro Tag)') }}</button>
         </div>
 
         <div class="daily">
-          <div class="dh week">📅 Wochenaufträge <span>neu in {{ fmtDur(nextWeek(now) - now) }}</span></div>
+          <div class="dh week">📅 {{ $t('Wochenaufträge') }} <span>{{ $t(`neu in ${fmtDur(nextWeek(now) - now)}`) }}</span></div>
           <div v-for="d in weeklies" :key="d.id" :class="['dq', 'wq', 'go', { done: wDone(d), got: wClaimed(d.id) }]" @click="go(navForDaily(d.key))">
-            <div class="row"><strong>{{ d.title }}</strong><span class="pg">{{ wCount(d) }} / {{ d.goal }}</span></div>
-            <p class="desc">{{ d.desc }}</p>
+            <div class="row"><strong>{{ $t(d.title) }}</strong><span class="pg">{{ wCount(d) }} / {{ d.goal }}</span></div>
+            <p class="desc">{{ $t(d.desc) }}</p>
             <div class="bar"><div :style="{ width: wCount(d) / d.goal * 100 + '%' }" /></div>
             <div class="row">
-              <span class="rw">🎁 {{ rewardText({ ...weeklyReward(ctx.s), chronit: weeklyChronit() }) }}</span>
+              <span class="rw">🎁 {{ $t(rewardText({ ...weeklyReward(ctx.s), chronit: weeklyChronit() })) }}</span>
               <span v-if="wClaimed(d.id)" class="got">✓</span>
-              <button v-else-if="wDone(d)" class="claim sm" :disabled="!!busy" @click.stop="claimD(d.id, d.title)">Abholen</button>
+              <button v-else-if="wDone(d)" class="claim sm" :disabled="!!busy" @click.stop="claimD(d.id, d.title)">{{ $t('Abholen') }}</button>
             </div>
           </div>
           <div :class="['chest', 'wchest', { ready: wBonusReady, got: wClaimed(WEEKLY_BONUS) }]">
-            💎 Wochentruhe ({{ weeklies.filter((d) => wClaimed(d.id)).length }}/3): {{ rewardText({ ...weeklyReward(ctx.s, true), chronit: weeklyChronit(true) }) }}
-            <button v-if="wBonusReady" class="claim sm" :disabled="!!busy" @click="claimD(WEEKLY_BONUS, 'Truhe')">Öffnen</button>
+            💎 {{ $t(`Wochentruhe (${weeklies.filter((d) => wClaimed(d.id)).length}/3): ${rewardText({ ...weeklyReward(ctx.s, true), chronit: weeklyChronit(true) })}`) }}
+            <button v-if="wBonusReady" class="claim sm" :disabled="!!busy" @click="claimD(WEEKLY_BONUS, 'Truhe')">{{ $t('Öffnen') }}</button>
             <span v-else-if="wClaimed(WEEKLY_BONUS)" class="got">✓</span>
           </div>
         </div>
 
         <div class="daily careers">
-          <button class="dh career" @click="careerOpen = !careerOpen">🏅 Karrieren <span>{{ careerOpen ? '▾' : '▸' }} ohne Ende, jede Stufe schwerer</span></button>
+          <button class="dh career" @click="careerOpen = !careerOpen">🏅 {{ $t('Karrieren') }} <span>{{ careerOpen ? '▾' : '▸' }} {{ $t('ohne Ende, jede Stufe schwerer') }}</span></button>
           <template v-if="careerOpen">
             <div v-for="x in careerList" :key="x.c.id" :class="['dq', 'cq', { done: x.ready }]">
-              <div class="row"><strong>{{ x.c.icon }} {{ x.c.name }} · Stufe {{ x.t + 1 }}</strong><span class="pg">{{ short(x.cur) }} / {{ short(x.max) }}</span></div>
+              <div class="row"><strong>{{ x.c.icon }} {{ $t(x.c.name) }} · {{ $t(`Stufe ${x.t + 1}`) }}</strong><span class="pg">{{ short(x.cur) }} / {{ short(x.max) }}</span></div>
               <div class="bar"><div :style="{ width: Math.min(100, (x.cur / x.max) * 100) + '%' }" /></div>
               <div class="row">
-                <span class="rw">🎁 {{ x.reward }}</span>
-                <button v-if="x.ready" class="claim sm" :disabled="!!busy" @click.stop="claimC(x.c.id, x.c.name)">Abholen</button>
+                <span class="rw">🎁 {{ $t(x.reward) }}</span>
+                <button v-if="x.ready" class="claim sm" :disabled="!!busy" @click.stop="claimC(x.c.id, x.c.name)">{{ $t('Abholen') }}</button>
               </div>
             </div>
           </template>
         </div>
-        <div class="dh free">🎯 Freie Missionen <span>{{ doneFree }}/{{ totalFree }}</span></div>
+        <div class="dh free">🎯 {{ $t('Freie Missionen') }} <span>{{ doneFree }}/{{ totalFree }}</span></div>
         <ul class="list">
           <li v-for="q in free" :key="q.id" :class="['go', { done: isDone(q, ctx) }]" @click="go(navForQuest(q))">
-            <div class="row"><strong>{{ q.title }}</strong><span class="pg">{{ prog(q) }}</span></div>
-            <p class="desc">{{ q.desc }}</p>
+            <div class="row"><strong>{{ $t(q.title) }}</strong><span class="pg">{{ prog(q) }}</span></div>
+            <p class="desc">{{ $t(q.desc) }}</p>
             <div class="bar"><div :style="{ width: pct(q) + '%' }" /></div>
             <div class="row">
-              <span class="rw">🎁 {{ rewardText(q.reward) }}</span>
-              <button v-if="isDone(q, ctx)" class="claim sm" :disabled="!!busy" @click.stop="claim(q)">Abholen</button>
+              <span class="rw">🎁 {{ $t(rewardText(q.reward)) }}</span>
+              <button v-if="isDone(q, ctx)" class="claim sm" :disabled="!!busy" @click.stop="claim(q)">{{ $t('Abholen') }}</button>
             </div>
           </li>
-          <li v-if="!free.length" class="empty">Alle freien Missionen erfüllt. Die Karrieren oben gehen immer weiter.</li>
+          <li v-if="!free.length" class="empty">{{ $t('Alle freien Missionen erfüllt. Die Karrieren oben gehen immer weiter.') }}</li>
         </ul>
       </template>
     </template>

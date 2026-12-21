@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { intlLocale } from '../i18n'
 import { nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import {
   addDoc, collection, limit, onSnapshot, orderBy, query, serverTimestamp, type Timestamp,
@@ -39,20 +40,20 @@ async function send() {
   } catch (e) { error.value = failMsg(e) } finally { busy.value = false }
 }
 
-const time = (ts: Timestamp | null) => ts ? ts.toDate().toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }) : '…'
+const time = (ts: Timestamp | null) => ts ? ts.toDate().toLocaleTimeString(intlLocale(), { hour: '2-digit', minute: '2-digit' }) : '…'
 </script>
 
 <template>
   <div class="chat">
     <div ref="box" class="msgs">
-      <p v-if="!msgs.length" class="empty">Noch keine Nachrichten. Sag hallo!</p>
+      <p v-if="!msgs.length" class="empty">{{ $t('Noch keine Nachrichten. Sag hallo!') }}</p>
       <div v-for="m in msgs" :key="m.id" :class="['m', { mine: m.uid === myId }]">
         <span class="n">{{ m.name }}</span><span class="t">{{ time(m.createdAt) }}</span>
         <div class="x">{{ m.text }}</div>
       </div>
     </div>
     <form class="in" @submit.prevent="send">
-      <input v-model="text" :maxlength="CHAT_MAX" placeholder="Nachricht an die Herde …" />
+      <input v-model="text" :maxlength="CHAT_MAX" :placeholder="$t('Nachricht an die Herde …')" />
       <button :disabled="busy || !text.trim()">➤</button>
     </form>
     <p v-if="error" class="err">{{ error }}</p>

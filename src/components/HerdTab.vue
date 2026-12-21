@@ -157,52 +157,48 @@ function doGrant() {
   <div class="herd">
     <!-- Ohne Herde -->
     <template v-if="!herd">
-      <p class="intro">
-        Herden sind Bündnisse von Kolossen. Schwimmen Verbündete in deiner Nähe
-        (≤ {{ RESONANCE_RANGE }} Einheiten), steigt deine Produktion um {{ RESONANCE_PER_ALLY * 100 }} % pro Koloss
-        (max. +{{ RESONANCE_PER_ALLY * RESONANCE_MAX_ALLIES * 100 }} %). Herdenmitglieder können sich nicht angreifen.
-      </p>
+      <p class="intro">{{ $t(`Herden sind Bündnisse von Kolossen. Schwimmen Verbündete in deiner Nähe (≤ ${RESONANCE_RANGE} Einheiten), steigt deine Produktion um ${RESONANCE_PER_ALLY * 100} % pro Koloss (max. +${RESONANCE_PER_ALLY * RESONANCE_MAX_ALLIES * 100} %). Herdenmitglieder können sich nicht angreifen.`) }}</p>
 
       <template v-if="invites.length">
-        <h4 class="inv">✉ Einladungen</h4>
+        <h4 class="inv">{{ $t('✉ Einladungen') }}</h4>
         <ul class="hlist">
           <li v-for="i in invites" :key="i.herdId" class="invite">
-            <div><strong>[{{ i.tag }}] {{ i.herdName }}</strong> lädt dich ein <small>(von {{ i.fromName }})</small></div>
+            <div v-html="$tr(`<strong>[${i.tag}] ${i.herdName}</strong> lädt dich ein <small>(von ${i.fromName})</small>`)" />
             <div class="row2">
-              <button class="ok" :disabled="busy" @click="run(() => api.answerInvite({ herdId: i.herdId, accept: true }), 'Willkommen in der Herde!')">Annehmen</button>
-              <button :disabled="busy" @click="run(() => api.answerInvite({ herdId: i.herdId, accept: false }))">Ablehnen</button>
+              <button class="ok" :disabled="busy" @click="run(() => api.answerInvite({ herdId: i.herdId, accept: true }), 'Willkommen in der Herde!')">{{ $t('Annehmen') }}</button>
+              <button :disabled="busy" @click="run(() => api.answerInvite({ herdId: i.herdId, accept: false }))">{{ $t('Ablehnen') }}</button>
             </div>
           </li>
         </ul>
       </template>
 
-      <h4>Herden im System</h4>
-      <p v-if="!list.length" class="empty">Noch keine Herden. Gründe die erste!</p>
+      <h4>{{ $t('Herden im System') }}</h4>
+      <p v-if="!list.length" class="empty">{{ $t('Noch keine Herden. Gründe die erste!') }}</p>
       <ul class="hlist">
         <li v-for="(r, idx) in ranked" :key="r.h.id" :class="{ rec: idx === 0 && r.fit > 0 }">
-          <span v-if="idx === 0 && r.fit > 0" class="recbadge">⭐ Empfohlen für dich</span>
+          <span v-if="idx === 0 && r.fit > 0" class="recbadge">{{ $t('⭐ Empfohlen für dich') }}</span>
           <div class="head"><strong>[{{ r.h.tag }}] {{ r.h.name }}</strong><span>{{ r.h.memberCount }}/{{ HERD_MAX_MEMBERS }}</span></div>
           <div class="metrics">
-            <span title="Ranglistenpunkte">🏆 {{ fmt(r.s.score ?? 0) }}</span>
-            <span title="In den letzten 3 Tagen aktiv">🟢 {{ r.s.active ?? '–' }} aktiv</span>
-            <span title="Stärkster Koloss (Kolossherz)">❤ {{ r.s.topHerz ?? '–' }}</span>
-            <span title="Wie oft Mitglieder in den nächsten 24 h in deiner Nähe schwimmen">📡 Nähe {{ Math.round(r.near * 100) }} %</span>
+            <span :title="$t('Ranglistenpunkte')">🏆 {{ fmt(r.s.score ?? 0) }}</span>
+            <span :title="$t('In den letzten 3 Tagen aktiv')">🟢 {{ $t(`${r.s.active ?? '–'} aktiv`) }}</span>
+            <span :title="$t('Stärkster Koloss (Kolossherz)')">❤ {{ r.s.topHerz ?? '–' }}</span>
+            <span :title="$t('Wie oft Mitglieder in den nächsten 24 h in deiner Nähe schwimmen')">📡 {{ $t(`Nähe ${Math.round(r.near * 100)} %`) }}</span>
           </div>
           <p v-if="r.h.description" class="d">{{ r.h.description }}</p>
           <button :disabled="busy || r.h.memberCount >= HERD_MAX_MEMBERS"
             @click="run(() => api.joinHerd({ herdId: r.h.id }), r.h.open ? 'Willkommen in der Herde!' : 'Anfrage gesendet. Ein Anführer muss zustimmen.')">
-            {{ r.h.open ? 'Beitreten' : 'Anfrage senden' }}
+            {{ r.h.open ? $t('Beitreten') : $t('Anfrage senden') }}
           </button>
         </li>
       </ul>
 
-      <h4>Eigene Herde gründen</h4>
+      <h4>{{ $t('Eigene Herde gründen') }}</h4>
       <form class="create" @submit.prevent="run(() => api.createHerd({ ...form, tag: form.tag.toUpperCase() }), 'Herde gegründet!')">
-        <input v-model="form.name" placeholder="Name (3–24 Zeichen)" maxlength="24" required />
-        <input v-model="form.tag" placeholder="Kürzel (2–5, z. B. NOVA)" maxlength="5" required class="tag" />
-        <textarea v-model="form.description" placeholder="Beschreibung (optional)" maxlength="300" rows="2" />
-        <label class="chk"><input v-model="form.open" type="checkbox" /> Offen für alle (sonst nur auf Anfrage)</label>
-        <button :disabled="busy || !canAfford">Gründen ({{ fmt(HERD_COST.erz) }} Erz, {{ fmt(HERD_COST.kristall) }} Kristall)</button>
+        <input v-model="form.name" :placeholder="$t('Name (3–24 Zeichen)')" maxlength="24" required />
+        <input v-model="form.tag" :placeholder="$t('Kürzel (2–5, z. B. NOVA)')" maxlength="5" required class="tag" />
+        <textarea v-model="form.description" :placeholder="$t('Beschreibung (optional)')" maxlength="300" rows="2" />
+        <label class="chk"><input v-model="form.open" type="checkbox" /> {{ $t('Offen für alle (sonst nur auf Anfrage)') }}</label>
+        <button :disabled="busy || !canAfford">{{ $t(`Gründen (${fmt(HERD_COST.erz)} Erz, ${fmt(HERD_COST.kristall)} Kristall)`) }}</button>
       </form>
     </template>
 
@@ -211,135 +207,134 @@ function doGrant() {
       <h3>[{{ herd.tag }}] {{ herd.name }}</h3>
       <p v-if="herd.description" class="d">{{ herd.description }}</p>
       <div :class="['reso', { on: bonusPct > 0 }]">
-        <strong>Schwarmresonanz: +{{ bonusPct }} %</strong>
-        <span>{{ nearby.length }} Verbündete in Reichweite</span>
+        <strong>{{ $t(`Schwarmresonanz: +${bonusPct} %`) }}</strong>
+        <span>{{ $t(`${nearby.length} Verbündete in Reichweite`) }}</span>
       </div>
 
-      <h4>Mitglieder ({{ herd.memberCount }}/{{ HERD_MAX_MEMBERS }})</h4>
+      <h4>{{ $t(`Mitglieder (${herd.memberCount}/${HERD_MAX_MEMBERS})`) }}</h4>
       <ul class="mlist">
         <li v-for="m in members" :key="m.uid">
-          <span class="dot" :class="{ near: m.near }" :title="m.near ? 'in Resonanzreichweite' : ''" />
-          <span class="mn">{{ m.name }}<template v-if="m.uid === myId"> (du)</template></span>
-          <span class="role">{{ roleLabel[m.role] }}</span>
+          <span class="dot" :class="{ near: m.near }" :title="m.near ? $t('in Resonanzreichweite') : ''" />
+          <span class="mn">{{ m.name }}<template v-if="m.uid === myId"> {{ $t('(du)') }}</template></span>
+          <span class="role">{{ $t(roleLabel[m.role]) }}</span>
           <span v-if="m.uid !== myId && myRole === 'leader'" class="acts">
-            <button v-if="m.role === 'member'" title="Zum Offizier ernennen" @click="run(() => api.setHerdRole({ uid: m.uid, role: 'officer' }))">★</button>
-            <button v-if="m.role === 'officer'" title="Zum Mitglied herabstufen" @click="run(() => api.setHerdRole({ uid: m.uid, role: 'member' }))">☆</button>
-            <button title="Führung übergeben" @click="run(() => api.setHerdRole({ uid: m.uid, role: 'leader' }))">👑</button>
+            <button v-if="m.role === 'member'" :title="$t('Zum Offizier ernennen')" @click="run(() => api.setHerdRole({ uid: m.uid, role: 'officer' }))">★</button>
+            <button v-if="m.role === 'officer'" :title="$t('Zum Mitglied herabstufen')" @click="run(() => api.setHerdRole({ uid: m.uid, role: 'member' }))">☆</button>
+            <button :title="$t('Führung übergeben')" @click="run(() => api.setHerdRole({ uid: m.uid, role: 'leader' }))">👑</button>
           </span>
           <button v-if="m.uid !== myId && canManage && m.role !== 'leader' && !(myRole === 'officer' && m.role === 'officer')"
-            class="kick" title="Aus der Herde werfen" @click="run(() => api.kickHerdMember({ uid: m.uid }))">✕</button>
+            class="kick" :title="$t('Aus der Herde werfen')" @click="run(() => api.kickHerdMember({ uid: m.uid }))">✕</button>
         </li>
       </ul>
 
-      <h4>Herdenschatz</h4>
+      <h4>{{ $t('Herdenschatz') }}</h4>
       <div class="treasury">
-        <span v-for="r in RESOURCE_KEYS" :key="r"><b>{{ fmt(treasury[r]) }}</b> {{ RES_NAME[r] }}</span>
+        <span v-for="r in RESOURCE_KEYS" :key="r"><b>{{ fmt(treasury[r]) }}</b> {{ $t(RES_NAME[r]) }}</span>
       </div>
       <form class="donate" @submit.prevent="doDonate">
-        <label v-for="r in RESOURCE_KEYS" :key="r">{{ RES_NAME[r] }}
+        <label v-for="r in RESOURCE_KEYS" :key="r">{{ $t(RES_NAME[r]) }}
           <input v-model.number="donate[r]" type="number" min="0" :max="Math.floor(live.res[r])" inputmode="numeric" />
         </label>
-        <button :disabled="busy || donate.erz + donate.kristall + donate.plasma <= 0">Spenden</button>
+        <button :disabled="busy || donate.erz + donate.kristall + donate.plasma <= 0">{{ $t('Spenden') }}</button>
       </form>
 
-      <h4>🛸 Herden-Mutterschiff</h4>
+      <h4>{{ $t('🛸 Herden-Mutterschiff') }}</h4>
       <div :class="['mother', { 'fx-on': on('mother') }]">
-        <span v-if="on('mother')" :key="fx!.id" class="fx-float">{{ fx!.text }}</span>
+        <span v-if="on('mother')" :key="fx!.id" class="fx-float">{{ $t(fx!.text) }}</span>
         <Mothership3D v-if="motherLv && show3d" :level="motherLv" @failed="show3d = false" />
         <div v-else-if="motherLv" class="m2d"><span>🛸</span></div>
-        <p class="d">{{ motherLv ? `Stufe ${motherLv}/${MOTHER_MAX}` : 'Noch nicht gebaut.' }} Das Mutterschiff produziert Rohstoffe direkt in den Herdenschatz
-          und stärkt jeden Angriff eurer Mitglieder auf den Urkoloss.</p>
-        <div v-if="motherLv" class="peff">+{{ fmt(motherOutput(motherLv).erz) }} Erz · +{{ fmt(motherOutput(motherLv).kristall) }} Kristall · +{{ fmt(motherOutput(motherLv).plasma) }} Plasma pro Stunde · +{{ Math.round((motherBossMult(motherLv) - 1) * 100) }} % Angriff gegen den Urkoloss</div>
+        <p class="d">{{ motherLv ? $t(`Stufe ${motherLv}/${MOTHER_MAX}`) : $t('Noch nicht gebaut.') }} {{ $t('Das Mutterschiff produziert Rohstoffe direkt in den Herdenschatz und stärkt jeden Angriff eurer Mitglieder auf den Urkoloss.') }}</p>
+        <div v-if="motherLv" class="peff">{{ $t(`+${fmt(motherOutput(motherLv).erz)} Erz · +${fmt(motherOutput(motherLv).kristall)} Kristall · +${fmt(motherOutput(motherLv).plasma)} Plasma pro Stunde · +${Math.round((motherBossMult(motherLv) - 1) * 100)} % Angriff gegen den Urkoloss`) }}</div>
         <template v-if="motherLv < MOTHER_MAX">
           <div class="pcost">
-            <span v-for="r in RESOURCE_KEYS" :key="r" :class="{ miss: treasury[r] < motherNext[r] }">{{ fmt(motherNext[r]) }} {{ RES_NAME[r] }}</span>
+            <span v-for="r in RESOURCE_KEYS" :key="r" :class="{ miss: treasury[r] < motherNext[r] }">{{ fmt(motherNext[r]) }} {{ $t(RES_NAME[r]) }}</span>
           </div>
-          <button v-if="canManage" :disabled="busy || !motherAffordable" @click="buyMother">{{ motherLv ? `Auf Stufe ${motherLv + 1} ausbauen` : 'Mutterschiff bauen' }}</button>
-          <p v-else class="d">Anführer und Offiziere bauen es aus dem Herdenschatz. Spenden helfen!</p>
+          <button v-if="canManage" :disabled="busy || !motherAffordable" @click="buyMother">{{ motherLv ? $t(`Auf Stufe ${motherLv + 1} ausbauen`) : $t('Mutterschiff bauen') }}</button>
+          <p v-else class="d">{{ $t('Anführer und Offiziere bauen es aus dem Herdenschatz. Spenden helfen!') }}</p>
         </template>
       </div>
 
-      <h4>Herdenprojekte</h4>
-      <p class="d">Projekte wirken für alle Mitglieder. Anführer und Offiziere bauen sie mit dem Herdenschatz aus.</p>
+      <h4>{{ $t('Herdenprojekte') }}</h4>
+      <p class="d">{{ $t('Projekte wirken für alle Mitglieder. Anführer und Offiziere bauen sie mit dem Herdenschatz aus.') }}</p>
       <ul class="plist">
         <li v-for="k in HERD_PROJECT_KEYS" :key="k" :class="{ done: lv(k) >= HERD_PROJECT_MAX, 'fx-on': on('p:' + k) }">
-          <span v-if="on('p:' + k)" :key="fx!.id" class="fx-float">{{ fx!.text }}</span>
-          <div class="head"><strong>{{ HERD_PROJECTS[k].name }}</strong><span class="plv">Stufe {{ lv(k) }}/{{ HERD_PROJECT_MAX }}</span></div>
-          <p class="d">{{ HERD_PROJECTS[k].desc }}</p>
-          <div class="peff">Jetzt: {{ lv(k) ? HERD_PROJECTS[k].effect(lv(k)) : 'noch ohne Wirkung' }}<template v-if="lv(k) < HERD_PROJECT_MAX"> ➜ {{ HERD_PROJECTS[k].effect(lv(k) + 1) }}</template></div>
+          <span v-if="on('p:' + k)" :key="fx!.id" class="fx-float">{{ $t(fx!.text) }}</span>
+          <div class="head"><strong>{{ $t(HERD_PROJECTS[k].name) }}</strong><span class="plv">{{ $t(`Stufe ${lv(k)}/${HERD_PROJECT_MAX}`) }}</span></div>
+          <p class="d">{{ $t(HERD_PROJECTS[k].desc) }}</p>
+          <div class="peff">{{ $t('Jetzt:') }} {{ lv(k) ? $t(HERD_PROJECTS[k].effect(lv(k))) : $t('noch ohne Wirkung') }}<template v-if="lv(k) < HERD_PROJECT_MAX"> ➜ {{ $t(HERD_PROJECTS[k].effect(lv(k) + 1)) }}</template></div>
           <template v-if="lv(k) < HERD_PROJECT_MAX">
             <div class="pcost">
-              <span v-for="r in RESOURCE_KEYS" :key="r" :class="{ miss: treasury[r] < herdProjectCost(k, lv(k))[r] }">{{ fmt(herdProjectCost(k, lv(k))[r]) }} {{ RES_NAME[r] }}</span>
+              <span v-for="r in RESOURCE_KEYS" :key="r" :class="{ miss: treasury[r] < herdProjectCost(k, lv(k))[r] }">{{ fmt(herdProjectCost(k, lv(k))[r]) }} {{ $t(RES_NAME[r]) }}</span>
             </div>
-            <button v-if="canManage" :disabled="busy || !affordable(k)" @click="buyProject(k)">Ausbauen</button>
+            <button v-if="canManage" :disabled="busy || !affordable(k)" @click="buyProject(k)">{{ $t('Ausbauen') }}</button>
           </template>
         </li>
       </ul>
 
       <details v-if="myRole === 'leader'" class="settings">
-        <summary>Aus dem Schatz auszahlen</summary>
+        <summary>{{ $t('Aus dem Schatz auszahlen') }}</summary>
         <select v-model="grantTo">
-          <option value="" disabled>Mitglied wählen</option>
+          <option value="" disabled>{{ $t('Mitglied wählen') }}</option>
           <option v-for="m in members.filter((x) => x.uid !== myId)" :key="m.uid" :value="m.uid">{{ m.name }}</option>
         </select>
         <div class="donate">
-          <label v-for="r in RESOURCE_KEYS" :key="r">{{ RES_NAME[r] }}
+          <label v-for="r in RESOURCE_KEYS" :key="r">{{ $t(RES_NAME[r]) }}
             <input v-model.number="grant[r]" type="number" min="0" :max="treasury[r]" inputmode="numeric" />
           </label>
-          <button :disabled="busy || !grantTo || grant.erz + grant.kristall + grant.plasma <= 0" @click="doGrant">Auszahlen</button>
+          <button :disabled="busy || !grantTo || grant.erz + grant.kristall + grant.plasma <= 0" @click="doGrant">{{ $t('Auszahlen') }}</button>
         </div>
       </details>
 
       <template v-if="herd.log?.length">
-        <h4>Herdenchronik</h4>
+        <h4>{{ $t('Herdenchronik') }}</h4>
         <ul class="hlog">
-          <li v-for="(e, i) in herd.log" :key="i"><span class="time">{{ fmtClock(e.at) }}</span> {{ e.text }}</li>
+          <li v-for="(e, i) in herd.log" :key="i"><span class="time">{{ fmtClock(e.at) }}</span> {{ $t(e.text) }}</li>
         </ul>
       </template>
 
       <template v-if="canManage && requests.length">
-        <h4 class="warn">Aufnahmeanfragen</h4>
+        <h4 class="warn">{{ $t('Aufnahmeanfragen') }}</h4>
         <ul class="mlist">
           <li v-for="r in requests" :key="r.uid">
             <span class="mn">{{ r.name }}</span>
-            <button @click="run(() => api.respondHerdRequest({ herdId: herd!.id, uid: r.uid, accept: true }))">Annehmen</button>
-            <button @click="run(() => api.respondHerdRequest({ herdId: herd!.id, uid: r.uid, accept: false }))">Ablehnen</button>
+            <button @click="run(() => api.respondHerdRequest({ herdId: herd!.id, uid: r.uid, accept: true }))">{{ $t('Annehmen') }}</button>
+            <button @click="run(() => api.respondHerdRequest({ herdId: herd!.id, uid: r.uid, accept: false }))">{{ $t('Ablehnen') }}</button>
           </li>
         </ul>
       </template>
 
       <form v-if="canManage" class="invform" @submit.prevent="run(() => api.inviteToHerd({ name: inviteName }), 'Einladung verschickt.').then(() => { inviteName = '' })">
-        <input v-model="inviteName" placeholder="Kommandant einladen (Name)" maxlength="20" />
-        <button :disabled="busy || inviteName.length < 3">✉ Einladen</button>
+        <input v-model="inviteName" :placeholder="$t('Kommandant einladen (Name)')" maxlength="20" />
+        <button :disabled="busy || inviteName.length < 3">{{ $t('✉ Einladen') }}</button>
       </form>
 
-      <h4>⚔ Herdenangriffe <small>{{ openRaids.length }}</small></h4>
-      <p v-if="!openRaids.length" class="hint">Wer aus der Herde angreift, kündigt das hier automatisch an. Andere tippen dasselbe Ziel an und schließen sich mit einem Haken an – alle Flotten schlagen gemeinsam ein.</p>
+      <h4>{{ $t('⚔ Herdenangriffe') }} <small>{{ openRaids.length }}</small></h4>
+      <p v-if="!openRaids.length" class="hint">{{ $t('Wer aus der Herde angreift, kündigt das hier automatisch an. Andere tippen dasselbe Ziel an und schließen sich mit einem Haken an – alle Flotten schlagen gemeinsam ein.') }}</p>
       <ul v-else class="raids">
         <li v-for="r in openRaids" :key="r.leaderId" :class="{ mine: r.owner === myId }">
           <b>{{ r.ownerName }}</b> → {{ r.targetName }}<template v-if="r.system === 'vorrh'"> (Vorrh-12)</template>
-          <span>Einschlag {{ fmtClock(r.arriveAt) }} · noch {{ fmtDur(r.arriveAt - now) }}</span>
-          <small v-if="r.members.length">dabei: {{ r.members.join(', ') }}</small>
-          <small v-else-if="r.owner !== myId">Ziel {{ r.system === 'vorrh' ? 'in Vorrh-12' : 'auf der Karte' }} antippen → „anschließen“</small>
+          <span>{{ $t(`Einschlag ${fmtClock(r.arriveAt)} · noch ${fmtDur(r.arriveAt - now)}`) }}</span>
+          <small v-if="r.members.length">{{ $t(`dabei: ${r.members.join(', ')}`) }}</small>
+          <small v-else-if="r.owner !== myId">{{ r.system === 'vorrh' ? $t('Ziel in Vorrh-12 antippen → „anschließen“') : $t('Ziel auf der Karte antippen → „anschließen“') }}</small>
         </li>
       </ul>
 
-      <h4>Herdenchat</h4>
+      <h4>{{ $t('Herdenchat') }}</h4>
       <HerdChat :herd-id="herd.id" :my-id="myId" :my-name="myName" />
 
       <details v-if="myRole === 'leader'" class="settings">
-        <summary>Einstellungen</summary>
+        <summary>{{ $t('Einstellungen') }}</summary>
         <label class="chk">
           <input type="checkbox" :checked="herd.open" @change="run(() => api.updateHerd({ open: ($event.target as HTMLInputElement).checked }))" />
-          Offen für alle
+          {{ $t('Offen für alle') }}
         </label>
-        <textarea v-model="desc" maxlength="300" rows="2" placeholder="Beschreibung" />
-        <button @click="run(() => api.updateHerd({ description: desc }), 'Gespeichert.')">Beschreibung speichern</button>
+        <textarea v-model="desc" maxlength="300" rows="2" :placeholder="$t('Beschreibung')" />
+        <button @click="run(() => api.updateHerd({ description: desc }), 'Gespeichert.')">{{ $t('Beschreibung speichern') }}</button>
       </details>
 
-      <button class="leave" :disabled="busy" @click="run(() => api.leaveHerd())">Herde verlassen</button>
+      <button class="leave" :disabled="busy" @click="run(() => api.leaveHerd())">{{ $t('Herde verlassen') }}</button>
     </template>
-    <p v-if="info" class="ok">{{ info }}</p>
+    <p v-if="info" class="ok">{{ $t(info) }}</p>
   </div>
 </template>
 

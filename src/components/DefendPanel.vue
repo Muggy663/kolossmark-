@@ -16,6 +16,7 @@ import { toast } from '../toast'
 import { fmtDur, fmtClock } from '../format'
 import { shareOfTotal, totalHint, herdProjects } from '../away'
 import { ShieldPlus } from 'lucide-vue-next'
+import { t } from '../i18n'
 
 const props = defineProps<{ target: Colossus; home: Colossus; live: PlayerState; now: number }>()
 const emit = defineEmits<{ launched: [] }>()
@@ -50,23 +51,21 @@ async function send() {
 
 <template>
   <div class="defend">
-    <p class="ally"><ShieldPlus :size="15" /> Verbündeter deiner Herde</p>
-    <p class="hint">Schicke Schiffe als <b>Verstärkung</b>. Sie bleiben die gewählte Zeit beim Verbündeten und kämpfen bei jedem Angriff
-      (auch gegen Piraten) mit. Verluste werden anteilig verteilt. Danach kehren sie automatisch heim, oder du rufst sie unter „Flotten“ früher zurück.
-      Fremde Späher sehen deine Verstärkung nicht – eine Überraschung für Angreifer.</p>
+    <p class="ally"><ShieldPlus :size="15" /> {{ $t('Verbündeter deiner Herde') }}</p>
+    <p class="hint" v-html="$tr('Schicke Schiffe als <b>Verstärkung</b>. Sie bleiben die gewählte Zeit beim Verbündeten und kämpfen bei jedem Angriff (auch gegen Piraten) mit. Verluste werden anteilig verteilt. Danach kehren sie automatisch heim, oder du rufst sie unter „Flotten“ früher zurück. Fremde Späher sehen deine Verstärkung nicht – eine Überraschung für Angreifer.')" />
     <div v-for="k in rows" :key="k" class="row">
-      <label>{{ UNITS[k].name }} <small>➤{{ UNITS[k].speed }}</small></label>
+      <label>{{ $t(UNITS[k].name) }} <small>➤{{ UNITS[k].speed }}</small></label>
       <input v-model.number="pick[k]" type="number" min="0" :max="live.ships[k]" inputmode="numeric" />
       <span class="avail">/ {{ live.ships[k] }} <small>{{ totalHint(live.ships[k], k) }}</small></span>
     </div>
-    <ShipPercent all-label="Alle Schiffe" @pick="share" />
+    <ShipPercent :all-label="$t('Alle Schiffe')" @pick="share" />
     <div class="hours">
-      <span>Wachdauer</span>
+      <span>{{ $t('Wachdauer') }}</span>
       <button v-for="h in DEFEND_HOURS" :key="h" :class="{ on: hours === h }" @click="hours = h">{{ h }} h</button>
     </div>
-    <p v-if="plan" class="eta">➤ {{ speed }} E/h · Ankunft in {{ fmtDur(plan.arriveAt - now) }} ({{ fmtClock(plan.arriveAt) }}) · Wache bis {{ fmtClock(plan.arriveAt + hours * 3_600_000) }}</p>
-    <p v-else-if="total" class="err">Innerhalb von 48 h nicht erreichbar.</p>
-    <button class="go" :disabled="busy || !total || !plan" @click="send">🛡 Verstärkung schicken</button>
+    <p v-if="plan" class="eta">{{ $t(`➤ ${speed} E/h · Ankunft in ${fmtDur(plan.arriveAt - now)} (${fmtClock(plan.arriveAt)}) · Wache bis ${fmtClock(plan.arriveAt + hours * 3_600_000)}`) }}</p>
+    <p v-else-if="total" class="err">{{ $t('Innerhalb von 48 h nicht erreichbar.') }}</p>
+    <button class="go" :disabled="busy || !total || !plan" @click="send">{{ $t('🛡 Verstärkung schicken') }}</button>
     <p v-if="error" class="err">{{ error }}</p>
   </div>
 </template>

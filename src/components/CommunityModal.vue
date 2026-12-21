@@ -6,6 +6,7 @@ import {
   FEEDBACK_CATEGORIES, FEEDBACK_STATUS, FEEDBACK_TEXT_MAX, FEEDBACK_TITLE_MAX, ROADMAP, CHANGELOG,
 } from '../shared/community'
 import { APP_VERSION } from '../version'
+import { t, intlLocale } from '../i18n'
 
 const props = defineProps<{ myId: string; initialTab?: Tab }>()
 const emit = defineEmits<{ close: [] }>()
@@ -44,14 +45,14 @@ async function submit() {
   try {
     await api.submitFeedback({ ...form, version: APP_VERSION, device: `${DEVICE} · ${navigator.userAgent.slice(0, 80)}` })
     form.title = ''; form.text = ''; showForm.value = false
-    info.value = 'Danke! Dein Beitrag ist auf der Tafel.'
+    info.value = t('Danke! Dein Beitrag ist auf der Tafel.')
     sort.value = 'createdAt'
   } catch (e) { error.value = errMsg(e) } finally { busy.value = false }
 }
 async function vote(i: Item) {
   try { await api.voteFeedback({ id: i.id }) } catch (e) { error.value = errMsg(e) }
 }
-const date = (t: number) => new Date(t).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit' })
+const date = (t: number) => new Date(t).toLocaleDateString(intlLocale(), { day: '2-digit', month: '2-digit' })
 const roadmapLabel = { fertig: '✅ Fertig', arbeit: '🔨 In Arbeit', geplant: '🗓 Geplant', idee: '💭 Idee' }
 </script>
 
@@ -59,54 +60,53 @@ const roadmapLabel = { fertig: '✅ Fertig', arbeit: '🔨 In Arbeit', geplant: 
   <div class="overlay" @click.self="emit('close')">
     <div class="modal">
       <button class="x" @click="emit('close')">×</button>
-      <h2>Kolossmark Community <span class="ver">v{{ APP_VERSION }} · Alpha</span></h2>
+      <h2>Kolossmark Community <span class="ver">{{ $t(`v${APP_VERSION} · Alpha`) }}</span></h2>
       <nav class="tabs">
-        <button :class="{ on: tab === 'ideen' }" @click="tab = 'ideen'">💡 Ideen & Feedback</button>
-        <button :class="{ on: tab === 'roadmap' }" @click="tab = 'roadmap'">🗺 Roadmap</button>
-        <button :class="{ on: tab === 'news' }" @click="tab = 'news'">📜 Neuigkeiten</button>
-        <button :class="{ on: tab === 'about' }" @click="tab = 'about'">ℹ Alpha</button>
+        <button :class="{ on: tab === 'ideen' }" @click="tab = 'ideen'">{{ $t('💡 Ideen & Feedback') }}</button>
+        <button :class="{ on: tab === 'roadmap' }" @click="tab = 'roadmap'">{{ $t('🗺 Roadmap') }}</button>
+        <button :class="{ on: tab === 'news' }" @click="tab = 'news'">{{ $t('📜 Neuigkeiten') }}</button>
+        <button :class="{ on: tab === 'about' }" @click="tab = 'about'">{{ $t('ℹ Alpha') }}</button>
       </nav>
 
       <section v-if="tab === 'ideen'">
-        <p class="lead">Kolossmark entsteht gemeinsam mit euch. Reicht Ideen ein, meldet Fehler und stimmt ab –
-          die beliebtesten Vorschläge wandern auf die Roadmap.</p>
+        <p class="lead">{{ $t('Kolossmark entsteht gemeinsam mit euch. Reicht Ideen ein, meldet Fehler und stimmt ab – die beliebtesten Vorschläge wandern auf die Roadmap.') }}</p>
         <div class="bar">
-          <button class="primary" @click="showForm = !showForm">{{ showForm ? 'Abbrechen' : '＋ Neuer Beitrag' }}</button>
-          <select v-model="sort"><option value="votes">Beliebteste</option><option value="createdAt">Neueste</option></select>
+          <button class="primary" @click="showForm = !showForm">{{ showForm ? $t('Abbrechen') : $t('＋ Neuer Beitrag') }}</button>
+          <select v-model="sort"><option value="votes">{{ $t('Beliebteste') }}</option><option value="createdAt">{{ $t('Neueste') }}</option></select>
           <select v-model="filter">
-            <option value="">Alle Kategorien</option>
-            <option v-for="c in FEEDBACK_CATEGORIES" :key="c.key" :value="c.key">{{ c.label }}</option>
+            <option value="">{{ $t('Alle Kategorien') }}</option>
+            <option v-for="c in FEEDBACK_CATEGORIES" :key="c.key" :value="c.key">{{ $t(c.label) }}</option>
           </select>
         </div>
         <form v-if="showForm" class="form" @submit.prevent="submit">
           <div class="cats">
             <label v-for="c in FEEDBACK_CATEGORIES" :key="c.key" :class="{ on: form.category === c.key }" :style="{ '--c': c.color }">
-              <input v-model="form.category" type="radio" :value="c.key" /> {{ c.label }}
+              <input v-model="form.category" type="radio" :value="c.key" /> {{ $t(c.label) }}
             </label>
           </div>
-          <input v-model="form.title" :maxlength="FEEDBACK_TITLE_MAX" placeholder="Kurzer Titel" required />
+          <input v-model="form.title" :maxlength="FEEDBACK_TITLE_MAX" :placeholder="$t('Kurzer Titel')" required />
           <textarea v-model="form.text" :maxlength="FEEDBACK_TEXT_MAX" rows="5" required
-            placeholder="Beschreibe deine Idee oder den Fehler. Bei Fehlern: Was hast du gemacht, was ist passiert?" />
-          <button class="primary" :disabled="busy">Absenden</button>
+            :placeholder="$t('Beschreibe deine Idee oder den Fehler. Bei Fehlern: Was hast du gemacht, was ist passiert?')" />
+          <button class="primary" :disabled="busy">{{ $t('Absenden') }}</button>
         </form>
         <p v-if="error" class="err">{{ error }}</p>
         <p v-if="info" class="ok">{{ info }}</p>
         <p v-if="loadErr" class="err">{{ loadErr }}</p>
-        <p v-if="!shown.length" class="empty">Noch keine Beiträge – sei der Erste!</p>
+        <p v-if="!shown.length" class="empty">{{ $t('Noch keine Beiträge – sei der Erste!') }}</p>
         <ul class="list">
           <li v-for="i in shown" :key="i.id">
-            <button :class="['vote', { on: i.voters?.includes(myId) }]" :title="i.voters?.includes(myId) ? 'Stimme zurückziehen' : 'Dafür stimmen'" @click="vote(i)">
+            <button :class="['vote', { on: i.voters?.includes(myId) }]" :title="i.voters?.includes(myId) ? $t('Stimme zurückziehen') : $t('Dafür stimmen')" @click="vote(i)">
               ▲<strong>{{ i.votes }}</strong>
             </button>
             <div class="body">
               <div class="meta">
-                <span class="cat" :style="{ color: cat(i.category).color }">{{ cat(i.category).label }}</span>
-                <span class="st" :style="{ color: status(i.status).color, borderColor: status(i.status).color }">{{ status(i.status).label }}</span>
+                <span class="cat" :style="{ color: cat(i.category).color }">{{ $t(cat(i.category).label) }}</span>
+                <span class="st" :style="{ color: status(i.status).color, borderColor: status(i.status).color }">{{ $t(status(i.status).label) }}</span>
                 <span class="by">{{ i.authorName }} · {{ date(i.createdAt) }}</span>
               </div>
               <strong class="title">{{ i.title }}</strong>
               <p class="text">{{ i.text }}</p>
-              <p v-if="i.reply" class="reply">🛠 Entwickler: {{ i.reply }}</p>
+              <p v-if="i.reply" class="reply">{{ $t('🛠 Entwickler:') }} {{ i.reply }}</p>
             </div>
           </li>
         </ul>
@@ -115,9 +115,9 @@ const roadmapLabel = { fertig: '✅ Fertig', arbeit: '🔨 In Arbeit', geplant: 
       <section v-else-if="tab === 'roadmap'">
         <ul class="road">
           <li v-for="r in ROADMAP" :key="r.title" :class="r.status">
-            <span class="rs">{{ roadmapLabel[r.status] }}</span>
-            <strong>{{ r.title }}</strong>
-            <p>{{ r.desc }}</p>
+            <span class="rs">{{ $t(roadmapLabel[r.status]) }}</span>
+            <strong>{{ $t(r.title) }}</strong>
+            <p>{{ $t(r.desc) }}</p>
           </li>
         </ul>
       </section>
@@ -130,20 +130,20 @@ const roadmapLabel = { fertig: '✅ Fertig', arbeit: '🔨 In Arbeit', geplant: 
       </section>
 
       <section v-else class="about">
-        <h3>🧪 Das ist eine Alpha-Version</h3>
+        <h3>{{ $t('🧪 Das ist eine Alpha-Version') }}</h3>
         <ul>
-          <li>Kolossmark befindet sich in früher Entwicklung. Es gibt Fehler, und Werte ändern sich oft.</li>
-          <li><strong>Spielstände können zurückgesetzt werden</strong>, wenn sich grundlegende Regeln ändern.</li>
-          <li>Neue Versionen erscheinen häufig – oft mehrmals pro Woche.</li>
-          <li>Dein Feedback entscheidet mit, wohin sich das Spiel entwickelt.</li>
+          <li>{{ $t('Kolossmark befindet sich in früher Entwicklung. Es gibt Fehler, und Werte ändern sich oft.') }}</li>
+          <li v-html="$tr('<strong>Spielstände können zurückgesetzt werden</strong>, wenn sich grundlegende Regeln ändern.')" />
+          <li>{{ $t('Neue Versionen erscheinen häufig – oft mehrmals pro Woche.') }}</li>
+          <li>{{ $t('Dein Feedback entscheidet mit, wohin sich das Spiel entwickelt.') }}</li>
         </ul>
-        <h3>Fair Play</h3>
+        <h3>{{ $t('Fair Play') }}</h3>
         <ul>
-          <li>Ein Konto pro Person. Pro Konto ist immer nur ein Gerät aktiv.</li>
-          <li>Kein Ausnutzen von Fehlern – bitte meldet sie stattdessen auf der Tafel.</li>
-          <li>Freundlicher Umgangston im Herdenchat.</li>
+          <li>{{ $t('Ein Konto pro Person. Pro Konto ist immer nur ein Gerät aktiv.') }}</li>
+          <li>{{ $t('Kein Ausnutzen von Fehlern – bitte meldet sie stattdessen auf der Tafel.') }}</li>
+          <li>{{ $t('Freundlicher Umgangston im Herdenchat.') }}</li>
         </ul>
-        <p class="ver2">Version {{ APP_VERSION }}</p>
+        <p class="ver2">{{ $t(`Version ${APP_VERSION}`) }}</p>
       </section>
     </div>
   </div>

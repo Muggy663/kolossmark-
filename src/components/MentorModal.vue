@@ -6,6 +6,7 @@ import { toast } from '../toast'
 import { fmt, fmtDur } from '../format'
 import { GraduationCap, X, UserPlus, Share2, Copy } from 'lucide-vue-next'
 import { inviteLink } from '../invite'
+import { t } from '../i18n'
 
 const props = defineProps<{
   myName: string; herz: number; now: number
@@ -28,7 +29,7 @@ async function choose() {
   } catch (e) { error.value = failMsg(e) } finally { busy.value = false }
 }
 const link = computed(() => inviteLink(props.myName))
-const shareText = computed(() => `Spiel mit mir Kolossmark: Wir bauen Städte auf dem Rücken von Sternenwalen. Kostenlos und ohne Pay-to-Win. Mit meinem Link bekommst du +${MENTEE_GIFT.chronit} Chronit zum Start.`)
+const shareText = computed(() => t(`Spiel mit mir Kolossmark: Wir bauen Städte auf dem Rücken von Sternenwalen. Kostenlos und ohne Pay-to-Win. Mit meinem Link bekommst du +${MENTEE_GIFT.chronit} Chronit zum Start.`))
 const copied = ref(false)
 async function copy() { try { await navigator.clipboard.writeText(`${shareText.value} ${link.value}`); copied.value = true; setTimeout(() => { copied.value = false }, 1800) } catch { /* Kopieren nicht erlaubt */ } }
 const canShare = typeof navigator !== 'undefined' && typeof navigator.share === 'function'
@@ -46,39 +47,39 @@ async function claim() {
 <template>
   <div class="overlay" @click.self="emit('close')">
     <div class="modal">
-      <button class="close" title="Schließen" @click="emit('close')"><X :size="18" /></button>
-      <h2><UserPlus :size="18" /> Freunde einladen</h2>
+      <button class="close" :title="$t('Schließen')" @click="emit('close')"><X :size="18" /></button>
+      <h2><UserPlus :size="18" /> {{ $t('Freunde einladen') }}</h2>
       <section class="invite">
         <template v-if="herz >= MENTOR_MIN_HERZ">
-          <p>Schick deinen Link an Freunde. Wer darüber startet, bekommt sofort <b>+{{ MENTEE_GIFT.chronit }} Chronit</b> und ein Rohstoffpaket, und du wirst sein Mentor.</p>
-          <p>Du bekommst <b v-for="(st, i) in MENTOR_STEPS" :key="st.herz">{{ i ? ' und ' : '' }}{{ st.chronit }} Chronit, wenn er Kolossherz {{ st.herz }} erreicht</b>, dazu Rohstoffe.</p>
+          <p v-html="$tr(`Schick deinen Link an Freunde. Wer darüber startet, bekommt sofort <b>+${MENTEE_GIFT.chronit} Chronit</b> und ein Rohstoffpaket, und du wirst sein Mentor.`)" />
+          <p>{{ $t('Du bekommst') }} <b v-for="(st, i) in MENTOR_STEPS" :key="st.herz">{{ i ? ' ' + $t('und') + ' ' : '' }}{{ $t(`${st.chronit} Chronit, wenn er Kolossherz ${st.herz} erreicht`) }}</b>, {{ $t('dazu Rohstoffe.') }}</p>
           <div class="row"><input :value="link" readonly @focus="selectAll" /></div>
           <div class="acts">
-            <button v-if="canShare" class="go" @click="share"><Share2 :size="15" /> Teilen</button>
-            <button :class="canShare ? 'ghost' : 'go'" @click="copy"><Copy :size="15" /> {{ copied ? 'Kopiert ✓' : 'Text und Link kopieren' }}</button>
+            <button v-if="canShare" class="go" @click="share"><Share2 :size="15" /> {{ $t('Teilen') }}</button>
+            <button :class="canShare ? 'ghost' : 'go'" @click="copy"><Copy :size="15" /> {{ copied ? $t('Kopiert ✓') : $t('Text und Link kopieren') }}</button>
           </div>
-          <p class="small">Höchstens {{ MENTOR_MAX }} Schützlinge. Neue Spieler können deinen Namen <b>{{ myName }}</b> auch beim Start von Hand eintragen.</p>
+          <p class="small" v-html="$tr(`Höchstens ${MENTOR_MAX} Schützlinge. Neue Spieler können deinen Namen <b>${myName}</b> auch beim Start von Hand eintragen.`)" />
         </template>
-        <p v-else class="small">Ab Kolossherz {{ MENTOR_MIN_HERZ }} kannst du Freunde einladen und ihr Mentor werden. Bis dahin kannst du selbst einen Mentor wählen.</p>
+        <p v-else class="small">{{ $t(`Ab Kolossherz ${MENTOR_MIN_HERZ} kannst du Freunde einladen und ihr Mentor werden. Bis dahin kannst du selbst einen Mentor wählen.`) }}</p>
       </section>
 
       <section>
-        <h3>Dein Mentor</h3>
-        <p v-if="chosen">🎓 <b>{{ chosen }}</b> begleitet dich.</p>
+        <h3>{{ $t('Dein Mentor') }}</h3>
+        <p v-if="chosen" v-html="$tr(`🎓 <b>${chosen}</b> begleitet dich.`)" />
         <template v-else-if="canChoose">
-          <p class="small">Noch {{ windowLeft > 86400000 ? `${Math.floor(windowLeft / 86400000)} Tage` : fmtDur(windowLeft) }} Zeit. Gib den Spielernamen ein (Mentor braucht Kolossherz {{ MENTOR_MIN_HERZ }}). Du bekommst sofort +{{ MENTEE_GIFT.chronit }} Chronit und Rohstoffe.</p>
-          <div class="row"><input v-model.trim="name" maxlength="20" placeholder="Spielername" /><button :disabled="busy || name.length < 3" @click="choose">Wählen</button></div>
+          <p class="small">{{ windowLeft > 86400000 ? $t(`Noch ${Math.floor(windowLeft / 86400000)} Tage Zeit. Gib den Spielernamen ein (Mentor braucht Kolossherz ${MENTOR_MIN_HERZ}). Du bekommst sofort +${MENTEE_GIFT.chronit} Chronit und Rohstoffe.`) : $t(`Noch ${fmtDur(windowLeft)} Zeit. Gib den Spielernamen ein (Mentor braucht Kolossherz ${MENTOR_MIN_HERZ}). Du bekommst sofort +${MENTEE_GIFT.chronit} Chronit und Rohstoffe.`) }}</p>
+          <div class="row"><input v-model.trim="name" maxlength="20" :placeholder="$t('Spielername')" /><button :disabled="busy || name.length < 3" @click="choose">{{ $t('Wählen') }}</button></div>
         </template>
-        <p v-else class="small">Einen Mentor wählt man in den ersten 7 Tagen nach dem Start.</p>
+        <p v-else class="small">{{ $t('Einen Mentor wählt man in den ersten 7 Tagen nach dem Start.') }}</p>
       </section>
 
       <section>
-        <h3><span class="t"><GraduationCap :size="14" /> Deine Schützlinge</span> <span>{{ list.length }}/{{ MENTOR_MAX }}</span></h3>
-        <p v-if="!list.length" class="small">Noch niemand. Wächst ein Schützling, bekommst du Chronit und Rohstoffe für Kolossherz {{ MENTOR_STEPS.map((s) => s.herz).join(' und ') }}.</p>
+        <h3><span class="t"><GraduationCap :size="14" /> {{ $t('Deine Schützlinge') }}</span> <span>{{ list.length }}/{{ MENTOR_MAX }}</span></h3>
+        <p v-if="!list.length" class="small">{{ $t(`Noch niemand. Wächst ein Schützling, bekommst du Chronit und Rohstoffe für Kolossherz ${MENTOR_STEPS.map((s) => s.herz).join(` ${$t('und')} `)}.`) }}</p>
         <ul v-if="list.length">
-          <li v-for="m in list" :key="m.uid">{{ m.name }} <span>{{ m.paid }}/{{ MENTOR_STEPS.length }} Meilensteine</span></li>
+          <li v-for="m in list" :key="m.uid">{{ m.name }} <span>{{ $t(`${m.paid}/${MENTOR_STEPS.length} Meilensteine`) }}</span></li>
         </ul>
-        <button v-if="list.length" class="claim" :disabled="busy" @click="claim">🎓 Fällige Belohnungen abholen</button>
+        <button v-if="list.length" class="claim" :disabled="busy" @click="claim">{{ $t('🎓 Fällige Belohnungen abholen') }}</button>
       </section>
       <p v-if="error" class="err">{{ error }}</p>
     </div>

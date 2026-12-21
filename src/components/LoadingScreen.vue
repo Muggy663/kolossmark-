@@ -4,6 +4,7 @@
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import HeroBackdrop from './HeroBackdrop.vue'
 import { APP_VERSION } from '../version'
+import { t } from '../i18n'
 
 /** 0 = verbinde, 1 = Spielstand laden, 2 = Spielstand da (nur noch Modelle) */
 const props = defineProps<{ stage: 0 | 1 | 2 }>()
@@ -35,7 +36,7 @@ const shown = ref(4)
 let raf = 0
 // Anzeige läuft weich hinterher, springt nie zurück und überholt das Ziel nicht
 function tick() { if (shown.value < target.value) shown.value = Math.min(target.value, shown.value + Math.max(0.35, (target.value - shown.value) * 0.08)); raf = requestAnimationFrame(tick) }
-const label = computed(() => assetFrac.value >= 1 && props.stage === 2 ? 'Bereit' : props.stage === 0 ? 'Verbinde mit Seraph-7 …' : props.stage === 1 ? 'Lade Spielstand …' : 'Wecke den Koloss …')
+const label = computed(() => assetFrac.value >= 1 && props.stage === 2 ? t('Bereit') : props.stage === 0 ? t('Verbinde mit Seraph-7 …') : props.stage === 1 ? t('Lade Spielstand …') : t('Wecke den Koloss …'))
 
 async function preload() {
   let done = 0
@@ -55,12 +56,12 @@ onBeforeUnmount(() => { cancelAnimationFrame(raf); clearInterval(timer) })
     <div class="box">
       <div class="logo"><span>K</span></div>
       <h1>KOLOSSMARK</h1>
-      <p class="sub">Sternenkolosse · Seraph-7</p>
+      <p class="sub">{{ $t('Sternenkolosse · Seraph-7') }}</p>
       <div class="bar" :aria-valuenow="Math.round(shown)" aria-valuemin="0" aria-valuemax="100" role="progressbar"><i :style="{ width: shown + '%' }" /></div>
       <p class="phase">{{ label }}</p>
-      <transition name="tp" mode="out-in"><p :key="tip" class="tip">{{ TIPS[tip] }}</p></transition>
+      <transition name="tp" mode="out-in"><p :key="tip" class="tip">{{ $t(TIPS[tip]) }}</p></transition>
     </div>
-    <p class="ver">Version {{ APP_VERSION }}</p>
+    <p class="ver">{{ $t(`Version ${APP_VERSION}`) }}</p>
   </div>
 </template>
 

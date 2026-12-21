@@ -19,6 +19,7 @@ import { totalHint, herdProjects, shipsAway } from '../away'
 import { herdBreedMult } from '../shared/herds'
 import { eventBreedMult } from '../shared/events'
 import { relicBreed, relicHull } from '../shared/relics'
+import { t } from '../i18n'
 
 const props = defineProps<{ live: PlayerState; now: number }>()
 
@@ -40,7 +41,7 @@ async function order(k: UnitKey) {
   const uc = UNITS[k].cost, total = { erz: uc.erz * n, kristall: uc.kristall * n, plasma: uc.plasma * n }
   try {
     await api.buildUnits({ unit: k, count: n }); amount[k] = 1
-    fire('u:' + k, total, `🥚 ${n}× in der Brut`)
+    fire('u:' + k, total, t(`🥚 ${n}× in der Brut`))
     toast(`🥚 ${n}× ${UNITS[k].name} in der Brut`, 'Die Zucht hat begonnen.', 'success', 2500)
   }
   catch (e) { error.value = failMsg(e) } finally { busy.value = false }
@@ -83,9 +84,9 @@ const available = (k: UnitKey) => props.live.buildings.werft >= UNITS[k].werft &
 function vsText(k: UnitKey) {
   const v = UNITS[k].vs
   if (!v) return ''
-  const strong = Object.entries(v).filter(([, f]) => f > 1).map(([c, f]) => `${CLASS_NAME[c as UnitClass]} ×${f}`)
-  const weak = Object.entries(v).filter(([, f]) => f < 1).map(([c, f]) => `${CLASS_NAME[c as UnitClass]} ×${f}`)
-  return [strong.length ? `Stark gegen ${strong.join(', ')}` : '', weak.length ? `schwach gegen ${weak.join(', ')}` : ''].filter(Boolean).join(' · ')
+  const strong = Object.entries(v).filter(([, f]) => f > 1).map(([c, f]) => `${t(CLASS_NAME[c as UnitClass])} ×${f}`)
+  const weak = Object.entries(v).filter(([, f]) => f < 1).map(([c, f]) => `${t(CLASS_NAME[c as UnitClass])} ×${f}`)
+  return [strong.length ? t(`Stark gegen ${strong.join(', ')}`) : '', weak.length ? t(`schwach gegen ${weak.join(', ')}`) : ''].filter(Boolean).join(' · ')
 }
 // Schwarmhangar: belegte Liegeplätze (daheim, unterwegs, in der Zucht)
 const hUsed = computed(() => hangarUsed(props.live, shipsAway.value))
@@ -94,105 +95,103 @@ const hCap = computed(() => hangarCapacity(props.live.buildings.hangar))
 
 <template>
   <div>
-    <p v-if="live.buildings.werft === 0" class="note">
-      Baue zuerst eine <strong>Brutwerft</strong> (Tab „Bauen“), um Schiffe und Türme zu züchten.
-    </p>
+    <p v-if="live.buildings.werft === 0" class="note" v-html="$tr('Baue zuerst eine <strong>Brutwerft</strong> (Tab „Bauen“), um Schiffe und Türme zu züchten.')" />
 
     <div v-if="live.unitQueue.length" class="queue">
       <div v-for="(o, i) in live.unitQueue" :key="i + ':' + o.startAt" class="qrow">
-        <span>{{ o.count }}× {{ UNITS[o.key].name }} · fertig in <strong>{{ fmtDur(queueEta(i)) }}</strong></span>
+        <span v-html="$tr(`${o.count}× ${UNITS[o.key].name} · fertig in <strong>${fmtDur(queueEta(i))}</strong>`)" />
         <QueueActions kind="units" :index="i" :speed="i === 0" :cost="i === 0 ? speedCost(live, 'units', now) : 0" :chronit="live.chronit" :refund="refundShare(live, 'units', i, now)" />
       </div>
     </div>
 
     <div :class="['seg', { four: heroesShown }]">
-      <button :class="{ on: view === 'ships' }" @click="view = 'ships'"><Rocket :size="14" /> Schiffe</button>
-      <button :class="{ on: view === 'def' }" @click="view = 'def'"><Shield :size="14" /> Verteidigung</button>
-      <button :class="{ on: view === 'equip' }" @click="view = 'equip'"><Wrench :size="14" /> Ausrüstung</button>
-      <button v-if="heroesShown" :class="{ on: view === 'heroes' }" data-view="heroes" @click="view = 'heroes'"><Medal :size="14" /> Kommandanten</button>
+      <button :class="{ on: view === 'ships' }" @click="view = 'ships'"><Rocket :size="14" /> {{ $t('Schiffe') }}</button>
+      <button :class="{ on: view === 'def' }" @click="view = 'def'"><Shield :size="14" /> {{ $t('Verteidigung') }}</button>
+      <button :class="{ on: view === 'equip' }" @click="view = 'equip'"><Wrench :size="14" /> {{ $t('Ausrüstung') }}</button>
+      <button v-if="heroesShown" :class="{ on: view === 'heroes' }" data-view="heroes" @click="view = 'heroes'"><Medal :size="14" /> {{ $t('Kommandanten') }}</button>
     </div>
     <HeroPanel v-if="view === 'heroes'" :live="live" />
     <template v-if="view === 'heroes'" />
     <template v-else-if="view === 'equip'">
-      <p class="lead">Module wirken auf alle Schiffe (Panzer und Waffen auch auf Türme). Jedes Modul wird zuerst im Genom erforscht. Bezahlt wird mit Rohstoffen und Sondergütern aus Raubzügen und Expeditionen.</p>
+      <p class="lead">{{ $t('Module wirken auf alle Schiffe (Panzer und Waffen auch auf Türme). Jedes Modul wird zuerst im Genom erforscht. Bezahlt wird mit Rohstoffen und Sondergütern aus Raubzügen und Expeditionen.') }}</p>
       <ul class="ulist">
         <li v-for="k in MODULE_KEYS" :key="k" :class="{ 'fx-on': on('m:' + k) }" :style="{ '--acc': '#ffd76a' }">
           <span v-if="on('m:' + k)" :key="fx!.id" class="fx-float">{{ fx!.text }}</span>
-          <div class="head"><strong>{{ MODULES[k].icon }} {{ MODULES[k].name }}</strong><span class="own">Stufe {{ eq(k) }}/{{ MODULE_MAX }}</span></div>
-          <p class="desc">{{ MODULES[k].desc }}</p>
-          <p class="vs">Jetzt: {{ eq(k) ? MODULES[k].effect(eq(k)) : 'keine Wirkung' }}<template v-if="eq(k) < MODULE_MAX"> ➜ {{ MODULES[k].effect(eq(k) + 1) }}</template></p>
+          <div class="head"><strong>{{ MODULES[k].icon }} {{ $t(MODULES[k].name) }}</strong><span class="own">{{ $t(`Stufe ${eq(k)}/${MODULE_MAX}`) }}</span></div>
+          <p class="desc">{{ $t(MODULES[k].desc) }}</p>
+          <p class="vs">{{ $t('Jetzt:') }} {{ eq(k) ? $t(MODULES[k].effect(eq(k))) : $t('keine Wirkung') }}<template v-if="eq(k) < MODULE_MAX"> ➜ {{ $t(MODULES[k].effect(eq(k) + 1)) }}</template></p>
           <template v-if="eq(k) < MODULE_MAX">
             <div class="cost">
-              <span v-for="r in RESOURCE_KEYS" :key="r" :class="r" :style="{ opacity: live.res[r] >= moduleCost(eq(k) + 1).res[r] ? 1 : 0.45 }">{{ RES_LABEL[r] }} {{ fmt(moduleCost(eq(k) + 1).res[r]) }}</span>
+              <span v-for="r in RESOURCE_KEYS" :key="r" :class="r" :style="{ opacity: live.res[r] >= moduleCost(eq(k) + 1).res[r] ? 1 : 0.45 }">{{ $t(RES_LABEL[r]) }} {{ fmt(moduleCost(eq(k) + 1).res[r]) }}</span>
               <span :style="{ opacity: live.goods.splitter >= moduleCost(eq(k) + 1).splitter ? 1 : 0.45 }">✴ {{ moduleCost(eq(k) + 1).splitter }}</span>
               <span v-if="moduleCost(eq(k) + 1).perlen" :style="{ opacity: live.goods.perlen >= moduleCost(eq(k) + 1).perlen ? 1 : 0.45 }">🔮 {{ moduleCost(eq(k) + 1).perlen }}</span>
             </div>
-            <p v-if="moduleResearchMissing(k, eq(k) + 1, live.genes)" class="req">🧬 Erst erforschen: {{ GENE_DEFS[moduleResearchMissing(k, eq(k) + 1, live.genes)!.gene as keyof typeof GENE_DEFS].name }} Stufe {{ moduleResearchMissing(k, eq(k) + 1, live.genes)!.level }} (Tab Genom)</p>
-            <p v-else-if="live.buildings.werft < moduleWerft(eq(k) + 1)" class="req">🔒 Benötigt Brutwerft Stufe {{ moduleWerft(eq(k) + 1) }}</p>
-            <button v-else class="full" :disabled="busy" @click="upMod(k)">Verbessern (sofort)</button>
+            <p v-if="moduleResearchMissing(k, eq(k) + 1, live.genes)" class="req">{{ $t(`🧬 Erst erforschen: ${GENE_DEFS[moduleResearchMissing(k, eq(k) + 1, live.genes)!.gene as keyof typeof GENE_DEFS].name} Stufe ${moduleResearchMissing(k, eq(k) + 1, live.genes)!.level} (Tab Genom)`) }}</p>
+            <p v-else-if="live.buildings.werft < moduleWerft(eq(k) + 1)" class="req">{{ $t(`🔒 Benötigt Brutwerft Stufe ${moduleWerft(eq(k) + 1)}`) }}</p>
+            <button v-else class="full" :disabled="busy" @click="upMod(k)">{{ $t('Verbessern (sofort)') }}</button>
           </template>
         </li>
       </ul>
     </template>
     <template v-else>
-    <div v-if="view === 'ships'" :class="['hangar', { full: hUsed >= hCap }]" title="Jäger brauchen 1 Platz, große Schiffe mehr. Schiffe unterwegs und in der Zucht zählen mit.">
-      <span>🛖 Schwarmhangar {{ live.buildings.hangar ? `Stufe ${live.buildings.hangar}` : '(nicht gebaut)' }}</span>
-      <b>{{ fmt(hUsed) }} / {{ fmt(hCap) }} Plätze</b>
+    <div v-if="view === 'ships'" :class="['hangar', { full: hUsed >= hCap }]" :title="$t('Jäger brauchen 1 Platz, große Schiffe mehr. Schiffe unterwegs und in der Zucht zählen mit.')">
+      <span>{{ live.buildings.hangar ? $t(`🛖 Schwarmhangar Stufe ${live.buildings.hangar}`) : $t('🛖 Schwarmhangar (nicht gebaut)') }}</span>
+      <b>{{ $t(`${fmt(hUsed)} / ${fmt(hCap)} Plätze`) }}</b>
       <i><i :style="{ width: Math.min(100, hUsed / hCap * 100) + '%' }" /></i>
     </div>
-    <div v-if="view === 'ships'" class="scats"><button v-for="c in SHIP_CATS" :key="c.key" :class="{ on: scat === c.key }" @click="setScat(c.key)">{{ c.name }}</button></div>
-    <p class="lead">{{ view === 'ships' ? 'Schiffe fliegen Angriffe, Expeditionen und Verstärkungen und verteidigen daheim mit.' : 'Türme bleiben auf deinem Koloss. 70 % der zerstörten Türme wachsen nach einem Kampf nach.' }}</p>
+    <div v-if="view === 'ships'" class="scats"><button v-for="c in SHIP_CATS" :key="c.key" :class="{ on: scat === c.key }" @click="setScat(c.key)">{{ $t(c.name) }}</button></div>
+    <p class="lead">{{ view === 'ships' ? $t('Schiffe fliegen Angriffe, Expeditionen und Verstärkungen und verteidigen daheim mit.') : $t('Türme bleiben auf deinem Koloss. 70 % der zerstörten Türme wachsen nach einem Kampf nach.') }}</p>
     <ul class="ulist">
       <li v-for="k in shownUnits" :key="k" :class="['withimg', { locked: !available(k), 'fx-on': on('u:' + k) }]" :style="{ '--acc': CLASS_COLOR[UNITS[k].cls] }">
         <span v-if="on('u:' + k)" :key="fx!.id" class="fx-float">{{ fx!.text }}</span>
-        <img class="uimg" :src="`/img/u/${k}.webp`" :alt="UNITS[k].name" width="84" height="84" loading="lazy" decoding="async" />
+        <img class="uimg" :src="`/img/u/${k}.webp`" :alt="$t(UNITS[k].name)" width="84" height="84" loading="lazy" decoding="async" />
         <div class="head">
-          <strong>{{ UNITS[k].name }}</strong>
-          <span class="own">{{ fmt(owned(k)) }} vorhanden <small v-if="UNITS[k].kind === 'ship'">{{ totalHint(owned(k), k as ShipKey) }}</small></span>
+          <strong>{{ $t(UNITS[k].name) }}</strong>
+          <span class="own">{{ $t(`${fmt(owned(k))} vorhanden`) }} <small v-if="UNITS[k].kind === 'ship'">{{ totalHint(owned(k), k as ShipKey) }}</small></span>
         </div>
         <div class="chips">
-          <span class="chip cls">{{ CLASS_LABEL[UNITS[k].cls] }}</span>
-          <span class="chip role">{{ UNITS[k].role }}</span>
+          <span class="chip cls">{{ $t(CLASS_LABEL[UNITS[k].cls]) }}</span>
+          <span class="chip role">{{ $t(UNITS[k].role) }}</span>
         </div>
-        <p class="desc">{{ UNITS[k].desc }}</p>
+        <p class="desc">{{ $t(UNITS[k].desc) }}</p>
         <div class="stats">
-          <span title="Angriff: Schaden pro Schuss und Runde">⚔ {{ fmt(Math.round(UNITS[k].attack * atk)) }}</span>
-          <span title="Hülle: so viel Schaden hält die Einheit aus">♥ {{ fmt(Math.round(UNITS[k].hull * hull)) }}</span>
-          <span title="Schild: fängt jede Runde zuerst Schaden ab und lädt sich wieder auf">◈ {{ fmt(Math.round(UNITS[k].shield * shd)) }}</span>
-          <template v-if="UNITS[k].speed"><span class="spd" title="Tempo in Einheiten pro Stunde">➤ {{ UNITS[k].speed }} E/h</span><span title="Ladekapazität für Beute">▣ {{ fmt(Math.floor(UNITS[k].cargo! * cargo)) }}</span></template>
+          <span :title="$t('Angriff: Schaden pro Schuss und Runde')">⚔ {{ fmt(Math.round(UNITS[k].attack * atk)) }}</span>
+          <span :title="$t('Hülle: so viel Schaden hält die Einheit aus')">♥ {{ fmt(Math.round(UNITS[k].hull * hull)) }}</span>
+          <span :title="$t('Schild: fängt jede Runde zuerst Schaden ab und lädt sich wieder auf')">◈ {{ fmt(Math.round(UNITS[k].shield * shd)) }}</span>
+          <template v-if="UNITS[k].speed"><span class="spd" :title="$t('Tempo in Einheiten pro Stunde')">➤ {{ UNITS[k].speed }} E/h</span><span :title="$t('Ladekapazität für Beute')">▣ {{ fmt(Math.floor(UNITS[k].cargo! * cargo)) }}</span></template>
         </div>
         <p v-if="vsText(k)" class="vs">{{ vsText(k) }}</p>
         <div class="cost">
           <template v-for="r in RESOURCE_KEYS" :key="r">
-            <span v-if="UNITS[k].cost[r]" :class="r">{{ RES_LABEL[r] }} {{ fmt(UNITS[k].cost[r]) }}</span>
+            <span v-if="UNITS[k].cost[r]" :class="r">{{ $t(RES_LABEL[r]) }} {{ fmt(UNITS[k].cost[r]) }}</span>
           </template>
           <span>⏱ {{ fmtDur(unitTime(k, Math.max(1, live.buildings.werft), WORLD_SPEED) * breedMult(live.genes) * herdBreedMult(herdProjects) * eventBreedMult(now) * relicBreed(live.relics) * holoBreed(live.buildings.holokammer)) }}</span>
         </div>
-        <p v-if="live.buildings.werft < UNITS[k].werft" class="req">🔒 Benötigt Brutwerft Stufe {{ UNITS[k].werft }}</p>
-        <p v-else-if="geneMissing(k)" class="req">🔒 Benötigt Gen {{ GENES[UNITS[k].gene!.key as GeneKey].name }} Stufe {{ UNITS[k].gene!.level }}</p>
-        <p v-else-if="maxAffordable(k) < 1" class="lack">Es fehlen: {{ lackOf(live.res, UNITS[k].cost) }}</p>
+        <p v-if="live.buildings.werft < UNITS[k].werft" class="req">{{ $t(`🔒 Benötigt Brutwerft Stufe ${UNITS[k].werft}`) }}</p>
+        <p v-else-if="geneMissing(k)" class="req">{{ $t(`🔒 Benötigt Gen ${GENES[UNITS[k].gene!.key as GeneKey].name} Stufe ${UNITS[k].gene!.level}`) }}</p>
+        <p v-else-if="maxAffordable(k) < 1" class="lack">{{ $t(`Es fehlen: ${lackOf(live.res, UNITS[k].cost)}`) }}</p>
         <div v-if="!(live.buildings.werft < UNITS[k].werft) && !geneMissing(k)" class="row">
           <input v-model.number="amount[k]" type="number" min="1" :max="MAX_ORDER" placeholder="1" inputmode="numeric" />
-          <button class="mini" @click="amount[k] = Math.max(1, maxAffordable(k))">max {{ maxAffordable(k) }}</button>
-          <button :disabled="busy || maxAffordable(k) < 1" @click="order(k)">Züchten</button>
+          <button class="mini" @click="amount[k] = Math.max(1, maxAffordable(k))">{{ $t(`max ${maxAffordable(k)}`) }}</button>
+          <button :disabled="busy || maxAffordable(k) < 1" @click="order(k)">{{ $t('Züchten') }}</button>
         </div>
       </li>
     </ul>
     </template>
-    <TipBox id="kampf" title="So funktioniert der Kampf">
-      <li>Bis zu <b>4 Runden</b>. Jede Einheit schießt pro Runde einmal auf ein zufälliges Ziel.</li>
-      <li><b>◈ Schild</b> fängt zuerst Schaden ab und lädt sich jede Runde neu auf. Was durchkommt, trifft die <b>♥ Hülle</b>.</li>
-      <li><b>Stärken und Schwächen:</b> Manche Einheiten machen gegen leichte Schiffe, schwere Schiffe oder Türme mehr oder weniger Schaden. Mische deine Flotte!</li>
-      <li>Leichte Schwärme gegen Nesselfelder sind teuer – schicke Stachelrochen gegen Türme und Lanzen gegen schwere Ziele.</li>
-      <li>Gene <b>Klingenkiefer</b>, <b>Schildgewebe</b> und <b>Panzerhaut</b> stärken alle Einheiten. Die Werte oben enthalten deine Gene schon.</li>
+    <TipBox id="kampf" :title="$t('So funktioniert der Kampf')">
+      <li v-html="$tr('Bis zu <b>4 Runden</b>. Jede Einheit schießt pro Runde einmal auf ein zufälliges Ziel.')" />
+      <li v-html="$tr('<b>◈ Schild</b> fängt zuerst Schaden ab und lädt sich jede Runde neu auf. Was durchkommt, trifft die <b>♥ Hülle</b>.')" />
+      <li v-html="$tr('<b>Stärken und Schwächen:</b> Manche Einheiten machen gegen leichte Schiffe, schwere Schiffe oder Türme mehr oder weniger Schaden. Mische deine Flotte!')" />
+      <li>{{ $t('Leichte Schwärme gegen Nesselfelder sind teuer – schicke Stachelrochen gegen Türme und Lanzen gegen schwere Ziele.') }}</li>
+      <li v-html="$tr('Gene <b>Klingenkiefer</b>, <b>Schildgewebe</b> und <b>Panzerhaut</b> stärken alle Einheiten. Die Werte oben enthalten deine Gene schon.')" />
     </TipBox>
-    <TipBox id="zucht" title="Schneller züchten">
-      <li><b>Brutwerft ausbauen:</b> jede Stufe beschleunigt die Zucht und schaltet stärkere Einheiten frei.</li>
-      <li>Gen <b>Brutinstinkt</b> (Genom): −8 % Zuchtzeit je Stufe.</li>
-      <li>Herdenprojekt <b>Brutverbund</b>: −4 % je Stufe für alle Mitglieder.</li>
-      <li>Ereignis <b>Brutzeit</b> (dienstags): −25 % Zuchtzeit.</li>
-      <li>Mit <b>⧗ Chronit</b> den ersten Auftrag sofort fertigstellen.</li>
-      <li>Bis zu 5 Aufträge reihen sich hintereinander – vor dem Schlafen die Warteschlange füllen.</li>
+    <TipBox id="zucht" :title="$t('Schneller züchten')">
+      <li v-html="$tr('<b>Brutwerft ausbauen:</b> jede Stufe beschleunigt die Zucht und schaltet stärkere Einheiten frei.')" />
+      <li v-html="$tr('Gen <b>Brutinstinkt</b> (Genom): −8 % Zuchtzeit je Stufe.')" />
+      <li v-html="$tr('Herdenprojekt <b>Brutverbund</b>: −4 % je Stufe für alle Mitglieder.')" />
+      <li v-html="$tr('Ereignis <b>Brutzeit</b> (dienstags): −25 % Zuchtzeit.')" />
+      <li v-html="$tr('Mit <b>⧗ Chronit</b> den ersten Auftrag sofort fertigstellen.')" />
+      <li>{{ $t('Bis zu 5 Aufträge reihen sich hintereinander – vor dem Schlafen die Warteschlange füllen.') }}</li>
     </TipBox>
   </div>
 </template>

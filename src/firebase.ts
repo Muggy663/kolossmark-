@@ -7,6 +7,7 @@ import { initializeFirestore, connectFirestoreEmulator } from 'firebase/firestor
 import { getFunctions, connectFunctionsEmulator, httpsCallable } from 'firebase/functions'
 import { setServerTime } from './clock'
 import { toast } from './toast'
+import { t } from './i18n'
 
 // Öffentliche Web-Konfiguration (kein Geheimnis, Zugriff wird über Security Rules geregelt).
 export const app = initializeApp({
@@ -160,7 +161,8 @@ export interface AdminHerdChat {
 /** Lesbare Fehlermeldung aus Firebase-Fehlern. */
 export function errMsg(e: unknown): string {
   const m = (e as { message?: string })?.message ?? String(e)
-  return m.replace(/^SESSION: /, '').replace(/^Firebase: /, '').replace(/\s*\(.*\)\.?$/, '')
+  // Erst übersetzen (Schlüssel enthalten das Präfix), dann das Präfix entfernen
+  return t(m.replace(/^Firebase: /, '').replace(/\s*\(.*\)\.?$/, '')).replace(/^SESSION ?: /, '')
 }
 
 /** Fehler sofort sichtbar machen (Meldung oben), statt nur unten im Fenster, wo man nicht hinscrollt. Gibt den Text zurück. */

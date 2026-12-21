@@ -1,11 +1,13 @@
 // Design-Check: Screenshots aller Hauptansichten auf typischen PC- und Handy-Größen
 // und Prüfung, ob die obere Leiste überall passt. Läuft wie der UI-Test gegen Vite + Emulatoren.
 import { chromium } from 'playwright'
-import { mkdirSync } from 'node:fs'
+import { mkdirSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 
 const APP_URL = 'http://localhost:5173/'
-const OUT = 'test-output/design'
+// Sprache: KM_LANG=en|fr prüft die übersetzte Oberfläche (Anmeldung läuft auf Deutsch, danach wird umgeschaltet)
+const LANG = process.env.KM_LANG || 'de'
+const OUT = LANG === 'de' ? 'test-output/design' : `test-output/design-${LANG}`
 mkdirSync(OUT, { recursive: true })
 const requireFn = createRequire(new URL('../functions/package.json', import.meta.url))
 requireFn('firebase-admin/app').initializeApp({ projectId: 'kolossmark' })
@@ -41,6 +43,12 @@ async function join(page) {
     res: { erz: 140000, kristall: 90000, plasma: 30000 }, chronit: 120, lastUpdate: Date.now(),
   })
   await page.waitForTimeout(1500)
+  if (LANG !== 'de') {
+    await page.evaluate((l) => localStorage.setItem('km-lang', l), LANG)
+    await page.reload()
+    await page.waitForSelector('aside.base', { timeout: 30000 })
+    await page.waitForTimeout(1500)
+  }
   return uid
 }
 
@@ -135,8 +143,8 @@ async function checkTop(page, tag) {
 }
 
 const DESKTOP = [[1920, 1080], [1680, 1050], [1536, 864], [1440, 900], [1366, 768], [1280, 720], [1024, 768], [900, 700]]
-const page = await browser.newPage({ viewport: { width: 1440, height: 900 } })
-await page.addInitScript(() => { localStorage.setItem('km-3d', '0'); localStorage.setItem('km-3dmap', '0'); localStorage.setItem('km-expert', '1') })
+const page = await browser.newPage({ locale: 'de-DE', viewport: { width: 1440, height: 900 } })
+await page.addInitScript(() => { localStorage.setItem('km-3d', '0'); localStorage.setItem('km-3dmap', '0'); localStorage.setItem('km-expert', '1'); if (!localStorage.getItem('km-lang')) localStorage.setItem('km-lang', 'de') })
 await join(page)
 for (const [w, h] of DESKTOP) {
   await page.setViewportSize({ width: w, height: h })
@@ -179,8 +187,8 @@ await shot(page, 'pc-tower')
 await page.click('.modal .close').catch(() => {})
 
 const MOBILE = [[390, 844], [360, 780], [430, 932]]
-const mp = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 })
-await mp.addInitScript(() => { localStorage.setItem('km-3d', '0'); localStorage.setItem('km-3dmap', '0'); localStorage.setItem('km-expert', '1') })
+const mp = await browser.newPage({ locale: 'de-DE', viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 })
+await mp.addInitScript(() => { localStorage.setItem('km-3d', '0'); localStorage.setItem('km-3dmap', '0'); localStorage.setItem('km-expert', '1'); if (!localStorage.getItem('km-lang')) localStorage.setItem('km-lang', 'de') })
 await join(mp)
 for (const [w, h] of MOBILE) {
   await mp.setViewportSize({ width: w, height: h })
@@ -233,6 +241,12 @@ await mp.waitForTimeout(200)
 await checkOverlap(mp, 'quer gescrollt')
 await shot(mp, 'quer-scroll')
 
+// Texte ohne Übersetzung, die während des Rundgangs angezeigt wurden
+if (LANG !== 'de') {
+  const miss = [...new Set([...(await page.evaluate(() => window.__i18nMiss?.() ?? [])), ...(await mp.evaluate(() => window.__i18nMiss?.() ?? []))])]
+  writeFileSync(`test-output/i18n-miss-${LANG}.txt`, miss.join('\n'))
+  console.log(`${miss.length} angezeigte Texte ohne Übersetzung (${LANG}) → test-output/i18n-miss-${LANG}.txt`)
+}
 await browser.close()
 console.log(problems.length ? `\nDesign-Probleme:\n${problems.join('\n')}` : '\nDesign-Check ohne Befund')
 process.exit(0)

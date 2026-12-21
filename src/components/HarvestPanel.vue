@@ -19,6 +19,7 @@ import ShipPercent from './ShipPercent.vue'
 import HeroPicker from './HeroPicker.vue'
 import { heroMult, type HeroKey } from '../shared/heroes'
 import { myHeroes, busyHeroes } from '../heroStore'
+import { t } from '../i18n'
 
 export interface MapField { id: string; kind: 'debris' | 'comet'; name: string; pos: Vec; res: { erz: number; kristall: number; plasma: number }; splitter?: number; until: number }
 const props = defineProps<{ field: MapField; home: Colossus; live: PlayerState; now: number }>()
@@ -51,9 +52,9 @@ function fit() {
   const r = fitCargo(fieldValue(props.field.res), { ...props.live.ships, spaeher: 0 }, cMult.value)
   for (const k of rows) pick[k] = r.pick[k]
   const sig = sigOf(r.pick)
-  if (!r.complete) fitNote.value = { sig, kind: 'warn', text: `Deine ganze Flotte trägt nur ${fmt(r.cargo)} von ${fmt(r.need)}. Du holst etwa ${Math.round(r.share * 100)} % ein, der Rest bleibt liegen.` }
-  else if (r.extra.length) fitNote.value = { sig, kind: 'info', text: `Frachtlarven und Tragwale reichen nicht, deshalb fahren auch ${r.extra.map((k) => UNITS[k].name).join(', ')} mit.` }
-  else if (r.pick.tragwal) fitNote.value = { sig, kind: 'info', text: 'Frachtlarven allein reichen nicht, deshalb fahren Tragwale mit.' }
+  if (!r.complete) fitNote.value = { sig, kind: 'warn', text: t(`Deine ganze Flotte trägt nur ${fmt(r.cargo)} von ${fmt(r.need)}. Du holst etwa ${Math.round(r.share * 100)} % ein, der Rest bleibt liegen.`) }
+  else if (r.extra.length) fitNote.value = { sig, kind: 'info', text: t(`Frachtlarven und Tragwale reichen nicht, deshalb fahren auch ${r.extra.map((k) => t(UNITS[k].name)).join(', ')} mit.`) }
+  else if (r.pick.tragwal) fitNote.value = { sig, kind: 'info', text: t('Frachtlarven allein reichen nicht, deshalb fahren Tragwale mit.') }
   else fitNote.value = null
 }
 async function go() {
@@ -71,20 +72,20 @@ async function go() {
 
 <template>
   <div class="harv">
-    <p class="info">{{ field.kind === 'comet' ? '☄ Ein Komet aus Eis und Kristall zieht durchs System.' : '♻ Trümmer eines Kampfes treiben hier.' }}
-      Noch {{ fmtDur(field.until - now) }}.</p>
-    <p class="res">Darin: {{ fmt(field.res.erz) }} Erz · {{ fmt(field.res.kristall) }} Kristall · {{ fmt(field.res.plasma) }} Plasma<template v-if="field.splitter"> · ✴ {{ field.splitter }}</template></p>
+    <p class="info">{{ field.kind === 'comet' ? $t('☄ Ein Komet aus Eis und Kristall zieht durchs System.') : $t('♻ Trümmer eines Kampfes treiben hier.') }}
+      {{ $t(`Noch ${fmtDur(field.until - now)}.`) }}</p>
+    <p class="res">{{ $t(`Darin: ${fmt(field.res.erz)} Erz · ${fmt(field.res.kristall)} Kristall · ${fmt(field.res.plasma)} Plasma`) }}<template v-if="field.splitter"> · ✴ {{ field.splitter }}</template></p>
     <div v-for="k in rows" :key="k" class="row">
-      <label>{{ UNITS[k].name }} <small>➤{{ UNITS[k].speed }} · 📦{{ UNITS[k].cargo }}</small></label>
+      <label>{{ $t(UNITS[k].name) }} <small>➤{{ UNITS[k].speed }} · 📦{{ UNITS[k].cargo }}</small></label>
       <input v-model.number="pick[k]" type="number" min="0" :max="live.ships[k]" inputmode="numeric" />
       <span class="avail">/ {{ live.ships[k] }}</span>
     </div>
-    <div class="quick"><ShipPercent all-label="Alle" @pick="share" /><button type="button" class="fit" title="Wählt Frachtlarven, dann Tragwale, dann weitere Schiffe, bis die Fracht zum Feld passt" @click="fit">Passend</button></div>
+    <div class="quick"><ShipPercent :all-label="$t('Alle')" @pick="share" /><button type="button" class="fit" :title="$t('Wählt Frachtlarven, dann Tragwale, dann weitere Schiffe, bis die Fracht zum Feld passt')" @click="fit">{{ $t('Passend') }}</button></div>
     <p v-if="noteShown" :class="noteShown.kind === 'warn' ? 'miss' : 'fitinfo'">{{ noteShown.kind === 'warn' ? '⚠ ' : '' }}{{ noteShown.text }}</p>
     <HeroPicker v-model="hero" />
-    <p class="eta" v-if="plan">Laderaum {{ fmt(cargo) }} → bringt etwa {{ fmt(fieldValue(got)) }} heim · Ankunft {{ fmtClock(plan.arriveAt) }} ({{ fmtDur(plan.arriveAt - now) }})</p>
-    <p v-else-if="cargo" class="miss">Mit diesem Tempo wäre das Feld weg, bevor du ankommst.</p>
-    <button class="go" :disabled="busy || !plan || !cargo" @click="go">♻ Einsammeln</button>
+    <p class="eta" v-if="plan">{{ $t(`Laderaum ${fmt(cargo)} → bringt etwa ${fmt(fieldValue(got))} heim · Ankunft ${fmtClock(plan.arriveAt)} (${fmtDur(plan.arriveAt - now)})`) }}</p>
+    <p v-else-if="cargo" class="miss">{{ $t('Mit diesem Tempo wäre das Feld weg, bevor du ankommst.') }}</p>
+    <button class="go" :disabled="busy || !plan || !cargo" @click="go">{{ $t('♻ Einsammeln') }}</button>
     <p v-if="error" class="err">{{ error }}</p>
   </div>
 </template>

@@ -6,6 +6,7 @@ import {
 } from 'firebase/firestore'
 import { api, auth, db, errMsg, SESSION_ID, DEVICE, sessionLost, afterMutation } from './firebase'
 import { APP_VERSION } from './version'
+import { t, intlLocale } from './i18n'
 import { defineAsyncComponent } from 'vue'
 // Seltener geöffnete Fenster erst bei Bedarf laden (kleinerer Start)
 const CommunityModal = defineAsyncComponent(() => import('./components/CommunityModal.vue'))
@@ -76,6 +77,7 @@ import { DONATE_URL } from './legal'
 import type { DiveState } from './shared/dungeon'
 import CityView from './components/CityView.vue'
 import GalaxyView from './components/GalaxyView.vue'
+import LangPicker from './components/LangPicker.vue'
 import { mainView, type MainView } from './view'
 import type { QuestNav } from './questNav'
 import { myHeroes, busyHeroes } from './heroStore'
@@ -256,15 +258,15 @@ async function claim() {
     const rv = r.data.review
     if (rv) {
       const L: Record<string, string> = { raidsWon: 'Raubzüge', pvpWon: 'Siege über Kommandanten', bossHits: 'Angriffe auf Uralte', battles: 'Kämpfe', scouts: 'Spionageflüge', expeditions: 'Expeditionen', trades: 'Handel', piratesRepelled: 'abgewehrte Piraten', defends: 'Verstärkungen', swarmWins: 'Mutterschiff-Wellen', vorrhRaids: 'Siege in Vorrh-12', donated: 'gespendet' }
-      const parts = Object.entries(rv).filter(([k]) => L[k]).map(([k, v]) => `${Math.round(v).toLocaleString('de-DE')} ${L[k]}`)
+      const parts = Object.entries(rv).filter(([k]) => L[k]).map(([k, v]) => `${Math.round(v).toLocaleString(intlLocale())} ${t(L[k])}`)
       if (parts.length) toast('📅 Deine Woche', parts.join(' · '), 'info', 10000)
     }
     if (r.data.woke === 'sleep') toast('🌙 Aus dem Winterschlaf erwacht', 'Dein Koloss war im Tarnnebel verborgen. Ein Tag Schutz ist aktiv.', 'epic', 9000)
     else if (r.data.woke === 'archived') toast('📦 Spielstand wiederhergestellt', 'Dein Koloss wurde aus dem Archiv geholt. Drei Tage Schutz sind aktiv.', 'epic', 10000)
-    if (w) toast(`🐋 Willkommen zurück, Kommandant!`, `Du warst ${w.days} Tage weg. Die Herde hat an dich gedacht: +${w.chronit} Chronit · +${w.erz.toLocaleString('de-DE')} Erz · +${w.kristall.toLocaleString('de-DE')} Kristall · +${w.plasma.toLocaleString('de-DE')} Plasma`, 'epic', 9000)
+    if (w) toast(`🐋 Willkommen zurück, Kommandant!`, `Du warst ${w.days} Tage weg. Die Herde hat an dich gedacht: +${w.chronit} Chronit · +${w.erz.toLocaleString(intlLocale())} Erz · +${w.kristall.toLocaleString(intlLocale())} Kristall · +${w.plasma.toLocaleString(intlLocale())} Plasma`, 'epic', 9000)
     const cu = r.data.catchUp
     if (cu) toast('🌬 Rückenwind für deinen Koloss', `${cu.days} Tage +50 % Produktion und +${cu.chronit} Chronit${cu.ships ? ` · dazu eine kleine Flotte: ${cu.ships.jaeger} Schwarmjäger, ${cu.ships.frachter} Frachtlarven, ${cu.ships.lanze} Lanzenkreuzer` : ''}. Damit kommst du schnell über Kolossherz 4.`, 'epic', 11000)
-    if (b) toast(`🔥 Tagesserie: ${b.streak} ${b.streak === 1 ? 'Tag' : 'Tage'}`, `Willkommen zurück! +${b.chronit} Chronit${b.herd ? ` (davon ${b.herd} vom Resonanzchor)` : ''} · +${b.erz.toLocaleString('de-DE')} Erz`, 'epic', 6000)
+    if (b) toast(`🔥 Tagesserie: ${b.streak} ${b.streak === 1 ? 'Tag' : 'Tage'}`, `Willkommen zurück! +${b.chronit} Chronit${b.herd ? ` (davon ${b.herd} vom Resonanzchor)` : ''} · +${b.erz.toLocaleString(intlLocale())} Erz`, 'epic', 6000)
     // Neue Adresse: Wer noch über eine alte Adresse spielt, bekommt einmal pro Sitzung einen Hinweis
     if (/(\.web\.app|\.firebaseapp\.com|\.vercel\.app)$/.test(location.hostname)) toast('🏠 Neue Adresse: kolossmark.de', 'Kolossmark wohnt jetzt unter kolossmark.de. Dein Spielstand ist dort derselbe, du meldest dich nur einmal neu an. Wer das Spiel als App installiert hat, installiert es dort neu.', 'epic', 15000)
     api.adminStatus().then((r) => { isAdmin.value = r.data.admin; needsVerify.value = !!r.data.needsVerify }).catch(() => {})
@@ -464,13 +466,13 @@ watch(() => {
   const s = live.value
   if (!s) return [] as Upcoming[]
   const list: Upcoming[] = []
-  if (s.queue) list.push({ at: s.queue.finishAt, title: '🏗 Ausbau fertig', body: `${BUILDINGS[s.queue.building].name} Stufe ${s.queue.level}`, tag: 'build' })
-  if (s.queue2) list.push({ at: s.queue2.finishAt, title: '🏗 Ausbau fertig (2. Bauplatz)', body: `${BUILDINGS[s.queue2.building].name} Stufe ${s.queue2.level}`, tag: 'build2' })
-  if (s.research) list.push({ at: s.research.finishAt, title: '🧬 Forschung fertig', body: `${GENES[s.research.gene].name} Stufe ${s.research.level}`, tag: 'research' })
+  if (s.queue) list.push({ at: s.queue.finishAt, title: t('🏗 Ausbau fertig'), body: t(`${BUILDINGS[s.queue.building].name} Stufe ${s.queue.level}`), tag: 'build' })
+  if (s.queue2) list.push({ at: s.queue2.finishAt, title: t('🏗 Ausbau fertig (2. Bauplatz)'), body: t(`${BUILDINGS[s.queue2.building].name} Stufe ${s.queue2.level}`), tag: 'build2' })
+  if (s.research) list.push({ at: s.research.finishAt, title: t('🧬 Forschung fertig'), body: t(`${GENES[s.research.gene].name} Stufe ${s.research.level}`), tag: 'research' })
   const last = s.unitQueue[s.unitQueue.length - 1]
-  if (last) list.push({ at: last.startAt + last.count * last.unitMs, title: '🐣 Zucht abgeschlossen', body: `${last.count}× ${UNITS[last.key].name}`, tag: 'units' })
-  for (const f of ownFleets.value) list.push({ at: f.nextAt, title: f.status === 'returning' ? '🛬 Flotte zurück' : '✈ Flotte am Ziel', body: f.targetName, tag: 'fleet-' + f.id })
-  for (const f of incomingFleets.value) if (hostile(f)) list.push({ at: f.arriveAt - 10 * 60_000, title: '⚠ Einschlag in 10 Minuten', body: `${f.ownerName} greift an`, tag: 'attack-' + f.id })
+  if (last) list.push({ at: last.startAt + last.count * last.unitMs, title: t('🐣 Zucht abgeschlossen'), body: t(`${last.count}× ${UNITS[last.key].name}`), tag: 'units' })
+  for (const f of ownFleets.value) list.push({ at: f.nextAt, title: f.status === 'returning' ? t('🛬 Flotte zurück') : t('✈ Flotte am Ziel'), body: f.targetName, tag: 'fleet-' + f.id })
+  for (const f of incomingFleets.value) if (hostile(f)) list.push({ at: f.arriveAt - 10 * 60_000, title: t('⚠ Einschlag in 10 Minuten'), body: t(`${f.ownerName} greift an`), tag: 'attack-' + f.id })
   return list
 }, (list) => scheduleUpcoming(list, gameNow()), { deep: true })
 
@@ -494,7 +496,7 @@ watch(() => incomingFleets.value.filter(hostile).map((f) => f.id).join(), (ids, 
     const f = incomingFleets.value.find((x) => x.id === id)
     if (f) {
       toast('⚠ Angriff im Anflug!', `${f.ownerName} greift an – Einschlag in ${fmtDur(f.arriveAt - gameNow())}`, 'warn', 8000)
-      localNotify('⚠ Angriff im Anflug!', `${f.ownerName} greift an – Einschlag in ${fmtDur(f.arriveAt - gameNow())}`, 'attack')
+      localNotify(t('⚠ Angriff im Anflug!'), t(`${f.ownerName} greift an – Einschlag in ${fmtDur(f.arriveAt - gameNow())}`), 'attack')
     }
   }
 })
@@ -524,45 +526,46 @@ onBeforeUnmount(() => { stopAuth(); stopListeners(); unsubWeekly(); unsubHerd();
 <template>
   <LoadingScreen v-if="showLoading" :stage="bootStage" @assets="assetsReady = true" />
   <LoginView v-else-if="!user" />
-  <div v-else-if="loadError" class="screen"><p class="err">Fehler: {{ loadError }}</p></div>
+  <div v-else-if="loadError" class="screen"><p class="err">{{ $t(`Fehler: ${loadError}`) }}</p></div>
   <JoinView v-else-if="!player" />
   <StarMap v-else :weekly-left="weeklyLeft" :players="colossi" :my-id="user.uid" :fleets="fleets" :my-herd-id="myHerdId" :boss="boss" :bosses="bosses" :tamed="tamed" :wild-max="wildMax" :wild-raid="wildRaid"
     ref="mapRef" :panel-open="showBase" :rift="diveShown" :paused="vorrhOpen" :offmap="mainView !== 'system'" :fields="fields" :outposts="live?.outposts" :pub-outposts="pubOutposts" @select="onSelect" @gate="vorrhOpen = true" @rift="diveOpen = true">
     <template #toolbar>
-      <button :class="['tb', 'basebtn', { on: showBase }]" title="Basis" @click="showBase = !showBase"><Building2 :size="16" /><span class="lbl">Basis</span></button>
-      <button v-if="tutDone || isExpert(live)" class="tb game" :title="`Minispiel des Tages: ${todayGame.name} (noch ${gamesLeft} Runden heute)`" @click="miniOpen = true"><Sparkles :size="16" /><span class="lbl wide">{{ todayGame.name }}</span><span v-if="gamesLeft > 0" class="gbadge">{{ gamesLeft }}</span></button>
-      <button v-if="isExpert(live) || (tutDone && (live?.buildings.nervenzentrum ?? 1) >= 3)" class="tb gate" title="Sprungtor nach Vorrh-12" @click="vorrhOpen = true"><Orbit :size="16" /><span class="lbl wide">Vorrh-12</span></button>
-      <button v-if="diveShown" class="tb divebtn" title="Tauchgänge: Mit deinem Wal in den Riss" @click="diveOpen = true"><Waves :size="16" /><span class="lbl wide">Tauchgänge</span></button>
-          <button v-if="towerShown" class="tb towerbtn" title="Leerenturm: Etage für Etage gegen Echo-Flotten" @click="towerOpen = true"><Castle :size="16" /><span class="lbl wide">Leerenturm</span><span v-if="soldReady(player.tower, now)" class="gbadge">!</span></button>
-      <button v-if="!mState.tut" :class="['tb', 'missionbtn', { on: missionsOpen, ready: mState.ready > 0 }]" title="Missionen" @click="missionsOpen = !missionsOpen"><ClipboardList :size="16" /><span class="lbl wide">Missionen</span><span v-if="mState.ready" class="gbadge">{{ mState.ready }}</span></button>
+      <button :class="['tb', 'basebtn', { on: showBase }]" :title="$t('Basis')" @click="showBase = !showBase"><Building2 :size="16" /><span class="lbl">{{ $t('Basis') }}</span></button>
+      <button v-if="tutDone || isExpert(live)" class="tb game" :title="$t(`Minispiel des Tages: ${todayGame.name} (noch ${gamesLeft} Runden heute)`)" @click="miniOpen = true"><Sparkles :size="16" /><span class="lbl wide">{{ $t(todayGame.name) }}</span><span v-if="gamesLeft > 0" class="gbadge">{{ gamesLeft }}</span></button>
+      <button v-if="isExpert(live) || (tutDone && (live?.buildings.nervenzentrum ?? 1) >= 3)" class="tb gate" :title="$t('Sprungtor nach Vorrh-12')" @click="vorrhOpen = true"><Orbit :size="16" /><span class="lbl wide">{{ $t('Vorrh-12') }}</span></button>
+      <button v-if="diveShown" class="tb divebtn" :title="$t('Tauchgänge: Mit deinem Wal in den Riss')" @click="diveOpen = true"><Waves :size="16" /><span class="lbl wide">{{ $t('Tauchgänge') }}</span></button>
+          <button v-if="towerShown" class="tb towerbtn" :title="$t('Leerenturm: Etage für Etage gegen Echo-Flotten')" @click="towerOpen = true"><Castle :size="16" /><span class="lbl wide">{{ $t('Leerenturm') }}</span><span v-if="soldReady(player.tower, now)" class="gbadge">!</span></button>
+      <button v-if="!mState.tut" :class="['tb', 'missionbtn', { on: missionsOpen, ready: mState.ready > 0 }]" :title="$t('Missionen')" @click="missionsOpen = !missionsOpen"><ClipboardList :size="16" /><span class="lbl wide">{{ $t('Missionen') }}</span><span v-if="mState.ready" class="gbadge">{{ mState.ready }}</span></button>
       <span v-if="nextIncoming" class="alarm" @click="showBase = true"><Siren :size="14" /> {{ fmtDur(nextIncoming.arriveAt - now) }}</span>
       <span v-if="syncError" class="err small">{{ syncError }}</span>
       <span class="grow" />
-      <button class="tb deskonly" title="Ranglisten" @click="ranking = true"><Trophy :size="16" /></button>
-      <button class="tb community deskonly" title="Feedback & Ideen" @click="community = true"><MessageSquareHeart :size="16" /><span class="lbl wide">Feedback</span></button>
-      <button :class="['tb', 'morebtn', { on: moreOpen }]" title="Menü" :aria-expanded="moreOpen" @click="moreOpen = !moreOpen"><span class="avatar">{{ player.name.slice(0, 1).toUpperCase() }}</span><Menu :size="17" /></button>
+      <button class="tb deskonly" :title="$t('Ranglisten')" @click="ranking = true"><Trophy :size="16" /></button>
+      <button class="tb community deskonly" :title="$t('Feedback & Ideen')" @click="community = true"><MessageSquareHeart :size="16" /><span class="lbl wide">{{ $t('Feedback') }}</span></button>
+      <button :class="['tb', 'morebtn', { on: moreOpen }]" :title="$t('Menü')" :aria-expanded="moreOpen" @click="moreOpen = !moreOpen"><span class="avatar">{{ player.name.slice(0, 1).toUpperCase() }}</span><Menu :size="17" /></button>
       <div :class="['tbmore', { open: moreOpen }]" role="menu" @click="moreOpen = false">
-        <div class="who"><span class="avatar">{{ player.name.slice(0, 1).toUpperCase() }}</span><span class="wn"><b>{{ player.name }}</b><small>{{ myColossus?.name }}</small></span><span class="badge" title="Alpha-Version" @click="community = true">α {{ APP_VERSION }}</span></div>
-        <button class="tb monly" @click="community = true"><MessageSquareHeart :size="16" /><span class="mlbl">Feedback &amp; Ideen</span></button>
-        <button class="tb monly" @click="ranking = true"><Trophy :size="16" /><span class="mlbl">Ranglisten</span></button>
-        <button v-if="diveShown" class="tb divemenu" @click="diveOpen = true"><Waves :size="16" /><span class="mlbl">Tauchgänge</span></button>
-          <button v-if="towerShown" class="tb towermenu" @click="towerOpen = true"><Castle :size="16" /><span class="mlbl">Leerenturm</span></button>
-        <button class="tb titlesbtn" @click="titlesOpen = true"><Award :size="16" /><span class="mlbl">Ehrentitel</span></button>
-        <button class="tb invitebtn" @click="mentorOpen = true"><UserPlus :size="16" /><span class="mlbl">Freunde einladen</span></button>
-        <button class="tb mentorbtn" @click="mentorOpen = true"><GraduationCap :size="16" /><span class="mlbl">Mentoren</span></button>
-        <button class="tb" :title="expertFlag ? 'Einsteigeransicht' : 'Alles anzeigen'" @click="setExpert(!expertFlag)"><LayoutGrid :size="16" /><span class="mlbl">{{ expertFlag ? 'Einsteigeransicht' : 'Alles anzeigen' }}</span></button>
+        <div class="who"><span class="avatar">{{ player.name.slice(0, 1).toUpperCase() }}</span><span class="wn"><b>{{ player.name }}</b><small>{{ myColossus?.name }}</small></span><span class="badge" :title="$t('Alpha-Version')" @click="community = true">α {{ APP_VERSION }}</span></div>
+        <button class="tb monly" @click="community = true"><MessageSquareHeart :size="16" /><span class="mlbl">{{ $t('Feedback & Ideen') }}</span></button>
+        <button class="tb monly" @click="ranking = true"><Trophy :size="16" /><span class="mlbl">{{ $t('Ranglisten') }}</span></button>
+        <button v-if="diveShown" class="tb divemenu" @click="diveOpen = true"><Waves :size="16" /><span class="mlbl">{{ $t('Tauchgänge') }}</span></button>
+          <button v-if="towerShown" class="tb towermenu" @click="towerOpen = true"><Castle :size="16" /><span class="mlbl">{{ $t('Leerenturm') }}</span></button>
+        <button class="tb titlesbtn" @click="titlesOpen = true"><Award :size="16" /><span class="mlbl">{{ $t('Ehrentitel') }}</span></button>
+        <button class="tb invitebtn" @click="mentorOpen = true"><UserPlus :size="16" /><span class="mlbl">{{ $t('Freunde einladen') }}</span></button>
+        <button class="tb mentorbtn" @click="mentorOpen = true"><GraduationCap :size="16" /><span class="mlbl">{{ $t('Mentoren') }}</span></button>
+        <button class="tb" :title="expertFlag ? $t('Einsteigeransicht') : $t('Alles anzeigen')" @click="setExpert(!expertFlag)"><LayoutGrid :size="16" /><span class="mlbl">{{ expertFlag ? $t('Einsteigeransicht') : $t('Alles anzeigen') }}</span></button>
         <hr />
-        <button :class="['tb', { on: notifyOn }]" @click="toggleNotify"><Bell v-if="notifyOn" :size="16" /><BellOff v-else :size="16" /><span class="mlbl">Benachrichtigungen {{ notifyOn ? 'an' : 'aus' }}</span></button>
-        <button class="tb" @click="toggleSound"><Volume2 v-if="soundOn" :size="16" /><VolumeX v-else :size="16" /><span class="mlbl">Ton {{ soundOn ? 'an' : 'aus' }}</span></button>
-        <button v-if="soundOn" :class="['tb', { amb: ambientOn }]" title="Klangteppich: Gesang der Kolosse" @click="setAmbient(!ambientOn)"><Music :size="16" /><span class="mlbl">Musik {{ ambientOn ? 'an' : 'aus' }}</span></button>
-        <button v-if="!installed && (canInstall || isIos)" class="tb" @click="doInstall"><Download :size="16" /><span class="mlbl">Als App installieren</span></button>
+        <button :class="['tb', { on: notifyOn }]" @click="toggleNotify"><Bell v-if="notifyOn" :size="16" /><BellOff v-else :size="16" /><span class="mlbl">{{ notifyOn ? $t('Benachrichtigungen an') : $t('Benachrichtigungen aus') }}</span></button>
+        <button class="tb" @click="toggleSound"><Volume2 v-if="soundOn" :size="16" /><VolumeX v-else :size="16" /><span class="mlbl">{{ soundOn ? $t('Ton an') : $t('Ton aus') }}</span></button>
+        <button v-if="soundOn" :class="['tb', { amb: ambientOn }]" :title="$t('Klangteppich: Gesang der Kolosse')" @click="setAmbient(!ambientOn)"><Music :size="16" /><span class="mlbl">{{ ambientOn ? $t('Musik an') : $t('Musik aus') }}</span></button>
+        <LangPicker class="menulang" />
+        <button v-if="!installed && (canInstall || isIos)" class="tb" @click="doInstall"><Download :size="16" /><span class="mlbl">{{ $t('Als App installieren') }}</span></button>
         <hr />
-        <button v-if="isAdmin" class="tb adminbtn" @click="adminOpen = true"><ShieldCheck :size="16" /><span class="mlbl">Admin</span></button>
-        <button v-else-if="needsVerify" class="tb adminbtn" title="Für Admin-Zugang E-Mail bestätigen" @click="verifyEmail"><MailCheck :size="16" /><span class="mlbl">E-Mail bestätigen</span></button>
-        <button class="tb" @click="showBase = true; startTutorial()"><CircleHelp :size="16" /><span class="mlbl">Einführung &amp; Hilfe</span></button>
-        <button class="tb" @click="accountOpen = true"><FileText :size="16" /><span class="mlbl">Konto &amp; Datenschutz</span></button>
-        <button class="tb coffeebtn" title="Freiwillige Spende über PayPal. Bringt im Spiel keinen Vorteil." @click="openDonate"><Coffee :size="16" /><span class="mlbl">Spendier mir einen Kaffee</span></button>
-          <button class="tb logout" @click="signOut(auth)"><LogOut :size="16" /><span class="mlbl">Abmelden</span></button>
+        <button v-if="isAdmin" class="tb adminbtn" @click="adminOpen = true"><ShieldCheck :size="16" /><span class="mlbl">{{ $t('Admin') }}</span></button>
+        <button v-else-if="needsVerify" class="tb adminbtn" :title="$t('Für Admin-Zugang E-Mail bestätigen')" @click="verifyEmail"><MailCheck :size="16" /><span class="mlbl">{{ $t('E-Mail bestätigen') }}</span></button>
+        <button class="tb" @click="showBase = true; startTutorial()"><CircleHelp :size="16" /><span class="mlbl">{{ $t('Einführung & Hilfe') }}</span></button>
+        <button class="tb" @click="accountOpen = true"><FileText :size="16" /><span class="mlbl">{{ $t('Konto & Datenschutz') }}</span></button>
+        <button class="tb coffeebtn" :title="$t('Freiwillige Spende über PayPal. Bringt im Spiel keinen Vorteil.')" @click="openDonate"><Coffee :size="16" /><span class="mlbl">{{ $t('Spendier mir einen Kaffee') }}</span></button>
+          <button class="tb logout" @click="signOut(auth)"><LogOut :size="16" /><span class="mlbl">{{ $t('Abmelden') }}</span></button>
       </div>
     </template>
     <template #outpost="{ outpost }">
@@ -593,10 +596,10 @@ onBeforeUnmount(() => { stopAuth(); stopListeners(); unsubWeekly(); unsubHerd();
       :fleets="fleets" :reports="reports" :my-id="user.uid" :my-name="player.name" :berufung="berufungOf" :berufung-at="berufungAtOf" :marken-gate="markenGate" :fleet-slots="fleetSlotsOf"
       :herd="herd" :allies="allies" :all-colossi="colossi" :raids="herdRaids" :quests="player.quests ?? []" :in-herd="!!myHerdId" @replay="replay = $event" @protection="protOpen = true" />
     <TickerBar class="incity" :items="ticker" :now="now" />
-    <nav class="viewswitch" aria-label="Ansicht">
-      <button :class="{ on: mainView === 'stadt' }" data-view="stadt" @click="setView('stadt')"><House :size="17" /><span>Stadt</span></button>
-      <button :class="{ on: mainView === 'system' }" data-view="system" @click="setView('system')"><Sun :size="17" /><span>System</span></button>
-      <button :class="{ on: mainView === 'galaxie' }" data-view="galaxie" @click="setView('galaxie')"><Orbit :size="17" /><span>Galaxie</span></button>
+    <nav class="viewswitch" :aria-label="$t('Ansicht')">
+      <button :class="{ on: mainView === 'stadt' }" data-view="stadt" @click="setView('stadt')"><House :size="17" /><span>{{ $t('Stadt') }}</span></button>
+      <button :class="{ on: mainView === 'system' }" data-view="system" @click="setView('system')"><Sun :size="17" /><span>{{ $t('System') }}</span></button>
+      <button :class="{ on: mainView === 'galaxie' }" data-view="galaxie" @click="setView('galaxie')"><Orbit :size="17" /><span>{{ $t('Galaxie') }}</span></button>
     </nav>
     <MissionTracker v-if="questCtx && !hasTarget" v-show="mState.tut || missionsOpen" :class="{ popup: !mState.tut && missionsOpen }" :popup="!mState.tut && missionsOpen" @state="mState = $event" @close="missionsOpen = false" @go="goQuest" :ctx="questCtx" :claimed="player.quests ?? []" :uid="user.uid" :careers="careersOf" :daily="player.daily" :streak="player.streak" :now="now" :ruf="player.ruf" :season-snap="seasonSnapOf" :season-got="seasonGotOf" />
   </StarMap>
@@ -627,31 +630,33 @@ onBeforeUnmount(() => { stopAuth(); stopListeners(); unsubWeekly(); unsubHerd();
   <!-- Anderes Gerät aktiv -->
   <div v-if="user && player && otherDevice" class="lock">
     <div class="lockcard">
-      <h2>📱 Auf anderem Gerät aktiv</h2>
-      <p>Dein Koloss wird gerade von einem anderen Gerät aus gesteuert
-        <template v-if="player.session?.device">({{ player.session.device }})</template>.
-        Pro Konto ist immer nur ein Gerät aktiv.</p>
-      <button @click="claim">Hier weiterspielen</button>
-      <button class="ghost" @click="signOut(auth)">Abmelden</button>
+      <h2>{{ $t('📱 Auf anderem Gerät aktiv') }}</h2>
+      <p>
+        <template v-if="player.session?.device">{{ $t(`Dein Koloss wird gerade von einem anderen Gerät aus gesteuert (${player.session.device}).`) }}</template>
+        <template v-else>{{ $t('Dein Koloss wird gerade von einem anderen Gerät aus gesteuert.') }}</template>
+        {{ $t('Pro Konto ist immer nur ein Gerät aktiv.') }}</p>
+      <button @click="claim">{{ $t('Hier weiterspielen') }}</button>
+      <button class="ghost" @click="signOut(auth)">{{ $t('Abmelden') }}</button>
     </div>
   </div>
 
   <!-- Alpha-Hinweis beim ersten Besuch -->
   <div v-if="user && player && !alphaAck && !otherDevice" class="lock">
     <div class="lockcard alpha">
-      <h2>🧪 Willkommen in der Alpha!</h2>
-      <p>Kolossmark ist ein junges Community-Projekt (Version {{ APP_VERSION }}).</p>
+      <h2>{{ $t('🧪 Willkommen in der Alpha!') }}</h2>
+      <p>{{ $t(`Kolossmark ist ein junges Community-Projekt (Version ${APP_VERSION}).`) }}</p>
       <ul>
-        <li>Es gibt noch Fehler, Werte ändern sich häufig.</li>
-        <li><strong>Spielstände können zurückgesetzt werden.</strong></li>
-        <li>Deine Ideen gestalten das Spiel mit – über <em>💬 Feedback & Ideen</em> oben in der Leiste.</li>
+        <li>{{ $t('Es gibt noch Fehler, Werte ändern sich häufig.') }}</li>
+        <li v-html="$tr('<strong>Spielstände können zurückgesetzt werden.</strong>')" />
+        <li v-html="$tr('Deine Ideen gestalten das Spiel mit – über <em>💬 Feedback & Ideen</em> oben in der Leiste.')" />
       </ul>
-      <button @click="ackAlpha(true)">🎓 Einweisung beginnen</button>
+      <button @click="ackAlpha(true)">{{ $t('🎓 Einweisung beginnen') }}</button>
     </div>
   </div>
 </template>
 
 <style scoped>
+.menulang { margin: 4px 6px; }
 .grow { flex: 1; }
 /* Obere Leiste: Hauptaktionen in der Leiste, alles Weitere im Menü (auf allen Größen) */
 @media (max-width: 1599px) { .lbl.wide { display: none; } }

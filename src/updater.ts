@@ -19,7 +19,7 @@ export function initUpdater(isBusy: () => boolean) {
         return
       }
       sessionStorage.setItem('km-reload-for', j.build)
-      toast('Neue Version ' + (j.version ?? ''), 'Das Spiel lädt kurz neu.', 'info', 2500)
+      toast(`Neue Version ${j.version ?? ''}`, 'Das Spiel lädt kurz neu.', 'info', 2500)
       setTimeout(() => location.reload(), 1800)
     } catch { /* offline: später wieder */ }
   }

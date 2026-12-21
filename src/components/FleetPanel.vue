@@ -22,6 +22,7 @@ import { api, failMsg } from '../firebase'
 import { fmt, fmtDur, fmtClock } from '../format'
 import { sfx } from '../sound'
 import { toast } from '../toast'
+import { t as tl } from '../i18n'
 const props = defineProps<{ fleet: Fleet; home: Colossus; live: PlayerState; now: number; myId: string; colossi: Colossus[] }>()
 const emit = defineEmits<{ done: [] }>()
 const mine = computed(() => props.fleet.owner === props.myId)
@@ -29,9 +30,9 @@ const npc = computed(() => props.fleet.owner.startsWith('npc:'))
 const ownerHome = computed(() => props.colossi.find((c) => c.id === props.fleet.owner) ?? null)
 const mission = computed(() => {
   const f = props.fleet
-  if (f.status === 'returning') return 'Rückflug'
-  if (f.status === 'stationed') return f.targetKind === 'point' ? 'Geparkt im All' : 'Wache'
-  return f.mission === 'scout' ? 'Spionage' : f.mission === 'expedition' ? 'Expedition' : f.mission === 'defend' ? 'Verstärkung' : f.mission === 'harvest' ? 'Einsammeln' : 'Angriff'
+  if (f.status === 'returning') return tl('Rückflug')
+  if (f.status === 'stationed') return f.targetKind === 'point' ? tl('Geparkt im All') : tl('Wache')
+  return f.mission === 'scout' ? tl('Spionage') : f.mission === 'expedition' ? tl('Expedition') : f.mission === 'defend' ? tl('Verstärkung') : f.mission === 'harvest' ? tl('Einsammeln') : tl('Angriff')
 })
 const icon = computed(() => (npc.value ? Skull : props.fleet.mission === 'scout' ? Radar : props.fleet.mission === 'expedition' ? Orbit : props.fleet.mission === 'defend' ? ShieldPlus : Swords))
 const hostile = computed(() => !mine.value && props.fleet.target === props.myId && props.fleet.mission !== 'defend' && props.fleet.status === 'outbound')
@@ -41,12 +42,12 @@ const progress = computed(() => {
   const start = f.status === 'returning' || f.status === 'stationed' ? f.arriveAt : f.launchAt
   return Math.min(1, Math.max(0, (props.now - start) / Math.max(1, f.nextAt - start)))
 })
-const timeLabel = computed(() => props.fleet.status === 'returning' ? 'Heimkehr in' : props.fleet.mission === 'expedition' ? 'Erkundung endet in' : hostile.value ? 'Einschlag in' : 'Ankunft in')
-const shipsList = computed(() => SHIP_KEYS.filter((k) => (props.fleet.ships?.[k] ?? 0) > 0).map((k) => `${fmt(props.fleet.ships[k])}× ${UNITS[k].name}`))
+const timeLabel = computed(() => props.fleet.status === 'returning' ? tl('Heimkehr in') : props.fleet.mission === 'expedition' ? tl('Erkundung endet in') : hostile.value ? tl('Einschlag in') : tl('Ankunft in'))
+const shipsList = computed(() => SHIP_KEYS.filter((k) => (props.fleet.ships?.[k] ?? 0) > 0).map((k) => `${fmt(props.fleet.ships[k])}× ${tl(UNITS[k].name)}`))
 const lootText = computed(() => {
   const f = props.fleet, p: string[] = []
-  if (f.loot && f.loot.erz + f.loot.kristall + f.loot.plasma > 0) p.push(`${fmt(f.loot.erz)} Erz · ${fmt(f.loot.kristall)} Kristall · ${fmt(f.loot.plasma)} Plasma`)
-  for (const g of GOOD_KEYS) if (f.goods?.[g]) p.push(`${GOODS[g].icon} ${f.goods[g]} ${GOODS[g].name}`)
+  if (f.loot && f.loot.erz + f.loot.kristall + f.loot.plasma > 0) p.push(tl(`${fmt(f.loot.erz)} Erz · ${fmt(f.loot.kristall)} Kristall · ${fmt(f.loot.plasma)} Plasma`))
+  for (const g of GOOD_KEYS) if (f.goods?.[g]) p.push(`${GOODS[g].icon} ${f.goods[g]} ${tl(GOODS[g].name)}`)
   return p.join(' · ')
 })
 // Eigene Flotte zurückrufen
@@ -120,52 +121,52 @@ async function spy() {
 </script>
 <template>
   <div class="fp">
-    <h3><component :is="icon" :size="18" /> {{ mine ? 'Deine Flotte' : npc ? 'Piratenflotte' : 'Flotte von ' + fleet.ownerName }}</h3>
+    <h3><component :is="icon" :size="18" /> {{ mine ? $t('Deine Flotte') : npc ? $t('Piratenflotte') : $t(`Flotte von ${fleet.ownerName}`) }}</h3>
     <p class="tags">
       <span :class="['tag', { red: hostile, mint: mine }]">{{ mission }}</span>
-      <span v-if="hostile" class="tag red">Greift dich an</span>
-      <span v-if="fleet.sonar" class="tag">vom Sonar erfasst</span>
-      <span v-if="fleet.hero" class="tag">mit Kommandant</span>
+      <span v-if="hostile" class="tag red">{{ $t('Greift dich an') }}</span>
+      <span v-if="fleet.sonar" class="tag">{{ $t('vom Sonar erfasst') }}</span>
+      <span v-if="fleet.hero" class="tag">{{ $t('mit Kommandant') }}</span>
     </p>
-    <p class="route"><b>{{ fleet.targetName }}</b></p>
+    <p class="route"><b>{{ $t(fleet.targetName) }}</b></p>
     <p v-if="left > 0 && fleet.status !== 'stationed'" class="eta">{{ timeLabel }} <b>{{ fmtDur(left) }}</b> · {{ fmtClock(fleet.nextAt) }}</p>
     <div v-if="fleet.status !== 'stationed'" class="bar"><i :style="{ width: progress * 100 + '%' }" /></div>
     <template v-if="!fleet.sonar && shipsList.length">
-      <h4>Schiffe</h4>
+      <h4>{{ $t('Schiffe') }}</h4>
       <ul class="ships"><li v-for="s in shipsList" :key="s">{{ s }}</li></ul>
     </template>
-    <p v-else-if="fleet.sonar" class="muted">Das Sonar zeigt nur etwa <b>{{ fmt(fleet.size ?? 0) }}</b> Schiffe. Mit Späherdrohnen erfährst du die genaue Flotte.</p>
+    <p v-else-if="fleet.sonar" class="muted" v-html="$tr(`Das Sonar zeigt nur etwa <b>${fmt(fleet.size ?? 0)}</b> Schiffe. Mit Späherdrohnen erfährst du die genaue Flotte.`)" />
     <p v-if="lootText" class="loot">📦 {{ lootText }}</p>
 
     <div v-if="canRecall" class="act">
-      <button :class="['ghost', { danger: confirm }]" :disabled="busy" @click="recall"><Undo2 :size="15" /> {{ confirm ? 'Wirklich zurückrufen?' : 'Zurückrufen' }}</button>
+      <button :class="['ghost', { danger: confirm }]" :disabled="busy" @click="recall"><Undo2 :size="15" /> {{ confirm ? $t('Wirklich zurückrufen?') : $t('Zurückrufen') }}</button>
     </div>
 
     <section v-if="canIntercept" class="spy ic">
-      <h4><Crosshair :size="14" /> Abfangen</h4>
-      <p class="muted">Deine Flotte stellt die Angreifer im All, bevor sie einschlagen. Überlebende fliegen geschwächt weiter, ohne sie ist der Angriff vorbei.</p>
-      <template v-if="hidden"><p class="muted">Diese Flotte ist hinter dem Sprungtor und nicht erreichbar.</p></template>
+      <h4><Crosshair :size="14" /> {{ $t('Abfangen') }}</h4>
+      <p class="muted">{{ $t('Deine Flotte stellt die Angreifer im All, bevor sie einschlagen. Überlebende fliegen geschwächt weiter, ohne sie ist der Angriff vorbei.') }}</p>
+      <template v-if="hidden"><p class="muted">{{ $t('Diese Flotte ist hinter dem Sprungtor und nicht erreichbar.') }}</p></template>
       <template v-else>
-        <div v-for="k in ROWS" v-show="live.ships[k]" :key="k" class="row"><label>{{ UNITS[k].name }}</label><input v-model.number="pick[k]" type="number" min="0" :max="live.ships[k]" inputmode="numeric" /><span class="avail">/ {{ fmt(live.ships[k]) }}</span></div>
-        <button class="mini" @click="pickAll">Alle Kampfschiffe</button>
-        <label v-if="selTotal" :class="['burn', { on: boost, off: !boostOk }]"><input v-model="boost" type="checkbox" :disabled="!boostOk || busy" /> <Flame :size="14" /> Nachbrenner +{{ Math.round((AFTERBURNER_MULT - 1) * 100) }} % · {{ fmt(boostCost) }} Plasma</label>
-        <p v-if="icChance !== null" class="eta">Siegchance ≈ <b>{{ Math.round(icChance * 100) }} %</b></p>
-        <p v-else-if="selTotal && fleet.sonar" class="muted">Die genaue Flotte kennst du erst nach einem Spähflug.</p>
-        <p v-if="icPlan && icReach" class="eta">Treffpunkt {{ fmtClock(icPlan.arriveAt) }} ({{ fmtDur(icPlan.arriveAt - now) }}), Einschlag wäre {{ fmtClock(fleet.nextAt) }}</p>
-        <p v-else-if="selTotal" class="miss">Zu langsam: Die Angreifer schlagen vorher ein. Schnellere Schiffe oder den Nachbrenner nehmen.</p>
-        <button class="go icgo" :disabled="busy || !selTotal || !icReach" @click="intercept"><Crosshair :size="15" /> Abfangen</button>
+        <div v-for="k in ROWS" v-show="live.ships[k]" :key="k" class="row"><label>{{ $t(UNITS[k].name) }}</label><input v-model.number="pick[k]" type="number" min="0" :max="live.ships[k]" inputmode="numeric" /><span class="avail">/ {{ fmt(live.ships[k]) }}</span></div>
+        <button class="mini" @click="pickAll">{{ $t('Alle Kampfschiffe') }}</button>
+        <label v-if="selTotal" :class="['burn', { on: boost, off: !boostOk }]"><input v-model="boost" type="checkbox" :disabled="!boostOk || busy" /> <Flame :size="14" /> {{ $t(`Nachbrenner +${Math.round((AFTERBURNER_MULT - 1) * 100)} % · ${fmt(boostCost)} Plasma`) }}</label>
+        <p v-if="icChance !== null" class="eta" v-html="$tr(`Siegchance ≈ <b>${Math.round(icChance * 100)} %</b>`)" />
+        <p v-else-if="selTotal && fleet.sonar" class="muted">{{ $t('Die genaue Flotte kennst du erst nach einem Spähflug.') }}</p>
+        <p v-if="icPlan && icReach" class="eta">{{ $t(`Treffpunkt ${fmtClock(icPlan.arriveAt)} (${fmtDur(icPlan.arriveAt - now)}), Einschlag wäre ${fmtClock(fleet.nextAt)}`) }}</p>
+        <p v-else-if="selTotal" class="miss">{{ $t('Zu langsam: Die Angreifer schlagen vorher ein. Schnellere Schiffe oder den Nachbrenner nehmen.') }}</p>
+        <button class="go icgo" :disabled="busy || !selTotal || !icReach" @click="intercept"><Crosshair :size="15" /> {{ $t('Abfangen') }}</button>
       </template>
     </section>
     <section v-if="!mine && fleet.status !== 'stationed'" class="spy">
-      <h4><Eye :size="14" /> Ausspähen</h4>
-      <template v-if="hidden"><p class="muted">Diese Flotte ist hinter dem Sprungtor und für Drohnen nicht erreichbar.</p></template>
-      <template v-else-if="!have"><p class="muted">Du hast keine Späherdrohnen. Züchte welche in der Brutwerft.</p></template>
+      <h4><Eye :size="14" /> {{ $t('Ausspähen') }}</h4>
+      <template v-if="hidden"><p class="muted">{{ $t('Diese Flotte ist hinter dem Sprungtor und für Drohnen nicht erreichbar.') }}</p></template>
+      <template v-else-if="!have"><p class="muted">{{ $t('Du hast keine Späherdrohnen. Züchte welche in der Brutwerft.') }}</p></template>
       <template v-else>
-        <div class="row"><label>Späherdrohnen</label><input v-model.number="drones" type="number" min="1" :max="have" inputmode="numeric" /><span class="avail">/ {{ have }}</span></div>
-        <p v-if="plan && reachable" class="eta">Ankunft {{ fmtClock(plan.arriveAt) }} ({{ fmtDur(plan.arriveAt - now) }})</p>
-        <p v-else-if="n" class="miss">Die Flotte ist am Ziel, bevor die Drohnen sie erreichen. Nimm mehr oder schnellere Drohnen.</p>
-        <button class="go" :disabled="busy || !n || !reachable" @click="spy"><Radar :size="15" /> Drohnen losschicken</button>
-        <p class="muted">Die Drohnen vergehen nach dem Bericht. Er zeigt Schiffe, Beute und deine Siegchance.</p>
+        <div class="row"><label>{{ $t('Späherdrohnen') }}</label><input v-model.number="drones" type="number" min="1" :max="have" inputmode="numeric" /><span class="avail">/ {{ have }}</span></div>
+        <p v-if="plan && reachable" class="eta">{{ $t(`Ankunft ${fmtClock(plan.arriveAt)} (${fmtDur(plan.arriveAt - now)})`) }}</p>
+        <p v-else-if="n" class="miss">{{ $t('Die Flotte ist am Ziel, bevor die Drohnen sie erreichen. Nimm mehr oder schnellere Drohnen.') }}</p>
+        <button class="go" :disabled="busy || !n || !reachable" @click="spy"><Radar :size="15" /> {{ $t('Drohnen losschicken') }}</button>
+        <p class="muted">{{ $t('Die Drohnen vergehen nach dem Bericht. Er zeigt Schiffe, Beute und deine Siegchance.') }}</p>
       </template>
     </section>
     <p v-if="error" class="err">{{ error }}</p>

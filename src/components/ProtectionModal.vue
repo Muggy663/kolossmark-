@@ -29,35 +29,33 @@ async function run(fn: () => Promise<unknown>, ok: string) {
   <div class="overlay" @click.self="emit('close')">
     <div class="modal">
       <button class="x" @click="emit('close')"><X :size="18" /></button>
-      <h2>Schutz deines Kolosses</h2>
-      <p v-if="newbieLeft" class="newbie">🐣 Neulingsschutz noch {{ fmtDur(newbieLeft) }} – andere Spieler und Leerenpiraten greifen dich so lange nicht an. Piraten kommen erst nach Schutz und Einweisung.</p>
+      <h2>{{ $t('Schutz deines Kolosses') }}</h2>
+      <p v-if="newbieLeft" class="newbie">{{ $t(`🐣 Neulingsschutz noch ${fmtDur(newbieLeft)} – andere Spieler und Leerenpiraten greifen dich so lange nicht an. Piraten kommen erst nach Schutz und Einweisung.`) }}</p>
 
       <section class="box shield">
-        <h3><Shield :size="18" /> Schildkuppel</h3>
-        <p>Eine schimmernde Kuppel macht deinen Koloss für Angriffe unverwundbar – auch gegen Piraten. Spionage ist weiter möglich.
-          Greifst du selbst einen Spieler an, bricht die Kuppel zusammen. Nach Ablauf lädt sie sich 12 Stunden auf.</p>
-        <p v-if="shieldLeft" class="state on">Aktiv · noch {{ fmtDur(shieldLeft) }}</p>
-        <p v-else-if="cooldownLeft" class="state">Lädt auf · bereit in {{ fmtDur(cooldownLeft) }}</p>
+        <h3><Shield :size="18" /> {{ $t('Schildkuppel') }}</h3>
+        <p>{{ $t('Eine schimmernde Kuppel macht deinen Koloss für Angriffe unverwundbar – auch gegen Piraten. Spionage ist weiter möglich. Greifst du selbst einen Spieler an, bricht die Kuppel zusammen. Nach Ablauf lädt sie sich 12 Stunden auf.') }}</p>
+        <p v-if="shieldLeft" class="state on">{{ $t(`Aktiv · noch ${fmtDur(shieldLeft)}`) }}</p>
+        <p v-else-if="cooldownLeft" class="state">{{ $t(`Lädt auf · bereit in ${fmtDur(cooldownLeft)}`) }}</p>
         <div v-else class="opts">
           <button v-for="o in SHIELDS" :key="o.hours" :disabled="busy || live.buildings.nervenzentrum < o.herz || live.chronit < o.chronit || !!cloakSince"
             @click="run(() => api.buyShield({ hours: o.hours }), `🛡 Schildkuppel für ${o.hours} h aktiv`)">
             <b>{{ o.hours }} h</b><span>⧗ {{ o.chronit }}</span>
-            <small v-if="live.buildings.nervenzentrum < o.herz">Kolossherz {{ o.herz }}</small>
+            <small v-if="live.buildings.nervenzentrum < o.herz">{{ $t(`Kolossherz ${o.herz}`) }}</small>
           </button>
         </div>
       </section>
 
       <section class="box cloak">
-        <h3><CloudFog :size="18" /> Tarnnebel (Urlaubsmodus)</h3>
-        <p>Dein Koloss hüllt sich in Nebel: unsichtbar, nicht angreifbar, nicht ausspionierbar. Dafür produziert er nur
-          {{ CLOAK_PRODUCTION * 100 }} % und kann keine Flotten starten. Mindestdauer 48 Stunden.</p>
+        <h3><CloudFog :size="18" /> {{ $t('Tarnnebel (Urlaubsmodus)') }}</h3>
+        <p>{{ $t(`Dein Koloss hüllt sich in Nebel: unsichtbar, nicht angreifbar, nicht ausspionierbar. Dafür produziert er nur ${CLOAK_PRODUCTION * 100} % und kann keine Flotten starten. Mindestdauer 48 Stunden.`) }}</p>
         <template v-if="cloakSince">
-          <p class="state on">Aktiv seit {{ fmtClock(cloakSince) }}</p>
+          <p class="state on">{{ $t(`Aktiv seit ${fmtClock(cloakSince)}`) }}</p>
           <button :disabled="busy || !cloakCanEnd" @click="run(() => api.endCloak(), 'Der Nebel lichtet sich')">
-            {{ cloakCanEnd ? 'Tarnnebel beenden' : `Beenden möglich in ${fmtDur(cloakSince + CLOAK_MIN - now)}` }}
+            {{ cloakCanEnd ? $t('Tarnnebel beenden') : $t(`Beenden möglich in ${fmtDur(cloakSince + CLOAK_MIN - now)}`) }}
           </button>
         </template>
-        <button v-else :disabled="busy" @click="run(() => api.startCloak(), '🌫 Tarnnebel aktiv')">Tarnnebel aktivieren</button>
+        <button v-else :disabled="busy" @click="run(() => api.startCloak(), '🌫 Tarnnebel aktiv')">{{ $t('Tarnnebel aktivieren') }}</button>
       </section>
       <p v-if="error" class="err">{{ error }}</p>
     </div>

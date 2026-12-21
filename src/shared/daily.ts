@@ -18,13 +18,13 @@ interface DailyTemplate {
 const POOL: DailyTemplate[] = [
   { key: 'builds', min: 2, max: 5, step: 1, weight: 1.2, title: ['Baumeister', 'Rückenarchitekt', 'Bauwut'], desc: (n) => `Starte ${n} Ausbauten.` },
   { key: 'units', min: 15, max: 60, step: 5, weight: 1.2, title: ['Brutsaison', 'Schwarmzeit', 'Volle Nester'], desc: (n) => `Züchte ${n} Einheiten in der Brutwerft.` },
-  { key: 'research', min: 1, max: 2, step: 1, weight: 0.8, title: ['Genfluss', 'Mutationsschub'], desc: (n) => `Starte ${n} Genforschung${n > 1 ? 'en' : ''}.` },
-  { key: 'raids', min: 1, max: 4, step: 1, weight: 1, title: ['Beutezug', 'Jagdfieber', 'Raubtier'], desc: (n) => `Gewinne ${n} Raubzug${n > 1 ? 'züge' : ''} gegen wilde Kolosse.` },
+  { key: 'research', min: 1, max: 2, step: 1, weight: 0.8, title: ['Genfluss', 'Mutationsschub'], desc: (n) => n > 1 ? `Starte ${n} Genforschungen.` : `Starte ${n} Genforschung.` },
+  { key: 'raids', min: 1, max: 4, step: 1, weight: 1, title: ['Beutezug', 'Jagdfieber', 'Raubtier'], desc: (n) => n > 1 ? `Gewinne ${n} Raubzüge gegen wilde Kolosse.` : `Gewinne ${n} Raubzug gegen wilde Kolosse.` },
   { key: 'battles', min: 2, max: 5, step: 1, weight: 1, title: ['Kampfeslust', 'Klingen der Leere'], desc: (n) => `Bestreite ${n} Kämpfe.` },
   { key: 'boss', min: 1, max: 2, step: 1, weight: 0.4, title: ['Gigantenjagd', 'Herzschlag der Uralten'], desc: (n) => `Greife ${n}× einen Uralten an (Brutmutter geht auch allein).` },
-  { key: 'expeditions', min: 1, max: 3, step: 1, weight: 0.9, title: ['Ins Unbekannte', 'Leerengänger', 'Sternenpfad'], desc: (n) => `Schicke ${n} Expedition${n > 1 ? 'en' : ''} in die Leere.` },
-  { key: 'scouts', min: 1, max: 3, step: 1, weight: 0.8, title: ['Augen im Dunkel', 'Stille Späher'], desc: (n) => `Führe ${n} Spionageflug${n > 1 ? 'flüge' : ''} durch.` },
-  { key: 'tower', min: 1, max: 3, step: 1, weight: 0.8, title: ['Turmgänger', 'Echojagd', 'Leerenstufen'], desc: (n) => `Bezwinge ${n} Etage${n > 1 ? 'n' : ''} im Leerenturm.` },
+  { key: 'expeditions', min: 1, max: 3, step: 1, weight: 0.9, title: ['Ins Unbekannte', 'Leerengänger', 'Sternenpfad'], desc: (n) => n > 1 ? `Schicke ${n} Expeditionen in die Leere.` : `Schicke ${n} Expedition in die Leere.` },
+  { key: 'scouts', min: 1, max: 3, step: 1, weight: 0.8, title: ['Augen im Dunkel', 'Stille Späher'], desc: (n) => n > 1 ? `Führe ${n} Spionageflüge durch.` : `Führe ${n} Spionageflug durch.` },
+  { key: 'tower', min: 1, max: 3, step: 1, weight: 0.8, title: ['Turmgänger', 'Echojagd', 'Leerenstufen'], desc: (n) => n > 1 ? `Bezwinge ${n} Etagen im Leerenturm.` : `Bezwinge ${n} Etage im Leerenturm.` },
   { key: 'trades', min: 1, max: 3, step: 1, weight: 0.8, title: ['Basartag', 'Feilschen'], desc: (n) => `Handle ${n}× mit den Nomaden.` },
 ]
 

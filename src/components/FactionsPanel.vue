@@ -24,24 +24,24 @@ async function pay() {
 
 <template>
   <section class="fac">
-    <button class="head" @click="open = !open">🤝 Ruf bei den Fraktionen <span class="chev">{{ open ? '▾' : '▸' }}</span></button>
+    <button class="head" @click="open = !open">{{ $t('🤝 Ruf bei den Fraktionen') }} <span class="chev">{{ open ? '▾' : '▸' }}</span></button>
     <div class="bars">
-      <div v-for="k in FACTION_KEYS" :key="k" class="f" :title="FACTIONS[k].desc">
-        <span>{{ FACTIONS[k].icon }} {{ FACTIONS[k].name }} · <b>{{ REP_NAMES[repLevel(pts(k))] }}</b></span>
+      <div v-for="k in FACTION_KEYS" :key="k" class="f" :title="$t(FACTIONS[k].desc)">
+        <span>{{ FACTIONS[k].icon }} {{ $t(FACTIONS[k].name) }} · <b>{{ $t(REP_NAMES[repLevel(pts(k))]) }}</b></span>
         <i class="bar"><i :style="{ width: repProgress(pts(k)) * 100 + '%' }" /></i>
       </div>
     </div>
     <template v-if="open">
       <div v-for="k in FACTION_KEYS" :key="k" class="detail">
-        <strong>{{ FACTIONS[k].icon }} {{ FACTIONS[k].name }}</strong> <small>{{ fmt(Math.floor(pts(k))) }} Punkte<template v-if="repLevel(pts(k)) < REP_LEVELS.length - 1"> · nächste Stufe bei {{ fmt(REP_LEVELS[repLevel(pts(k)) + 1]) }}</template></small>
-        <p>{{ FACTIONS[k].desc }} <em>{{ FACTIONS[k].how }}</em></p>
-        <p class="perk" v-if="repLevel(pts(k))">Jetzt: {{ FACTIONS[k].perks[repLevel(pts(k))] }}</p>
-        <p class="perk next" v-if="repLevel(pts(k)) < REP_LEVELS.length - 1">Nächste Stufe: {{ FACTIONS[k].perks[repLevel(pts(k)) + 1] }}</p>
+        <strong>{{ FACTIONS[k].icon }} {{ $t(FACTIONS[k].name) }}</strong> <small>{{ $t(`${fmt(Math.floor(pts(k)))} Punkte`) }}<template v-if="repLevel(pts(k)) < REP_LEVELS.length - 1"> · {{ $t(`nächste Stufe bei ${fmt(REP_LEVELS[repLevel(pts(k)) + 1])}`) }}</template></small>
+        <p>{{ $t(FACTIONS[k].desc) }} <em>{{ $t(FACTIONS[k].how) }}</em></p>
+        <p class="perk" v-if="repLevel(pts(k))">{{ $t(`Jetzt: ${FACTIONS[k].perks[repLevel(pts(k))]}`) }}</p>
+        <p class="perk next" v-if="repLevel(pts(k)) < REP_LEVELS.length - 1">{{ $t(`Nächste Stufe: ${FACTIONS[k].perks[repLevel(pts(k)) + 1]}`) }}</p>
         <div v-if="k === 'piraten'" class="trib">
-          <label>Erz <input v-model.number="tribute.erz" type="number" min="0" /></label>
-          <label>Kristall <input v-model.number="tribute.kristall" type="number" min="0" /></label>
-          <label>Plasma <input v-model.number="tribute.plasma" type="number" min="0" /></label>
-          <button :disabled="busy || value < TRIBUTE_MIN" @click="pay">☠ Tribut zahlen (+{{ tributeRep(value) }} Ruf)</button>
+          <label>{{ $t('Erz') }} <input v-model.number="tribute.erz" type="number" min="0" /></label>
+          <label>{{ $t('Kristall') }} <input v-model.number="tribute.kristall" type="number" min="0" /></label>
+          <label>{{ $t('Plasma') }} <input v-model.number="tribute.plasma" type="number" min="0" /></label>
+          <button :disabled="busy || value < TRIBUTE_MIN" @click="pay">{{ $t(`☠ Tribut zahlen (+${tributeRep(value)} Ruf)`) }}</button>
         </div>
       </div>
       <p v-if="error" class="err">{{ error }}</p>

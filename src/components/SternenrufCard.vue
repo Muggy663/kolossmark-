@@ -51,19 +51,19 @@ async function claim(w = week.value, list = ready.value) {
 
 <template>
   <div class="ruf">
-    <div class="dh">✨ Sternenruf · {{ theme.title }} <span>noch {{ fmtDur(weekEndAt(now) - now) }}</span></div>
-    <p class="desc">{{ theme.desc }} Alle Kommandanten zählen zusammen – mit oder ohne Herde.</p>
+    <div class="dh">{{ $t(`✨ Sternenruf · ${theme.title}`) }} <span>{{ $t(`noch ${fmtDur(weekEndAt(now) - now)}`) }}</span></div>
+    <p class="desc">{{ $t(theme.desc) }} {{ $t('Alle Kommandanten zählen zusammen – mit oder ohne Herde.') }}</p>
     <div class="bar">
       <div class="fill" :style="{ width: Math.min(100, total / target * 100) + '%' }" />
       <i v-for="(f, i) in RUF_TIERS" :key="i" :class="{ hit: tier >= i }" :style="{ left: f * 100 + '%' }" />
     </div>
-    <div class="row"><span>{{ fmt(Math.floor(total)) }} / {{ fmt(target) }} {{ theme.unit }}</span><span>dein Beitrag: {{ fmt(Math.floor(mine)) }}</span></div>
+    <div class="row"><span>{{ fmt(Math.floor(total)) }} / {{ fmt(target) }} {{ $t(theme.unit) }}</span><span>{{ $t(`dein Beitrag: ${fmt(Math.floor(mine))}`) }}</span></div>
     <p class="tiers">
-      <span v-for="(n, i) in RUF_TIER_NAMES" :key="n" :class="{ hit: tier >= i, got: claimedUpTo >= i }">{{ n }} ⧗{{ RUF_CHRONIT[i] }}</span>
+      <span v-for="(n, i) in RUF_TIER_NAMES" :key="n" :class="{ hit: tier >= i, got: claimedUpTo >= i }">{{ $t(n) }} ⧗{{ RUF_CHRONIT[i] }}</span>
     </p>
-    <p v-if="mine < rufMin(target)" class="hint">Belohnt wird, wer mindestens {{ fmt(rufMin(target)) }} {{ theme.unit }} beiträgt.</p>
-    <button v-if="prevReady.length" class="claim" :disabled="busy" @click="claim(prevWeek, prevReady)">✨ Letzte Woche: {{ prevReady.map((t) => RUF_TIER_NAMES[t]).join(' + ') }} abholen</button>
-    <button v-if="ready.length" class="claim" :disabled="busy" @click="claim()">✨ {{ ready.map((t) => RUF_TIER_NAMES[t]).join(' + ') }} abholen</button>
+    <p v-if="mine < rufMin(target)" class="hint">{{ $t(`Belohnt wird, wer mindestens ${fmt(rufMin(target))} ${theme.unit} beiträgt.`) }}</p>
+    <button v-if="prevReady.length" class="claim" :disabled="busy" @click="claim(prevWeek, prevReady)">{{ $t(`✨ Letzte Woche: ${prevReady.map((t) => RUF_TIER_NAMES[t]).join(' + ')} abholen`) }}</button>
+    <button v-if="ready.length" class="claim" :disabled="busy" @click="claim()">{{ $t(`✨ ${ready.map((t) => RUF_TIER_NAMES[t]).join(' + ')} abholen`) }}</button>
     <ol v-if="top.length" class="top">
       <li v-for="t in top" :key="t.uid" :class="{ me: t.uid === uid }">{{ t.name }} <b>{{ fmt(Math.floor(t.n)) }}</b></li>
     </ol>

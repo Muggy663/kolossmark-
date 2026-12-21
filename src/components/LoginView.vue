@@ -16,8 +16,10 @@ import { auth, errMsg } from '../firebase'
 import { APP_VERSION } from '../version'
 import { openLegal } from '../legal'
 import DonateLink from './DonateLink.vue'
+import LangPicker from './LangPicker.vue'
 import { invitedBy } from '../invite'
 import { MENTEE_GIFT } from '../shared/mentor'
+import { t as tl, intlLocale } from '../i18n'
 /** Über einen Einladungslink gekommen: Name des Einladenden. */
 const inviter = invitedBy()
 import LegalLinks from './LegalLinks.vue'
@@ -35,15 +37,15 @@ async function run(fn: () => Promise<unknown>) {
   error.value = ''; info.value = ''; busy.value = true
   try { await fn() } catch (e) { error.value = errMsg(e) } finally { busy.value = false }
 }
-const submit = () => mode.value === 'register' && !agree.value ? (error.value = 'Bitte bestätige zuerst die Nutzungsbedingungen und die Datenschutzerklärung.') : run(() => mode.value === 'login'
+const submit = () => mode.value === 'register' && !agree.value ? (error.value = tl('Bitte bestätige zuerst die Nutzungsbedingungen und die Datenschutzerklärung.')) : run(() => mode.value === 'login'
   ? signInWithEmailAndPassword(auth, email.value, password.value)
   : createUserWithEmailAndPassword(auth, email.value, password.value).then((c) => sendEmailVerification(c.user).catch(() => {})))
-const google = () => mode.value === 'register' && !agree.value ? (error.value = 'Bitte bestätige zuerst die Nutzungsbedingungen und die Datenschutzerklärung.') : run(() => signInWithPopup(auth, new GoogleAuthProvider()))
+const google = () => mode.value === 'register' && !agree.value ? (error.value = tl('Bitte bestätige zuerst die Nutzungsbedingungen und die Datenschutzerklärung.')) : run(() => signInWithPopup(auth, new GoogleAuthProvider()))
 const reset = () => {
-  if (!email.value) { error.value = 'Gib zuerst deine E-Mail-Adresse ein.'; return }
+  if (!email.value) { error.value = tl('Gib zuerst deine E-Mail-Adresse ein.'); return }
   return run(async () => {
     await sendPasswordResetEmail(auth, email.value)
-    info.value = 'E-Mail zum Zurücksetzen wurde gesendet.'
+    info.value = tl('E-Mail zum Zurücksetzen wurde gesendet.')
   })
 }
 // Aktuelle Infos: kommen aus dem Spiel selbst, damit die Startseite bei jeder neuen Version von allein stimmt
@@ -52,14 +54,14 @@ const FACTS = [
   { n: 20, label: 'Wal-Stufen' }, { n: BUILDING_KEYS.length, label: 'Gebäude' },
   { n: MINIGAMES.length, label: 'Minispiele' }, { n: Object.keys(HEROES).length, label: 'Kommandanten' },
 ]
-const dateDe = (d: string) => new Date(d + 'T12:00:00Z').toLocaleDateString('de-DE', { day: 'numeric', month: 'long' })
+const dateDe = (d: string) => new Date(d + 'T12:00:00Z').toLocaleDateString(intlLocale(), { day: 'numeric', month: 'long' })
 const liveText = (() => {
   const now = Date.now(), ev = eventAt(now)
   if (ev) return `${ev.icon} ${ev.name} läuft gerade: ${ev.desc}`
   const day = 86_400_000, base = Math.floor(now / day) * day
   for (let k = 1; k <= 7; k++) {
     const n = eventAt(base + k * day + 3_600_000)
-    if (n) return `Nächstes Ereignis: ${n.icon} ${n.name} am ${new Date(n.startsAt).toLocaleDateString('de-DE', { weekday: 'long' })}`
+    if (n) return `Nächstes Ereignis: ${n.icon} ${n.name} am ${new Date(n.startsAt).toLocaleDateString(intlLocale(), { weekday: 'long' })}`
   }
   return 'Im System ist es gerade ruhig.'
 })()
@@ -125,110 +127,112 @@ const TICKER = ['⚔ Kämpfe in 3D', '🐋 20 Wal-Stufen', '🎖 Kommandanten', 
     </div>
 
     <section class="hero">
+      <LangPicker compact class="herolang" />
       <div class="bg" aria-hidden="true"><img src="/shots/stadt.jpg" alt="" width="1280" height="720" fetchpriority="high" decoding="async" /></div>
       <div class="veil" aria-hidden="true" />
       <TransitionGroup tag="div" name="ev" class="feed ftop" aria-hidden="true">
-        <div v-for="(e, i) in feed" :key="e.id" :class="['ev', e.c]" :style="{ '--k': i }">{{ e.t }}</div>
+        <div v-for="(e, i) in feed" :key="e.id" :class="['ev', e.c]" :style="{ '--k': i }">{{ $t(e.t) }}</div>
       </TransitionGroup>
 
       <header class="brand">
         <span class="logo">K</span><span class="word">KOLOSSMARK</span>
-        <span class="alpha" title="Spielstände können während der Alpha zurückgesetzt werden">Alpha {{ APP_VERSION }}</span>
-        <button type="button" class="hlogin" @click="focusForm('login')"><LogIn :size="15" /> Anmelden</button>
+        <span class="alpha" :title="$t('Spielstände können während der Alpha zurückgesetzt werden')">{{ $t(`Alpha ${APP_VERSION}`) }}</span>
+        <button type="button" class="hlogin" @click="focusForm('login')"><LogIn :size="15" /> {{ $t('Anmelden') }}</button>
       </header>
 
       <main class="layout">
         <section class="pitch">
-          <p v-if="inviter" class="invited"><b>{{ inviter }}</b> hat dich eingeladen. Du startest mit +{{ MENTEE_GIFT.chronit }} Chronit und einem Rohstoffpaket, und {{ inviter }} begleitet dich als Mentor.</p>
-          <p class="eyebrow"><span>Kostenlos</span><span>Browser und App</span><span>Ohne Pay-to-Win</span></p>
-          <h1>Deine Stadt auf dem Rücken eines <em>Sternenwals</em>.</h1>
-          <p class="sub">Baue eine leuchtende Stadt, züchte Schwärme und zieh mit deinem Koloss durch das Sternsystem Seraph-7. In kurzen Runden, wann immer du Zeit hast.</p>
+          <p v-if="inviter" class="invited" v-html="$tr(`<b>${inviter}</b> hat dich eingeladen. Du startest mit +${MENTEE_GIFT.chronit} Chronit und einem Rohstoffpaket, und ${inviter} begleitet dich als Mentor.`)" />
+          <p class="eyebrow"><span>{{ $t('Kostenlos') }}</span><span>{{ $t('Browser und App') }}</span><span>{{ $t('Ohne Pay-to-Win') }}</span></p>
+          <h1 v-html="$tr('Deine Stadt auf dem Rücken eines <em>Sternenwals</em>.')" />
+          <p class="sub">{{ $t('Baue eine leuchtende Stadt, züchte Schwärme und zieh mit deinem Koloss durch das Sternsystem Seraph-7. In kurzen Runden, wann immer du Zeit hast.') }}</p>
           <div class="ctas">
-            <button type="button" class="cta" @click="startNow"><Sparkles :size="17" /> Kostenlos loslegen</button>
-            <button type="button" class="ghost" @click="focusForm('login')">Ich habe schon einen Koloss</button>
+            <button type="button" class="cta" @click="startNow"><Sparkles :size="17" /> {{ $t('Kostenlos loslegen') }}</button>
+            <button type="button" class="ghost" @click="focusForm('login')">{{ $t('Ich habe schon einen Koloss') }}</button>
           </div>
           <div class="stats">
-            <div v-for="f in FACTS" :key="f.label"><b>{{ f.n }}</b><span>{{ f.label }}</span></div>
+            <div v-for="f in FACTS" :key="f.label"><b>{{ f.n }}</b><span>{{ $t(f.label) }}</span></div>
           </div>
-          <p class="live"><span class="dot" /> {{ liveText }}</p>
+          <p class="live"><span class="dot" /> {{ $t(liveText) }}</p>
         </section>
 
         <div class="side">
         <TransitionGroup tag="div" name="ev" class="feed fside" aria-hidden="true">
-          <div v-for="(e, i) in feed" :key="e.id" :class="['ev', e.c]" :style="{ '--k': i }">{{ e.t }}</div>
+          <div v-for="(e, i) in feed" :key="e.id" :class="['ev', e.c]" :style="{ '--k': i }">{{ $t(e.t) }}</div>
         </TransitionGroup>
         <form class="card" @submit.prevent="submit">
           <div class="seg" role="tablist">
-            <button type="button" role="tab" :aria-selected="mode === 'login'" :class="{ on: mode === 'login' }" @click="mode = 'login'">Anmelden</button>
-            <button type="button" role="tab" :aria-selected="mode === 'register'" :class="{ on: mode === 'register' }" @click="mode = 'register'">Registrieren</button>
+            <button type="button" role="tab" :aria-selected="mode === 'login'" :class="{ on: mode === 'login' }" @click="mode = 'login'">{{ $t('Anmelden') }}</button>
+            <button type="button" role="tab" :aria-selected="mode === 'register'" :class="{ on: mode === 'register' }" @click="mode = 'register'">{{ $t('Registrieren') }}</button>
           </div>
-          <h2>{{ mode === 'login' ? 'Willkommen zurück, Kommandant' : 'Dein Koloss wartet' }}</h2>
-          <label class="field"><Mail :size="16" /><input v-model="email" type="email" placeholder="E-Mail" autocomplete="email" required /></label>
+          <h2>{{ mode === 'login' ? $t('Willkommen zurück, Kommandant') : $t('Dein Koloss wartet') }}</h2>
+          <label class="field"><Mail :size="16" /><input v-model="email" type="email" :placeholder="$t('E-Mail')" autocomplete="email" required /></label>
           <label class="field"><Lock :size="16" />
-            <input v-model="password" :type="showPw ? 'text' : 'password'" placeholder="Passwort (mind. 6 Zeichen)"
+            <input v-model="password" :type="showPw ? 'text' : 'password'" :placeholder="$t('Passwort (mind. 6 Zeichen)')"
               :autocomplete="mode === 'login' ? 'current-password' : 'new-password'" minlength="6" required />
-            <button type="button" class="eye" :title="showPw ? 'Passwort verbergen' : 'Passwort zeigen'" @click="showPw = !showPw"><EyeOff v-if="showPw" :size="16" /><Eye v-else :size="16" /></button>
+            <button type="button" class="eye" :title="showPw ? $t('Passwort verbergen') : $t('Passwort zeigen')" @click="showPw = !showPw"><EyeOff v-if="showPw" :size="16" /><Eye v-else :size="16" /></button>
           </label>
-          <label v-if="mode === 'register'" class="agree"><input v-model="agree" type="checkbox" data-testid="agree" /><span>Ich bin mindestens 16 Jahre alt und akzeptiere die <a href="#nutzung" @click.prevent="openLegal('nutzung')">Nutzungsbedingungen</a> und die <a href="#datenschutz" @click.prevent="openLegal('datenschutz')">Datenschutzerklärung</a>.</span></label>
+          <label v-if="mode === 'register'" class="agree"><input v-model="agree" type="checkbox" data-testid="agree" /><span>{{ $t('Ich bin mindestens 16 Jahre alt und akzeptiere die') }} <a href="#nutzung" @click.prevent="openLegal('nutzung')">{{ $t('Nutzungsbedingungen') }}</a> {{ $t('und die') }} <a href="#datenschutz" @click.prevent="openLegal('datenschutz')">{{ $t('Datenschutzerklärung') }}</a>.</span></label>
           <p v-if="error" class="err" role="alert">{{ error }}</p>
           <p v-if="info" class="info">{{ info }}</p>
-          <button type="submit" class="primary" :disabled="busy">{{ mode === 'login' ? 'Anmelden' : 'Konto erstellen und loslegen' }}</button>
-          <div class="or"><span>oder</span></div>
+          <button type="submit" class="primary" :disabled="busy">{{ mode === 'login' ? $t('Anmelden') : $t('Konto erstellen und loslegen') }}</button>
+          <div class="or"><span>{{ $t('oder') }}</span></div>
           <button type="button" class="google" :disabled="busy" @click="google">
             <svg viewBox="0 0 48 48" width="18" height="18" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3 0 5.8 1.1 7.9 3l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z" /><path fill="#FF3D00" d="m6.3 14.7 6.6 4.8C14.7 15.1 19 12 24 12c3 0 5.8 1.1 7.9 3l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z" /><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z" /><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z" /></svg>
-            Mit Google fortfahren
+            {{ $t('Mit Google fortfahren') }}
           </button>
           <p class="links">
-            <a href="#" @click.prevent="mode = mode === 'login' ? 'register' : 'login'">{{ mode === 'login' ? 'Neues Konto erstellen' : 'Ich habe schon ein Konto' }}</a>
-            <a v-if="mode === 'login'" href="#" @click.prevent="reset">Passwort vergessen?</a>
+            <a href="#" @click.prevent="mode = mode === 'login' ? 'register' : 'login'">{{ mode === 'login' ? $t('Neues Konto erstellen') : $t('Ich habe schon ein Konto') }}</a>
+            <a v-if="mode === 'login'" href="#" @click.prevent="reset">{{ $t('Passwort vergessen?') }}</a>
           </p>
         </form>
         </div>
       </main>
-      <a class="more" href="#ablauf" aria-label="Mehr entdecken"><span>Mehr entdecken</span><ChevronDown :size="18" /></a>
+      <a class="more" href="#ablauf" :aria-label="$t('Mehr entdecken')"><span>{{ $t('Mehr entdecken') }}</span><ChevronDown :size="18" /></a>
     </section>
 
     <section id="ablauf" class="loop">
-      <h2 class="sec">So spielst du</h2>
+      <h2 class="sec">{{ $t('So spielst du') }}</h2>
       <div class="loopgrid">
         <article v-for="(s, i) in LOOP" :key="s.title" class="step">
-          <div class="pic"><img :src="s.img" :alt="s.alt" width="1280" height="720" loading="lazy" decoding="async" /><span class="num">{{ i + 1 }}</span></div>
-          <h3><component :is="s.icon" :size="18" /> {{ s.title }}</h3>
-          <p>{{ s.text }}</p>
+          <div class="pic"><img :src="s.img" :alt="$t(s.alt)" width="1280" height="720" loading="lazy" decoding="async" /><span class="num">{{ i + 1 }}</span></div>
+          <h3><component :is="s.icon" :size="18" /> {{ $t(s.title) }}</h3>
+          <p>{{ $t(s.text) }}</p>
         </article>
       </div>
     </section>
 
     <section class="mid">
       <ul class="feats">
-        <li v-for="f in FEATURES" :key="f.title"><span class="fi"><component :is="f.icon" :size="18" /></span><div><b>{{ f.title }}</b><small>{{ f.text }}</small></div></li>
+        <li v-for="f in FEATURES" :key="f.title"><span class="fi"><component :is="f.icon" :size="18" /></span><div><b>{{ $t(f.title) }}</b><small>{{ $t(f.text) }}</small></div></li>
       </ul>
       <div class="news">
-        <div class="nh"><span class="nb">NEU</span><b>Version {{ latest.version }}</b><small>{{ dateDe(latest.date) }}</small></div>
-        <ul><li v-for="(it, i) in latest.items.slice(0, 3)" :key="i">{{ it }}</li></ul>
+        <div class="nh"><span class="nb">{{ $t('NEU') }}</span><b>{{ $t(`Version ${latest.version}`) }}</b><small>{{ dateDe(latest.date) }}</small></div>
+        <ul><li v-for="(it, i) in latest.items.slice(0, 3)" :key="i">{{ $t(it) }}</li></ul>
       </div>
     </section>
 
-    <section class="shots" aria-label="Bilder aus dem Spiel">
-      <h2 class="sec">So sieht es aus</h2>
+    <section class="shots" :aria-label="$t('Bilder aus dem Spiel')">
+      <h2 class="sec">{{ $t('So sieht es aus') }}</h2>
       <div class="strip">
-        <figure v-for="x in SHOTS" :key="x.src + x.title"><img :src="x.src" :alt="x.alt" :width="x.w" :height="x.h" loading="lazy" decoding="async" /><figcaption>{{ x.title }}</figcaption></figure>
+        <figure v-for="x in SHOTS" :key="x.src + x.title"><img :src="x.src" :alt="$t(x.alt)" :width="x.w" :height="x.h" loading="lazy" decoding="async" /><figcaption>{{ $t(x.title) }}</figcaption></figure>
       </div>
     </section>
 
     <section class="final">
-      <h2>Dein Koloss wartet schon.</h2>
-      <p>In zwei Minuten startklar, ohne Download. Dein Wal schlüpft sofort.</p>
-      <button type="button" class="cta" @click="startNow"><Sparkles :size="17" /> Jetzt kostenlos loslegen</button>
+      <h2>{{ $t('Dein Koloss wartet schon.') }}</h2>
+      <p>{{ $t('In zwei Minuten startklar, ohne Download. Dein Wal schlüpft sofort.') }}</p>
+      <button type="button" class="cta" @click="startNow"><Sparkles :size="17" /> {{ $t('Jetzt kostenlos loslegen') }}</button>
     </section>
 
-    <div class="marquee" aria-hidden="true"><div class="track"><span v-for="(t, i) in [...TICKER, ...TICKER]" :key="i">{{ t }}</span></div></div>
-    <p class="promise">Kostenlos spielbar · ohne Pay-to-Win · ein Spiel für Zwischendurch</p>
-    <footer class="foot"><p class="coffee">Kolossmark ist kostenlos und werbefrei. Wenn es dir gefällt:<br /><DonateLink /></p>Community-Projekt in Entwicklung · Spielstände können in der Alpha zurückgesetzt werden · <a class="newslink" href="/neu/">Was ist neu</a><br /><LegalLinks /></footer>
+    <div class="marquee" aria-hidden="true"><div class="track"><span v-for="(t, i) in [...TICKER, ...TICKER]" :key="i">{{ $t(t) }}</span></div></div>
+    <p class="promise">{{ $t('Kostenlos spielbar · ohne Pay-to-Win · ein Spiel für Zwischendurch') }}</p>
+    <footer class="foot"><p class="coffee">{{ $t('Kolossmark ist kostenlos und werbefrei. Wenn es dir gefällt:') }}<br /><DonateLink /></p>{{ $t('Community-Projekt in Entwicklung · Spielstände können in der Alpha zurückgesetzt werden') }} · <a class="newslink" href="/neu/">{{ $t('Was ist neu') }}</a><br /><LegalLinks /></footer>
   </div>
 </template>
 
 <style scoped>
+.herolang { position: absolute; top: 12px; right: 12px; z-index: 6; backdrop-filter: blur(18px) saturate(1.5); }
 .landing { position: fixed; inset: 0; overflow-y: auto; overflow-x: hidden; color: var(--text); font-family: var(--font); scroll-behavior: smooth;
   background: radial-gradient(ellipse at 70% 30%, rgba(90,50,170,0.35), transparent 60%), radial-gradient(ellipse at 20% 80%, rgba(20,90,170,0.3), transparent 60%), #04050c; }
 

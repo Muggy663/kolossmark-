@@ -20,12 +20,13 @@ import ShipPercent from './ShipPercent.vue'
 import HeroPicker from './HeroPicker.vue'
 import { heroMult, type HeroKey } from '../shared/heroes'
 import { myHeroes, busyHeroes } from '../heroStore'
+import { t } from '../i18n'
 
 const props = defineProps<{ outpost: OutpostPublic; home: Colossus; live: PlayerState; now: number; mine: boolean; ally: boolean; garrison: Fleet[] }>()
 const emit = defineEmits<{ launched: [] }>()
 const sys = generateSystem(WORLD_SEED)
 const belt = computed(() => sys.belts.find((b) => b.id === props.outpost.belt))
-const resName = computed(() => ({ erz: 'Erz', kristall: 'Kristall', plasma: 'Plasma' }[belt.value?.resource ?? 'erz']))
+const resName = computed(() => t({ erz: 'Erz', kristall: 'Kristall', plasma: 'Plasma' }[belt.value?.resource ?? 'erz']))
 const friendly = computed(() => props.mine || props.ally)
 const own = computed(() => props.live.outposts?.find((o) => o.belt === props.outpost.belt))
 const base = computed(() => outpostBaseDefense(props.outpost.level).jaeger)
@@ -68,29 +69,28 @@ const size = (f: Fleet) => countUnits(f.ships)
 
 <template>
   <div class="op">
-    <p class="info">
-      <template v-if="mine">Dein Außenposten fördert {{ resName }}: {{ fmt(outpostOutput(belt?.resource ?? 'erz', outpost.level)) }}/h.</template>
-      <template v-else>Außenposten von <b>{{ outpost.ownerName }}</b>{{ ally ? ' (deine Herde)' : '' }} · fördert {{ resName }}.</template>
-    </p>
-    <p v-if="mine && own" class="res">Vorrat: {{ fmt(own.stock ?? 0) }} von {{ fmt(outpostCapStock(belt?.resource ?? 'erz', outpost.level)) }} {{ resName }}. Er wird geliefert, wenn dein Koloss durch den Gürtel zieht.</p>
-    <p class="def">Wachdrohnen: etwa {{ base }} Jäger. Dazu kämpft jede stationierte Besatzung mit.</p>
+    <p v-if="mine" class="info">{{ $t(`Dein Außenposten fördert ${resName}: ${fmt(outpostOutput(belt?.resource ?? 'erz', outpost.level))}/h.`) }}</p>
+    <p v-else-if="ally" class="info" v-html="$tr(`Außenposten von <b>${outpost.ownerName}</b> (deine Herde) · fördert ${resName}.`)" />
+    <p v-else class="info" v-html="$tr(`Außenposten von <b>${outpost.ownerName}</b> · fördert ${resName}.`)" />
+    <p v-if="mine && own" class="res">{{ $t(`Vorrat: ${fmt(own.stock ?? 0)} von ${fmt(outpostCapStock(belt?.resource ?? 'erz', outpost.level))} ${resName}. Er wird geliefert, wenn dein Koloss durch den Gürtel zieht.`) }}</p>
+    <p class="def">{{ $t(`Wachdrohnen: etwa ${base} Jäger. Dazu kämpft jede stationierte Besatzung mit.`) }}</p>
     <div v-if="mine || ally" class="garr">
       <div v-for="f in garrison" :key="f.id" class="g">
-        <span>{{ f.status === 'stationed' ? '🛡 Stationiert' : '➤ Unterwegs' }}: {{ size(f) }} Schiffe<template v-if="f.status === 'outbound'"> · Ankunft in {{ fmtDur(f.nextAt - now) }}</template></span>
-        <button type="button" :disabled="recalling === f.id" @click="recall(f)">Zurückrufen</button>
+        <span>{{ f.status === 'stationed' ? $t('🛡 Stationiert') : $t('➤ Unterwegs') }}: {{ $t(`${size(f)} Schiffe`) }}<template v-if="f.status === 'outbound'"> · {{ $t(`Ankunft in ${fmtDur(f.nextAt - now)}`) }}</template></span>
+        <button type="button" :disabled="recalling === f.id" @click="recall(f)">{{ $t('Zurückrufen') }}</button>
       </div>
-      <p v-if="!garrison.length" class="none">Keine eigene Besatzung. Ohne Flotte verteidigen nur die Wachdrohnen.</p>
+      <p v-if="!garrison.length" class="none">{{ $t('Keine eigene Besatzung. Ohne Flotte verteidigen nur die Wachdrohnen.') }}</p>
     </div>
-    <p v-else class="warn">Ein Sieg plündert bis zu die Hälfte des Vorrats ({{ resName }}), begrenzt durch deinen Laderaum. Der Außenposten bleibt stehen.</p>
+    <p v-else class="warn">{{ $t(`Ein Sieg plündert bis zu die Hälfte des Vorrats (${resName}), begrenzt durch deinen Laderaum. Der Außenposten bleibt stehen.`) }}</p>
     <div v-for="k in rows" :key="k" class="row">
-      <label>{{ UNITS[k].name }} <small>➤{{ UNITS[k].speed }} · 📦{{ UNITS[k].cargo }}</small></label>
+      <label>{{ $t(UNITS[k].name) }} <small>➤{{ UNITS[k].speed }} · 📦{{ UNITS[k].cargo }}</small></label>
       <input v-model.number="pick[k]" type="number" min="0" :max="live.ships[k]" inputmode="numeric" />
       <span class="avail">/ {{ live.ships[k] }}</span>
     </div>
-    <div class="quick"><ShipPercent all-label="Alle" @pick="share" /></div>
+    <div class="quick"><ShipPercent :all-label="$t('Alle')" @pick="share" /></div>
     <HeroPicker v-if="!friendly" v-model="hero" />
-    <p v-if="plan" class="eta">Ankunft {{ fmtClock(plan.arriveAt) }} ({{ fmtDur(plan.arriveAt - now) }})<template v-if="!friendly"> · Laderaum {{ fmt(cargo) }}</template></p>
-    <button :class="['go', { atk: !friendly }]" :disabled="busy || !plan || !countUnits(sel)" @click="go">{{ friendly ? '🛡 Besatzung stationieren' : '⚔ Außenposten angreifen' }}</button>
+    <p v-if="plan" class="eta">{{ $t(`Ankunft ${fmtClock(plan.arriveAt)} (${fmtDur(plan.arriveAt - now)})`) }}<template v-if="!friendly"> · {{ $t(`Laderaum ${fmt(cargo)}`) }}</template></p>
+    <button :class="['go', { atk: !friendly }]" :disabled="busy || !plan || !countUnits(sel)" @click="go">{{ friendly ? $t('🛡 Besatzung stationieren') : $t('⚔ Außenposten angreifen') }}</button>
     <p v-if="error" class="err">{{ error }}</p>
   </div>
 </template>

@@ -62,60 +62,59 @@ const cancel = (o: MarketOffer) => run(() => api.cancelOffer({ id: o.id }), 'Ang
 
 <template>
   <div class="market">
-    <h4><Store :size="15" /> Spielermarkt</h4>
-    <p class="lead">Handle direkt mit anderen Kommandanten – zum Festpreis oder als <b>Auktion mit Sofortkauf</b>. Deine Ware liegt treuhänderisch bei den Nomaden.
-      Der Verkäufer zahlt {{ MARKET_FEE * 100 }} % Gebühr. Am Ende rechnen die Nomaden automatisch ab. Besonders gefragt: 🧩 <b>Relikt-Fragmente</b>.</p>
+    <h4><Store :size="15" /> {{ $t('Spielermarkt') }}</h4>
+    <p class="lead" v-html="$tr(`Handle direkt mit anderen Kommandanten – zum Festpreis oder als <b>Auktion mit Sofortkauf</b>. Deine Ware liegt treuhänderisch bei den Nomaden. Der Verkäufer zahlt ${MARKET_FEE * 100} % Gebühr. Am Ende rechnen die Nomaden automatisch ab. Besonders gefragt: 🧩 <b>Relikt-Fragmente</b>.`)" />
 
     <div class="seg">
-      <button :class="{ on: filter === 'alle' }" @click="filter = 'alle'">Alle</button>
-      <button :class="{ on: filter === 'fragmente' }" @click="filter = 'fragmente'">🧩 Fragmente</button>
-      <button :class="{ on: filter === 'auktionen' }" @click="filter = 'auktionen'"><Gavel :size="13" /> Auktionen</button>
+      <button :class="{ on: filter === 'alle' }" @click="filter = 'alle'">{{ $t('Alle') }}</button>
+      <button :class="{ on: filter === 'fragmente' }" @click="filter = 'fragmente'">{{ $t('🧩 Fragmente') }}</button>
+      <button :class="{ on: filter === 'auktionen' }" @click="filter = 'auktionen'"><Gavel :size="13" /> {{ $t('Auktionen') }}</button>
     </div>
     <ul class="olist">
-      <li v-if="!others.length" class="empty">Gerade keine passenden Angebote. Stell doch selbst eins ein!</li>
+      <li v-if="!others.length" class="empty">{{ $t('Gerade keine passenden Angebote. Stell doch selbst eins ein!') }}</li>
       <li v-for="o in others" :key="o.id" :class="{ auc: o.auction }">
-        <div class="row1"><span class="give">{{ fmt(o.give.amount) }}× {{ marketLabel(o.give.key) }}</span></div>
-        <div class="row2"><span>von {{ o.sellerName }} · noch {{ fmtDur(o.expiresAt - now) }}</span></div>
+        <div class="row1"><span class="give">{{ fmt(o.give.amount) }}× {{ $t(marketLabel(o.give.key)) }}</span></div>
+        <div class="row2"><span>{{ $t(`von ${o.sellerName} · noch ${fmtDur(o.expiresAt - now)}`) }}</span></div>
         <div v-if="o.auction" class="bidrow">
-          <span>{{ o.auction.bid ? `Höchstgebot ${fmt(o.auction.bid.amount)} von ${o.auction.bid.uid === me ? 'dir' : o.auction.bid.name}` : `Mindestgebot ${fmt(o.auction.minBid)}` }} {{ marketLabel(o.want.key) }}</span>
+          <span>{{ o.auction.bid ? (o.auction.bid.uid === me ? $t(`Höchstgebot ${fmt(o.auction.bid.amount)} von dir`) : $t(`Höchstgebot ${fmt(o.auction.bid.amount)} von ${o.auction.bid.name}`)) : $t(`Mindestgebot ${fmt(o.auction.minBid)}`) }} {{ $t(marketLabel(o.want.key)) }}</span>
           <input v-model.number="bids[o.id]" type="number" :min="nextMinBid(o)" :placeholder="String(nextMinBid(o))" inputmode="numeric" />
-          <button :disabled="busy || o.auction.bid?.uid === me" @click="bid(o)">Bieten</button>
+          <button :disabled="busy || o.auction.bid?.uid === me" @click="bid(o)">{{ $t('Bieten') }}</button>
         </div>
         <div class="buyrow">
-          <span>{{ o.auction ? 'Sofortkauf' : 'Preis' }}: <b>{{ fmt(o.want.amount) }} {{ marketLabel(o.want.key) }}</b></span>
-          <button class="buy" :disabled="busy || have(o.want.key) + (o.auction?.bid?.uid === me ? o.auction.bid.amount : 0) < o.want.amount" @click="buy(o)">Sofort kaufen</button>
+          <span>{{ o.auction ? $t('Sofortkauf') : $t('Preis') }}: <b>{{ fmt(o.want.amount) }} {{ $t(marketLabel(o.want.key)) }}</b></span>
+          <button class="buy" :disabled="busy || have(o.want.key) + (o.auction?.bid?.uid === me ? o.auction.bid.amount : 0) < o.want.amount" @click="buy(o)">{{ $t('Sofort kaufen') }}</button>
         </div>
       </li>
     </ul>
 
     <template v-if="mine.length">
-      <h5>Deine Angebote ({{ mine.length }}/{{ MARKET_MAX_OPEN }})</h5>
+      <h5>{{ $t(`Deine Angebote (${mine.length}/${MARKET_MAX_OPEN})`) }}</h5>
       <ul class="olist">
         <li v-for="o in mine" :key="o.id" class="own">
-          <div class="row1"><span class="give">{{ fmt(o.give.amount) }}× {{ marketLabel(o.give.key) }}</span><span class="arrow">für</span><span class="want">{{ fmt(o.want.amount) }} {{ marketLabel(o.want.key) }}</span></div>
+          <div class="row1"><span class="give">{{ fmt(o.give.amount) }}× {{ $t(marketLabel(o.give.key)) }}</span><span class="arrow">{{ $t('für') }}</span><span class="want">{{ fmt(o.want.amount) }} {{ $t(marketLabel(o.want.key)) }}</span></div>
           <div class="row2">
-            <span>{{ o.auction ? (o.auction.bid ? `Gebot ${fmt(o.auction.bid.amount)} von ${o.auction.bid.name}` : 'noch kein Gebot') + ' · ' : '' }}{{ o.expiresAt > now ? `läuft noch ${fmtDur(o.expiresAt - now)}` : 'wird gerade abgerechnet' }}</span>
-            <button v-if="!o.auction?.bid" :disabled="busy" @click="cancel(o)">Zurückziehen</button>
+            <span>{{ o.auction ? (o.auction.bid ? $t(`Gebot ${fmt(o.auction.bid.amount)} von ${o.auction.bid.name}`) : $t('noch kein Gebot')) + ' · ' : '' }}{{ o.expiresAt > now ? $t(`läuft noch ${fmtDur(o.expiresAt - now)}`) : $t('wird gerade abgerechnet') }}</span>
+            <button v-if="!o.auction?.bid" :disabled="busy" @click="cancel(o)">{{ $t('Zurückziehen') }}</button>
           </div>
         </li>
       </ul>
     </template>
 
-    <h5>Neues Angebot</h5>
+    <h5>{{ $t('Neues Angebot') }}</h5>
     <div class="form">
-      <label>Ich gebe<input v-model.number="giveN" type="number" min="1" inputmode="numeric" />
+      <label>{{ $t('Ich gebe') }}<input v-model.number="giveN" type="number" min="1" inputmode="numeric" />
         <select v-model="give">
-          <optgroup label="Rohstoffe & Güter"><option v-for="k in TRADE_KEYS" :key="k" :value="k">{{ marketLabel(k) }}</option></optgroup>
-          <optgroup v-if="ownedFrags.length" label="Deine Fragmente"><option v-for="k in ownedFrags" :key="k" :value="k">{{ marketLabel(k) }} ({{ have(k) }})</option></optgroup>
+          <optgroup :label="$t('Rohstoffe & Güter')"><option v-for="k in TRADE_KEYS" :key="k" :value="k">{{ $t(marketLabel(k)) }}</option></optgroup>
+          <optgroup v-if="ownedFrags.length" :label="$t('Deine Fragmente')"><option v-for="k in ownedFrags" :key="k" :value="k">{{ $t(marketLabel(k)) }} ({{ have(k) }})</option></optgroup>
         </select></label>
-      <label>{{ isAuction ? 'Sofortkauf' : 'und will' }}<input v-model.number="wantN" type="number" min="1" inputmode="numeric" />
-        <select v-model="want"><option v-for="k in TRADE_KEYS" :key="k" :value="k">{{ marketLabel(k) }}</option></select></label>
-      <label class="chk"><input v-model="isAuction" type="checkbox" /> Als Auktion</label>
+      <label>{{ isAuction ? $t('Sofortkauf') : $t('und will') }}<input v-model.number="wantN" type="number" min="1" inputmode="numeric" />
+        <select v-model="want"><option v-for="k in TRADE_KEYS" :key="k" :value="k">{{ $t(marketLabel(k)) }}</option></select></label>
+      <label class="chk"><input v-model="isAuction" type="checkbox" /> {{ $t('Als Auktion') }}</label>
       <template v-if="isAuction">
-        <label>Mindest&shy;gebot<input v-model.number="minBid" type="number" min="1" inputmode="numeric" /><select v-model.number="hours"><option v-for="h in AUCTION_HOURS" :key="h" :value="h">{{ h }} Stunden</option></select></label>
+        <label>{{ $t('Mindestgebot') }}<input v-model.number="minBid" type="number" min="1" inputmode="numeric" /><select v-model.number="hours"><option v-for="h in AUCTION_HOURS" :key="h" :value="h">{{ $t(`${h} Stunden`) }}</option></select></label>
       </template>
-      <p :class="['ratio', { bad: !valid }]">Preis: {{ (ratio * 100).toFixed(0) }} % des üblichen Werts (erlaubt {{ MARKET_RATIO_MIN * 100 }}–{{ MARKET_RATIO_MAX * 100 }} %) · du hast {{ fmt(have(give)) }}</p>
-      <button class="go" :disabled="busy || !valid || have(give) < giveN || mine.length >= MARKET_MAX_OPEN" @click="create">{{ isAuction ? 'Auktion starten' : 'Angebot einstellen' }}</button>
+      <p :class="['ratio', { bad: !valid }]">{{ $t(`Preis: ${(ratio * 100).toFixed(0)} % des üblichen Werts (erlaubt ${MARKET_RATIO_MIN * 100}–${MARKET_RATIO_MAX * 100} %) · du hast ${fmt(have(give))}`) }}</p>
+      <button class="go" :disabled="busy || !valid || have(give) < giveN || mine.length >= MARKET_MAX_OPEN" @click="create">{{ isAuction ? $t('Auktion starten') : $t('Angebot einstellen') }}</button>
     </div>
     <p v-if="error" class="err">{{ error }}</p>
   </div>

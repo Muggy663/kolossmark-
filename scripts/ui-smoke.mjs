@@ -91,7 +91,7 @@ async function selectTarget(page) {
 }
 
 async function desktop() {
-  const page = await browser.newPage({ viewport: { width: 1366, height: 800 } })
+  const page = await browser.newPage({ locale: 'de-DE', viewport: { width: 1366, height: 800 } })
   // Headless rendert WebGL in Software – 3D nur gezielt prüfen
   await page.addInitScript(() => { if (!sessionStorage.getItem('km-init')) { localStorage.setItem('km-3d', '0'); localStorage.setItem('km-3dmap', '0'); sessionStorage.setItem('km-init', '1') } })
   const uid = await joinGame(page, 'desktop')
@@ -301,7 +301,7 @@ async function desktop() {
   await page.click('.modal .x')
 
   // Zweites Gerät mit demselben Konto: erstes Gerät wird gesperrt
-  const ctx2 = await browser.newContext({ viewport: { width: 390, height: 844 } })
+  const ctx2 = await browser.newContext({ locale: 'de-DE', viewport: { width: 390, height: 844 } })
   const p2 = await ctx2.newPage()
   await p2.goto(APP_URL)
   await p2.waitForSelector('form.card')
@@ -489,7 +489,7 @@ async function desktop() {
 }
 
 async function landscape() {
-  const page = await browser.newPage({ viewport: { width: 844, height: 390 }, isMobile: true, hasTouch: true })
+  const page = await browser.newPage({ locale: 'de-DE', viewport: { width: 844, height: 390 }, isMobile: true, hasTouch: true })
   await page.addInitScript(() => { localStorage.setItem('km-3d', '0'); localStorage.setItem('km-3dmap', '0'); localStorage.setItem('km-expert', '1') })
   await joinGame(page, 'quer')
   await page.waitForTimeout(1500)
@@ -512,7 +512,7 @@ async function landscape() {
 }
 
 async function mobile() {
-  const page = await browser.newPage({ viewport: { width: 390, height: 844 } })
+  const page = await browser.newPage({ locale: 'de-DE', viewport: { width: 390, height: 844 } })
   await page.addInitScript(() => { localStorage.setItem('km-3d', '0'); localStorage.setItem('km-3dmap', '0'); localStorage.setItem('km-expert', '1') })
   const muid = await joinGame(page, 'mobile')
   await page.waitForTimeout(1200)

@@ -7,6 +7,7 @@ import * as THREE from 'three'
 import { towerFloor } from '../shared/tower'
 import { createSky, type Sky } from '../skyBackdrop'
 import { webglOk } from '../webgl'
+import { t as tl } from '../i18n'
 
 const props = defineProps<{
   best: number
@@ -158,7 +159,7 @@ function frame() {
     const goal = queue.shift()!; shown = goal; climbT = t
     const s = slots.find((x) => x.floor === goal); if (s) s.flash = t
     burst(goal, towerFloor(goal).guardian)
-    banner.value = `Etage ${goal}`; bannerKey.value++
+    banner.value = tl(`Etage ${goal}`); bannerKey.value++
     if (!queue.length) shown = props.best
   }
   camY += ((shown + 0.9) - camY) * Math.min(1, dt * 3.2)

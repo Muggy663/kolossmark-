@@ -9,6 +9,7 @@ import { RESOURCE_KEYS, type PlayerState } from '../shared/economy'
 import { HEROES, HERO_KEYS, HERO_MAX, HERO_UNLOCK_HERZ, HERO_XP, PERKS, PERK_LEVELS, LOGBOOK, heroLevel, heroProgress, heroSlots, recruitCost, canPay, heroEffect, openPerk, perkText, type HeroKey } from '../shared/heroes'
 import { myHeroes, busyHeroes } from '../heroStore'
 import { useConfirmFx } from '../confirmFx'
+import { t } from '../i18n'
 
 const props = defineProps<{ live: PlayerState }>()
 const ICON = { ass: Crosshair, navi: Compass, quarti: Package, schild: ShieldPlus } as const
@@ -31,7 +32,7 @@ async function pickPerk(k: HeroKey, tier: number, pick: number) {
     const r = await api.choosePerk({ hero: k, tier, pick })
     const perks = [...(myHeroes.value[k]?.perks ?? [])]; perks[tier] = pick
     myHeroes.value = { ...myHeroes.value, [k]: { ...myHeroes.value[k]!, perks } }
-    fire('h:' + k, null, `✦ ${r.data.perk}`, 'reward'); toast(`✨ ${HEROES[k].name}: ${r.data.perk}`, perkText(PERKS[k][tier][pick]), 'success', 4000)
+    fire('h:' + k, null, t(`✦ ${r.data.perk}`), 'reward'); toast(`✨ ${HEROES[k].name}: ${r.data.perk}`, perkText(PERKS[k][tier][pick]), 'success', 4000)
   } catch (e) { failMsg(e) } finally { busy.value = '' }
 }
 async function recruit(k: HeroKey) {
@@ -40,7 +41,7 @@ async function recruit(k: HeroKey) {
   try {
     await api.recruitHero({ hero: k })
     myHeroes.value = { ...myHeroes.value, [k]: { xp: 0 } }
-    fire('h:' + k, rc?.res ?? null, `🎖 angeworben${rc ? ` · ✴ −${rc.splitter}` : ''}`, 'reward')
+    fire('h:' + k, rc?.res ?? null, rc ? t(`🎖 angeworben · ✴ −${rc.splitter}`) : t('🎖 angeworben'), 'reward')
     toast(`🎖 ${HEROES[k].name} fliegt für dich`, `${HEROES[k].role}: ${heroEffect(k, 1)}. Wähle sie beim nächsten Flottenstart aus.`, 'epic', 6000)
   } catch (e) { failMsg(e) } finally { busy.value = '' }
 }
@@ -48,44 +49,44 @@ async function recruit(k: HeroKey) {
 
 <template>
   <div class="heroes">
-    <p class="lead">Kommandanten begleiten eine Flotte und verstärken sie. Auf jedem Einsatz sammeln sie Erfahrung, bis Stufe {{ HERO_MAX }}. Wähle sie im Zielfenster beim Start aus.</p>
-    <p class="slots">Plätze: <b>{{ owned.length }} / {{ slots }}</b><template v-if="nextSlotHerz"> · weiterer Platz ab Kolossherz {{ nextSlotHerz }}</template></p>
+    <p class="lead">{{ $t(`Kommandanten begleiten eine Flotte und verstärken sie. Auf jedem Einsatz sammeln sie Erfahrung, bis Stufe ${HERO_MAX}. Wähle sie im Zielfenster beim Start aus.`) }}</p>
+    <p class="slots"><span v-html="$tr(`Plätze: <b>${owned.length} / ${slots}</b>`)" /><template v-if="nextSlotHerz"> · {{ $t(`weiterer Platz ab Kolossherz ${nextSlotHerz}`) }}</template></p>
     <ul class="hlist">
       <li v-for="k in HERO_KEYS" :key="k" :class="{ own: !!myHeroes[k], 'fx-on': on('h:' + k) }" :style="{ '--hc': HEROES[k].color }">
         <span v-if="on('h:' + k)" :key="fx!.id" class="fx-float">{{ fx!.text }}</span>
         <div class="por"><component :is="ICON[k]" :size="22" /><span v-if="myHeroes[k]" class="lv">{{ heroLevel(xp(k)) }}</span></div>
         <div class="body">
-          <div class="top"><strong>{{ HEROES[k].name }}</strong><span class="role">{{ HEROES[k].role }}</span></div>
-          <p class="lore">{{ HEROES[k].lore }}</p>
+          <div class="top"><strong>{{ $t(HEROES[k].name) }}</strong><span class="role">{{ $t(HEROES[k].role) }}</span></div>
+          <p class="lore">{{ $t(HEROES[k].lore) }}</p>
           <template v-if="myHeroes[k]">
-            <p class="eff">{{ heroEffect(k, heroLevel(xp(k))) }}<template v-if="heroLevel(xp(k)) < HERO_MAX">&nbsp;<span class="ar">➜</span>&nbsp;<b>{{ heroEffect(k, heroLevel(xp(k)) + 1) }}</b></template></p>
-            <div class="xp" :title="heroLevel(xp(k)) < HERO_MAX ? `${xp(k)} / ${HERO_XP[heroLevel(xp(k))]} Erfahrung` : 'Höchste Stufe'"><i :style="{ width: heroProgress(xp(k)) * 100 + '%' }" /></div>
-            <p class="state">{{ busyHeroes.includes(k) ? '✈ mit einer Flotte unterwegs' : '✓ bereit' }}</p>
+            <p class="eff">{{ $t(heroEffect(k, heroLevel(xp(k)))) }}<template v-if="heroLevel(xp(k)) < HERO_MAX">&nbsp;<span class="ar">➜</span>&nbsp;<b>{{ $t(heroEffect(k, heroLevel(xp(k)) + 1)) }}</b></template></p>
+            <div class="xp" :title="heroLevel(xp(k)) < HERO_MAX ? $t(`${xp(k)} / ${HERO_XP[heroLevel(xp(k))]} Erfahrung`) : $t('Höchste Stufe')"><i :style="{ width: heroProgress(xp(k)) * 100 + '%' }" /></div>
+            <p class="state">{{ busyHeroes.includes(k) ? $t('✈ mit einer Flotte unterwegs') : $t('✓ bereit') }}</p>
             <!-- Fähigkeiten: auf Stufe 3, 6 und 9 je eine von zwei -->
             <div class="perks">
               <template v-for="(pair, i) in PERKS[k]" :key="i">
-                <div v-if="got(k, i)" class="perk got">✦ {{ got(k, i)!.name }} <small>{{ perkText(got(k, i)!) }}</small></div>
+                <div v-if="got(k, i)" class="perk got">✦ {{ $t(got(k, i)!.name) }} <small>{{ $t(perkText(got(k, i)!)) }}</small></div>
                 <div v-else-if="openPerk(myHeroes[k]) === i" class="choose">
-                  <span class="ch">Stufe {{ PERK_LEVELS[i] }}: Fähigkeit wählen</span>
-                  <button v-for="(p, j) in pair" :key="j" :disabled="!!busy" @click="pickPerk(k, i, j)">{{ p.name }} <small>{{ perkText(p) }}</small></button>
+                  <span class="ch">{{ $t(`Stufe ${PERK_LEVELS[i]}: Fähigkeit wählen`) }}</span>
+                  <button v-for="(p, j) in pair" :key="j" :disabled="!!busy" @click="pickPerk(k, i, j)">{{ $t(p.name) }} <small>{{ $t(perkText(p)) }}</small></button>
                 </div>
-                <div v-else-if="heroLevel(xp(k)) < PERK_LEVELS[i]" class="perk lock">Stufe {{ PERK_LEVELS[i] }}: {{ pair[0].name }} oder {{ pair[1].name }}</div>
+                <div v-else-if="heroLevel(xp(k)) < PERK_LEVELS[i]" class="perk lock">{{ $t(`Stufe ${PERK_LEVELS[i]}: ${pair[0].name} oder ${pair[1].name}`) }}</div>
               </template>
             </div>
-            <button class="logbtn" @click="logOpen = logOpen === k ? '' : k">📖 Logbuch ({{ LOGBOOK[k].filter((e) => heroLevel(xp(k)) >= e.lv).length }}/{{ LOGBOOK[k].length }})</button>
+            <button class="logbtn" @click="logOpen = logOpen === k ? '' : k">{{ $t(`📖 Logbuch (${LOGBOOK[k].filter((e) => heroLevel(xp(k)) >= e.lv).length}/${LOGBOOK[k].length})`) }}</button>
             <ol v-if="logOpen === k" class="log">
               <li v-for="e in LOGBOOK[k]" :key="e.lv" :class="{ locked: heroLevel(xp(k)) < e.lv }">
-                <b>{{ e.title }}</b>
-                <p v-if="heroLevel(xp(k)) >= e.lv">{{ e.text }}</p>
-                <p v-else>🔒 Ab Stufe {{ e.lv }}</p>
+                <b>{{ $t(e.title) }}</b>
+                <p v-if="heroLevel(xp(k)) >= e.lv">{{ $t(e.text) }}</p>
+                <p v-else>{{ $t(`🔒 Ab Stufe ${e.lv}`) }}</p>
               </li>
             </ol>
           </template>
           <template v-else>
-            <p class="eff">{{ heroEffect(k, 1) }} auf Stufe 1, bis {{ heroEffect(k, HERO_MAX) }}</p>
-            <p v-if="free && cost" class="cost"><span v-for="r in RESOURCE_KEYS" :key="r" :class="[r, { no: live.res[r] < cost.res[r] }]">{{ RES_LABEL[r] }} {{ fmt(cost.res[r]) }}</span><span :class="{ no: live.goods.splitter < cost.splitter }">✴ {{ cost.splitter }}</span></p>
-            <button v-if="free" class="rec" :disabled="!!busy || !affordable" @click="recruit(k)">{{ cost ? 'Anwerben' : 'Kostenlos anwerben' }}</button>
-            <p v-else class="lock"><Lock :size="12" /> {{ slots ? 'Kein freier Platz' : `Ab Kolossherz ${HERO_UNLOCK_HERZ}` }}</p>
+            <p class="eff">{{ $t(`${heroEffect(k, 1)} auf Stufe 1, bis ${heroEffect(k, HERO_MAX)}`) }}</p>
+            <p v-if="free && cost" class="cost"><span v-for="r in RESOURCE_KEYS" :key="r" :class="[r, { no: live.res[r] < cost.res[r] }]">{{ $t(RES_LABEL[r]) }} {{ fmt(cost.res[r]) }}</span><span :class="{ no: live.goods.splitter < cost.splitter }">✴ {{ cost.splitter }}</span></p>
+            <button v-if="free" class="rec" :disabled="!!busy || !affordable" @click="recruit(k)">{{ cost ? $t('Anwerben') : $t('Kostenlos anwerben') }}</button>
+            <p v-else class="lock"><Lock :size="12" /> {{ slots ? $t('Kein freier Platz') : $t(`Ab Kolossherz ${HERO_UNLOCK_HERZ}`) }}</p>
           </template>
         </div>
       </li>

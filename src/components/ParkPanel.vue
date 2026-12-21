@@ -45,15 +45,15 @@ async function go() {
 
 <template>
   <div class="park">
-    <p class="info">Die Flotte wartet hier bis zum Rückruf, höchstens 24 Stunden. Sie ist dort für andere nicht sichtbar und nimmt an keinem Kampf teil.</p>
+    <p class="info">{{ $t('Die Flotte wartet hier bis zum Rückruf, höchstens 24 Stunden. Sie ist dort für andere nicht sichtbar und nimmt an keinem Kampf teil.') }}</p>
     <div v-for="k in rows" :key="k" class="row">
-      <label>{{ UNITS[k].name }} <small>➤{{ UNITS[k].speed }}</small></label>
+      <label>{{ $t(UNITS[k].name) }} <small>➤{{ UNITS[k].speed }}</small></label>
       <input v-model.number="pick[k]" type="number" min="0" :max="live.ships[k]" inputmode="numeric" />
       <span class="avail">/ {{ live.ships[k] }}</span>
     </div>
-    <div class="quick"><ShipPercent all-label="Alle" @pick="share" /></div>
-    <p class="eta" v-if="plan && total">Ankunft {{ fmtClock(plan.arriveAt) }} ({{ fmtDur(plan.arriveAt - now) }})</p>
-    <button class="go" :disabled="busy || !plan || !total" @click="go">⚓ Hier parken</button>
+    <div class="quick"><ShipPercent :all-label="$t('Alle')" @pick="share" /></div>
+    <p class="eta" v-if="plan && total">{{ $t(`Ankunft ${fmtClock(plan.arriveAt)} (${fmtDur(plan.arriveAt - now)})`) }}</p>
+    <button class="go" :disabled="busy || !plan || !total" @click="go">{{ $t('⚓ Hier parken') }}</button>
     <p v-if="error" class="err">{{ error }}</p>
   </div>
 </template>

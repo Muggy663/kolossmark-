@@ -53,6 +53,15 @@ export interface ChangelogEntry { version: string; date: string; items: string[]
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.85.0', date: '2026-12-20',
+    items: [
+      '🌍 Kolossmark spricht jetzt auch Englisch und Französisch. Die Sprache wählst du im Menü oder oben rechts auf der Startseite. Beim ersten Besuch übernimmt das Spiel die Sprache deines Geräts, Zahlen und Uhrzeiten erscheinen im passenden Format',
+      '🐛 Tagesaufgaben: Aus „Raubzugzüge“ und „Spionageflugflüge“ werden wieder Raubzüge und Spionageflüge',
+      '🐛 Parkpunkt im All: Symbole im Fenster sind wieder sichtbar, die Meldung „zu weit draußen“ ist korrigiert',
+      '📱 Die Tableiste im Basisfenster bleibt auch bei längeren Wörtern im Rahmen',
+    ],
+  },
+  {
     version: '0.84.0', date: '2026-12-20',
     items: [
       '⚖ Stärkeschutz: Angreifen kannst du nur Kommandanten mit mindestens einem Fünftel deiner Ranglistenpunkte. Ausnahmen: Wer dich in den letzten 48 h angegriffen hat, darf zurückgeschlagen werden, und wer 7 Tage nicht mehr da war, ist frei. Gilt auch für Außenposten',

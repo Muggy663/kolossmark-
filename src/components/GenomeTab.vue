@@ -8,6 +8,7 @@ import TipBox from './TipBox.vue'
 import { api, errMsg, failMsg } from '../firebase'
 import { RES_LABEL, fmt, fmtDur, lackOf } from '../format'
 import { useConfirmFx } from '../confirmFx'
+import { t } from '../i18n'
 import BerufungCard from './BerufungCard.vue'
 import type { BerufungKey } from '../shared/berufung'
 
@@ -24,7 +25,7 @@ function canAfford(g: GeneKey) {
 async function go(g: GeneKey) {
   busy.value = true; error.value = ''
   const c = geneCost(g, props.live.genes[g] + 1)
-  try { await api.research({ gene: g }); fire('g:' + g, c, '🧬 Forschung läuft') } catch (e) { error.value = failMsg(e) } finally { busy.value = false }
+  try { await api.research({ gene: g }); fire('g:' + g, c, t('🧬 Forschung läuft')) } catch (e) { error.value = failMsg(e) } finally { busy.value = false }
 }
 const branch = ref<BranchKey>((localStorage.getItem('km-branch') as BranchKey) || 'bergbau')
 watch(branch, (b) => localStorage.setItem('km-branch', b))
@@ -49,74 +50,71 @@ const progress = computed(() => {
 <template>
   <div class="genome">
     <BerufungCard :herz="live.buildings.nervenzentrum" :current="berufung" :changed-at="berufungAt" :now="now" :chronit="live.chronit" />
-    <p v-if="lab === 0" class="note">
-      🧬 Baue ein <strong>Genlabor</strong> (Tab „Bauen“), um das Genom deines Kolosses zu entschlüsseln.
-      Gene verändern den Koloss selbst – dauerhaft.
-    </p>
-    <p v-else class="lead">Genlabor Stufe {{ lab }}: Gene bis Stufe {{ lab * 2 }} erforschbar.</p>
+    <p v-if="lab === 0" class="note" v-html="$tr('🧬 Baue ein <strong>Genlabor</strong> (Tab „Bauen“), um das Genom deines Kolosses zu entschlüsseln. Gene verändern den Koloss selbst – dauerhaft.')" />
+    <p v-else class="lead">{{ $t(`Genlabor Stufe ${lab}: Gene bis Stufe ${lab * 2} erforschbar.`) }}</p>
 
     <div v-if="live.research" class="queue">
-      {{ GENES[live.research.gene].icon }} {{ GENES[live.research.gene].name }} → Stufe {{ live.research.level }}
+      {{ GENES[live.research.gene].icon }} {{ $t(GENES[live.research.gene].name) }} → {{ $t(`Stufe ${live.research.level}`) }}
       <strong>{{ fmtDur(live.research.finishAt - now) }}</strong>
       <div class="pbar"><div class="pfill" :style="{ width: progress * 100 + '%' }" /></div>
       <QueueActions kind="research" :cost="speedCost(live, 'research', now)" :chronit="live.chronit" :refund="refundShare(live, 'research', 0, now)" />
     </div>
     <div v-if="live.research2" class="queue q2">
-      <span class="slot">2. Labor</span> {{ GENES[live.research2.gene].icon }} {{ GENES[live.research2.gene].name }} → Stufe {{ live.research2.level }}
+      <span class="slot">{{ $t('2. Labor') }}</span> {{ GENES[live.research2.gene].icon }} {{ $t(GENES[live.research2.gene].name) }} → {{ $t(`Stufe ${live.research2.level}`) }}
       <strong>{{ fmtDur(live.research2.finishAt - now) }}</strong>
       <QueueActions kind="research2" :cost="speedCost(live, 'research2', now)" :chronit="live.chronit" :refund="refundShare(live, 'research2', 0, now)" />
     </div>
     <div v-if="live.research" class="slot2">
-      <span>{{ lab2On ? `⧗ Zweiter Forschungsplatz aktiv · noch ${fmtDur((live.lab2Until ?? 0) - now)}` : 'Zwei Gene gleichzeitig erforschen? Zweiter Forschungsplatz für 24 h.' }}</span>
-      <button :disabled="busy || live.chronit < LAB2_COST" @click="buyLab">{{ lab2On ? '+24 h' : 'Freischalten' }} ({{ LAB2_COST }} ⧗)</button>
+      <span>{{ lab2On ? $t(`⧗ Zweiter Forschungsplatz aktiv · noch ${fmtDur((live.lab2Until ?? 0) - now)}`) : $t('Zwei Gene gleichzeitig erforschen? Zweiter Forschungsplatz für 24 h.') }}</span>
+      <button :disabled="busy || live.chronit < LAB2_COST" @click="buyLab">{{ lab2On ? '+24 h' : $t('Freischalten') }} ({{ LAB2_COST }} ⧗)</button>
     </div>
 
     <div class="branches">
       <button v-for="b in BRANCHES" :key="b.key" :class="{ on: branch === b.key }" @click="branch = b.key">
-        <span class="bi">{{ b.icon }}</span>{{ b.name }}<small>{{ b.genes.reduce((a, g) => a + (live.genes[g] ?? 0), 0) }}</small>
+        <span class="bi">{{ b.icon }}</span>{{ $t(b.name) }}<small>{{ b.genes.reduce((a, g) => a + (live.genes[g] ?? 0), 0) }}</small>
       </button>
     </div>
-    <p class="blead">{{ BRANCHES.find((b) => b.key === branch)?.desc }} Gene weiter unten im Zweig brauchen eine Vorstufe.</p>
+    <p class="blead">{{ $t(BRANCHES.find((b) => b.key === branch)?.desc ?? '') }} {{ $t('Gene weiter unten im Zweig brauchen eine Vorstufe.') }}</p>
     <ul class="glist tree">
       <li v-for="(g, gi) in BRANCHES.find((b) => b.key === branch)!.genes" :key="g"
         :class="{ active: live.research?.gene === g || live.research2?.gene === g, locked: !geneUnlocked(g, live.genes), child: !!GENES[g].requires, root: gi === 0, 'fx-on': on('g:' + g) }">
         <span v-if="on('g:' + g)" :key="fx!.id" class="fx-float">{{ fx!.text }}</span>
         <p v-if="GENES[g].requires" :class="['reqline', { ok: geneUnlocked(g, live.genes) }]">
-          {{ geneUnlocked(g, live.genes) ? '✓' : '🔒' }} benötigt {{ GENES[GENES[g].requires!.gene].name }} Stufe {{ GENES[g].requires!.level }}
+          {{ geneUnlocked(g, live.genes) ? '✓' : '🔒' }} {{ $t(`benötigt ${GENES[GENES[g].requires!.gene].name} Stufe ${GENES[g].requires!.level}`) }}
         </p>
-        <img class="gimg" :src="`/img/g/${g}.webp`" :alt="GENES[g].name" width="76" height="76" loading="lazy" decoding="async" />
+        <img class="gimg" :src="`/img/g/${g}.webp`" :alt="$t(GENES[g].name)" width="76" height="76" loading="lazy" decoding="async" />
         <div class="head">
           <span class="ic">{{ GENES[g].icon }}</span>
-          <strong>{{ GENES[g].name }}</strong>
+          <strong>{{ $t(GENES[g].name) }}</strong>
           <span class="lvl">{{ live.genes[g] }}/{{ GENES[g].maxLevel }}</span>
         </div>
-        <p class="desc">{{ GENES[g].desc }}</p>
+        <p class="desc">{{ $t(GENES[g].desc) }}</p>
         <p class="eff">
-          Jetzt: {{ live.genes[g] ? GENES[g].effect(live.genes[g]) : '—' }}
-          <span class="next">→ {{ GENES[g].effect(live.genes[g] + 1) }}</span>
+          {{ $t('Jetzt:') }} {{ live.genes[g] ? $t(GENES[g].effect(live.genes[g])) : '—' }}
+          <span class="next">→ {{ $t(GENES[g].effect(live.genes[g] + 1)) }}</span>
         </p>
         <div class="dna"><span v-for="i in GENES[g].maxLevel" :key="i" :class="{ on: i <= live.genes[g] }" /></div>
         <div class="cost">
           <template v-for="k in RESOURCE_KEYS" :key="k">
             <span :class="k" :style="{ opacity: live.res[k] >= geneCost(g, live.genes[g] + 1)[k] ? 1 : 0.45 }">
-              {{ RES_LABEL[k] }} {{ fmt(geneCost(g, live.genes[g] + 1)[k]) }}
+              {{ $t(RES_LABEL[k]) }} {{ fmt(geneCost(g, live.genes[g] + 1)[k]) }}
             </span>
           </template>
           <span>⏱ {{ fmtDur(geneTime(g, live.genes[g] + 1, Math.max(1, lab), WORLD_SPEED) * relayResearch(live.buildings.subraum) * (GENES[g].branch === 'technik' ? sternResearchMult(live.rep) : 1)) }}</span>
         </div>
-        <p v-if="geneUnlocked(g, live.genes) && live.genes[g] < GENES[g].maxLevel && live.genes[g] < geneCap(g, lab) && lackOf(live.res, geneCost(g, live.genes[g] + 1))" class="lack">Es fehlen: {{ lackOf(live.res, geneCost(g, live.genes[g] + 1)) }}</p>
+        <p v-if="geneUnlocked(g, live.genes) && live.genes[g] < GENES[g].maxLevel && live.genes[g] < geneCap(g, lab) && lackOf(live.res, geneCost(g, live.genes[g] + 1))" class="lack">{{ $t(`Es fehlen: ${lackOf(live.res, geneCost(g, live.genes[g] + 1))}`) }}</p>
         <button :disabled="busy || !geneUnlocked(g, live.genes) || !canResearch(g) || !lab || live.genes[g] >= geneCap(g, lab) || !canAfford(g)" @click="go(g)">
-          {{ !geneUnlocked(g, live.genes) ? 'Gesperrt' : live.genes[g] >= GENES[g].maxLevel ? 'Voll entwickelt'
-            : live.genes[g] >= geneCap(g, lab) ? `Genlabor ${Math.ceil((live.genes[g] + 1) / 2)} nötig`
-            : 'Erforschen' }}
+          {{ !geneUnlocked(g, live.genes) ? $t('Gesperrt') : live.genes[g] >= GENES[g].maxLevel ? $t('Voll entwickelt')
+            : live.genes[g] >= geneCap(g, lab) ? $t(`Genlabor ${Math.ceil((live.genes[g] + 1) / 2)} nötig`)
+            : $t('Erforschen') }}
         </button>
       </li>
     </ul>
-    <TipBox id="genom" title="So funktioniert das Genom">
-      <li>Gene wirken <b>dauerhaft</b> auf deinen ganzen Koloss.</li>
-      <li>Jede <b>Genlabor</b>-Stufe erlaubt 2 weitere Genstufen und forscht schneller.</li>
-      <li>Es läuft immer nur <b>eine</b> Forschung. Lange Forschungen am besten über Nacht starten.</li>
-      <li>Für Einsteiger lohnt sich <b>Stoffwechsel</b> (mehr Produktion), für Kämpfer <b>Panzerhaut</b> und <b>Brutinstinkt</b>.</li>
+    <TipBox id="genom" :title="$t('So funktioniert das Genom')">
+      <li v-html="$tr('Gene wirken <b>dauerhaft</b> auf deinen ganzen Koloss.')" />
+      <li v-html="$tr('Jede <b>Genlabor</b>-Stufe erlaubt 2 weitere Genstufen und forscht schneller.')" />
+      <li v-html="$tr('Es läuft immer nur <b>eine</b> Forschung. Lange Forschungen am besten über Nacht starten.')" />
+      <li v-html="$tr('Für Einsteiger lohnt sich <b>Stoffwechsel</b> (mehr Produktion), für Kämpfer <b>Panzerhaut</b> und <b>Brutinstinkt</b>.')" />
     </TipBox>
   </div>
 </template>

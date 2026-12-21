@@ -16,6 +16,7 @@ import RelicPanel from './RelicPanel.vue'
 import ReplicatorPanel from './ReplicatorPanel.vue'
 import FactionsPanel from './FactionsPanel.vue'
 import { nomadBonus } from '../shared/factions'
+import { t, intlLocale } from '../i18n'
 
 const props = defineProps<{ live: PlayerState; colossus: Colossus; now: number }>()
 const { stations } = generateSystem(WORLD_SEED)
@@ -43,7 +44,7 @@ async function doTrade() {
   busy.value = true; error.value = ''
   try {
     const r = await api.trade({ station: stationId.value, from: from.value, to: to.value, amount: Math.floor(amount.value) })
-    fire('trade', null, `−${fmt(amount.value)} ${LABEL[from.value]}  +${fmt(r.data.got)} ${LABEL[to.value]}`)
+    fire('trade', null, `−${fmt(amount.value)} ${t(LABEL[from.value])}  +${fmt(r.data.got)} ${t(LABEL[to.value])}`)
     toast('⚖ Handel abgeschlossen', `${fmt(amount.value)} ${LABEL[from.value]} → ${fmt(r.data.got)} ${LABEL[to.value]}`, 'success', 3500)
   } catch (e) { error.value = failMsg(e) } finally { busy.value = false }
 }
@@ -53,25 +54,24 @@ const trend = (k: TradeKey) => { const f = stationFactor(stationId.value, k, day
 
 <template>
   <div class="trade">
-    <p class="lead">Die Nomaden handeln an den drei Stationen zu wechselnden Tageskursen. Liegt dein Koloss in Reichweite eines Basars,
-      entfällt die Gebühr von {{ TRADE_FEE * 100 }} %.</p>
+    <p class="lead">{{ $t(`Die Nomaden handeln an den drei Stationen zu wechselnden Tageskursen. Liegt dein Koloss in Reichweite eines Basars, entfällt die Gebühr von ${TRADE_FEE * 100} %.`) }}</p>
 
     <div class="goods">
-      <div v-for="g in GOOD_KEYS" :key="g" class="good" :title="GOODS[g].desc">
-        <span class="ic">{{ GOODS[g].icon }}</span><strong>{{ fmt(live.goods[g]) }}</strong><small>{{ GOODS[g].name }}</small>
+      <div v-for="g in GOOD_KEYS" :key="g" class="good" :title="$t(GOODS[g].desc)">
+        <span class="ic">{{ GOODS[g].icon }}</span><strong>{{ fmt(live.goods[g]) }}</strong><small>{{ $t(GOODS[g].name) }}</small>
       </div>
     </div>
 
     <div class="stations">
       <button v-for="r in ranked" :key="r.s.id" :class="{ on: stationId === r.s.id, near: r.d <= BAZAAR_RANGE }" @click="stationId = r.s.id">
-        {{ r.s.name }}<small>{{ r.d <= BAZAAR_RANGE ? '✓ in Reichweite' : `${Math.round(r.d)} Einh.` }}</small>
+        {{ $t(r.s.name) }}<small>{{ r.d <= BAZAAR_RANGE ? $t('✓ in Reichweite') : $t(`${Math.round(r.d)} Einh.`) }}</small>
       </button>
     </div>
 
     <table class="rates">
       <tr v-for="k in TRADE_KEYS" :key="k">
-        <td>{{ LABEL[k] }}</td>
-        <td class="v">{{ tradeValue(stationId, k, day).toFixed(k === 'erz' ? 0 : 2) }} Erz</td>
+        <td>{{ $t(LABEL[k]) }}</td>
+        <td class="v">{{ $t(`${tradeValue(stationId, k, day).toLocaleString(intlLocale(), { minimumFractionDigits: k === 'erz' ? 0 : 2, maximumFractionDigits: k === 'erz' ? 0 : 2 })} Erz`) }}</td>
         <td :class="['tr', trend(k) === '▲' ? 'up' : trend(k) === '▼' ? 'down' : '']">{{ trend(k) }}</td>
       </tr>
     </table>
@@ -79,20 +79,20 @@ const trend = (k: TradeKey) => { const f = stationFactor(stationId.value, k, day
     <div :class="['form', { 'fx-on': on('trade') }]">
       <span v-if="on('trade')" :key="fx!.id" class="fx-float">{{ fx!.text }}</span>
       <div class="side">
-        <label>Gib</label>
-        <select v-model="from"><option v-for="k in TRADE_KEYS" :key="k" :value="k">{{ LABEL[k] }}</option></select>
+        <label>{{ $t('Gib') }}</label>
+        <select v-model="from"><option v-for="k in TRADE_KEYS" :key="k" :value="k">{{ $t(LABEL[k]) }}</option></select>
         <input v-model.number="amount" type="number" min="1" />
-        <small>vorhanden: {{ fmt(have(from)) }} · <a href="#" @click.prevent="amount = Math.floor(have(from))">alles</a></small>
+        <small>{{ $t(`vorhanden: ${fmt(have(from))} ·`) }} <a href="#" @click.prevent="amount = Math.floor(have(from))">{{ $t('alles') }}</a></small>
       </div>
-      <button class="swap" title="Tauschen" @click="swap">⇄</button>
+      <button class="swap" :title="$t('Tauschen')" @click="swap">⇄</button>
       <div class="side">
-        <label>Erhalte</label>
-        <select v-model="to"><option v-for="k in TRADE_KEYS" :key="k" :value="k">{{ LABEL[k] }}</option></select>
+        <label>{{ $t('Erhalte') }}</label>
+        <select v-model="to"><option v-for="k in TRADE_KEYS" :key="k" :value="k">{{ $t(LABEL[k]) }}</option></select>
         <div class="q">{{ fmt(quote) }}</div>
-        <small>{{ atBazaar ? 'ohne Gebühr' : `inkl. ${TRADE_FEE * 100} % Gebühr` }}</small>
+        <small>{{ atBazaar ? $t('ohne Gebühr') : $t(`inkl. ${TRADE_FEE * 100} % Gebühr`) }}</small>
       </div>
     </div>
-    <button class="go" :disabled="busy || quote < 1 || from === to || have(from) < amount" @click="doTrade">⚖ Handeln</button>
+    <button class="go" :disabled="busy || quote < 1 || from === to || have(from) < amount" @click="doTrade">{{ $t('⚖ Handeln') }}</button>
     <FactionsPanel :live="live" />
     <ReplicatorPanel :live="live" />
     <RelicPanel :live="live" />

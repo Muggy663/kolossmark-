@@ -4,6 +4,7 @@ import { RESOURCE_KEYS, replicatorQuote, replicatorRate, replicatorMax, type Pla
 import { api, errMsg, failMsg } from '../firebase'
 import { RES_LABEL, fmt } from '../format'
 import { toast } from '../toast'
+import { t } from '../i18n'
 import { useConfirmFx } from '../confirmFx'
 import { Boxes } from 'lucide-vue-next'
 
@@ -25,7 +26,7 @@ async function run() {
   try {
     const spent = amt.value, gain = got.value
     await api.replicate({ from: from.value, to: to.value, amount: spent })
-    fire('rep', null, `−${fmt(spent)} ${RES_LABEL[from.value]}  +${fmt(gain)} ${RES_LABEL[to.value]}`)
+    fire('rep', null, `−${fmt(spent)} ${t(RES_LABEL[from.value])}  +${fmt(gain)} ${t(RES_LABEL[to.value])}`)
     toast('🧊 Replikator', `${fmt(amt.value)} ${RES_LABEL[from.value]} → ${fmt(got.value)} ${RES_LABEL[to.value]}`, 'success', 3200)
   } catch (e) { error.value = failMsg(e) } finally { busy.value = false }
 }
@@ -34,20 +35,19 @@ async function run() {
 <template>
   <section :class="['rep', { 'fx-on': on('rep') }]">
     <span v-if="on('rep')" :key="fx!.id" class="fx-float">{{ fx!.text }}</span>
-    <h4><Boxes :size="15" /> Replikator <span v-if="lv">Stufe {{ lv }} · Kurs {{ Math.round(rate * 100) }} %</span></h4>
-    <p v-if="!lv" class="hint">Bau den Replikator (Sternenfahrer-Technik, ab Kolossherz 3, braucht Kristallsieb 5 und Genlabor 2).
-      Dann wandelst du Rohstoffe direkt an Bord um – ohne Station, aber mit Verlust.</p>
+    <h4><Boxes :size="15" /> {{ $t('Replikator') }} <span v-if="lv">{{ $t(`Stufe ${lv} · Kurs ${Math.round(rate * 100)} %`) }}</span></h4>
+    <p v-if="!lv" class="hint">{{ $t('Bau den Replikator (Sternenfahrer-Technik, ab Kolossherz 3, braucht Kristallsieb 5 und Genlabor 2). Dann wandelst du Rohstoffe direkt an Bord um – ohne Station, aber mit Verlust.') }}</p>
     <template v-else>
       <div class="row">
-        <select v-model="from"><option v-for="k in RESOURCE_KEYS" :key="k" :value="k">{{ RES_LABEL[k] }}</option></select>
+        <select v-model="from"><option v-for="k in RESOURCE_KEYS" :key="k" :value="k">{{ $t(RES_LABEL[k]) }}</option></select>
         <input v-model.number="amount" type="number" min="1" :max="max" />
         <span class="arrow">→</span>
-        <select v-model="to"><option v-for="k in RESOURCE_KEYS" :key="k" :value="k">{{ RES_LABEL[k] }}</option></select>
+        <select v-model="to"><option v-for="k in RESOURCE_KEYS" :key="k" :value="k">{{ $t(RES_LABEL[k]) }}</option></select>
         <b class="got">{{ fmt(got) }}</b>
       </div>
-      <small>Höchstens {{ fmt(max) }} je Vorgang · vorhanden {{ fmt(live.res[from]) }} · <a href="#" @click.prevent="all">alles</a>.
-        Fester Kurs nach Wert (Kristall 1,6 · Plasma 3 Erz), unabhängig von den Nomaden.</small>
-      <button class="go" :disabled="busy || from === to || got < 1 || live.res[from] < amt" @click="run">Replizieren</button>
+      <small>{{ $t(`Höchstens ${fmt(max)} je Vorgang · vorhanden ${fmt(live.res[from])} ·`) }} <a href="#" @click.prevent="all">{{ $t('alles') }}</a>.
+        {{ $t('Fester Kurs nach Wert (Kristall 1,6 · Plasma 3 Erz), unabhängig von den Nomaden.') }}</small>
+      <button class="go" :disabled="busy || from === to || got < 1 || live.res[from] < amt" @click="run">{{ $t('Replizieren') }}</button>
     </template>
     <p v-if="error" class="err">{{ error }}</p>
   </section>

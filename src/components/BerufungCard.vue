@@ -28,22 +28,22 @@ async function pick(k: BerufungKey) {
 <template>
   <div class="berufung">
     <header>
-      <b>Berufung</b>
-      <span v-if="!unlocked" class="lock">ab Kolossherz {{ BERUFUNG_MIN_HERZ }}</span>
-      <span v-else-if="cur" class="now"><component :is="ICONS[cur.key]" :size="14" /> {{ cur.name }} · {{ cur.role }}</span>
-      <button v-if="unlocked" type="button" class="chg" @click="open = !open">{{ cur ? (open ? 'Schließen' : 'Wechseln') : (open ? 'Schließen' : 'Wählen') }}</button>
+      <b>{{ $t('Berufung') }}</b>
+      <span v-if="!unlocked" class="lock">{{ $t(`ab Kolossherz ${BERUFUNG_MIN_HERZ}`) }}</span>
+      <span v-else-if="cur" class="now"><component :is="ICONS[cur.key]" :size="14" /> {{ $t(cur.name) }} · {{ $t(cur.role) }}</span>
+      <button v-if="unlocked" type="button" class="chg" @click="open = !open">{{ open ? $t('Schließen') : cur ? $t('Wechseln') : $t('Wählen') }}</button>
     </header>
-    <p v-if="!unlocked" class="hint">Mit der Berufung bekommt dein Wal eine Rolle (Wächter, Heiler, Schaden oder Seher) und kleine Vorteile. Später braucht man sie für Gruppeninhalte.</p>
-    <p v-else-if="cur" class="hint">{{ cur.plus }}</p>
-    <p v-else class="hint">Wähle die Rolle deines Wals. Die erste Wahl ist frei. Ein späterer Wechsel ist nach einer Woche kostenlos, früher gegen Chronit.</p>
+    <p v-if="!unlocked" class="hint">{{ $t('Mit der Berufung bekommt dein Wal eine Rolle (Wächter, Heiler, Schaden oder Seher) und kleine Vorteile. Später braucht man sie für Gruppeninhalte.') }}</p>
+    <p v-else-if="cur" class="hint">{{ $t(cur.plus) }}</p>
+    <p v-else class="hint">{{ $t('Wähle die Rolle deines Wals. Die erste Wahl ist frei. Ein späterer Wechsel ist nach einer Woche kostenlos, früher gegen Chronit.') }}</p>
     <div v-if="open && unlocked" class="grid">
       <button v-for="k in BERUFUNG_KEYS" :key="k" type="button" :class="['opt', k, { on: current === k }]" :disabled="busy || !!berufungBlock(herz, current, changedAt, now, k) || (kosten > 0 && (chronit ?? 0) < kosten)" @click="pick(k)">
         <span class="ic"><component :is="ICONS[k]" :size="20" /></span>
-        <b>{{ BERUFUNGEN[k].name }}</b><em>{{ BERUFUNGEN[k].role }}</em>
-        <small>{{ BERUFUNGEN[k].desc }}</small>
-        <small class="plus">{{ BERUFUNGEN[k].plus }}</small>
+        <b>{{ $t(BERUFUNGEN[k].name) }}</b><em>{{ $t(BERUFUNGEN[k].role) }}</em>
+        <small>{{ $t(BERUFUNGEN[k].desc) }}</small>
+        <small class="plus">{{ $t(BERUFUNGEN[k].plus) }}</small>
       </button>
-      <p v-if="kosten > 0" class="hint wait">Ein Wechsel kostet jetzt {{ kosten }} Chronit (du hast {{ Math.floor(chronit ?? 0) }}). In {{ wartezeit }} ist er kostenlos.</p>
+      <p v-if="kosten > 0" class="hint wait">{{ $t(`Ein Wechsel kostet jetzt ${kosten} Chronit (du hast ${Math.floor(chronit ?? 0)}). In ${wartezeit} ist er kostenlos.`) }}</p>
     </div>
     <p v-if="error" class="err">{{ error }}</p>
   </div>

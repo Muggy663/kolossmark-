@@ -14,7 +14,7 @@ const name = `Testpilot${rnd}`
 const DEBUG = process.env.KM_APPCHECK_DEBUG ?? (existsSync('.env.livecheck') ? (readFileSync('.env.livecheck', 'utf8').match(/KM_APPCHECK_DEBUG=(\S+)/) ?? [])[1] : undefined)
 const APP_ID = '1:135941693324:web:9c019137f8a3c7b8f380a9'
 const browser = await chromium.launch()
-const page = await browser.newPage({ viewport: { width: 1366, height: 800 } })
+const page = await browser.newPage({ locale: 'de-DE', viewport: { width: 1366, height: 800 } })
 if (DEBUG) await page.addInitScript((t) => { self.FIREBASE_APPCHECK_DEBUG_TOKEN = t }, DEBUG)
 else console.log('Hinweis: Kein App-Check-Debug-Token (.env.livecheck). Bei erzwungenem App Check schlägt der Test fehl.')
 const errors = []
