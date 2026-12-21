@@ -11,6 +11,9 @@ import { BOSSES, isBossId, bossHealth, bossReward, isBossAlive, type BossState, 
 import { estimateWin, type ScoutIntel } from '../shared/frontier'
 import type { Army } from '../shared/combat'
 import { api, errMsg, failMsg } from '../firebase'
+import { cachedRankings } from '../rankCache'
+import { isWeakTarget } from '../shared/protection'
+import type { Rankings } from '../shared/ranking'
 import { sfx } from '../sound'
 import { toast } from '../toast'
 import { fmt, fmtDur, fmtClock } from '../format'
@@ -166,6 +169,20 @@ async function tame() {
 /** Anteil der verfügbaren Schiffe übernehmen (0 … 1). */
 function share(p: number) { for (const k of rows.value) pick[k] = shareOfTotal(props.live.ships[k], k, p) }
 
+// Stärkeschutz: Hinweis aus der Rangliste (alle 15 min neu berechnet). Entscheiden tut der Server.
+const isPlayerTarget = computed(() => !!props.target.owner && !isBoss.value && !isSwarm.value && !isWeekly.value)
+const ranks = ref<Rankings | null>(null)
+watch(() => props.target.id, async () => {
+  if (!isPlayerTarget.value) return
+  try { ranks.value = await cachedRankings() } catch { /* ohne Rangliste kein Hinweis */ }
+}, { immediate: true })
+const weakTarget = computed(() => {
+  if (!isPlayerTarget.value || !ranks.value || !props.myId) return null
+  const me = ranks.value.players.find((x) => x.uid === props.myId)
+  const them = ranks.value.players.find((x) => x.uid === props.target.id)
+  return me && them && isWeakTarget(me.score, them.score) ? { me: me.score, them: them.score } : null
+})
+
 // Eigener Neulingsschutz endet nur bei Angriffen auf echte Spieler
 const myProtected = computed(() => (props.home.protectedUntil ?? 0) > props.now)
 const losesProtection = computed(() => mode.value === 'attack' && !isWild.value && !isBoss.value && !isWeekly.value && !isSwarm.value && myProtected.value)
@@ -292,6 +309,7 @@ async function launch() {
         <input v-model="boost" type="checkbox" :disabled="!boostOk || busy" />
         <span><b>Plasma-Nachbrenner</b> +{{ Math.round((AFTERBURNER_MULT - 1) * 100) }} % Tempo hin und zurück <small>{{ fmt(boostCost) }} Plasma</small></span>
       </label>
+      <p v-if="weakTarget && mode === 'attack'" class="weak">⚖ Stärkeschutz: {{ target.name }} hat weniger als ein Fünftel deiner Punkte ({{ fmt(weakTarget.them) }} gegen {{ fmt(weakTarget.me) }}). Ein Angriff geht nur, wenn er dich in den letzten 48 h angegriffen hat oder seit 7 Tagen nicht mehr da war.</p>
       <p v-if="losesProtection" :class="['warnprot', { loud: confirmLoss }]">
         🛡 Achtung: Mit einem Angriff auf einen Spieler endet dein Neulingsschutz sofort.
         <template v-if="confirmLoss"> Klicke erneut, um trotzdem anzugreifen.</template>
@@ -310,6 +328,7 @@ async function launch() {
 .intel { margin: 0; font-size: 12px; color: #ffb38a; }
 .unknown { margin: 0; font-size: 12px; color: #9fb4ff; }
 .prot { margin: 0; color: #7dffb0; font-size: 12px; }
+.weak { margin: 0; font-size: 12px; color: #ffd76a; padding: 6px 9px; border-radius: 10px; border: 1px solid rgba(255,215,106,0.35); background: rgba(60,50,20,0.25); }
 .raid { display: grid; gap: 3px; padding: 7px 9px; border-radius: 10px; border: 1px solid rgba(125,255,176,0.3); background: rgba(20,60,40,0.25); font-size: 12px; }
 .raid label { display: flex; gap: 6px; align-items: center; }
 .raid small { color: var(--muted); font-size: 11px; }

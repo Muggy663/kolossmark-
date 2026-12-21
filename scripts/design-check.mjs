@@ -128,7 +128,9 @@ async function checkTop(page, tag) {
     return { overflow: h.scrollWidth > h.clientWidth + 1 || right > box.right + 1 || box.right > window.innerWidth, h: Math.round(box.height), sw: h.scrollWidth, cw: h.clientWidth, out }
   })
   if (r.overflow) problems.push(`[${tag}] obere Leiste läuft über (${r.sw}/${r.cw}px, rechts: ${r.out})`)
-  if (r.h > 60) problems.push(`[${tag}] obere Leiste bricht um (Höhe ${r.h}px)`)
+  // Handy hoch: Leiste ist seit v0.82 absichtlich zweizeilig (bis etwa 90 px)
+  const maxH = tag.startsWith('handy') ? 92 : 60
+  if (r.h > maxH) problems.push(`[${tag}] obere Leiste bricht um (Höhe ${r.h}px)`)
   return r
 }
 

@@ -84,6 +84,7 @@ const progress = computed(() => {
         <p v-if="GENES[g].requires" :class="['reqline', { ok: geneUnlocked(g, live.genes) }]">
           {{ geneUnlocked(g, live.genes) ? '✓' : '🔒' }} benötigt {{ GENES[GENES[g].requires!.gene].name }} Stufe {{ GENES[g].requires!.level }}
         </p>
+        <img class="gimg" :src="`/img/g/${g}.webp`" :alt="GENES[g].name" width="76" height="76" loading="lazy" decoding="async" />
         <div class="head">
           <span class="ic">{{ GENES[g].icon }}</span>
           <strong>{{ GENES[g].name }}</strong>
@@ -168,5 +169,12 @@ h4 { font-family: var(--display); }
 .slot2 { display: flex; align-items: center; gap: 8px; font-size: 11.5px; color: #bdf4ff; margin: 6px 0 8px; padding: 6px 8px; border-radius: 12px; border: 1px dashed rgba(127,227,255,0.35); }
 .slot2 span { flex: 1; } .slot2 button { white-space: nowrap; border-radius: 9px; padding: 5px 8px; font-size: 11.5px; }
 @media (max-width: 760px) { .glist .desc { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-size: 12px; } .blead { font-size: 11.5px; } }
+.gimg { position: absolute; top: 6px; right: 8px; width: 76px; height: 76px; object-fit: contain; pointer-events: none;
+  filter: drop-shadow(0 6px 14px rgba(0,0,0,0.55)) drop-shadow(0 0 10px rgba(125,255,176,0.22)); transition: transform .35s cubic-bezier(.2,.8,.3,1); }
+.glist li:hover .gimg { transform: translateY(-2px) scale(1.05); }
+.glist li > .head, .glist li > .desc, .glist li > .eff, .glist li > .reqline { padding-right: 80px; }
+.glist li > .head .lvl { margin-left: auto; }
+.tree li.locked .gimg { filter: grayscale(0.8) drop-shadow(0 6px 14px rgba(0,0,0,0.5)); }
+@media (max-width: 760px) { .gimg { width: 60px; height: 60px; } .glist li > .head, .glist li > .desc, .glist li > .eff, .glist li > .reqline { padding-right: 62px; } }
 .lack { margin: 0 0 6px; font-size: 11.5px; color: #ffb38a; }
 </style>

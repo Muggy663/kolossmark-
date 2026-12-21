@@ -22,7 +22,7 @@ export const toY = (y: number) => (SH / 2 - y) / U
 /** Feste Tiefe je Einheit, damit die Formation räumlich wirkt. */
 export const zOf = (u: { ph: number; key: UnitKey }) => UNITS[u.key].kind === 'defense' ? Math.sin(u.ph * 5.1) * 3.2 : Math.sin(u.ph * 7.3) * 2.6
 
-const MODEL_OF: Partial<Record<UnitKey, string>> = { jaeger: 'ship_jaeger', wespe: 'ship_jaeger', spaeher: 'ship_jaeger', frachter: 'ship_jaeger', lanze: 'ship_lanze', rochen: 'ship_lanze', tragwal: 'ship_leviathan', leviathan: 'ship_leviathan' }
+const MODEL_OF: Partial<Record<UnitKey, string>> = { jaeger: 'ship_jaeger', wespe: 'ship_wespe', spaeher: 'ship_spaeher', frachter: 'ship_frachter', lanze: 'ship_lanze', rochen: 'ship_rochen', tragwal: 'ship_tragwal', leviathan: 'ship_leviathan' }
 const SIDE_PAINT = { a: 0xff8a5a, d: 0x5ad0ff }
 const SIDE_GLOW = { a: new THREE.Color(1, 0.6, 0.3), d: new THREE.Color(0.45, 0.85, 1) }
 
@@ -116,7 +116,7 @@ async function loadShips(): Promise<Map<string, ShipModel>> {
   const loader = new GLTFLoader()
   const draco = new DRACOLoader(); draco.setDecoderPath(import.meta.env.BASE_URL + 'draco/'); draco.setDecoderConfig({ type: 'wasm' })
   loader.setDRACOLoader(draco)
-  await Promise.all(['ship_jaeger', 'ship_lanze', 'ship_leviathan'].map(async (n) => {
+  await Promise.all([...new Set(Object.values(MODEL_OF))].map(async (n) => {
     try {
       const g = await loader.loadAsync(import.meta.env.BASE_URL + `models/kolossmark/${n}.glb`)
       g.scene.updateMatrixWorld(true)

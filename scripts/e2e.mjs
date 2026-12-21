@@ -143,7 +143,11 @@ ok((await getDoc(doc(db, 'players', uidA))).data().ships.jaeger === pa2.ships.ja
 
 // PvP gegen B (Schutz manuell beendet)
 await adb.doc(`world/seraph7/colossi/${uidB}`).update({ protectedUntil: 0 })
+// Stärkeschutz: B hat weniger als ein Fünftel von A's Punkten. Vergeltung (B hat A angegriffen) hebt ihn auf.
+await rejects(call('launchFleet', { target: uidB, ships: { jaeger: 40 } }), 'Stärkeschutz sperrt viel schwächere Ziele', 'Stärkeschutz')
+await adb.doc(`players/${uidA}`).update({ [`foes.${uidB}`]: Date.now() - 60_000 })
 const r2 = await call('launchFleet', { target: uidB, ships: { jaeger: 40 } })
+ok((await adb.doc(`players/${uidB}`).get()).data().foes?.[uidA] > Date.now() - 60_000, 'Opfer darf 48 h lang zurückschlagen (Vergeltung vermerkt)')
 const pa3 = (await getDoc(doc(db, 'players', uidA))).data()
 ok(pa3.protectedUntil === 0, 'Angreifer verliert eigenen Neulingsschutz')
 
@@ -846,6 +850,8 @@ ok(opA.outposts?.length === 1 && opA.outposts[0].level === 2 && opA.res.erz < 90
   await adb.doc(`players/${uidD}`).update({ 'ships.jaeger': 2500, 'ships.frachter': 3000, protectedUntil: 0, lastUpdate: Date.now() })
   await adb.doc(`world/seraph7/colossi/${uidD}`).update({ protectedUntil: 0 })
   const stockBefore = (await adb.doc(`players/${uidA}`).get()).data().outposts[0].stock
+  await rejects(call('launchFleet', { target: opId, ships: { jaeger: 15 } }), 'Stärkeschutz gilt auch für Außenposten', 'Stärkeschutz')
+  await adb.doc(`players/${uidD}`).update({ [`foes.${uidA}`]: Date.now() })
   // schwacher Angriff scheitert an Besatzung und Wachdrohnen
   const wk = await call('launchFleet', { target: opId, ships: { jaeger: 15 } })
   await adb.doc(`fleets/${wk.data.fleetId}`).update({ arriveAt: Date.now() - 1000, nextAt: Date.now() - 1000 })

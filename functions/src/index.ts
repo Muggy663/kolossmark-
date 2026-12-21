@@ -31,7 +31,9 @@ import {
 import { bumpDaily, dayOf } from '../../src/shared/daily'
 import { berufungAttack, berufungHull, berufungHealLevels, berufungSonar } from '../../src/shared/berufung'
 import { parseOutpostId, outpostPos, outpostBaseDefense, OUTPOST_GUARD_MS, type Outpost } from '../../src/shared/outposts'
-import { isShielded, isCloaked } from '../../src/shared/protection'
+import { isShielded, isCloaked, strengthBlock, pruneFoes } from '../../src/shared/protection'
+import { playerScore } from '../../src/shared/ranking'
+import { lastSeenOf } from '../../src/shared/dormant'
 import { herzGateOn, herzMarken } from '../../src/shared/herzgate'
 import { maxFleets, usesSlot } from '../../src/shared/fleetslots'
 import { afterburnerCost, afterburnerAllowed, AFTERBURNER_MULT } from '../../src/shared/afterburner'
@@ -445,11 +447,19 @@ export const launchFleet = onCall(async (req) => {
     const fieldSnap = mission === 'harvest' && targetId.startsWith('d-') ? await tx.get(fieldRef(targetId)) : null
     if (mission === 'defend' && !isPlayer && !opT && !isParkT) throw new HttpsError('invalid-argument', 'Verstärkung geht nur an Kolosse deiner Herde.')
     const targetCol = isPlayer ? await tx.get(colossusRef(targetId)) : null
+    const tgtPlayerSnap = isPlayer && mission === 'attack' ? await tx.get(playerRef(targetId)) : null
     const opOwnerSnap = opT ? await tx.get(playerRef(opT.uid)) : null
     const opColSnap = opT ? await tx.get(colossusRef(opT.uid)) : null
     const bossSnap = isBoss ? await tx.get(bossRefOf(targetId as BossId)) : null
     const leaderSnap = joinId ? await tx.get(fleets.doc(joinId)) : null
     const { doc, colossus, state, herd } = await loadPlayer(tx, uid, now, req)
+    // Stärkeschutz: vor dem Abzug der Schiffe rechnen, damit die eigene Stärke vollständig zählt
+    const myFoes = (doc as { foes?: Record<string, number> }).foes
+    const strengthCheck = (victim: string, vdoc: PlayerDoc | undefined) => {
+      if (!vdoc) return
+      const why = strengthBlock({ myScore: playerScore(state).total, targetScore: playerScore(vdoc).total, now, revengeAt: myFoes?.[victim], targetLastSeen: lastSeenOf(vdoc) })
+      if (why) throw new HttpsError('failed-precondition', why)
+    }
     // Herdenangriff: Anführer-Flotte prüfen
     const leader = leaderSnap?.data() as FleetDoc | undefined
     if (joinId) {
@@ -553,6 +563,7 @@ export const launchFleet = onCall(async (req) => {
         if (isCloaked(oc)) throw new HttpsError('failed-precondition', 'Dieser Außenposten liegt im Tarnnebel.')
         if (isShielded(oc, now)) throw new HttpsError('failed-precondition', 'Eine Schildkuppel schützt diesen Außenposten.')
         if ((oc.protectedUntil ?? 0) > now) throw new HttpsError('failed-precondition', 'Dieser Außenposten steht noch unter Neulingsschutz.')
+        strengthCheck(opT.uid, od)
       }
       const opPos = outpostPos(opT.uid, opT.belt, system.belts)!
       const speed = fleetSpeed(ships) * sMult
@@ -598,6 +609,7 @@ export const launchFleet = onCall(async (req) => {
         } else if (t.herdId && t.herdId === doc.herdId) {
           throw new HttpsError('failed-precondition', 'Mitglieder deiner eigenen Herde kannst du weder angreifen noch ausspionieren.')
         }
+        if (mission === 'attack') strengthCheck(targetId, tgtPlayerSnap?.data() as PlayerDoc | undefined)
       }
       // Start an einer eigenen Kolonie (ab Kolonie-Stufe COLONY_LAUNCH_LEVEL)
       let origin: Colossus = colossus
@@ -648,6 +660,12 @@ export const launchFleet = onCall(async (req) => {
     if (mission === 'attack' && (isPlayer || !!opT) && isShielded(colossus, now)) {
       update.shieldUntil = 0
       tx.update(colossusRef(uid), { shieldUntil: 0 })
+    }
+    // Vergeltung: Das Opfer darf den Angreifer 48 h lang trotz Stärkeschutz angreifen
+    if (mission === 'attack' && (isPlayer || !!opT)) {
+      const victim = opT ? opT.uid : targetId
+      tx.update(playerRef(victim), { [`foes.${uid}`]: now })
+      if (myFoes && Object.keys(myFoes).length) update.foes = pruneFoes(myFoes, now)
     }
     if (mission === 'attack' && (isPlayer || !!opT) && (doc.protectedUntil ?? 0) > now) {
       update.protectedUntil = 0

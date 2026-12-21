@@ -143,8 +143,9 @@ const hCap = computed(() => hangarCapacity(props.live.buildings.hangar))
     <div v-if="view === 'ships'" class="scats"><button v-for="c in SHIP_CATS" :key="c.key" :class="{ on: scat === c.key }" @click="setScat(c.key)">{{ c.name }}</button></div>
     <p class="lead">{{ view === 'ships' ? 'Schiffe fliegen Angriffe, Expeditionen und Verstärkungen und verteidigen daheim mit.' : 'Türme bleiben auf deinem Koloss. 70 % der zerstörten Türme wachsen nach einem Kampf nach.' }}</p>
     <ul class="ulist">
-      <li v-for="k in shownUnits" :key="k" :class="{ locked: !available(k), 'fx-on': on('u:' + k) }" :style="{ '--acc': CLASS_COLOR[UNITS[k].cls] }">
+      <li v-for="k in shownUnits" :key="k" :class="['withimg', { locked: !available(k), 'fx-on': on('u:' + k) }]" :style="{ '--acc': CLASS_COLOR[UNITS[k].cls] }">
         <span v-if="on('u:' + k)" :key="fx!.id" class="fx-float">{{ fx!.text }}</span>
+        <img class="uimg" :src="`/img/u/${k}.webp`" :alt="UNITS[k].name" width="84" height="84" loading="lazy" decoding="async" />
         <div class="head">
           <strong>{{ UNITS[k].name }}</strong>
           <span class="own">{{ fmt(owned(k)) }} vorhanden <small v-if="UNITS[k].kind === 'ship'">{{ totalHint(owned(k), k as ShipKey) }}</small></span>
@@ -211,6 +212,14 @@ h4 { margin: 12px 0 6px; color: #9fb4ff; font-weight: 600; letter-spacing: 1px; 
 .ulist { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; }
 .ulist li { background: rgba(30,40,80,0.45); border-radius: 6px; padding: 8px; }
 .ulist li.locked { opacity: 0.55; }
+/* Bild der Einheit (Blender-Rendering) rechts oben, Kopf, Rolle und Text lassen daneben Platz */
+.ulist li.withimg .uimg { position: absolute; top: 4px; right: 6px; width: 84px; height: 84px; object-fit: contain; pointer-events: none;
+  filter: drop-shadow(0 6px 14px rgba(0,0,0,0.55)) drop-shadow(0 0 10px color-mix(in srgb, var(--acc, #7fe3ff) 25%, transparent)); transition: transform .35s cubic-bezier(.2,.8,.3,1); }
+.ulist li.withimg:hover .uimg { transform: translateY(-2px) scale(1.05); }
+.ulist li.withimg > .head, .ulist li.withimg > .chips, .ulist li.withimg > .desc { padding-right: 86px; }
+.ulist li.withimg > .head .own { display: block; }
+.ulist li.locked .uimg { filter: grayscale(0.8) drop-shadow(0 6px 14px rgba(0,0,0,0.5)); }
+@media (max-width: 760px) { .ulist li.withimg .uimg { width: 66px; height: 66px; } .ulist li.withimg > .head, .ulist li.withimg > .chips, .ulist li.withimg > .desc { padding-right: 68px; } }
 .head { display: flex; justify-content: space-between; }
 .own { opacity: 0.75; }
 .desc, .stats { margin: 3px 0; font-size: 12px; opacity: 0.75; }

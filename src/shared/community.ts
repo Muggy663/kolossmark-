@@ -53,6 +53,15 @@ export interface ChangelogEntry { version: string; date: string; items: string[]
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.84.0', date: '2026-12-20',
+    items: [
+      '⚖ Stärkeschutz: Angreifen kannst du nur Kommandanten mit mindestens einem Fünftel deiner Ranglistenpunkte. Ausnahmen: Wer dich in den letzten 48 h angegriffen hat, darf zurückgeschlagen werden, und wer 7 Tage nicht mehr da war, ist frei. Gilt auch für Außenposten',
+      '🖼 Bilder im Baumenü: Jedes Gebäude zeigt sein Modell, passend zur Ausbaustufe',
+      '🚀 Bilder in der Werft für alle Schiffe und Türme, Bilder im Genlabor für alle 28 Gene',
+      '🛸 Eigene 3D-Modelle im Kampf für Frachtlarve, Späherdrohne, Plasmawespe, Stachelrochen und Tragwal',
+    ],
+  },
+  {
     version: '0.83.0', date: '2026-12-20',
     items: [
       '🤝 Freunde einladen (Menü): Teile deinen Link per WhatsApp und Co. Wer darüber startet, bekommt +20 Chronit und ein Rohstoffpaket, du wirst sein Mentor und bekommst Chronit, wenn er Kolossherz 5 und 8 erreicht',

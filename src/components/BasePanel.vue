@@ -28,6 +28,7 @@ import GenomeTab from './GenomeTab.vue'
 import type { BerufungKey } from '../shared/berufung'
 import { herzMarken } from '../shared/herzgate'
 import QueueActions from './QueueActions.vue'
+import { buildingImage } from '../buildingImages'
 import { Shield, CloudFog, Hammer, Dna, Rocket, Navigation, ScrollText, Scale, Users, Pickaxe, Gem, Droplets, Warehouse, Heart, FlaskConical, HeartPulse, Egg, Container, Radar, ChevronUp, ChevronDown, Satellite, Boxes, Magnet, Atom, RadioTower, ShieldHalf, Grid3x3, Vault, Lock } from 'lucide-vue-next'
 import { vaultSafe, speedCost, refundShare, isOverloaded, OVERLOAD_DECAY, hasSlot2, SLOT2_COST, SLOT2_HOURS, BUILD_QUEUE_MAX, plannedLevel, queuedCost, buildingRequirements, missingRequirement } from '../shared/economy'
 import TradeTab from './TradeTab.vue'
@@ -480,6 +481,7 @@ watch(() => UNIT_KEYS.map(unitCount), (now, old) => {
       <ul class="blist">
         <li v-for="b in catBuildings" :key="b" :data-b="b" :style="{ '--acc': B_ACCENT[b] }" :class="{ launch: launching?.b === b, active: live.queue?.building === b || live.queue2?.building === b, heart: b === 'nervenzentrum', picked: pickedB === b, empty: !live.buildings[b] }">
           <span v-if="launching?.b === b" :key="launching.id" class="float">{{ launching.text }}</span>
+          <img class="bimg" :src="buildingImage(b, live.buildings[b])" :alt="BUILDINGS[b].name" width="76" height="76" loading="lazy" decoding="async" />
           <div class="head">
             <strong class="bname"><span class="bico"><component :is="B_ICON[b]" :size="14" /></span>{{ BUILDINGS[b].name }}</strong>
             <span class="lvl">Stufe {{ live.buildings[b] }}<small> / {{ capOf(b) }}</small></span>
@@ -790,6 +792,14 @@ h2 { font-family: var(--display); font-weight: 700; background: linear-gradient(
   transition: border-color .3s cubic-bezier(.2,.8,.3,1), box-shadow .3s, transform .3s cubic-bezier(.2,.8,.3,1); }
 .blist li::before { content: ''; position: absolute; left: 0; top: 12px; bottom: 12px; width: 3px; border-radius: 0 3px 3px 0; background: var(--acc); box-shadow: 0 0 10px var(--acc); opacity: 0.85; }
 .blist li.empty::before { opacity: 0.3; box-shadow: none; }
+/* Bild des Gebäudes (Stufe wie gebaut, nicht gebaut: blass) rechts oben, der Text fließt daneben */
+.blist .bimg { float: right; width: 76px; height: 76px; margin: -4px -4px 2px 8px; object-fit: contain; pointer-events: none;
+  filter: drop-shadow(0 6px 14px rgba(0,0,0,0.55)) drop-shadow(0 0 10px color-mix(in srgb, var(--acc) 28%, transparent)); transition: transform .35s cubic-bezier(.2,.8,.3,1); }
+.blist li:hover .bimg { transform: translateY(-2px) scale(1.04); }
+.blist li.empty .bimg { opacity: 0.42; filter: grayscale(0.7) drop-shadow(0 6px 14px rgba(0,0,0,0.5)); }
+.blist li.heart .bimg { width: 92px; height: 92px; }
+.blist .effect, .blist .cost, .blist .reqs { clear: none; }
+@media (max-width: 760px) { .blist .bimg { width: 62px; height: 62px; } .blist li.heart .bimg { width: 74px; height: 74px; } }
 .blist li:hover { border-color: color-mix(in srgb, var(--acc) 45%, transparent); }
 .blist li.heart { background: linear-gradient(135deg, rgba(90,70,20,0.42), rgba(28,36,78,0.5)); border-color: rgba(255,215,106,0.35); }
 .blist li.active { border-color: rgba(127,227,255,0.6); background: linear-gradient(135deg, rgba(127,227,255,0.1), rgba(28,36,78,0.5) 60%); }
