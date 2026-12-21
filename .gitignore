@@ -3,6 +3,7 @@ dist
 .firebase
 *-debug.log
 .env*
+!.env.production
 functions/lib
 test-output
 functions/node_modules
