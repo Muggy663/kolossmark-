@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   cost, baseProduction, newPlayerState, startBuild, replicate, replicatorQuote, replicatorRate, replicatorMax,
-  warpSpeed, tractorCargo, deflectorShare, holoBreed, relayResearch, TECH_BUILDINGS, BUILDING_UNLOCK, orderUnits,
+  warpSpeed, tractorCargo, deflectorShare, vaultSafe, lootableRes, holoBreed, relayResearch, TECH_BUILDINGS, BUILDING_UNLOCK, orderUnits,
   type BuildingKey, type PlayerState,
 } from './economy'
 import { BRANCHES, GENES, geneUnlocked, speedMult, attackMult, cargoMult } from './genome'
@@ -77,17 +77,30 @@ describe('Sternenfahrer-Technik', () => {
 })
 
 describe('Schwarmhangar', () => {
-  it('begrenzt die Zucht von Schiffen, nicht von T¸rmen', async () => {
+  it('begrenzt die Zucht von Schiffen, nicht von TÔøΩrmen', async () => {
     const { orderUnits, hangarCapacity, hangarUsed, shipSpace } = await import('./economy')
     const s = newPlayerState(0)
     s.buildings.werft = 3; s.res = { erz: 1e8, kristall: 1e8, plasma: 1e8 }
     s.ships.jaeger = hangarCapacity(0) - 2
     expect(orderUnits(s, 'jaeger', 2, 0)).not.toBe('hangar')
     expect(orderUnits(s, 'jaeger', 3, 0)).toBe('hangar')
-    expect(orderUnits(s, 'jaeger', 1, 0, 1, { jaeger: 5 })).toBe('hangar')   // unterwegs z‰hlt mit
-    expect(typeof orderUnits(s, 'stachel', 50, 0)).toBe('object')            // T¸rme brauchen keinen Platz
+    expect(orderUnits(s, 'jaeger', 1, 0, 1, { jaeger: 5 })).toBe('hangar')   // unterwegs zÔøΩhlt mit
+    expect(typeof orderUnits(s, 'stachel', 50, 0)).toBe('object')            // TÔøΩrme brauchen keinen Platz
     expect(typeof orderUnits({ ...s, buildings: { ...s.buildings, hangar: 2 } }, 'jaeger', 100, 0)).toBe('object')
     expect(shipSpace('leviathan')).toBeGreaterThan(shipSpace('lanze'))
     expect(hangarUsed({ ships: { ...s.ships }, unitQueue: [] })).toBe(hangarCapacity(0) - 2)
+  })
+})
+
+describe('Tresorkammer', () => {
+  it('sichert eine feste Menge, das Deflektorgitter einen Anteil vom Rest', () => {
+    expect(vaultSafe(0)).toBe(0)
+    expect(vaultSafe(1)).toBe(1800)
+    const r = lootableRes({ erz: 10_000, kristall: 1_000, plasma: 0 }, { tresor: 1, deflektor: 4 })
+    expect(r.erz).toBeCloseTo((10_000 - 1800) * 0.8)
+    expect(r.kristall).toBe(0)
+    expect(r.plasma).toBe(0)
+    // Ohne Tresor und Deflektor ist alles pl√ºnderbar
+    expect(lootableRes({ erz: 500, kristall: 400, plasma: 300 }, {})).toEqual({ erz: 500, kristall: 400, plasma: 300 })
   })
 })

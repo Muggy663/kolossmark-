@@ -28,16 +28,16 @@ const picked = { b: null as BuildingKey | null, t: 0 }
 const SLOTS: Record<BuildingKey, number> = {
   lager: 0.09, erzbohrer: 0.185, kristallsieb: 0.28, genlabor: 0.375, nervenzentrum: 0.47, heilnest: 0.565, plasmazapfer: 0.66, werft: 0.755, sonar: 0.85,
   // Sternenfahrer-Technik: hintere Reihe zwischen den Bauplätzen, erscheint erst nach dem Bau
-  traktor: 0.1375, replikator: 0.2325, deflektor: 0.3275, subraum: 0.4225, warpkern: 0.6125, holokammer: 0.7075, hangar: 0.8025,
+  traktor: 0.1375, replikator: 0.2325, deflektor: 0.3275, subraum: 0.4225, warpkern: 0.6125, holokammer: 0.7075, hangar: 0.8025, tresor: 0.5175,
 }
-const isTech = (b: BuildingKey) => TECH_BUILDINGS.includes(b) || b === 'hangar'
+const isTech = (b: BuildingKey) => TECH_BUILDINGS.includes(b) || b === 'hangar' || b === 'tresor'
 /** Sichtbare Bauplätze: alle Grundgebäude, Technik nur wenn gebaut oder im Bau. */
 const visibleSlots = (): BuildingKey[] => (Object.keys(SLOTS) as BuildingKey[]).filter((b) => !isTech(b) || (props.live.buildings[b] ?? 0) > 0 || props.live.queue?.building === b || props.live.queue2?.building === b)
 const TECH_LIFT = 9, TECH_SCALE = 0.8
 const ACCENT: Record<BuildingKey, string> = {
   erzbohrer: '#ffb36a', kristallsieb: '#7fe3ff', plasmazapfer: '#ff8ae0', lager: '#9fb4ff',
   nervenzentrum: '#ffd76a', genlabor: '#7dffb0', heilnest: '#8dffcf', werft: '#a6f0ff', sonar: '#ffe39a', hangar: '#d6b48a',
-  replikator: '#b9a8ff', traktor: '#6affd8', warpkern: '#5ab8ff', subraum: '#c6ff7a', deflektor: '#8f9bff', holokammer: '#ffcf5a',
+  replikator: '#b9a8ff', traktor: '#6affd8', warpkern: '#5ab8ff', subraum: '#c6ff7a', deflektor: '#8f9bff', holokammer: '#ffcf5a', tresor: '#ff9f7a',
 }
 
 /** Oberkante des Rückens. Kopf rechts, Schwanz links. */
@@ -289,6 +289,21 @@ function drawModule(ctx: CanvasRenderingContext2D, b: BuildingKey, level: number
           ctx.beginPath(); for (let k = 0; k < 6; k++) { const b2 = (k / 6) * Math.PI * 2; ctx.lineTo(hx + Math.cos(b2) * 2.2, hy + Math.sin(b2) * 2.2) } ctx.closePath(); ctx.stroke()
         }
         ctx.fillStyle = c; ctx.shadowColor = c; ctx.shadowBlur = 8; ctx.beginPath(); ctx.arc(0, -2, 2, 0, Math.PI * 2); ctx.fill(); ctx.shadowBlur = 0
+      }
+      break
+    }
+    case 'tresor': {
+      // Achteckiger Tresor mit Goldtür und drehendem Rad
+      ctx.fillStyle = holo ? 'rgba(127,227,255,0.1)' : 'rgba(20,24,44,0.92)'
+      ctx.beginPath(); ctx.moveTo(-11, 0); ctx.lineTo(-11, -13); ctx.lineTo(-7, -18); ctx.lineTo(7, -18); ctx.lineTo(11, -13); ctx.lineTo(11, 0); ctx.closePath(); ctx.fill(); ctx.stroke()
+      if (!holo) {
+        ctx.save()
+        ctx.strokeStyle = '#ffc766'; ctx.lineWidth = 1.6
+        ctx.beginPath(); ctx.arc(0, -8, 5.5, 0, Math.PI * 2); ctx.stroke()
+        ctx.lineWidth = 1; ctx.strokeStyle = c; ctx.shadowColor = c; ctx.shadowBlur = 6
+        const a0 = Math.sin(t / 2200) * 2.2
+        for (let i = 0; i < 3; i++) { const a = a0 + i * Math.PI / 3; ctx.beginPath(); ctx.moveTo(Math.cos(a) * 3.6, -8 + Math.sin(a) * 3.6); ctx.lineTo(-Math.cos(a) * 3.6, -8 - Math.sin(a) * 3.6); ctx.stroke() }
+        ctx.restore()
       }
       break
     }

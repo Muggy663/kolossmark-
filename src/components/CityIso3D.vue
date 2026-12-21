@@ -41,7 +41,7 @@ const RAW_PLOTS: Plot[] = [
   { b: 'sonar', x: 0, z: -3.9, size: 2.8 }, { b: 'deflektor', x: -3.6, z: -3.9, size: 2.8 }, { b: 'holokammer', x: 3.6, z: -3.9, size: 2.8 },
   { b: 'subraum', x: -7.1, z: -3.7, size: 2.8 }, { b: 'traktor', x: 7.1, z: -3.7, size: 2.8 },
   { b: 'warpkern', x: -10.3, z: -3.2, size: 2.8 }, { b: 'replikator', x: 10.3, z: -3.2, size: 2.8 },
-  { b: 'werft', x: -5.4, z: 3.9, size: 3 }, { b: 'hangar', x: -1.8, z: 3.9, size: 2.8 },
+  { b: 'werft', x: -5.4, z: 3.9, size: 3 }, { b: 'hangar', x: -1.8, z: 3.9, size: 2.8 }, { b: 'tresor', x: -8.9, z: 3.7, size: 2.8 },
   { lm: 'basar', x: 1.9, z: 3.9, size: 2.8 }, { lm: 'dock', x: 5.6, z: 3.8, size: 3 },
   { lm: 'turm', x: -13.4, z: 0, size: 2.6 },
 ]
@@ -524,6 +524,12 @@ function makeOwnBuilding(b: BuildingKey, lv: number, A_: ((t: number) => void)[]
       A_.push((t) => { if (e) e.rotation.y = t / 1200; if (dm) dm.opacity = 0.16 + 0.1 * Math.sin(t / 800) })
       break
     }
+    case 'tresor': {
+      // Das Drehrad der Tresortür ruckt hin und her, der Kern auf dem Dach pulsiert
+      const w = part('Rad'), k = part('Kern'), ky = k?.position.y ?? 0
+      A_.push((t) => { if (w) w.rotation.z = Math.sin(t / 2200) * 2.2; if (k) { k.rotation.y = t / 900; k.position.y = ky + Math.sin(t / 700) * 0.05; k.scale.setScalar(1 + 0.08 * Math.sin(t / 350)) } })
+      break
+    }
     case 'holokammer': {
       const h = part('Holo'), hm = ownMatFor(h), y0 = h?.position.y ?? 0
       A_.push((t) => { if (h) { h.rotation.y = t / 1800; h.position.y = y0 + Math.sin(t / 900) * 0.05 } if (hm) hm.opacity = 0.3 + 0.2 * Math.abs(Math.sin(t / 130) * Math.sin(t / 1900)) })
@@ -683,6 +689,11 @@ function makeBuilding(b: BuildingKey, lv: number, A_: ((t: number) => void)[]): 
       const dome = new THREE.Mesh(new THREE.SphereGeometry(1.25, 28, 14, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.MeshStandardMaterial({ color: c, emissive: c, emissiveIntensity: 0.4, transparent: true, opacity: 0.18, depthWrite: false }))
       dome.position.y = 0.06; g.add(dome)
       A_.push((t) => { (dome.material as THREE.MeshStandardMaterial).opacity = 0.12 + 0.08 * Math.sin(t / 800) })
+      break
+    }
+    case 'tresor': {
+      add('structure_closed', 0, 0.06, 0, 1.3)
+      add('barrels', 0.85, 0.06, 0.7, 0.5)
       break
     }
     case 'holokammer': {

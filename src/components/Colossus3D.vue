@@ -19,7 +19,7 @@ const ORDER: BuildingKey[] = ['lager', 'erzbohrer', 'kristallsieb', 'genlabor', 
 const BODY_LEN = 3.4
 const slotX = (i: number) => -2.5 + (i * 5.0) / (ORDER.length - 1)
 // Sternenfahrer-Technik: zweite Reihe auf der Flanke, zwischen den Bauplätzen
-const TECH_X: Partial<Record<BuildingKey, number>> = { traktor: -2.1875, replikator: -1.5625, deflektor: -0.9375, subraum: -0.3125, warpkern: 0.9375, holokammer: 1.5625, hangar: 2.1875 }
+const TECH_X: Partial<Record<BuildingKey, number>> = { traktor: -2.1875, replikator: -1.5625, deflektor: -0.9375, subraum: -0.3125, warpkern: 0.9375, holokammer: 1.5625, hangar: 2.1875, tresor: 0.3125 }
 const TECH_Z = -0.42
 /** Oberfläche bei (x, z) – der Rücken ist im Querschnitt eine Ellipse. */
 const yAt = (x: number, z: number) => { const rz = 1.05 * taper(x) * Math.sqrt(Math.max(0, 1 - (x / BODY_LEN) ** 2)); return topAt(x) * Math.sqrt(Math.max(0, 1 - (z / Math.max(0.01, rz)) ** 2)) }
@@ -141,7 +141,7 @@ function rebuildBuildings() {
   anim.length = baseAnims; pickables.length = 0; anchors.length = 0
   if (landmarkGroup) for (const ch of landmarkGroup.userData.hits as { obj: THREE.Object3D; lm: Landmark; h: number }[]) { pickables.push({ obj: ch.obj, lm: ch.lm }); anchors.push({ obj: ch.obj, lm: ch.lm, h: ch.h }) }
   const s = props.live
-  const slots: BuildingKey[] = [...ORDER, ...[...TECH_BUILDINGS, 'hangar' as BuildingKey].filter(techVisible)]
+  const slots: BuildingKey[] = [...ORDER, ...[...TECH_BUILDINGS, 'hangar' as BuildingKey, 'tresor' as BuildingKey].filter(techVisible)]
   slots.forEach((b) => {
     const [x, z] = slotPos(b)!, y = yAt(x, z)
     const lv = s.buildings[b] ?? 0
@@ -403,7 +403,7 @@ onMounted(() => {
   raf = requestAnimationFrame(frame)
 })
 // Neu aufbauen, wenn sich Stufen, Bauaufträge oder Schiffe ändern
-watch(() => [[...ORDER, ...TECH_BUILDINGS, 'hangar' as BuildingKey].map((b) => props.live.buildings[b]).join(), props.live.queue?.building, props.live.queue2?.building, props.live.queue?.finishAt, props.live.queue2?.finishAt].join('|'), () => { rebuildBuildings(); rebuildShips() })
+watch(() => [[...ORDER, ...TECH_BUILDINGS, 'hangar' as BuildingKey, 'tresor' as BuildingKey].map((b) => props.live.buildings[b]).join(), props.live.queue?.building, props.live.queue2?.building, props.live.queue?.finishAt, props.live.queue2?.finishAt].join('|'), () => { rebuildBuildings(); rebuildShips() })
 watch(() => Object.values(props.live.ships).reduce((a, b) => a + b, 0), () => { const a = anim.length; void a; rebuildBuildings(); rebuildShips() })
 onBeforeUnmount(() => {
   cancelAnimationFrame(raf); ro?.disconnect()

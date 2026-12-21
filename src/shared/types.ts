@@ -53,6 +53,8 @@ export interface Report {
   target?: string
   battle: BattleResult
   loot: Resources
+  /** Vor Plünderung geschützt (Tresorkammer, Deflektorgitter). */
+  safe?: Resources
   goods?: Partial<Goods> | null
   pirates?: boolean
   /** Kommandant, der die angreifende Flotte geführt hat. */

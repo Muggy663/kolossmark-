@@ -5,7 +5,7 @@ import type { BuildingKey, PlayerState } from '../shared/economy'
 export const ACCENT: Record<BuildingKey, number> = {
   erzbohrer: 0xffb36a, kristallsieb: 0x7fe3ff, plasmazapfer: 0xff8ae0, lager: 0x9fb4ff, nervenzentrum: 0xffd76a,
   genlabor: 0x7dffb0, heilnest: 0x8dffcf, werft: 0xa6f0ff, sonar: 0xffe39a, hangar: 0xd6b48a,
-  replikator: 0xb9a8ff, traktor: 0x6affd8, warpkern: 0x5ab8ff, subraum: 0xc6ff7a, deflektor: 0x8f9bff, holokammer: 0xffcf5a,
+  replikator: 0xb9a8ff, traktor: 0x6affd8, warpkern: 0x5ab8ff, subraum: 0xc6ff7a, deflektor: 0x8f9bff, holokammer: 0xffcf5a, tresor: 0xff9f7a,
 }
 
 export const std = (color: number, emissive = 0, ei = 0.6, opts: Partial<THREE.MeshStandardMaterialParameters> = {}) =>
@@ -155,6 +155,16 @@ export function makeBuilding(b: BuildingKey, level: number, holo: boolean, anim:
       grid.position.y = 0.14; g.add(grid)
       const door = new THREE.Mesh(new THREE.PlaneGeometry(0.08, 0.16), bright); door.position.set(0, 0.09, 0.153); g.add(door)
       anim.push((t) => { (grid.material as THREE.MeshBasicMaterial).opacity = 0.35 + 0.3 * Math.sin(t / 900) })
+      break
+    }
+    case 'tresor': {
+      // Achteckiger Panzertresor mit Goldtür, Drehrad und Kern auf dem Dach
+      const body = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.22, 0.26, 8), holo ? mat : std(0x48557c, 0x000000, 0, { metalness: 0.3, roughness: 0.45 })); body.position.y = 0.13; body.rotation.y = Math.PI / 8; g.add(body)
+      const band = new THREE.Mesh(new THREE.CylinderGeometry(0.226, 0.226, 0.03, 8), mat); band.position.y = 0.2; band.rotation.y = Math.PI / 8; g.add(band)
+      const door = new THREE.Mesh(new THREE.TorusGeometry(0.08, 0.016, 6, 20), holo ? mat : std(0xffc766, 0x3a2400, 0.4, { metalness: 0.9, roughness: 0.3 })); door.position.set(0, 0.12, 0.2); g.add(door)
+      const wheel = new THREE.Mesh(new THREE.TorusGeometry(0.04, 0.008, 4, 12), bright); wheel.position.set(0, 0.12, 0.206); g.add(wheel)
+      const core = new THREE.Mesh(new THREE.OctahedronGeometry(0.045, 0), bright); core.position.y = 0.33; g.add(core)
+      anim.push((t) => { wheel.rotation.z = Math.sin(t / 2200) * 2.2; core.rotation.y = t / 900; core.position.y = 0.33 + Math.sin(t / 700) * 0.015 })
       break
     }
     case 'sonar': {

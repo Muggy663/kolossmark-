@@ -49,6 +49,8 @@ export function nearestStation(c: Colossus, stations: Station[], t: number) {
 export interface ScoutIntel {
   level: 0 | 1 | 2 | 3
   res?: Resources
+  /** Höchstens plünderbar (nach Tresorkammer, Deflektorgitter und der 50-%-Grenze). */
+  loot?: Resources
   goods?: Partial<Goods>
   army?: Army
   buildings?: Record<string, number>

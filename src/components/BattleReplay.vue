@@ -602,11 +602,15 @@ const winnerText = computed(() => b.retreat === 'attacker' ? `${props.report.att
       <p v-if="report.loot.erz + report.loot.kristall + report.loot.plasma > 0" class="loot">
         Beute: {{ fmt(report.loot.erz) }} Erz · {{ fmt(report.loot.kristall) }} Kristall · {{ fmt(report.loot.plasma) }} Plasma
       </p>
+      <p v-if="report.safe" class="loot safe" title="Tresorkammer und Deflektorgitter des Verteidigers">
+        Geschützt: {{ fmt(report.safe.erz) }} Erz · {{ fmt(report.safe.kristall) }} Kristall · {{ fmt(report.safe.plasma) }} Plasma
+      </p>
     </div>
   </div>
 </template>
 
 <style scoped>
+.loot.safe { color: #ffc9a8; margin-top: 2px; }
 .overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.78); display: flex; align-items: center; justify-content: center; z-index: 20; padding: 10px; }
 .modal { position: relative; padding: 14px; width: min(1000px, 100%); max-height: 100%; overflow: auto; color: var(--text); font: 13px var(--font); border-radius: 18px;
   background: linear-gradient(160deg, rgba(20,26,60,0.92), rgba(8,11,28,0.96)); border: 1px solid var(--line); box-shadow: 0 18px 50px rgba(0,0,0,0.45); }

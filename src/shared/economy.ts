@@ -25,7 +25,7 @@ export type Resources = Record<ResourceKey, number>
 export const RESOURCE_KEYS: ResourceKey[] = ['erz', 'kristall', 'plasma']
 
 export type BuildingKey = 'erzbohrer' | 'kristallsieb' | 'plasmazapfer' | 'lager' | 'nervenzentrum' | 'werft' | 'genlabor' | 'heilnest' | 'sonar'
-  | 'replikator' | 'traktor' | 'warpkern' | 'subraum' | 'deflektor' | 'holokammer' | 'hangar'
+  | 'replikator' | 'traktor' | 'warpkern' | 'subraum' | 'deflektor' | 'holokammer' | 'hangar' | 'tresor'
 
 export interface BuildingDef {
   name: string
@@ -77,6 +77,10 @@ export const BUILDINGS: Record<BuildingKey, BuildingDef> = {
   sonar: {
     name: 'Sonar', desc: 'Ein Echoorgan im Schädel des Kolosses. Zeigt fremde Flotten in der Umgebung auf der Karte – auch, wenn sie gar nicht zu dir wollen. Jede Stufe vergrößert die Reichweite.',
     baseCost: { erz: 500, kristall: 800, plasma: 200 }, costFactor: 1.7,
+  },
+  tresor: {
+    name: 'Tresorkammer', desc: 'Gepanzerte Kammern tief im Leib des Kolosses. Was darin liegt, findet kein Plünderer: Jede Stufe sichert mehr von jedem Rohstoff. Das Deflektorgitter schützt zusätzlich einen Teil vom Rest.',
+    baseCost: { erz: 420, kristall: 300, plasma: 60 }, costFactor: 1.8,
   },
   hangar: {
     name: 'Schwarmhangar', desc: 'Höhlen im Leib des Kolosses, in denen deine Schiffe ruhen. Jede Stufe schafft mehr Liegeplätze – große Schiffe brauchen mehr Platz als kleine. Türme brauchen keinen.',
@@ -160,7 +164,7 @@ export interface PlayerState {
 export function newPlayerState(now: number): PlayerState {
   return {
     res: { erz: 500, kristall: 300, plasma: 100 },
-    buildings: { erzbohrer: 1, kristallsieb: 1, plasmazapfer: 0, lager: 0, nervenzentrum: 1, werft: 0, genlabor: 0, heilnest: 0, sonar: 0, replikator: 0, traktor: 0, warpkern: 0, subraum: 0, deflektor: 0, holokammer: 0, hangar: 0 },
+    buildings: { erzbohrer: 1, kristallsieb: 1, plasmazapfer: 0, lager: 0, nervenzentrum: 1, werft: 0, genlabor: 0, heilnest: 0, sonar: 0, replikator: 0, traktor: 0, warpkern: 0, subraum: 0, deflektor: 0, holokammer: 0, hangar: 0, tresor: 0 },
     queue: null,
     ships: emptyShips(),
     defense: emptyDefense(),
@@ -244,6 +248,7 @@ export function buildingEffect(b: BuildingKey, level: number): string {
   if (d.produces) return `+${n(buildingOutput(b, level))} ${d.produces[0].toUpperCase() + d.produces.slice(1)}/h`
   switch (b) {
     case 'lager': return `Lager ${n(capacity(level))}`
+    case 'tresor': return level ? `${n(vaultSafe(level))} je Rohstoff sicher` : 'nichts gesichert'
     case 'nervenzentrum': return `Bauzeit −${Math.round((1 - 1 / (1 + level * 0.1)) * 100)} % · Grenze ${level * 3 + 2}`
     case 'werft': return level ? `Zucht ${level + 1}× so schnell` : 'keine Zucht'
     case 'genlabor': return level ? `Gene bis Stufe ${level * 2}` : 'keine Forschung'
@@ -449,6 +454,7 @@ export function buildingRequirements(b: BuildingKey, level: number): { building:
     case 'erzbohrer': if (level >= 8) add('lager', 3); if (level >= 12) add('lager', 5); break
     case 'kristallsieb': if (level >= 8) add('lager', 3); if (level >= 12) add('lager', 5); break
     case 'lager': if (level >= 4) add('erzbohrer', 6); break
+    case 'tresor': add('lager', Math.max(1, level - 2)); break
     case 'hangar': add('werft', 1); if (level >= 6) add('lager', 3); if (level >= 10) add('werft', 5); break
     case 'replikator': add('kristallsieb', 5); add('genlabor', 2); if (level >= 5) add('plasmazapfer', 6); break
     case 'traktor': add('lager', 3); add('werft', 3); if (level >= 5) add('replikator', 3); break
@@ -463,7 +469,7 @@ export function buildingRequirements(b: BuildingKey, level: number): { building:
 export function missingRequirement(s: Pick<PlayerState, 'buildings'>, b: BuildingKey, level: number) {
   return buildingRequirements(b, level).find((q) => (s.buildings[q.building] ?? 0) < q.level) ?? null
 }
-export const BUILDING_UNLOCK: Partial<Record<BuildingKey, number>> = { genlabor: 2, heilnest: 3, sonar: 2, replikator: 3, traktor: 4, warpkern: 4, subraum: 5, deflektor: 5, holokammer: 6 }
+export const BUILDING_UNLOCK: Partial<Record<BuildingKey, number>> = { genlabor: 2, heilnest: 3, sonar: 2, replikator: 3, traktor: 4, warpkern: 4, subraum: 5, deflektor: 5, holokammer: 6, tresor: 2 }
 /** Gebäude der Sternenfahrer-Technik (eigene Reihe in der Stadtansicht). */
 export const TECH_BUILDINGS: BuildingKey[] = ['replikator', 'traktor', 'warpkern', 'subraum', 'deflektor', 'holokammer']
 // Effekte der Technik-Gebäude
@@ -472,6 +478,13 @@ export const tractorCargo = (lv = 0) => 1 + 0.06 * (lv || 0)
 export const relayResearch = (lv = 0) => Math.pow(0.95, lv || 0)
 export const holoBreed = (lv = 0) => Math.pow(0.96, lv || 0)
 export const deflectorShare = (lv = 0) => Math.min(0.4, 0.05 * (lv || 0))
+/** Tresorkammer: so viel von jedem Rohstoff ist sicher (ein Fünftel eines gleich hohen Frachtgewölbes). */
+export const vaultSafe = (lv = 0) => (lv || 0) > 0 ? Math.round(1000 * Math.pow(1.8, lv)) : 0
+/** Plünderbarer Teil der Vorräte: Die Tresorkammer sichert eine feste Menge, das Deflektorgitter einen Anteil vom Rest. */
+export function lootableRes(res: Resources, b: Partial<Record<BuildingKey, number>>): Resources {
+  const safe = vaultSafe(b.tresor), keep = 1 - deflectorShare(b.deflektor)
+  return { erz: Math.max(0, res.erz - safe) * keep, kristall: Math.max(0, res.kristall - safe) * keep, plasma: Math.max(0, res.plasma - safe) * keep }
+}
 /** Wert der Rohstoffe für den Replikator (wie bei den Nomaden: Kristall 1,6 · Plasma 3 Erz). */
 export const REPLICATOR_VALUE: Resources = { erz: 1, kristall: 1.6, plasma: 3 }
 /** Anteil des Werts, der beim Umwandeln ankommt (Stufe 1: 62 %, höchstens 78 % – darüber entstünde mit Nomaden-Tageskursen eine Gewinnschleife). */

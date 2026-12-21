@@ -108,7 +108,8 @@ if (signIn.localId) {
     method: 'POST', headers: { 'Content-Type': 'application/json', Referer: APP_URL },
     body: JSON.stringify({ idToken: signIn.idToken }),
   })
-  console.log(`Testkonto gelöscht: ${del.ok}`)
+  // deleteMyAccount entfernt das Anmeldekonto meist schon selbst, dann schlägt der zweite Versuch erwartungsgemäß fehl
+  console.log(`Testkonto gelöscht: ${del.ok || wipe.status === 200}`)
 } else {
   console.log(`Kein Testkonto gefunden: ${JSON.stringify(signIn.error?.message)}`)
 }

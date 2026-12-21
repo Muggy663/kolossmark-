@@ -19,7 +19,7 @@ import { VORRH_COLOSSI, GATE_WARPKERN, isVorrhId, planGateFlight, planGateReturn
 import { setGlobalOptions } from 'firebase-functions/v2'
 import * as logger from 'firebase-functions/logger'
 import { makePlayerColossus, colossusPos, dist, HOUR, WORLD_SEED, type Colossus, type Vec } from '../../src/shared/world'
-import { TECH_BUILDINGS, warpSpeed, tractorCargo, deflectorShare,
+import { TECH_BUILDINGS, warpSpeed, tractorCargo, lootableRes,
   newPlayerState, startBuild, orderUnits, startResearch, BUILDING_KEYS, RESOURCE_KEYS, resolve, isOverloaded,
   cancelBuild, cancelResearch, cancelUnits, speedUp, speedCost, repairedShips, buySlot2, SLOT2_COST, buyLab2, LAB2_COST, sonarRange, chronitCost, enqueueBuild, dequeueBuild, missingRequirement, BUILDINGS, type SpeedKind,
   type BuildingKey, type PlayerState, type Resources,
@@ -731,6 +731,11 @@ async function resolveScout(tx: Transaction, ref: FirebaseFirestore.DocumentRefe
     : f.targetKind === 'fleet' ? 2 : 3
   const intel: ScoutIntel = { level }
   if (level >= 1) { intel.res = res; if (extra.goods) intel.goods = extra.goods }
+  // Spieler: was ein Sieg höchstens einbringt (plunder nimmt höchstens die Hälfte des Ungeschützten)
+  if (level >= 1 && f.targetKind === 'player' && extra.buildings) {
+    const l = lootableRes(res, extra.buildings)
+    intel.loot = { erz: Math.floor(l.erz * 0.5), kristall: Math.floor(l.kristall * 0.5), plasma: Math.floor(l.plasma * 0.5) }
+  }
   if (level >= 2) {
     intel.army = army
     intel.winChance = estimateWin(me.state.ships, me.state.genes, army, defGenes)
@@ -1007,6 +1012,8 @@ let firstClear: { level: number; chronit: number; splitter: number; perlen: numb
     let defenderGoods: Partial<Goods> | null = null
     let repaired: Partial<Ships> = {}
     let swarmLoot: Resources | null = null
+    /** Vor Plünderung geschützte Vorräte des Verteidigers (Tresorkammer, Deflektorgitter). */
+    let safeRes: Resources | null = null
     let fragment: string | null = null
     let swarmGoods: Partial<Goods> | null = null
     let guards: { ref: FirebaseFirestore.DocumentReference; f: FleetDoc; after: Partial<Ships> }[] = []
@@ -1184,9 +1191,9 @@ let firstClear: { level: number; chronit: number; splitter: number; perlen: numb
       const ownArmy = armyOf(d.state)
       defenderArmy = { ...ownArmy }
       for (const g of guards) for (const k of SHIP_KEYS) if (g.f.ships[k]) defenderArmy[k] = (defenderArmy[k] ?? 0) + g.f.ships[k]
-      // Deflektorgitter: ein Teil der Vorräte ist vor Plünderung geschützt
-      const guard = 1 - deflectorShare(d.state.buildings.deflektor)
-      defenderRes = { erz: d.state.res.erz * guard, kristall: d.state.res.kristall * guard, plasma: d.state.res.plasma * guard }
+      // Tresorkammer und Deflektorgitter: ein Teil der Vorräte ist vor Plünderung geschützt
+      defenderRes = lootableRes(d.state.res, d.state.buildings)
+      safeRes = { erz: Math.floor(d.state.res.erz - defenderRes.erz), kristall: Math.floor(d.state.res.kristall - defenderRes.kristall), plasma: Math.floor(d.state.res.plasma - defenderRes.plasma) }
       defenderHull = hullMult(d.state.genes) * relicHull(d.state.relics) * equipHull(d.state.equipment) * berufungHull((d.doc as { berufung?: string }).berufung)
       defenderAttack = attackMult(d.state.genes) * equipAttack(d.state.equipment)
       defenderShield = shieldMult(d.state.genes)
@@ -1327,6 +1334,7 @@ let firstClear: { level: number; chronit: number; splitter: number; perlen: numb
       ...(firstClear ? { firstClear } : {}),
       battle,
       loot,
+      ...(safeRes && won && safeRes.erz + safeRes.kristall + safeRes.plasma > 0 ? { safe: safeRes } : {}),
       goods: goods ?? defenderGoods,
       ...(fragment ? { fragment } : {}),
       boss: bossNote,

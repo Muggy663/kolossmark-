@@ -355,7 +355,7 @@ async function desktop() {
   await page.click('.vorrh .back').catch(() => {})
   await page.waitForTimeout(400)
   // Sternenfahrer-Technik: hintere Reihe in der Stadtansicht und Replikator im Handel
-  await adb.doc(`players/${uid}`).update({ 'buildings.nervenzentrum': 5, 'buildings.replikator': 3, 'buildings.warpkern': 2, 'buildings.traktor': 1, 'buildings.subraum': 1, 'buildings.deflektor': 2, 'buildings.holokammer': 1, lastUpdate: Date.now() })
+  await adb.doc(`players/${uid}`).update({ 'buildings.nervenzentrum': 5, 'buildings.replikator': 3, 'buildings.warpkern': 2, 'buildings.traktor': 1, 'buildings.subraum': 1, 'buildings.deflektor': 2, 'buildings.tresor': 3, 'buildings.holokammer': 1, lastUpdate: Date.now() })
   await page.waitForTimeout(1500)
   await page.locator('.cview').screenshot({ path: 'test-output/desktop-city-tech.png' }).catch((e) => console.log('[desktop] Technik-Stadt fehlt', e.message))
   await page.click('[data-tab=handel]', { timeout: 8000 }).catch(async () => { console.log('[desktop] Handel-Tab per DOM-Klick (Browser rendert langsam)'); await page.$eval('[data-tab=handel]', (el) => el.click()).catch(() => {}) })

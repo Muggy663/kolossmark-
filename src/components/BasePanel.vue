@@ -28,8 +28,8 @@ import GenomeTab from './GenomeTab.vue'
 import type { BerufungKey } from '../shared/berufung'
 import { herzMarken } from '../shared/herzgate'
 import QueueActions from './QueueActions.vue'
-import { Shield, CloudFog, Hammer, Dna, Rocket, Navigation, ScrollText, Scale, Users, Pickaxe, Gem, Droplets, Warehouse, Heart, FlaskConical, HeartPulse, Egg, Container, Radar, ChevronUp, ChevronDown, Satellite, Boxes, Magnet, Atom, RadioTower, ShieldHalf, Grid3x3 } from 'lucide-vue-next'
-import { speedCost, refundShare, isOverloaded, OVERLOAD_DECAY, hasSlot2, SLOT2_COST, SLOT2_HOURS, BUILD_QUEUE_MAX, plannedLevel, queuedCost, buildingRequirements, missingRequirement } from '../shared/economy'
+import { Shield, CloudFog, Hammer, Dna, Rocket, Navigation, ScrollText, Scale, Users, Pickaxe, Gem, Droplets, Warehouse, Heart, FlaskConical, HeartPulse, Egg, Container, Radar, ChevronUp, ChevronDown, Satellite, Boxes, Magnet, Atom, RadioTower, ShieldHalf, Grid3x3, Vault, Lock } from 'lucide-vue-next'
+import { vaultSafe, speedCost, refundShare, isOverloaded, OVERLOAD_DECAY, hasSlot2, SLOT2_COST, SLOT2_HOURS, BUILD_QUEUE_MAX, plannedLevel, queuedCost, buildingRequirements, missingRequirement } from '../shared/economy'
 import TradeTab from './TradeTab.vue'
 import RebirthBox from './RebirthBox.vue'
 import { tabVisible, buildingVisible, newlyVisible, isExpert, TAB_INFO } from '../onboarding'
@@ -42,9 +42,9 @@ import { TAME_WINS, COLONY_MAX_LEVEL, colonySlots, colonyOutput, colonyTotal, co
 import { GOODS, GOOD_KEYS } from '../shared/frontier'
 import { kolossTier, buildingCap, BUILDING_UNLOCK, NEWBIE_BOOST } from '../shared/economy'
 // Hauptgebäude zuerst
-const BUILDING_ORDER = ['nervenzentrum', 'erzbohrer', 'kristallsieb', 'plasmazapfer', 'lager', 'werft', 'hangar', 'genlabor', 'heilnest', 'sonar', 'replikator', 'traktor', 'warpkern', 'subraum', 'deflektor', 'holokammer'] as const
-const B_ICON = { erzbohrer: Pickaxe, kristallsieb: Gem, plasmazapfer: Droplets, lager: Warehouse, nervenzentrum: Heart, genlabor: FlaskConical, heilnest: HeartPulse, werft: Egg, hangar: Container, sonar: Radar, replikator: Boxes, traktor: Magnet, warpkern: Atom, subraum: RadioTower, deflektor: ShieldHalf, holokammer: Grid3x3 } as const
-const B_ACCENT: Record<BuildingKey, string> = { erzbohrer: '#ffb36a', kristallsieb: '#7fe3ff', plasmazapfer: '#ff8ae0', lager: '#9fb4ff', nervenzentrum: '#ffd76a', genlabor: '#7dffb0', heilnest: '#8dffcf', werft: '#a6f0ff', hangar: '#d6b48a', sonar: '#ffe39a', replikator: '#b9a8ff', traktor: '#6affd8', warpkern: '#5ab8ff', subraum: '#c6ff7a', deflektor: '#8f9bff', holokammer: '#ffcf5a' }
+const BUILDING_ORDER = ['nervenzentrum', 'erzbohrer', 'kristallsieb', 'plasmazapfer', 'lager', 'tresor', 'werft', 'hangar', 'genlabor', 'heilnest', 'sonar', 'replikator', 'traktor', 'warpkern', 'subraum', 'deflektor', 'holokammer'] as const
+const B_ICON = { erzbohrer: Pickaxe, kristallsieb: Gem, plasmazapfer: Droplets, lager: Warehouse, tresor: Vault, nervenzentrum: Heart, genlabor: FlaskConical, heilnest: HeartPulse, werft: Egg, hangar: Container, sonar: Radar, replikator: Boxes, traktor: Magnet, warpkern: Atom, subraum: RadioTower, deflektor: ShieldHalf, holokammer: Grid3x3 } as const
+const B_ACCENT: Record<BuildingKey, string> = { erzbohrer: '#ffb36a', kristallsieb: '#7fe3ff', plasmazapfer: '#ff8ae0', lager: '#9fb4ff', tresor: '#ff9f7a', nervenzentrum: '#ffd76a', genlabor: '#7dffb0', heilnest: '#8dffcf', werft: '#a6f0ff', hangar: '#d6b48a', sonar: '#ffe39a', replikator: '#b9a8ff', traktor: '#6affd8', warpkern: '#5ab8ff', subraum: '#c6ff7a', deflektor: '#8f9bff', holokammer: '#ffcf5a' }
 
 const props = defineProps<{
   live: PlayerState; now: number; colossus: Colossus; belts: Belt[]
@@ -111,7 +111,7 @@ const hiddenBuildings = computed(() => BUILDING_ORDER.length - shownBuildings.va
 // Unterpunkte der Bauliste (das Kolossherz steht immer oben)
 type BCat = 'rohstoffe' | 'kern' | 'flotte' | 'technik'
 const B_CATS: { key: BCat; name: string; list: BuildingKey[] }[] = [
-  { key: 'rohstoffe', name: '⛏ Rohstoffe', list: ['erzbohrer', 'kristallsieb', 'plasmazapfer', 'lager'] },
+  { key: 'rohstoffe', name: '⛏ Rohstoffe', list: ['erzbohrer', 'kristallsieb', 'plasmazapfer', 'lager', 'tresor'] },
   { key: 'flotte', name: '🚀 Flotte', list: ['werft', 'hangar', 'heilnest'] },
   { key: 'kern', name: '🧬 Forschung', list: ['genlabor', 'sonar'] },
   { key: 'technik', name: '🖖 Technik', list: ['replikator', 'traktor', 'warpkern', 'subraum', 'deflektor', 'holokammer'] },
@@ -207,6 +207,8 @@ async function upOp(belt: string) {
   try { await api.upgradeOutpost({ belt }); fire('o:' + belt, oc, `⬆ Stufe ${nl}`) } catch (e) { error.value = failMsg(e) } finally { busy.value = false }
 }
 const cap = computed(() => capacity(props.live.buildings.lager))
+/** Von der Tresorkammer gesicherte Menge je Rohstoff. */
+const safeAmt = computed(() => vaultSafe(props.live.buildings.tresor ?? 0))
 const overloaded = computed(() => isOverloaded(props.live))
 const resoPct = computed(() => Math.round((factors.value.reso - 1) * 100))
 const stormShelter = computed(() => alliesInRange(props.colossus, props.allies, props.now, range.value).length)
@@ -425,7 +427,7 @@ watch(() => UNIT_KEYS.map(unitCount), (now, old) => {
         </div>
       </div>
       <div v-if="overloaded" class="overwarn" :title="`Der Überschuss verdunstet (${OVERLOAD_DECAY * 100} %/h) und lockt Piraten an.`">⚠ Lager voll: ausgeben, handeln oder Frachtgewölbe ausbauen</div>
-      <div class="cap">Lager: {{ fmt(cap) }} <span v-if="!hideRes" class="chronit" title="Chronit: Zeitwährung zum Beschleunigen. Gibt es für Missionen.">⧗ {{ live.chronit }}</span>
+      <div class="cap">Lager: {{ fmt(cap) }} <span v-if="safeAmt" class="safe" :title="`Die Tresorkammer schützt ${fmt(safeAmt)} von jedem Rohstoff vor Plünderung.`"><Lock :size="11" /> {{ fmt(safeAmt) }} sicher</span> <span v-if="!hideRes" class="chronit" title="Chronit: Zeitwährung zum Beschleunigen. Gibt es für Missionen.">⧗ {{ live.chronit }}</span>
         <span v-for="g in GOOD_KEYS" v-show="live.goods[g]" :key="g" class="goodpill" :title="GOODS[g].name">{{ GOODS[g].icon }} {{ live.goods[g] }}</span>
       </div>
     </div>
@@ -643,6 +645,7 @@ h2 { margin: 0; color: #ffd76a; letter-spacing: 1px; }
 .protbtn { padding: 4px 7px !important; margin-left: auto; display: grid; place-items: center; }
 .protbtn.on { color: #9fe8ff !important; border-color: rgba(127,227,255,0.8) !important; box-shadow: 0 0 14px rgba(127,227,255,0.45) !important; }
 .goodpill { margin-left: 6px; color: #e0d4ff; }
+.safe { margin-left: 6px; color: #ffc9a8; display: inline-flex; align-items: center; gap: 3px; }
 .chronit { margin-left: 8px; color: #9fe8ff; font-weight: 700; text-shadow: 0 0 8px rgba(120,220,255,0.6); }
 .lvl small { opacity: 0.5; }
 .blist li.heart { border: 1px solid rgba(255,215,106,0.35); background: linear-gradient(135deg, rgba(80,60,10,0.4), rgba(30,40,80,0.45)); }

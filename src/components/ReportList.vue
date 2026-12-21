@@ -102,6 +102,7 @@ const levelHint = ['', 'Nur Rohstoffe sichtbar. Die Abwehr siehst du ab 3 Drohne
           <div>{{ r.defenderName }} <small>({{ r.scouts }} Drohnen)</small></div>
           <template v-if="r.intel && r.intel.level > 0">
             <div v-if="r.intel.res" class="row">💰 {{ fmt(r.intel.res.erz) }} Erz · {{ fmt(r.intel.res.kristall) }} Kristall · {{ fmt(r.intel.res.plasma) }} Plasma</div>
+            <div v-if="r.intel.loot" class="row" title="Nach Tresorkammer und Deflektorgitter, ein Sieg nimmt höchstens die Hälfte des Ungeschützten">Plünderbar höchstens: {{ fmt(r.intel.loot.erz) }} Erz · {{ fmt(r.intel.loot.kristall) }} Kristall · {{ fmt(r.intel.loot.plasma) }} Plasma</div>
             <div v-if="goodsText(r.intel.goods)" class="row">{{ goodsText(r.intel.goods) }}</div>
             <div v-if="r.intel.army" class="row">🛡 {{ armyText(r.intel.army) }}</div>
             <div v-if="r.intel.buildings" class="row">🏗 {{ Object.entries(r.intel.buildings).filter(([, l]) => l).map(([k, l]) => `${BUILDINGS[k as keyof typeof BUILDINGS]?.name ?? k} ${l}`).join(', ') }}</div>

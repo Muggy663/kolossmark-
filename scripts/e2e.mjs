@@ -644,6 +644,24 @@ await call('recallFleet', { fleetId: df.data.fleetId })
 dfd = (await adb.doc(`fleets/${df.data.fleetId}`).get()).data()
 ok(!dfd || dfd.status === 'returning', 'Verstärkung zurückgerufen')
 await rejects(call('recallFleet', { fleetId: df.data.fleetId }), 'zweimal zurückrufen abgelehnt', 'Heimweg')
+// Tresorkammer: Piraten plündern B, die Kammer sichert je Rohstoff eine feste Menge (Stufe 2: 3.240)
+{
+  const bSnap = (await adb.doc(`players/${uidB}`).get()).data()
+  const keep = { ships: bSnap.ships, defense: bSnap.defense, res: bSnap.res, 'buildings.tresor': bSnap.buildings?.tresor ?? 0, 'buildings.deflektor': bSnap.buildings?.deflektor ?? 0 }
+  const zero = (o) => Object.fromEntries(Object.keys(o ?? {}).map((k) => [k, 0]))
+  await adb.doc(`players/${uidB}`).update({ ships: zero(bSnap.ships), defense: zero(bSnap.defense), res: { erz: 50000, kristall: 1000, plasma: 0 }, 'buildings.tresor': 2, 'buildings.deflektor': 0, lastUpdate: Date.now() })
+  const pv = adb.collection('fleets').doc()
+  await pv.set({ owner: 'npc:test', ownerName: 'Leerenpiraten', target: uidB, targetKind: 'player', targetName: colBNow.name, ships: { jaeger: 30, frachter: 40, lanze: 0, spaeher: 0 },
+    speed: 100, launchAt: Date.now() - 60_000, arriveAt: Date.now() - 1000, point: { x: 0, y: 0 }, from: { x: 0, y: 0 }, status: 'outbound', returnAt: null, loot: null,
+    nextAt: Date.now() - 1000, reportId: null, mission: 'attack' })
+  await asB()
+  await call('sync')
+  const vrep = (await adb.collection('reports').where('participants', 'array-contains', uidB).orderBy('createdAt', 'desc').limit(1).get()).docs[0]?.data()
+  ok(vrep?.battle?.winner === 'attacker' && vrep.loot.kristall === 0 && vrep.safe?.kristall >= 1000 && Math.abs(vrep.safe.erz - 3240) <= 1 && vrep.loot.erz > 0 && vrep.loot.erz <= (55000 - 3240) * 0.5,
+    `Tresorkammer sichert Vorräte (Beute ${vrep?.loot?.erz} Erz / ${vrep?.loot?.kristall} Kristall, geschützt ${vrep?.safe?.erz} Erz / ${vrep?.safe?.kristall} Kristall)`)
+  await adb.doc(`players/${uidB}`).update({ ...keep, lastUpdate: Date.now() })
+  await asA()
+}
 
 // ───────── Herdenangriff: B schließt sich dem Angriff von A an ─────────
 const jHerd = (await adb.doc(`players/${uidA}`).get()).data().herdId

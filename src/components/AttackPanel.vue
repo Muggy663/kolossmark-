@@ -240,7 +240,7 @@ async function launch() {
       🔎 {{ known.source }}: {{ Object.entries(known.army).filter(([, n]) => n).map(([k, n]) => `${fmt(n as number)}× ${UNITS[k as keyof typeof UNITS].name}`).join(', ') || 'keine Abwehr' }}
     </p>
     <p v-else-if="!isBoss && !isWeekly" class="unknown">❔ Abwehr unbekannt – schicke Späherdrohnen.</p>
-    <p v-if="intel?.intel.res && !isWild" class="intel">💰 Lager: {{ fmt(intel.intel.res.erz) }} Erz · {{ fmt(intel.intel.res.kristall) }} Kristall · {{ fmt(intel.intel.res.plasma) }} Plasma</p>
+    <p v-if="intel?.intel.res && !isWild" class="intel">💰 Lager: {{ fmt(intel.intel.res.erz) }} Erz · {{ fmt(intel.intel.res.kristall) }} Kristall · {{ fmt(intel.intel.res.plasma) }} Plasma<span v-if="intel.intel.loot"> · höchstens {{ fmt(intel.intel.loot.erz + intel.intel.loot.kristall + intel.intel.loot.plasma) }} plünderbar</span></p>
 
     <div v-if="!isBoss && !isWeekly" class="modes">
       <button :class="{ on: mode === 'attack' }" @click="mode = 'attack'">⚔ Angriff</button>

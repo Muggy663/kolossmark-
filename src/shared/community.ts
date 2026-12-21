@@ -52,6 +52,14 @@ export interface ChangelogEntry { version: string; date: string; items: string[]
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.79.0', date: '2026-12-20',
+    items: [
+      '🔐 Neues Gebäude Tresorkammer (ab Kolossherz 2, unter Rohstoffe): Ein gepanzerter Tresor sichert von jedem Rohstoff eine feste Menge vor Plünderung, Stufe 1 schon 1.800, jede Stufe deutlich mehr. Das Deflektorgitter schützt zusätzlich einen Anteil vom Rest',
+      '🛡 Neben deiner Lagergrenze siehst du, wie viel die Tresorkammer gerade sichert. Kampfberichte zeigen, wie viel deiner Vorräte geschützt war',
+      '🛰 Spionageberichte über Spieler nennen jetzt, wie viel ein Sieg höchstens einbringt: Tresorkammer, Deflektorgitter und die 50-%-Grenze sind schon eingerechnet',
+    ],
+  },
+  {
     version: '0.78.0', date: '2026-12-20',
     items: [
       '🚀 Neue Schiffe: Jäger, Lanze und Leviathan sind von Grund auf neu gebaut, mit Panzerplatten, Cockpitglas, leuchtenden Triebwerken und abgerundeten Kanten. Deine Farbe liegt jetzt als Lackierung auf dem Rumpf',
