@@ -1,18 +1,18 @@
-﻿{
-    "$schema":  "https://openapi.vercel.sh/vercel.json",
-    "framework":  "vite",
-    "buildCommand":  "npm run build",
-    "outputDirectory":  "dist",
-    "redirects":  [
-                      {
-                          "destination":  "https://kolossmark.de/",
-                          "permanent":  true,
-                          "source":  "/"
-                      },
-                      {
-                          "destination":  "https://kolossmark.de/:path*",
-                          "permanent":  true,
-                          "source":  "/:path*"
-                      }
-                  ]
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": "vite",
+  "buildCommand": "npm run build",
+  "outputDirectory": "dist",
+  "redirects": [
+    {
+      "destination": "https://kolossmark.de/",
+      "permanent": true,
+      "source": "/"
+    },
+    {
+      "destination": "https://kolossmark.de/:path*",
+      "permanent": true,
+      "source": "/:path*"
+    }
+  ]
 }
