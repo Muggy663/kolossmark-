@@ -53,6 +53,12 @@ export interface ChangelogEntry { version: string; date: string; items: string[]
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.85.1', date: '2026-12-20',
+    items: [
+      '🐋 Neues App-Icon: der Sternwal mit seiner leuchtenden Stadt und dem Kristall des Kolossherzens. Wer Kolossmark installiert hat, sieht es nach dem nächsten Neuinstallieren, im Browser sofort. Benachrichtigungen zeigen auf Android jetzt ein eigenes Wal-Symbol',
+    ],
+  },
+  {
     version: '0.85.0', date: '2026-12-20',
     items: [
       '🌍 Kolossmark spricht jetzt auch Englisch und Französisch. Die Sprache wählst du im Menü oder oben rechts auf der Startseite. Beim ersten Besuch übernimmt das Spiel die Sprache deines Geräts, Zahlen und Uhrzeiten erscheinen im passenden Format',
