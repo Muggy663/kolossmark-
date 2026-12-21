@@ -44,13 +44,26 @@ export const ROADMAP: RoadmapItem[] = [
   { title: 'Weitere Sternensysteme', desc: 'Reisen durch Sprungtore in neue Systeme mit eigenen Gefahren.', status: 'idee' },
   { title: 'Reparaturbots', desc: 'Stellen nach Kämpfen einen Teil der Flotte wieder her.', status: 'idee' },
   { title: 'Ranglisten', desc: 'Bestenlisten für Kommandanten und Herden.', status: 'fertig' },
-  { title: 'Saisons', desc: 'Saisonwertung mit Ruhmespunkten und Neustart der Welt.', status: 'geplant' },
+  { title: 'Saisons', desc: 'Jeden Monat ein Thema mit fünf Zielen in drei Stufen und einer Monatswertung (ab Kolossherz 8).', status: 'fertig' },
+  { title: 'Tauchgänge mit der Herde', desc: 'Das Echo eines Herdenmitglieds taucht mit. Später: mehrere echte Spieler gleichzeitig und eine Gruppensuche.', status: 'arbeit' },
   { title: 'Kolossgesang', desc: 'Kolosse können singen und so Verbündete herbeirufen oder Feinde verwirren.', status: 'idee' },
 ]
 
 export interface ChangelogEntry { version: string; date: string; items: string[] }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: '0.80.0', date: '2026-12-20',
+    items: [
+      '🌊 Tauchgänge für alle ab Kolossherz 4 mit Berufung: Kapitel 6 „Der Riss“ ist jetzt sichtbar. Ab Kolossherz 8 braucht der Ausbau des Kolossherzens Tiefenmarken aus dem Riss',
+      '💎 Walzeichen: Jeder Sieg im Riss kann ein Zeichen bringen, tiefer öfter und seltener (Grau bis Orange). Drei Plätze am Wal: Stirnplatte (Angriff), Flankenzeichen (Hülle), Herzkristall (beides). Sie wirken nur im Riss. Ein schwächerer Fund wird zu Tiefenmarken',
+      '🤝 Mit der Herde tauchen: Das Echo eines Herdenmitglieds übernimmt den Platz seiner Rolle und bekommt bei einem Sieg die Hälfte deiner Tiefenmarken. Jedes Mitglied kann zweimal am Tag mittauchen',
+      '🏆 Saison ab Kolossherz 8: Jeden Monat ein Thema mit fünf Zielen in Bronze, Silber und Gold, dazu eine Monatswertung mit Chronit für die Besten und der Titel „Held der Saison“. Im Dezember: Tiefenmond mit halben Zielen',
+      '🔥 Plasma-Nachbrenner: Beim Flottenstart verbrennst du Plasma und fliegst 30 % schneller, hin und zurück',
+      '🌬 Rückenwind: Kolosse, die bei Kolossherz 4 oder darunter festhängen, bekommen drei Tage +50 % Produktion, Chronit und eine kleine Flotte',
+      '⚡ Selten genutzte Fenster laden erst beim Öffnen, Firebase und Vue liegen in eigenen Dateien. Das Spiel startet schneller und lädt nach Updates weniger neu',
+    ],
+  },
   {
     version: '0.79.0', date: '2026-12-20',
     items: [

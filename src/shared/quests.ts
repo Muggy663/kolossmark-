@@ -23,6 +23,10 @@ export interface PlayerStats {
   diveBest?: number
   /** Wochenwal: Punkte über alle Wochen. */
   weeklyPoints?: number
+  /** Als Echo im Tauchgang eines Herdenmitglieds mitgekämpft. */
+  diveAssists?: number
+  /** Monate, in denen alle Saisonziele auf Gold standen. */
+  seasonsGold?: number
 }
 export const emptyStats = (): PlayerStats => ({
   raidsWon: 0, pvpWon: 0, bossHits: 0, battles: 0, scouts: 0, expeditions: 0, trades: 0, piratesRepelled: 0, donated: 0, defends: 0, swarmWins: 0,

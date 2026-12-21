@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // Tauchgänge: der Wal taucht in einen Riss und kämpft sich mit seinen Begleitern durch mehrere Akte.
-import { computed, ref, watch } from 'vue'
-import { Waves, X, Shield, HeartPulse, Swords, Eye, Sparkles, Bot, LogOut, Trophy } from 'lucide-vue-next'
+import { computed, onMounted, ref, watch } from 'vue'
+import { Waves, X, Shield, HeartPulse, Swords, Eye, Sparkles, Bot, LogOut, Trophy, Users, Gem } from 'lucide-vue-next'
 import { api, failMsg } from '../firebase'
 import { toast } from '../toast'
 import { fmt } from '../format'
@@ -11,8 +11,12 @@ import {
   type DiveState, type Role, type Slot,
 } from '../shared/dungeon'
 import { herzGateOn, herzMarken } from '../shared/herzgate'
+import { ZEICHEN_SLOTS, SLOT_NAME, SLOT_EFFECT, RARITY, zeichenName, type ZeichenSet } from '../shared/walzeichen'
+import { isBerufung } from '../shared/berufung'
 import type { PlayerState } from '../shared/economy'
-const props = defineProps<{ live: PlayerState; dive?: DiveState | null; berufung?: BerufungKey | null; diveDay?: { day: string; n: number } | null; marken?: number; diveBest?: number; tester?: boolean; now: number; myId: string; myName: string; today: string }>()
+const props = defineProps<{ live: PlayerState; dive?: DiveState | null; berufung?: BerufungKey | null; diveDay?: { day: string; n: number } | null; marken?: number; diveBest?: number; tester?: boolean; now: number; myId: string; myName: string; today: string
+  /** Angelegte Walzeichen (wirken nur im Riss). */
+  zeichen?: ZeichenSet | null }>()
 const emit = defineEmits<{ close: [] }>()
 const ICON: Record<Role, typeof Shield> = { waechter: Shield, heiler: HeartPulse, schaden: Swords, seher: Eye }
 const busy = ref(false)
@@ -32,8 +36,21 @@ const finished = computed(() => !!props.dive && !running.value)
 const left = computed(() => Math.max(0, DIVE_MAX_PER_DAY - (props.diveDay?.day === props.today ? props.diveDay.n : 0)))
 // Im Tauchgang zählt die Rolle, mit der man eingetaucht ist (auch wenn die Berufung inzwischen anders ist)
 const myRole = computed<Role | null>(() => (props.dive && props.dive.over == null ? props.dive.slots.find((s) => s.id === props.myId)?.role : null) ?? (props.berufung ? BERUFUNG_ROLE[props.berufung] : null))
+// Herde: Das Echo eines Mitglieds kann einen Kommandanten ersetzen (kämpft mit Autopilot, bekommt die Hälfte der Marken)
+type Ally = { uid: string; name: string; berufung: string | null; herz: number; pm: number; why: string | null }
+const allies = ref<Ally[]>([])
+const allySel = ref('')
+const ally = computed(() => allies.value.find((a) => a.uid === allySel.value && !a.why) ?? null)
+const allyRole = computed<Role | null>(() => (ally.value?.berufung && isBerufung(ally.value.berufung) ? BERUFUNG_ROLE[ally.value.berufung] : null))
+const zeichenList = computed(() => ZEICHEN_SLOTS.map((sl) => ({ sl, z: props.zeichen?.[sl] ?? null })))
+async function loadAllies() { try { allies.value = (await api.diveAllies()).data.allies } catch { allies.value = [] } }
+onMounted(() => { if (props.berufung) loadAllies() })
 // Vorschau der Gruppe vor dem Eintauchen
-const preview = computed<Slot[]>(() => props.berufung ? buildPruefungParty({ uid: props.myId, name: props.myName, berufung: props.berufung, ships: props.live.ships, herz: herz.value }) : [])
+const preview = computed<Slot[]>(() => {
+  if (!props.berufung) return []
+  const p = buildPruefungParty({ uid: props.myId, name: props.myName, berufung: props.berufung, ships: props.live.ships, herz: herz.value, zeichen: props.zeichen ?? null })
+  return p.map((s) => (allyRole.value && s.role === allyRole.value && s.npc && ally.value ? { ...s, id: ally.value.uid, name: ally.value.name, npc: false } : s))
+})
 const slots = computed<Slot[]>(() => running.value ? props.dive!.slots : finished.value ? props.dive!.slots : preview.value)
 const actIdx = computed(() => props.dive?.act ?? 0)
 const act = computed(() => def.value.acts[Math.min(actIdx.value, def.value.acts.length - 1)])
@@ -51,7 +68,7 @@ const pct = (s: Slot) => Math.max(0, Math.min(100, Math.round((s.hull / s.maxHul
 const cardName = (r: Role, key: string) => CARDS[r].find((c) => c.key === key)?.name ?? key
 async function start(depth = depthSel.value) {
   busy.value = true; error.value = ''
-  try { await api.startDive({ depth }); depthSel.value = depth } catch (e) { error.value = failMsg(e) } finally { busy.value = false }
+  try { await api.startDive({ depth, ...(ally.value ? { ally: ally.value.uid } : {}) }); depthSel.value = depth } catch (e) { error.value = failMsg(e); loadAllies() } finally { busy.value = false }
 }
 async function go(auto: boolean) {
   busy.value = true; error.value = ''
@@ -73,7 +90,7 @@ const overText = computed(() => ({ won: 'Geschafft! Du bist wieder aufgetaucht.'
   <div class="overlay" @click.self="emit('close')">
     <div class="modal dive">
       <button class="x" title="Schließen" @click="emit('close')"><X :size="18" /></button>
-      <h2><Waves :size="20" /> Tauchgänge <small class="beta">Test</small></h2>
+      <h2><Waves :size="20" /> Tauchgänge</h2>
       <div class="rift" :class="{ deep: running }" aria-hidden="true"><i /><i /><i /></div>
       <p v-if="!berufung" class="empty">Wähle zuerst im Genom-Tab eine Berufung für deinen Wal. Sie bestimmt deine Rolle im Riss.</p>
       <template v-else>
@@ -89,6 +106,7 @@ const overText = computed(() => ({ won: 'Geschafft! Du bist wieder aufgetaucht.'
           <div v-for="s in slots" :key="s.id" :class="['pc', s.role, { me: s.id === myId, down: !s.alive }]">
             <span class="ic"><component :is="ICON[s.role]" :size="18" /></span>
             <b>{{ s.id === myId ? s.name + ' (du)' : s.name }}</b>
+            <small v-if="!s.npc && s.id !== myId" class="echo">Echo aus der Herde</small>
             <em>{{ ROLE_NAME[s.role] }}</em>
             <div class="bar"><i :style="{ width: (running || finished ? pct(s) : 100) + '%' }" /></div>
           </div>
@@ -96,7 +114,7 @@ const overText = computed(() => ({ won: 'Geschafft! Du bist wieder aufgetaucht.'
 
         <!-- Vor dem Eintauchen -->
         <section v-if="!running && !finished" class="start">
-          <p>Dein Wal taucht mit den Kommandanten Saia, Brak, Kira und Tamsin ein. Du spielst als <b>{{ myRole ? ROLE_NAME[myRole] : '' }}</b> ({{ berufung ? BERUFUNGEN[berufung].name : '' }}). Je schwerer die Stufe, desto mehr Akte und desto länger der Lauf. Du verlierst keine Schiffe, und dein Wal ist im Riss unsichtbar.</p>
+          <p>Dein Wal taucht mit den Kommandanten Saia, Brak, Kira und Tamsin ein, oder mit dem Echo eines Herdenmitglieds. Du spielst als <b>{{ myRole ? ROLE_NAME[myRole] : '' }}</b> ({{ berufung ? BERUFUNGEN[berufung].name : '' }}). Je schwerer die Stufe, desto mehr Akte und desto länger der Lauf. Du verlierst keine Schiffe, und dein Wal ist im Riss unsichtbar.</p>
           <div class="depth">
             <div class="dsel"><button class="step" :disabled="busy || depthSel <= 1" @click="depthSel--">−</button><span class="dv"><small>Tiefe</small><b>{{ depthSel }}</b></span><button class="step" :disabled="busy || depthSel >= best + 1" @click="depthSel++">+</button></div>
             <ul class="dinfo">
@@ -105,7 +123,29 @@ const overText = computed(() => ({ won: 'Geschafft! Du bist wieder aufgetaucht.'
               <li>Belohnung: <b>{{ depthSel > best ? def.reward.marken : depthSel === best ? def.reward.marken : Math.max(1, Math.floor(def.reward.marken / 3)) }} Tiefenmarken</b><template v-if="depthSel > best"> · {{ def.reward.chronit }} Chronit<template v-if="def.reward.titel"> · Titel „{{ def.reward.titel }}“</template></template></li>
               <li class="hint">Tiefste bestandene Tiefe: <b>{{ best || '–' }}</b>. Jede Tiefe ist schwerer, und es geht beliebig weiter.</li>
             </ul>
+            <div v-if="allies.length" class="allies">
+              <span class="ah"><Users :size="14" /> Mit der Herde tauchen</span>
+              <label :class="['al', { on: !allySel }]"><input v-model="allySel" type="radio" value="" /> Nur Kommandanten</label>
+              <label v-for="a in allies" :key="a.uid" :class="['al', { on: allySel === a.uid, off: !!a.why }]" :title="a.why ?? ''">
+                <input v-model="allySel" type="radio" :value="a.uid" :disabled="!!a.why" />
+                <b>{{ a.name }}</b>
+                <small v-if="a.why">{{ a.why }}</small>
+                <small v-else-if="a.berufung && isBerufung(a.berufung)">{{ ROLE_NAME[BERUFUNG_ROLE[a.berufung]] }} · Kolossherz {{ a.herz }} · Stärke {{ a.pm.toLocaleString('de-DE') }}</small>
+              </label>
+              <small class="hint">Das Echo kämpft mit dem Autopiloten auf dem Platz seiner Rolle und bekommt bei einem Sieg die Hälfte deiner Tiefenmarken. Jedes Mitglied kann zweimal am Tag mittauchen.</small>
+            </div>
             <button class="go big" :disabled="busy || left <= 0 || herz < DIVE_MIN_HERZ" @click="start()"><Waves :size="17" /> In Tiefe {{ depthSel }} eintauchen</button>
+          </div>
+          <div class="zeichen">
+            <span class="ah"><Gem :size="14" /> Walzeichen <small>wirken nur im Riss</small></span>
+            <div class="zs">
+              <div v-for="x in zeichenList" :key="x.sl" class="z" :style="x.z ? { '--zc': RARITY[x.z.rarity].color } : {}">
+                <b>{{ SLOT_NAME[x.sl] }}</b>
+                <small v-if="x.z">{{ RARITY[x.z.rarity].name }} · +{{ x.z.pct }} % {{ SLOT_EFFECT[x.sl] }}</small>
+                <small v-else>leer · {{ SLOT_EFFECT[x.sl] }}</small>
+              </div>
+            </div>
+            <small class="hint">Jeder Sieg kann ein Zeichen bringen, tiefer öfter und seltener. Ein selteneres ersetzt das alte, ein schwächeres wird zu Tiefenmarken.</small>
           </div>
           <div v-if="gate" class="herzgate">
             <span>Nächstes Kolossherz (Stufe {{ herz + 1 }})</span>
@@ -152,6 +192,8 @@ const overText = computed(() => ({ won: 'Geschafft! Du bist wieder aufgetaucht.'
         <section v-if="finished && dive" class="end">
           <p :class="['verdict', dive.over]">{{ overText }}</p>
           <p v-if="dive.reward" class="reward"><Trophy :size="15" /> +{{ dive.reward.marken }} Tiefenmarken<template v-if="dive.reward.chronit"> · +{{ dive.reward.chronit }} Chronit</template><template v-if="dive.reward.titel"> · Titel „{{ dive.reward.titel }}“ freigeschaltet</template></p>
+          <p v-if="dive.reward?.zeichen" class="found" :style="{ '--zc': RARITY[dive.reward.zeichen.rarity].color }"><Gem :size="15" /> Walzeichen gefunden: <b>{{ zeichenName(dive.reward.zeichen) }}</b> (+{{ dive.reward.zeichen.pct }} % {{ SLOT_EFFECT[dive.reward.zeichen.slot] }}) · {{ dive.reward.zeichen.equipped ? 'angelegt' : `eingeschmolzen zu ${dive.reward.zeichen.scrap} Tiefenmarken` }}</p>
+          <p v-if="dive.ally && dive.reward?.allyMarken" class="hint">{{ dive.ally.name }} bekommt {{ dive.reward.allyMarken }} Tiefenmarken für die Hilfe.</p>
           <div class="acts"><button class="go" :disabled="busy || left <= 0" @click="start(dive.depth)"><Waves :size="17" /> {{ dive.over === 'won' ? 'Noch einmal' : 'Nochmal versuchen' }}</button><button v-if="dive.over === 'won' && dive.depth + 1 <= best + 1" class="ghost" :disabled="busy || left <= 0" @click="start(dive.depth + 1)">Tiefer: Tiefe {{ dive.depth + 1 }}</button></div>
           <p v-if="left <= 0" class="hint">Für heute sind die Tauchgänge aufgebraucht.</p>
         </section>
@@ -222,8 +264,20 @@ h3 { margin: 12px 0 6px; font-family: var(--display); font-size: 14px; color: va
 .verdict { font-weight: 700; margin: 10px 0 4px; } .verdict.won { color: var(--mint); } .verdict.lost { color: #ff9a9a; }
 .reward { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; color: var(--gold); margin: 4px 0 10px; }
 .err { color: #ff8a8a; margin: 8px 0 0; }
+.echo { font-size: 10px; color: var(--mint); }
+.ah { display: flex; align-items: center; gap: 6px; font-weight: 600; font-size: 12.5px; } .ah small { font-weight: 400; color: var(--muted); }
+.allies { display: grid; gap: 5px; padding: 10px; border-radius: 12px; border: 1px solid rgba(125,255,176,0.25); background: rgba(125,255,176,0.04); }
+.al { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; padding: 5px 8px; border-radius: 10px; border: 1px solid rgba(255,255,255,0.08); cursor: pointer; font-size: 12.5px; transition: border-color .25s; }
+.al small { color: var(--muted); font-size: 11px; } .al.on { border-color: rgba(125,255,176,0.6); } .al.off { opacity: 0.5; cursor: default; }
+.zeichen { display: grid; gap: 6px; margin-top: 10px; padding: 10px 12px; border-radius: 14px; background: rgba(255,255,255,0.035); border: 1px solid rgba(190,140,255,0.3); }
+.zs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.z { --zc: rgba(255,255,255,0.18); display: grid; gap: 2px; padding: 7px 8px; border-radius: 10px; border: 1px solid var(--zc); box-shadow: inset 0 0 14px color-mix(in srgb, var(--zc) 18%, transparent); font-size: 12px; min-width: 0; }
+.z small { color: var(--muted); font-size: 10.5px; }
+.found { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 8px; color: var(--zc); }
+.found b { color: var(--zc); }
 @media (max-width: 600px) {
   .modal { padding: 14px 12px; } .party { gap: 5px; } .tier { grid-template-columns: 1fr auto; } .tn { grid-column: 1 / -1; text-align: left; padding: 3px 8px; } .cards { grid-template-columns: 1fr; } .st { grid-template-columns: 84px 1fr auto; }
   .pc b { font-size: 11px; }
+  .zs { grid-template-columns: 1fr; }
 }
 </style>

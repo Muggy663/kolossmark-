@@ -276,6 +276,16 @@ async function desktop() {
   console.log(`[desktop] Sternenruf sichtbar: ${rufOk > 0}`)
   if (!rufOk) errors.push('[desktop] Sternenruf fehlt')
   else await page.locator('.mt .ruf').screenshot({ path: 'test-output/desktop-ruf.png' }).catch(() => {})
+  // Saison (Endspiel ab Kolossherz 8)
+  {
+    const pre = (await adb.doc(`players/${uid}`).get()).data()
+    await adb.doc(`players/${uid}`).update({ 'buildings.nervenzentrum': 9, lastUpdate: Date.now() })
+    const sOk = await page.waitForSelector('.mt .season', { timeout: 8000 }).then(() => true, () => false)
+    console.log(`[desktop] Saison sichtbar: ${sOk}`)
+    if (!sOk) errors.push('[desktop] Saison fehlt')
+    else { await page.locator('.mt .season').scrollIntoViewIfNeeded().catch(() => {}); await page.locator('.mt .season').screenshot({ path: 'test-output/desktop-season.png' }).catch(() => {}) }
+    await adb.doc(`players/${uid}`).update({ 'buildings.nervenzentrum': pre.buildings.nervenzentrum, lastUpdate: Date.now() })
+  }
   await page.click('.tb.missionbtn')
 
   // Schutz
@@ -445,7 +455,7 @@ async function desktop() {
   // Tauchgang: Prüfung im Riss (Testkonto)
   {
     const pre = (await adb.doc(`players/${uid}`).get()).data()
-    await adb.doc(`players/${uid}`).update({ tester: true, berufung: 'klingenwal', berufungAt: Date.now(), 'buildings.nervenzentrum': Math.max(5, pre.buildings.nervenzentrum), 'ships.jaeger': 700, 'ships.lanze': 120, dive: null, diveDay: null, lastUpdate: Date.now() })
+    await adb.doc(`players/${uid}`).update({ tester: true, berufung: 'klingenwal', berufungAt: Date.now(), 'buildings.nervenzentrum': Math.max(5, pre.buildings.nervenzentrum), 'ships.jaeger': 700, 'ships.lanze': 120, dive: null, diveDay: null, walzeichen: { stirn: { slot: 'stirn', rarity: 3, pct: 9 }, flanke: { slot: 'flanke', rarity: 1, pct: 4 } }, lastUpdate: Date.now() })
     await page.waitForTimeout(1200)
     await page.click('.viewswitch [data-view=system]').catch(() => {})
     await page.waitForTimeout(1500)
@@ -457,7 +467,8 @@ async function desktop() {
     else {
       await shot(page, 'desktop-dive-lobby')
       await page.click('.modal.dive .start .go')
-      await page.waitForSelector('.modal.dive .brief', { timeout: 30000 }).catch(() => errors.push('[desktop] Tauchgang: kein Briefing'))
+      // Erster Aufruf: startDive und diveAllies starten im Emulator kalt (dauert dort bis zu einer Minute)
+      await page.waitForSelector('.modal.dive .brief', { timeout: 75000 }).catch(() => errors.push('[desktop] Tauchgang: kein Briefing'))
       await shot(page, 'desktop-dive-brief')
       for (let k = 0; k < 3; k++) {
         const go = page.locator('.modal.dive .brief .go')
@@ -699,7 +710,8 @@ async function mobile() {
   await page.click('.viewswitch [data-view=system]').catch(() => {})
   // Missionen nach der Einweisung: Knopf in der Leiste, keine doppelte Anzeige
   {
-    await adb.doc(`players/${muid}`).update({ quests: ['e1', 'e2', 'e3', 'e4', 'e5', 'e6', 'e7', 'e8', 'e9', 'e10'], 'buildings.erzbohrer': 3, lastUpdate: Date.now() })
+    const mpre = (await adb.doc(`players/${muid}`).get()).data()
+    await adb.doc(`players/${muid}`).update({ quests: ['e1', 'e2', 'e3', 'e4', 'e5', 'e6', 'e7', 'e8', 'e9', 'e10'], 'buildings.erzbohrer': 3, 'buildings.nervenzentrum': 9, lastUpdate: Date.now() })
     await page.waitForTimeout(1500)
     await shot(page, 'mobile-missions')
     const info = await page.evaluate(() => ({ btn: !!document.querySelector('.tb.missionbtn'), pill: !!document.querySelector('.mt.mini') && getComputedStyle(document.querySelector('.mt')).display !== 'none', big: !!document.querySelector('aside.base.tall') }))
@@ -707,7 +719,9 @@ async function mobile() {
     await page.click('.tb.missionbtn').catch(() => {})
     await page.waitForTimeout(600)
     await shot(page, 'mobile-missions-open')
+    if (await page.locator('.mt .season').count()) { await page.locator('.mt .season').scrollIntoViewIfNeeded().catch(() => {}); await shot(page, 'mobile-season') } else errors.push('[mobile] Saison fehlt')
     await page.click('.tb.missionbtn').catch(() => {})
+    await adb.doc(`players/${muid}`).update({ 'buildings.nervenzentrum': mpre.buildings.nervenzentrum, lastUpdate: Date.now() })
   }
   // Design-Rundgang: jeden Tab auf dem Handy fotografieren (oben und weiter unten)
   if (process.env.DESIGN_TOUR) {

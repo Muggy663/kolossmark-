@@ -1,6 +1,6 @@
 ﻿import { describe, it, expect } from 'vitest'
 import { diveDef, diveActCount, diveMarken, usedBefore, makeSlot, playDive, playAct, recover, autopilot, powerMult, heavyShare, NPC_FOR, ROLES, BERUFUNG_ROLE, CARDS, buildPruefungParty, type Role, type Slot } from './dungeon'
-import { herzMarken, herzGateOn, HERZ_MARKEN_FROM } from './herzgate'
+import { herzMarken, herzGateOn, HERZ_MARKEN_FROM, DIVE_PUBLIC } from './herzgate'
 import type { BerufungKey } from './berufung'
 const party = (b: BerufungKey, pm: number): Slot[] => ROLES.map((r) => r === BERUFUNG_ROLE[b] ? makeSlot('me', 'Ich', r, { pm, berufung: b }) : makeSlot(NPC_FOR[r].id, NPC_FOR[r].name, r, { pm: Math.min(2.4, Math.max(0.85, pm * 0.85)), npc: true }))
 const dumb = (slots: Slot[], n: number) => Array.from({ length: n }, () => Object.fromEntries(slots.map((s) => [s.id, { card: CARDS[s.role][0].key, ability: false }])))
@@ -74,5 +74,6 @@ describe('Kolossherz und Tiefenmarken', () => {
     for (let l = 9; l < 40; l++) expect(herzMarken(l)).toBeGreaterThan(herzMarken(l - 1))
     expect(herzMarken(30)).toBeGreaterThan(5 * herzMarken(12))
   })
-  it('gilt öffentlich für alle, vorher nur für Testkonten', () => { expect(herzGateOn(true)).toBe(true); expect(herzGateOn(false)).toBe(false); expect(herzGateOn(undefined)).toBe(false) })
+  // Seit der Freigabe (DIVE_PUBLIC) gilt die Sperre für alle Konten
+  it('gilt öffentlich für alle, vorher nur für Testkonten', () => { expect(herzGateOn(true)).toBe(true); expect(herzGateOn(false)).toBe(DIVE_PUBLIC); expect(herzGateOn(undefined)).toBe(DIVE_PUBLIC) })
 })

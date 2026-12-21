@@ -36,3 +36,21 @@ Der Stärkefaktor ist bis 3 begrenzt (vorher 1,4), damit sehr große Flotten im 
 - Anteil der Spieler je Karriere-Stufe (aus den Spielständen, ohne Zusatz-Tracking). Wenn die ersten fünf Stufen von fast allen in der ersten Woche erreicht werden, sind sie richtig. Stufe 10 und höher soll Wochen dauern.
 - Bester Riss-Tiefenwert je Kolossherz. Er soll nicht flach bleiben, sondern mit dem Ausbau steigen.
 - Tage bis Kolossherz 15, 20 und 25. Mit der Marken-Sperre sollen sie klar länger dauern als heute.
+
+## 5. Saison (gebaut in v0.80, 21.12.2026)
+
+Das Endspiel ab Kolossherz 8 ist eine **monatliche Saison**: ein Thema, fünf Ziele, je drei Stufen (Bronze, Silber, Gold) und eine Monatswertung.
+
+- **Was zählt:** nur, was im laufenden Monat dazukommt. Beim ersten Besuch im Monat merkt sich der Server den Stand der Statistik (`players/{uid}.seasonSnap`), der Fortschritt ist der Unterschied dazu. So braucht es keine neuen Zähler.
+- **Belohnung je Stufe:** Chronit 15/30/60, Tiefenmarken 10/25/50, Rohstoffe 1/2/4 Tagesbelohnungen (wachsen mit dem Ausbau). Dazu Wertungspunkte 1/2/3.
+- **Monatswertung:** `world/seraph7/season/<monat>`. Am Ersten um 02:15 Uhr zahlt `seasonPayout` Platz 1 bis 3 aus (60/40/25 Chronit) und meldet den Sieger im Ticker. Wer alle Ziele auf Gold bringt, bekommt den Titel „Held der Saison“.
+- **Themen:** Jagdmond (Raubzüge, Uralte, Mutterschiff, Wochenwal, Turm), Tiefenmond (Tauchgänge, Tiefen, Expeditionen, Vorrh-12, Piraten), Bündnismond (Verstärkung, Herdenschatz, Handel, Spionage, Kommandanten). Ohne eigenen Eintrag wechseln sie sich monatlich ab.
+
+### Monatliche Pflege (eine Datei: `src/shared/season.ts`)
+1. **Werte ansehen:** In der Firebase-Konsole `world/seraph7/season/<monat>` öffnen. Viele Spieler mit 20+ Punkten in der ersten Woche: Ziele zu leicht. Kaum Bronze nach drei Wochen: zu schwer.
+2. **Schwierigkeit:** `SEASON_SCALE['s2027-02'] = 1.5` hebt alle Ziele des Monats um 50 %. Für viele Spieler im Endspiel eher höher, bei wenigen eher niedriger.
+3. **Eigenes Thema:** `SEASONS['s2027-02'] = { name, lore, goals: [...] }` ergänzen. Mögliche Zähler stehen in `SeasonStat` (alles aus `players.stats`).
+4. **Belohnungen** stehen in `SEASON_CHRONIT`, `SEASON_MARKEN`, `SEASON_RES`, die Monatspreise in `SEASON_PRIZES`.
+5. Testen (`npx vitest run`, `npm run e2e`), Changelog-Eintrag, ausliefern. Die Änderung gilt sofort für den laufenden Monat; schon eingelöste Stufen bleiben.
+
+Dezember 2026 ist als Beispiel gesetzt: Tiefenmond mit halben Zielen, weil die Saison am 21. beginnt.

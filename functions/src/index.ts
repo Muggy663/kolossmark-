@@ -34,6 +34,7 @@ import { parseOutpostId, outpostPos, outpostBaseDefense, OUTPOST_GUARD_MS, type 
 import { isShielded, isCloaked } from '../../src/shared/protection'
 import { herzGateOn, herzMarken } from '../../src/shared/herzgate'
 import { maxFleets, usesSlot } from '../../src/shared/fleetslots'
+import { afterburnerCost, afterburnerAllowed, AFTERBURNER_MULT } from '../../src/shared/afterburner'
 import { WEEKLY_ID, WEEKLY_MIN_HERZ, WEEKLY_SAVE, WEEKLY_TRIES, weeklyArmy, weeklyColossus, weeklyDef, weeklyLoot, weeklyPoints, weeklyTriesLeft, type WeeklyMine } from '../../src/shared/weekly'
 import { sendPushes, type Push } from './push'
 import {
@@ -80,6 +81,7 @@ export * from './dive'
 export * from './fleetslots'
 export * from './comeback'
 export * from './weekly'
+export * from './season'
 export { registerPush } from './push'
 
 /** Herdenangriff: höchstens so viele Flotten, angeschlossene warten so lange auf die Anführer-Flotte. */
@@ -375,6 +377,8 @@ export const launchFleet = onCall(async (req) => {
   const hours = Number(req.data?.hours ?? 0)
   const fromId = req.data?.from ? String(req.data.from) : ''
   const joinId = req.data?.joinFleet ? String(req.data.joinFleet) : ''
+  const boost = req.data?.boost === true
+  if (boost && !afterburnerAllowed(mission)) throw new HttpsError('invalid-argument', 'Expeditionen haben eine feste Dauer, dort hilft der Nachbrenner nicht.')
   if (joinId && mission !== 'attack') throw new HttpsError('invalid-argument', 'Einem Herdenangriff schließt man sich nur mit einem Angriff an.')
   if (joinId) {
     const n = await fleets.where('jointId', '==', joinId).count().get()
@@ -469,11 +473,18 @@ export const launchFleet = onCall(async (req) => {
     const myHeroes = ((doc as typeof doc & { heroes?: Heroes }).heroes ?? {}) as Heroes
     if (hero && !myHeroes[hero]) throw new HttpsError('failed-precondition', 'Diesen Kommandanten hast du noch nicht angeworben.')
     const hxp = hero ? myHeroes[hero] : undefined
-    const sMult = fleetSpeedMult(state.genes, droneOnly) * herdSpeedMult(herd?.projects) * relicSpeed(state.relics) * equipSpeed(state.equipment) * warpSpeed(state.buildings.warpkern) * heroMult(hero, hxp, 'speed')
+    let sMult = fleetSpeedMult(state.genes, droneOnly) * herdSpeedMult(herd?.projects) * relicSpeed(state.relics) * equipSpeed(state.equipment) * warpSpeed(state.buildings.warpkern) * heroMult(hero, hxp, 'speed')
+    // Plasma-Nachbrenner: kostet Plasma nach Flottenwert, beschleunigt Hin- und Rückflug
+    if (boost) {
+      const bc = afterburnerCost(ships)
+      if (state.res.plasma < bc) throw new HttpsError('failed-precondition', `Für den Nachbrenner brauchst du ${bc.toLocaleString('de-DE')} Plasma.`)
+      state.res.plasma -= bc
+      sMult *= AFTERBURNER_MULT
+    }
     const base = {
       owner: uid, ownerName: doc.name, ownerHerd: doc.herdId ?? null, ships, speedMult: sMult,
       hullMult: hullMult(state.genes) * relicHull(state.relics) * equipHull(state.equipment) * heroMult(hero, hxp, 'hull'), attackMult: attackMult(state.genes) * equipAttack(state.equipment) * heroMult(hero, hxp, 'attack') * berufungAttack((doc as { berufung?: string }).berufung), shieldMult: shieldMult(state.genes), cargoMult: cargoMult(state.genes) * equipCargo(state.equipment) * tractorCargo(state.buildings.traktor) * heroMult(hero, hxp, 'cargo'), launchAt: now, status: 'outbound' as const,
-      returnAt: null, loot: null, reportId: null, mission, ...(hero ? { hero } : {}),
+      returnAt: null, loot: null, reportId: null, mission, ...(hero ? { hero } : {}), ...(boost ? { boosted: true } : {}),
     }
     let fleet: FleetDoc
     let weeklyNext: WeeklyMine | null = null

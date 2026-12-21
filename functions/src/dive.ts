@@ -3,28 +3,46 @@
 import { onCall, HttpsError } from 'firebase-functions/v2/https'
 import { FieldValue, getFirestore } from 'firebase-admin/firestore'
 import { getAuth } from 'firebase-admin/auth'
+import * as logger from 'firebase-functions/logger'
 import { isBerufung, type BerufungKey } from '../../src/shared/berufung'
 import {
-  DIVE_ID, DIVE_MIN_HERZ, DIVE_MAX_MS, DIVE_MAX_PER_DAY, CARDS, autopilot, usedBefore, buildPruefungParty, diveDef, powerMult, playAct, recover,
-  type DiveState, type Orders, type OrdersById, type Role,
+  DIVE_ID, DIVE_MIN_HERZ, DIVE_MAX_MS, DIVE_MAX_PER_DAY, DIVE_ASSIST_MAX, BERUFUNG_ROLE, CARDS, autopilot, usedBefore, buildPruefungParty, diveDef, powerMult, playAct, recover, allyMarkenShare,
+  type DiveState, type Orders, type OrdersById, type Role, type PartyMember,
 } from '../../src/shared/dungeon'
+import { DIVE_PUBLIC } from '../../src/shared/herzgate'
+import { rollZeichen, zeichenBetter, zeichenName, ZEICHEN_SCRAP, type ZeichenSet } from '../../src/shared/walzeichen'
 import { isAdmin } from './admin'
-import { loadPlayer, playerRef, colossusRef, requireAuth, stateFields, usageDay } from './common'
+import { loadPlayer, playerRef, colossusRef, requireAuth, stateFields, usageDay, herdRef } from './common'
+import { sendPushes, type Push } from './push'
+import type { Herd } from '../../src/shared/herds'
 
-type DiveDoc = { berufung?: string; tester?: boolean; dive?: DiveState; diveDay?: { day: string; n: number }; diveBest?: number; marken?: number; stats?: Record<string, number> }
+type DiveDoc = { name?: string; berufung?: string; tester?: boolean; dive?: DiveState; diveDay?: { day: string; n: number }; diveBest?: number; marken?: number; stats?: Record<string, number>
+  walzeichen?: ZeichenSet; zeichenPity?: number; herdId?: string | null; dormant?: string; diveAssist?: { day: string; n: number }; buildings?: { nervenzentrum?: number }; ships?: Record<string, number> }
 
 const active = (d: DiveState | undefined, now: number) => !!d && d.over == null && d.until > now
 
-/** Beta-Schalter: Admins und Testkonten (Feld `tester`). */
-const allowed = (req: Parameters<typeof isAdmin>[0], d: DiveDoc) => isAdmin(req) || d.tester === true
+/** Für alle offen, sobald DIVE_PUBLIC gesetzt ist. Vorher nur Admins und Testkonten (Feld `tester`). */
+const allowed = (req: Parameters<typeof isAdmin>[0], d: DiveDoc) => DIVE_PUBLIC || isAdmin(req) || d.tester === true
+/** Warum ein Herdenmitglied nicht mittauchen kann (null = es kann). */
+function allyBlock(a: DiveDoc, myRole: Role | null, day: string): string | null {
+  const herz = a.buildings?.nervenzentrum ?? 1
+  if (a.dormant === 'archived' || a.dormant === 'sleep') return 'ruht gerade'
+  if (herz < DIVE_MIN_HERZ) return `erst ab Kolossherz ${DIVE_MIN_HERZ}`
+  if (!isBerufung(a.berufung)) return 'hat noch keine Berufung'
+  if (myRole && BERUFUNG_ROLE[a.berufung as BerufungKey] === myRole) return 'hat dieselbe Rolle wie du'
+  if ((a.diveAssist?.day === day ? a.diveAssist.n : 0) >= DIVE_ASSIST_MAX) return `war heute schon ${DIVE_ASSIST_MAX}-mal dabei`
+  return null
+}
 
 export const startDive = onCall(async (req) => {
   const uid = requireAuth(req)
   const depth = Math.floor(Number(req.data?.depth ?? 1))
   if (!Number.isFinite(depth) || depth < 1 || depth > 99) throw new HttpsError('invalid-argument', 'Unbekannte Tiefe.')
+  const allyUid = typeof req.data?.ally === 'string' && req.data.ally ? String(req.data.ally) : null
+  if (allyUid === uid) throw new HttpsError('invalid-argument', 'Mit dir selbst kannst du nicht tauchen.')
   await getFirestore().runTransaction(async (tx) => {
     const now = Date.now()
-    const { doc, state } = await loadPlayer(tx, uid, now, req)
+    const { doc, state, herd } = await loadPlayer(tx, uid, now, req)
     const d = doc as typeof doc & DiveDoc
     if (!allowed(req, d)) throw new HttpsError('permission-denied', 'Die Tauchgänge sind noch im Test.')
     if (state.buildings.nervenzentrum < DIVE_MIN_HERZ) throw new HttpsError('failed-precondition', `Tauchgänge gibt es ab Kolossherz ${DIVE_MIN_HERZ}.`)
@@ -39,10 +57,22 @@ export const startDive = onCall(async (req) => {
     const n = d.diveDay?.day === day ? d.diveDay.n : 0
     if (n >= DIVE_MAX_PER_DAY) throw new HttpsError('failed-precondition', `Heute hast du schon ${DIVE_MAX_PER_DAY} Tauchgänge unternommen. Morgen geht es weiter.`)
     const berufung = d.berufung as BerufungKey
-    const slots = buildPruefungParty({ uid, name: doc.name ?? 'Kommandant', berufung, ships: state.ships, herz: state.buildings.nervenzentrum })
+    // Echo eines Herdenmitglieds: kämpft mit dem Autopiloten auf dem Platz seiner Rolle (statt eines Kommandanten)
+    let ally: PartyMember | null = null
+    if (allyUid) {
+      if (!herd || !(herd as Herd).members?.includes(allyUid)) throw new HttpsError('failed-precondition', 'Mittauchen können nur Mitglieder deiner Herde.')
+      const ad = (await tx.get(playerRef(allyUid))).data() as DiveDoc | undefined
+      if (!ad) throw new HttpsError('not-found', 'Dieses Herdenmitglied gibt es nicht mehr.')
+      const why = allyBlock(ad, BERUFUNG_ROLE[berufung], day)
+      if (why) throw new HttpsError('failed-precondition', `${ad.name ?? 'Dieses Mitglied'} kann nicht mittauchen: ${why}.`)
+      ally = { uid: allyUid, name: ad.name ?? 'Herdenmitglied', berufung: ad.berufung as BerufungKey, ships: ad.ships ?? {}, herz: ad.buildings?.nervenzentrum ?? 1, zeichen: ad.walzeichen ?? null }
+      const an = ad.diveAssist?.day === day ? ad.diveAssist.n : 0
+      tx.update(playerRef(allyUid), { diveAssist: { day, n: an + 1 } })
+    }
+    const slots = buildPruefungParty({ uid, name: doc.name ?? 'Kommandant', berufung, ships: state.ships, herz: state.buildings.nervenzentrum, zeichen: d.walzeichen ?? null }, ally)
     const until = now + DIVE_MAX_MS
     const def = diveDef(depth, powerMult(state.ships, state.buildings.nervenzentrum))
-    const dive: DiveState = { id: DIVE_ID, depth, def, act: 0, slots, used: [], acts: [], startedAt: now, until, over: null }
+    const dive: DiveState = { id: DIVE_ID, depth, def, act: 0, slots, used: [], acts: [], startedAt: now, until, over: null, ally: ally ? { uid: ally.uid, name: ally.name } : null }
     tx.update(playerRef(uid), { dive, diveDay: { day, n: n + 1 } })
     tx.update(colossusRef(uid), { divingUntil: until })
   })
@@ -59,7 +89,9 @@ function cleanOrders(role: Role, raw: unknown): Orders | null {
 export const diveAct = onCall(async (req) => {
   const uid = requireAuth(req)
   let out: { won: boolean; over: DiveState['over'] } = { won: false, over: null }
+  let allyPush: Push | null = null
   await getFirestore().runTransaction(async (tx) => {
+    allyPush = null
     const now = Date.now()
     const { doc, state } = await loadPlayer(tx, uid, now, req)
     const d = doc as typeof doc & DiveDoc
@@ -104,14 +136,55 @@ export const diveAct = onCall(async (req) => {
     } else { dive.slots = recover(r.slots); dive.act++ }
     const upd: Record<string, unknown> = { dive }
     if (reward) {
+      // Walzeichen: persönliche Beute mit Pech-Schutz. Besser als das angelegte wird angelegt, sonst eingeschmolzen.
+      const pity = d.zeichenPity ?? 0
+      const found = rollZeichen(`wz:${uid}:${dive.startedAt}`, dive.depth, pity)
+      let scrap = 0
+      if (found) {
+        const equip = zeichenBetter(found, d.walzeichen?.[found.slot])
+        scrap = equip ? 0 : ZEICHEN_SCRAP[found.rarity] ?? 0
+        reward.zeichen = { ...found, equipped: equip, scrap }
+        if (equip) upd[`walzeichen.${found.slot}`] = found
+      } else reward.zeichen = null
+      upd.zeichenPity = found ? 0 : pity + 1
+      // Mitgetauchtes Herdenmitglied bekommt einen Anteil der Marken
+      if (dive.ally) {
+        const share = allyMarkenShare(reward.marken)
+        reward.allyMarken = share
+        tx.set(playerRef(dive.ally.uid), { marken: FieldValue.increment(share), stats: { diveAssists: FieldValue.increment(1) } }, { merge: true })
+        allyPush = { uid: dive.ally.uid, title: '🌊 Dein Echo hat mitgekämpft', body: `${doc.name ?? 'Ein Herdenmitglied'} hat Tiefe ${dive.depth} geschafft. Du bekommst ${share} Tiefenmarken.`, tag: 'dive' }
+      }
+      dive.reward = reward
       state.chronit += reward.chronit
-      Object.assign(upd, stateFields(state), { marken: FieldValue.increment(reward.marken), 'stats.divesWon': FieldValue.increment(1), ...(reward.best ? { diveBest: dive.depth, 'stats.diveBest': dive.depth } : {}) })
+      Object.assign(upd, stateFields(state), { marken: FieldValue.increment(reward.marken + scrap), 'stats.divesWon': FieldValue.increment(1), ...(reward.best ? { diveBest: dive.depth, 'stats.diveBest': dive.depth } : {}) })
+      if (found) logger.info(`Walzeichen für ${uid}: ${zeichenName(found)} (${reward.zeichen?.equipped ? 'angelegt' : 'eingeschmolzen'})`)
     }
     tx.update(playerRef(uid), upd as never)
     if (dive.over) tx.update(colossusRef(uid), { divingUntil: 0 })
     out = { won: r.won, over: dive.over }
   })
+  const p = allyPush as Push | null   // im Callback gesetzt
+  if (p) await sendPushes([p]).catch(() => {})
   return { ok: true, ...out }
+})
+
+/** Herdenmitglieder, deren Echo mittauchen kann (mit Grund, falls nicht). Liest die Spielstände serverseitig. */
+export const diveAllies = onCall(async (req) => {
+  const uid = requireAuth(req)
+  const me = (await playerRef(uid).get()).data() as DiveDoc | undefined
+  if (!me?.herdId) return { ok: true, allies: [] }
+  const h = (await herdRef(me.herdId).get()).data() as Herd | undefined
+  const ids = (h?.members ?? []).filter((m) => m !== uid).slice(0, 40)
+  if (!ids.length) return { ok: true, allies: [] }
+  const snaps = await getFirestore().getAll(...ids.map((m) => playerRef(m)))
+  const day = usageDay(Date.now())
+  const myRole = isBerufung(me.berufung) ? BERUFUNG_ROLE[me.berufung as BerufungKey] : null
+  const allies = snaps.filter((s) => s.exists).map((s) => {
+    const a = s.data() as DiveDoc
+    const herz = a.buildings?.nervenzentrum ?? 1
+    return { uid: s.id, name: a.name ?? '?', berufung: isBerufung(a.berufung) ? a.berufung : null, herz, pm: Math.round(powerMult(a.ships ?? {}, herz) * 10) / 10, why: allyBlock(a, myRole, day) }
+  })
+  return { ok: true, allies }
 })
 
 /** Früher auftauchen. Kostet nichts, der Tauchgang zählt aber für das Tageslimit. */

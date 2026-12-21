@@ -27,6 +27,7 @@ import type { HerdRaid } from '../shared/raids'
 import { VORRH_COLOSSI, GATE_WARPKERN, isVorrhId, planGateFlight } from '../shared/vorrh'
 import { HEROES, HERO_KEYS, heroLevel, heroMult, heroEffect, type HeroKey } from '../shared/heroes'
 import { myHeroes, busyHeroes } from '../heroStore'
+import { AFTERBURNER_MULT, afterburnerCost } from '../shared/afterburner'
 import { WEEKLY_ID, WEEKLY_MIN_HERZ, WEEKLY_TRIES, WEEKLY_SAVE, WEEKLY_PRIZES, WEEKLY_TAIL_PRIZE, WEEKLY_TAIL_MIN, weeklyArmy, weeklyDef, weeklyTop, weeklyTriesLeft, weeklyEndAt, weeklyWeek, type WeeklyDoc, type WeeklyMine } from '../shared/weekly'
 
 const props = defineProps<{
@@ -83,7 +84,12 @@ const hero = ref<HeroKey | ''>('')
 const freeHeroes = computed(() => HERO_KEYS.filter((k) => myHeroes.value[k] && !busyHeroes.value.includes(k)))
 watch(freeHeroes, (l) => { if (hero.value && !l.includes(hero.value)) hero.value = '' })
 const heroXp = computed(() => hero.value ? myHeroes.value[hero.value]?.xp ?? 0 : 0)
-const sMult = computed(() => fleetSpeedMult(props.live.genes, mode.value === 'scout') * herdSpeedMult(herdProjects.value) * relicSpeed(props.live.relics) * equipSpeed(props.live.equipment) * warpSpeed(props.live.buildings.warpkern) * heroMult(hero.value || null, hero.value ? myHeroes.value[hero.value] : undefined, 'speed'))
+/** Plasma-Nachbrenner: schneller hin und zurück, kostet Plasma nach Flottenwert. */
+const boost = ref(false)
+const boostCost = computed(() => afterburnerCost(sel.value))
+const boostOk = computed(() => props.live.res.plasma >= boostCost.value)
+watch(boostOk, (okNow) => { if (!okNow) boost.value = false })
+const sMult = computed(() => fleetSpeedMult(props.live.genes, mode.value === 'scout') * herdSpeedMult(herdProjects.value) * relicSpeed(props.live.relics) * equipSpeed(props.live.equipment) * warpSpeed(props.live.buildings.warpkern) * heroMult(hero.value || null, hero.value ? myHeroes.value[hero.value] : undefined, 'speed') * (boost.value ? AFTERBURNER_MULT : 1))
 const speed = computed(() => Math.round(fleetSpeed(sel.value) * sMult.value))
 // Startpunkt: eigener Koloss oder eine Kolonie ab COLONY_LAUNCH_LEVEL
 const wildCols = new Map([...generateSystem(WORLD_SEED).colossi, ...VORRH_COLOSSI].map((c) => [c.id, c]))
@@ -171,11 +177,12 @@ async function launch() {
   error.value = ''; info.value = ''; busy.value = true
   try {
     sfx('launch')
-    await api.launchFleet({ target: props.target.id, ships: { ...sel.value }, mission: mode.value, ...(fromId.value && origin.value !== props.home ? { from: fromId.value } : {}), ...(joining.value ? { joinFleet: openRaid.value!.leaderId } : {}), ...(hero.value ? { hero: hero.value } : {}) })
+    await api.launchFleet({ target: props.target.id, ships: { ...sel.value }, mission: mode.value, ...(fromId.value && origin.value !== props.home ? { from: fromId.value } : {}), ...(joining.value ? { joinFleet: openRaid.value!.leaderId } : {}), ...(hero.value ? { hero: hero.value } : {}), ...(boost.value ? { boost: true } : {}) })
     toast(mode.value === 'scout' ? '🛰 Drohnen unterwegs' : isBoss.value ? `🔥 Auf zu ${props.target.name}!` : '⚔ Flotte gestartet', `Ziel: ${props.target.name} · Ankunft ${plan.value ? fmtClock(plan.value.arriveAt) : ''}`, 'success', 3500)
     for (const k of SHIP_KEYS) pick[k] = 0
     if (hero.value) busyHeroes.value = [...busyHeroes.value, hero.value]
     hero.value = ''
+    boost.value = false
     emit('launched')
   } catch (e) { error.value = failMsg(e) } finally { busy.value = false }
 }
@@ -281,6 +288,10 @@ async function launch() {
         <template v-if="mode === 'attack'">Laderaum {{ fmt(fleetCargo(sel)) }}</template>
       </p>
       <p v-else-if="total" class="miss">Ziel ist mit diesem Tempo nicht innerhalb von 48 h erreichbar.</p>
+      <label v-if="total" :class="['burn', { on: boost, off: !boostOk }]" :title="boostOk ? 'Die Flotte verbrennt Plasma und fliegt hin und zurück schneller.' : 'Dafür fehlt dir Plasma.'">
+        <input v-model="boost" type="checkbox" :disabled="!boostOk || busy" />
+        <span><b>Plasma-Nachbrenner</b> +{{ Math.round((AFTERBURNER_MULT - 1) * 100) }} % Tempo hin und zurück <small>{{ fmt(boostCost) }} Plasma</small></span>
+      </label>
       <p v-if="losesProtection" :class="['warnprot', { loud: confirmLoss }]">
         🛡 Achtung: Mit einem Angriff auf einen Spieler endet dein Neulingsschutz sofort.
         <template v-if="confirmLoss"> Klicke erneut, um trotzdem anzugreifen.</template>
@@ -325,6 +336,10 @@ async function launch() {
 .cbar { height: 5px; background: rgba(0,0,0,0.4); border-radius: 3px; overflow: hidden; margin-top: 4px; }
 .cbar div { height: 100%; transition: width .3s; }
 .eta { margin: 0; font-size: 12px; color: #ffd76a; }
+.burn { display: flex; align-items: center; gap: 8px; padding: 6px 9px; border-radius: 10px; border: 1px solid rgba(255,138,224,0.3); background: rgba(80,20,70,0.22); font-size: 12px; cursor: pointer; transition: border-color .25s, box-shadow .25s; }
+.burn small { color: #ffb8f0; margin-left: 4px; }
+.burn.on { border-color: rgba(255,138,224,0.75); box-shadow: 0 0 14px rgba(255,138,224,0.25); }
+.burn.off { opacity: 0.55; cursor: default; }
 .spd { color: #9fe8ff; font-weight: 600; }
 .us { opacity: 0.5; font-size: 10px; }
 .miss { margin: 0; font-size: 12px; color: #999; }

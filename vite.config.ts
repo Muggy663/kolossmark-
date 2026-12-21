@@ -10,6 +10,20 @@ const versionFile = (): Plugin => ({
 })
 export default defineConfig({
   plugins: [vue(), versionFile()],
+  build: {
+    chunkSizeWarningLimit: 700,
+    rollupOptions: {
+      output: {
+        // Firebase, Vue und Icons ändern sich selten: eigene Dateien, die der Browser länger behält. three bleibt im nachgeladenen 3D-Paket.
+        manualChunks(id) {
+          if (!id.includes('node_modules')) return
+          if (id.includes('/firebase/') || id.includes('/@firebase/')) return 'firebase'
+          if (id.includes('/@vue/') || id.includes('/vue/')) return 'vue'
+          if (id.includes('/lucide-vue-next/')) return 'icons'
+        },
+      },
+    },
+  },
   define: {
     __APP_VERSION__: JSON.stringify(pkg.version),
     __BUILD_ID__: JSON.stringify(BUILD_ID),

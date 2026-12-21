@@ -587,6 +587,45 @@ const st5 = await withSession('claimSession', 'geraet-gggggggg', { device: 'PC' 
 const chB1 = (await adb.doc(`players/${uidB}`).get()).data().chronit
 ok(st5.data.welcome?.days === 5 && chB1 - chB0 === st5.data.welcome.chronit + (st5.data.bonus?.chronit ?? 0), `Willkommen zurück nach ${st5.data.welcome?.days} Tagen: +${st5.data.welcome?.chronit} Chronit`)
 await withSession('claimSession', 'geraet-ffffffff', { device: 'PC' })
+// Rückenwind: festhängender kleiner Koloss bekommt Schub, Chronit und eine kleine Flotte (höchstens alle 14 Tage)
+{
+  const b0 = (await adb.doc(`players/${uidB}`).get()).data()
+  await adb.doc(`players/${uidB}`).update({ boostUntil: 0, catchUpAt: null, 'buildings.nervenzentrum': 3, ships: { jaeger: 0, frachter: 0, lanze: 0, spaeher: 0 } })
+  const cu = await withSession('claimSession', 'geraet-rueck001', { device: 'PC' })
+  const b1 = (await adb.doc(`players/${uidB}`).get()).data()
+  ok(cu.data.catchUp?.ships?.jaeger === 20 && b1.ships.jaeger === 20 && b1.ships.lanze === 4 && b1.boostUntil > Date.now() + 2.9 * 86_400_000 && b1.chronit - b0.chronit >= 20, `Rückenwind: 3 Tage Schub, +${b1.chronit - b0.chronit} Chronit, ${b1.ships.jaeger} Jäger`)
+  const cu2 = await withSession('claimSession', 'geraet-rueck002', { device: 'PC' })
+  ok(!cu2.data.catchUp, 'Rückenwind nur einmal in 14 Tagen')
+  await adb.doc(`players/${uidB}`).update({ ships: b0.ships, 'buildings.nervenzentrum': b0.buildings.nervenzentrum, boostUntil: b0.boostUntil ?? 0 })
+}
+// Saison: Startstand beim Besuch, Stufe einlösen, Monatswertung und Abrechnung
+{
+  const libSeason = requireFn('./lib/src/shared/season.js')
+  const libSeasonFn = requireFn('./lib/functions/src/season.js')
+  const sid = libSeason.seasonId(Date.now()), g0 = libSeason.seasonDef(sid).goals[0]
+  const b0 = (await adb.doc(`players/${uidB}`).get()).data()
+  await adb.doc(`players/${uidB}`).update({ 'buildings.nervenzentrum': 9, quests: ['e1', 'e2', 'e3', 'e4', 'e5', 'e6', 'e7', 'e8', 'e9', 'e10'], seasonSnap: null, seasonGot: null, [`stats.${g0.stat}`]: 10, lastUpdate: Date.now() })
+  await withSession('claimSession', 'geraet-ffffffff', { device: 'PC' })
+  const sb = (await adb.doc(`players/${uidB}`).get()).data()
+  ok(sb.seasonSnap?.id === sid && sb.seasonSnap.stats[g0.stat] === 10, `Saison ${sid}: Startstand beim ersten Besuch gemerkt`)
+  await rejects(withSession('claimSeason', 'geraet-ffffffff', { goal: g0.id }), 'Saisonziel ohne Fortschritt abgelehnt', 'noch nicht')
+  await adb.doc(`players/${uidB}`).update({ [`stats.${g0.stat}`]: 10 + libSeason.seasonTarget(sid, g0, 0) })
+  const c0 = sb.chronit
+  const cs = await withSession('claimSeason', 'geraet-ffffffff', { goal: g0.id })
+  const sb2 = (await adb.doc(`players/${uidB}`).get()).data()
+  const board = (await adb.doc(`world/seraph7/season/${sid}`).get()).data()
+  ok(cs.data.tier === 1 && sb2.seasonGot?.[sid]?.[g0.id] === 1 && sb2.chronit - c0 >= 15 && board.points[uidB] === 1, `Saisonziel „${g0.name}“ Bronze eingelöst, 1 Punkt in der Monatswertung`)
+  await rejects(withSession('claimSeason', 'geraet-ffffffff', { goal: g0.id }), 'Silber erst mit mehr Fortschritt', 'noch nicht')
+  await adb.doc(`players/${uidB}`).update({ 'buildings.nervenzentrum': 7 })
+  await rejects(withSession('claimSeason', 'geraet-ffffffff', { goal: g0.id }), 'Saison erst ab Kolossherz 8', 'Kolossherz 8')
+  const cb = (await adb.doc(`players/${uidB}`).get()).data().chronit
+  const paid = await libSeasonFn.paySeason(sid)
+  const ca = (await adb.doc(`players/${uidB}`).get()).data().chronit
+  ok(paid >= 1 && ca - cb >= 25 && (await adb.doc(`world/seraph7/season/${sid}`).get()).data().paid === true && (await libSeasonFn.paySeason(sid)) === 0, `Monatswertung ausgezahlt (+${ca - cb} Chronit), zweite Abrechnung zahlt nichts`)
+  await adb.doc(`world/seraph7/season/${sid}`).delete()
+  await adb.doc(`players/${uidB}`).update({ 'buildings.nervenzentrum': b0.buildings.nervenzentrum, quests: b0.quests ?? [], seasonGot: null, [`stats.${g0.stat}`]: b0.stats?.[g0.stat] ?? 0 })
+  await withSession('claimSession', 'geraet-ffffffff', { device: 'PC' })
+}
 // Mentoren: B wählt A
 const herzA0 = (await adb.doc(`players/${uidA}`).get()).data().buildings.nervenzentrum
 const herzB0 = (await adb.doc(`players/${uidB}`).get()).data().buildings.nervenzentrum
@@ -1147,8 +1186,7 @@ ok(!!fameTw?.firsts?.['tower-10'], 'Ruhmeshalle: erste(r) auf Etage 10')
   const keep = { ships: p0.ships, herz: p0.buildings.nervenzentrum, chronit: p0.chronit }
   await adb.doc(`players/${uidA}`).update({ 'buildings.nervenzentrum': 5, berufung: 'bollwerk', berufungAt: Date.now(), tester: false, dive: null, diveDay: null, diveDone: null, marken: 0, ships: { ...p0.ships, jaeger: 700, lanze: 120 }, chronit: 10, lastUpdate: Date.now() })
   for (const d of (await adb.collection('fleets').where('target', '==', uidA).get()).docs) await d.ref.delete()
-  await rejects(call('startDive', { depth: 1 }), 'Tauchgang nur für Testkonten', 'Test')
-  await adb.doc(`players/${uidA}`).update({ tester: true })
+  // Seit der Freigabe darf jeder ab Kolossherz 4 mit Berufung tauchen (kein Testkonto nötig)
   await rejects(call('startDive', { depth: 'x' }), 'unbekannte Tiefe abgelehnt', 'Unbekannte')
   await rejects(call('startDive', { depth: 2 }), 'Tiefe 2 erst nach Tiefe 1', 'Tiefe 1')
   await call('startDive', { depth: 1 })
@@ -1162,7 +1200,9 @@ ok(!!fameTw?.firsts?.['tower-10'], 'Ruhmeshalle: erste(r) auf Etage 10')
   const r3 = (await call('diveAct', { auto: true })).data
   const pd = (await adb.doc(`players/${uidA}`).get()).data()
   ok(r3.over === 'won' && pd.dive.over === 'won' && pd.dive.acts.length === 3, 'Prüfung mit dem Autopiloten bestanden: ' + pd.dive.acts.map((x) => x.rounds + ' Runden').join(', '))
-  ok(pd.dive.reward.best && pd.marken === 12 && pd.chronit === 17 && pd.diveBest === 1 && pd.stats.diveBest === 1, 'Belohnung Tiefe 1: 12 Marken, 7 Chronit, Bestwert 1')
+  ok(pd.dive.reward.best && pd.marken === 12 + (pd.dive.reward.zeichen?.scrap ?? 0) && pd.chronit === 17 && pd.diveBest === 1 && pd.stats.diveBest === 1, 'Belohnung Tiefe 1: 12 Marken, 7 Chronit, Bestwert 1')
+  { const z = pd.dive.reward.zeichen
+    ok(z ? (z.equipped ? pd.walzeichen?.[z.slot]?.rarity === z.rarity && pd.zeichenPity === 0 : z.scrap > 0) : pd.zeichenPity === 1, z ? `Walzeichen gefunden: Seltenheit ${z.rarity}, ${z.equipped ? 'angelegt' : 'eingeschmolzen'}` : 'kein Walzeichen, Pech-Schutz steigt') }
   ok(((await adb.doc(`world/seraph7/colossi/${uidA}`).get()).data().divingUntil ?? 0) === 0, 'Wal ist wieder aufgetaucht')
   await rejects(call('diveAct', { auto: true }), 'ohne Tauchgang kein Akt', 'nicht im Riss')
   await call('startDive', { depth: 1 })
@@ -1191,7 +1231,45 @@ ok(!!fameTw?.firsts?.['tower-10'], 'Ruhmeshalle: erste(r) auf Etage 10')
   await adb.doc('fleets/e2e-dive-attack').set({ id: 'e2e-dive-attack', owner: 'fremd-e2e', ownerName: 'Angreifer', target: uidA, targetKind: 'player', targetName: 'Ziel', ships: { jaeger: 5 }, speed: 300, launchAt: nowF - 1000, arriveAt: nowF + 3_600_000, point: { x: 1, y: 1 }, status: 'outbound', returnAt: null, loot: null, nextAt: nowF + 3_600_000, reportId: null, mission: 'attack' })
   await rejects(call('startDive', { depth: 1 }), 'vor einem Angriff nicht abtauchen', 'Angriff')
   await adb.doc('fleets/e2e-dive-attack').delete()
+  // Tauchen mit der Herde: Das Echo von B übernimmt den Platz seiner Rolle und bekommt die Hälfte der Marken
+  {
+    const { FieldValue: AFV } = requireFn('firebase-admin/firestore')
+    const hId = (await adb.doc(`players/${uidA}`).get()).data().herdId
+    await adb.doc(`herds/${hId}`).update({ members: AFV.arrayUnion(uidB) })
+    const pb0 = (await adb.doc(`players/${uidB}`).get()).data()
+    await adb.doc(`players/${uidB}`).update({ herdId: hId, berufung: 'quellwal', 'buildings.nervenzentrum': 5, diveAssist: null, marken: 0, 'stats.diveAssists': 0 })
+    await adb.doc(`players/${uidA}`).update({ diveDay: null, dive: null, 'buildings.nervenzentrum': 5 })
+    const al = (await call('diveAllies')).data.allies
+    ok(al.some((x) => x.uid === uidB && !x.why && x.berufung === 'quellwal'), 'B steht als Begleiter zur Wahl')
+    await rejects(call('startDive', { depth: 1, ally: 'gibtsnicht' }), 'nur Herdenmitglieder tauchen mit', 'Herde')
+    await call('startDive', { depth: 1, ally: uidB })
+    const pa = (await adb.doc(`players/${uidA}`).get()).data()
+    ok(pa.dive.slots.some((x) => x.id === uidB && !x.npc && x.role === 'heiler') && pa.dive.ally?.uid === uidB, 'Echo von B kämpft als Heiler mit')
+    ok((await adb.doc(`players/${uidB}`).get()).data().diveAssist?.n === 1, 'Einsatz von B wird gezählt')
+    for (let i = 0; i < 3; i++) await call('diveAct', { auto: true })
+    const pa2 = (await adb.doc(`players/${uidA}`).get()).data(), pb2 = (await adb.doc(`players/${uidB}`).get()).data()
+    ok(pa2.dive.over === 'won' && pa2.dive.reward.allyMarken === 6 && pb2.marken === 6 && pb2.stats.diveAssists === 1, `B bekommt ${pb2.marken} Tiefenmarken für die Hilfe`)
+    await adb.doc(`players/${uidB}`).update({ berufung: 'bollwerk' })
+    await rejects(call('startDive', { depth: 1, ally: uidB }), 'gleiche Rolle wie der Leiter abgelehnt', 'dieselbe Rolle')
+    await adb.doc(`players/${uidB}`).update({ berufung: pb0.berufung ?? null, 'buildings.nervenzentrum': pb0.buildings.nervenzentrum, diveAssist: null, marken: pb0.marken ?? 0, herdId: pb0.herdId ?? null })
+  }
   await adb.doc(`players/${uidA}`).update({ tester: false, dive: null, diveDay: null, diveDone: null, marken: 0, ships: keep.ships, 'buildings.nervenzentrum': keep.herz, chronit: keep.chronit, lastUpdate: Date.now() })
+  await adb.doc(`world/seraph7/colossi/${uidA}`).update({ divingUntil: 0 })
+}
+// Plasma-Nachbrenner: kostet Plasma, Flotte fliegt 30 % schneller, nicht für Expeditionen
+{
+  const p0 = (await adb.doc(`players/${uidA}`).get()).data()
+  await adb.doc(`players/${uidA}`).update({ 'ships.spaeher': 10, 'res.plasma': 50, lastUpdate: Date.now() })
+  await rejects(call('launchFleet', { target: 'wild0', mission: 'scout', ships: { spaeher: 1 }, boost: true }), 'Nachbrenner ohne Plasma abgelehnt', 'Plasma')
+  await adb.doc(`players/${uidA}`).update({ 'res.plasma': 100000, lastUpdate: Date.now() })
+  const n1 = await call('launchFleet', { target: 'wild0', mission: 'scout', ships: { spaeher: 1 } })
+  const b1 = await call('launchFleet', { target: 'wild0', mission: 'scout', ships: { spaeher: 1 }, boost: true })
+  const nf = (await adb.doc(`fleets/${n1.data.fleetId}`).get()).data(), bf = (await adb.doc(`fleets/${b1.data.fleetId}`).get()).data()
+  const pl = (await adb.doc(`players/${uidA}`).get()).data().res.plasma
+  ok(bf.boosted === true && Math.abs(bf.speedMult / nf.speedMult - 1.3) < 0.001 && bf.arriveAt < nf.arriveAt && pl <= 100000 - 100 + 50, `Nachbrenner: Tempo ×${(bf.speedMult / nf.speedMult).toFixed(2)}, Plasma ${Math.round(pl)}`)
+  await rejects(call('launchFleet', { mission: 'expedition', hours: 1, ships: { spaeher: 1 }, boost: true }), 'kein Nachbrenner für Expeditionen', 'Expedition')
+  for (const id of [n1.data.fleetId, b1.data.fleetId]) await adb.doc(`fleets/${id}`).delete()
+  await adb.doc(`players/${uidA}`).update({ ships: p0.ships, res: p0.res, lastUpdate: Date.now() })
 }
 // Karrieren: Reihen ohne Ende
 {

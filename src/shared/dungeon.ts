@@ -3,6 +3,7 @@
 // Werte sind dimensionslos (ein Platz hat etwa 1000 Hülle). Die Flottenstärke des Spielers verschiebt sie nur um etwa +40 % oder −15 %,
 // damit Rollen, Karten und Mechaniken wichtiger sind als nackte Zahlen. Alle Zahlen sind Startwerte (Prüfung in src/shared/dungeon.test.ts, Spieltest steht aus).
 import { UNITS, type UnitKey } from './units'
+import { zeichenMods, type ZeichenSet, type Zeichen } from './walzeichen'
 import { armyValue } from './boss'
 import type { BerufungKey } from './berufung'
 
@@ -97,7 +98,9 @@ export interface DiveState {
   startedAt: number
   until: number
   over: 'won' | 'lost' | 'left' | 'timeout' | null
-  reward?: { chronit: number; marken: number; titel: string | null; first: boolean; best: boolean } | null
+  reward?: { chronit: number; marken: number; titel: string | null; first: boolean; best: boolean; zeichen?: (Zeichen & { equipped: boolean; scrap: number }) | null; allyMarken?: number } | null
+  /** Echo eines Herdenmitglieds in der Gruppe (bekommt bei einem Sieg einen Anteil der Marken). */
+  ally?: { uid: string; name: string } | null
 }
 
 const H0 = 1000
@@ -129,10 +132,10 @@ export function heavyShare(ships: Partial<Record<UnitKey, number>>): number {
   return t > 0 ? h / t : 0.5
 }
 
-export function makeSlot(id: string, name: string, role: Role, opts: { pm?: number; berufung?: BerufungKey | null; heavy?: number; npc?: boolean } = {}): Slot {
+export function makeSlot(id: string, name: string, role: Role, opts: { pm?: number; berufung?: BerufungKey | null; heavy?: number; npc?: boolean; mods?: { hull: number; atk: number } } = {}): Slot {
   const b = ROLE_BASE[role]
   const pm = opts.pm ?? 1
-  let hull = H0 * b.hull * pm, atk = A0 * b.atk * pm, healMult = 1
+  let hull = H0 * b.hull * pm * (opts.mods?.hull ?? 1), atk = A0 * b.atk * pm * (opts.mods?.atk ?? 1), healMult = 1
   if (opts.berufung === 'bollwerk') hull *= 1.25
   if (opts.berufung === 'klingenwal') atk *= 1.2
   if (opts.berufung === 'quellwal') healMult = 1.3
@@ -303,14 +306,21 @@ export const NPC_FOR: Record<Role, { id: string; name: string }> = {
   seher: { id: 'tamsin', name: 'Tamsin Oru' },
 }
 
-/** Gruppe für die Prüfung: Der Spieler übernimmt die Rolle seiner Berufung, Kommandanten füllen den Rest. */
-export function buildPruefungParty(player: { uid: string; name: string; berufung: BerufungKey; ships: Partial<Record<UnitKey, number>>; herz: number }): Slot[] {
+export interface PartyMember { uid: string; name: string; berufung: BerufungKey; ships: Partial<Record<UnitKey, number>>; herz: number; zeichen?: ZeichenSet | null }
+/** Platz für einen Spieler (eigener Wal oder Echo eines Herdenmitglieds). */
+const memberSlot = (m: PartyMember) => makeSlot(m.uid, m.name, BERUFUNG_ROLE[m.berufung], { pm: powerMult(m.ships, m.herz), berufung: m.berufung, heavy: heavyShare(m.ships), mods: zeichenMods(m.zeichen) })
+/**
+ * Gruppe für den Riss: Der Spieler übernimmt die Rolle seiner Berufung, Kommandanten füllen den Rest.
+ * Mit `ally` übernimmt das Echo eines Herdenmitglieds den Platz seiner Rolle (nur bei anderer Rolle als der eigenen).
+ */
+export function buildPruefungParty(player: PartyMember, ally?: PartyMember | null): Slot[] {
   const role = BERUFUNG_ROLE[player.berufung]
+  const allyRole = ally && BERUFUNG_ROLE[ally.berufung] !== role ? BERUFUNG_ROLE[ally.berufung] : null
   const pm = powerMult(player.ships, player.herz)
   const npcPm = Math.min(2.4, Math.max(0.85, pm * 0.85))
-  return ROLES.map((r) => r === role
-    ? makeSlot(player.uid, player.name, r, { pm, berufung: player.berufung, heavy: heavyShare(player.ships) })
-    : makeSlot(NPC_FOR[r].id, NPC_FOR[r].name, r, { pm: npcPm, npc: true }))
+  return ROLES.map((r) => r === role ? memberSlot(player)
+    : r === allyRole ? memberSlot(ally!)
+      : makeSlot(NPC_FOR[r].id, NPC_FOR[r].name, r, { pm: npcPm, npc: true }))
 }
 
 /** Spielt einen ganzen Tauchgang mit Befehlen je Akt (fehlende füllt der Autopilot). */
@@ -331,3 +341,7 @@ export function playDive(def: DiveDef, party: Slot[], ordersByAct: OrdersById[] 
   }
   return { won: true, acts, reachedAct: def.acts.length - 1 }
 }
+/** So oft am Tag darf das Echo eines Herdenmitglieds mittauchen. */
+export const DIVE_ASSIST_MAX = 2
+/** Anteil der Marken, den das mittauchende Herdenmitglied bei einem Sieg bekommt. */
+export const allyMarkenShare = (marken: number) => Math.max(1, Math.floor(marken / 2))

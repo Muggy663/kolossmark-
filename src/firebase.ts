@@ -64,7 +64,7 @@ function fn<Req extends object | void, Res>(name: string) {
 
 export const api = {
   joinWorld: fn<{ name: string; colossusName: string }, { ok: true }>('joinWorld'),
-  claimSession: fn<{ device: string }, { ok: true; now: number; bonus: { streak: number; chronit: number; erz: number; herd?: number } | null; welcome?: { days: number; chronit: number; erz: number; kristall: number; plasma: number } | null; review?: Record<string, number> | null; woke?: 'sleep' | 'archived' | null }>('claimSession'),
+  claimSession: fn<{ device: string }, { ok: true; now: number; bonus: { streak: number; chronit: number; erz: number; herd?: number } | null; welcome?: { days: number; chronit: number; erz: number; kristall: number; plasma: number } | null; review?: Record<string, number> | null; woke?: 'sleep' | 'archived' | null; catchUp?: { days: number; chronit: number; ships: Record<string, number> | null } | null }>('claimSession'),
   donateToHerd: fn<{ res: Record<string, number> }, { ok: true }>('donateToHerd'),
   buyHerdProject: fn<{ project: string }, { ok: true; level: number }>('buyHerdProject'),
   buildMothership: fn<void, { ok: true; level: number }>('buildMothership'),
@@ -82,7 +82,9 @@ export const api = {
   claimCareer: fn<{ id: string }, { ok: true; tier: number }>('claimCareer'),
   claimQuest: fn<{ id: string }, { ok: true }>('claimQuest'),
   claimDaily: fn<{ id: string }, { ok: true }>('claimDaily'),
-  startDive: fn<{ depth?: number }, { ok: true }>('startDive'),
+  startDive: fn<{ depth?: number; ally?: string }, { ok: true }>('startDive'),
+  diveAllies: fn<void, { ok: true; allies: { uid: string; name: string; berufung: string | null; herz: number; pm: number; why: string | null }[] }>('diveAllies'),
+  claimSeason: fn<{ goal: string }, { ok: true; tier: number; gold: boolean; tierName: string }>('claimSeason'),
   diveAct: fn<{ act?: number; orders?: { card: string; ability: boolean }; auto?: boolean }, { ok: true; won: boolean; over: string | null }>('diveAct'),
   leaveDive: fn<void, { ok: true }>('leaveDive'),
   adminSetTester: fn<{ email: string; on?: boolean }, { ok: true; uid: string }>('adminSetTester'),
@@ -104,7 +106,7 @@ export const api = {
   kickHerdMember: fn<{ uid: string }, { ok: true }>('kickHerdMember'),
   setHerdRole: fn<{ uid: string; role: string }, { ok: true }>('setHerdRole'),
   updateHerd: fn<{ open?: boolean; description?: string }, { ok: true }>('updateHerd'),
-  launchFleet: fn<{ target?: string; ships: Record<string, number>; mission?: 'attack' | 'scout' | 'expedition' | 'defend' | 'harvest'; hours?: number; from?: string; joinFleet?: string; hero?: string }, { ok: true; fleetId: string }>('launchFleet'),
+  launchFleet: fn<{ target?: string; ships: Record<string, number>; mission?: 'attack' | 'scout' | 'expedition' | 'defend' | 'harvest'; hours?: number; from?: string; joinFleet?: string; hero?: string; boost?: boolean }, { ok: true; fleetId: string }>('launchFleet'),
   recruitHero: fn<{ hero: string }, { ok: true }>('recruitHero'),
   choosePerk: fn<{ hero: string; tier: number; pick: number }, { ok: true; perk: string }>('choosePerk'),
   recallFleet: fn<{ fleetId: string }, { ok: true }>('recallFleet'),

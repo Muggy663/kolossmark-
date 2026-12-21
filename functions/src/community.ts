@@ -3,7 +3,8 @@ import { FieldValue } from 'firebase-admin/firestore'
 import { onCall, HttpsError } from 'firebase-functions/v2/https'
 import { db, playerRef, herdRef, requireAuth, type PlayerDoc } from './common'
 import { herdDailyChronit, type Herd } from '../../src/shared/herds'
-import { welcomeGift, type WelcomeGift } from '../../src/shared/welcome'
+import { welcomeGift, catchUpFor, CATCHUP_DAYS, type WelcomeGift, type CatchUp } from '../../src/shared/welcome'
+import { seasonId, seasonSnapOf, type SeasonSnap } from '../../src/shared/season'
 import { weekId } from '../../src/shared/sternenruf'
 import {
   FEEDBACK_CATEGORIES, FEEDBACK_TITLE_MAX, FEEDBACK_TEXT_MAX, FEEDBACK_PER_DAY,
@@ -24,8 +25,9 @@ export const claimSession = onCall(async (req) => {
   let bonus: { streak: number; chronit: number; erz: number; herd: number } | null = null
   let welcome: WelcomeGift | null = null
   let review: Record<string, number> | null = null
+  let catchUp: CatchUp | null = null
   await db.runTransaction(async (tx) => {
-    welcome = null; bonus = null; review = null   // bei Wiederholung der Transaktion neu bestimmen
+    welcome = null; bonus = null; review = null; catchUp = null   // bei Wiederholung der Transaktion neu bestimmen
     const snap = await tx.get(ref)
     if (!snap.exists) throw new HttpsError('failed-precondition', 'Kein Spielstand vorhanden.')
     const d = snap.data() as PlayerDoc & { streak?: { day: string; count: number } }
@@ -43,6 +45,9 @@ export const claimSession = onCall(async (req) => {
       }
       update.weekSnap = { week: wk, stats: { ...cur } }
     }
+    // Saison: Startstand beim ersten Besuch im Monat (gezählt wird, was danach dazukommt)
+    const sid = seasonId(Date.now())
+    if ((d as typeof d & { seasonSnap?: SeasonSnap }).seasonSnap?.id !== sid) update.seasonSnap = seasonSnapOf(sid, cur)
     // Willkommen zurück nach längerer Pause (gemessen an der letzten Anmeldung)
     const gift = welcomeGift(Date.now() - (d.session?.at ?? Date.now()), d.buildings?.nervenzentrum ?? 1)
     if (gift) {
@@ -51,6 +56,19 @@ export const claimSession = onCall(async (req) => {
       update['res.erz'] = FieldValue.increment(gift.erz)
       update['res.kristall'] = FieldValue.increment(gift.kristall)
       update['res.plasma'] = FieldValue.increment(gift.plasma)
+    }
+    // Rückenwind: festhängende Kolosse bis Kolossherz 4 (nach dem Jungtier-Schub, höchstens alle 14 Tage).
+    // Der Schub gilt ab jetzt; die Zeit seit dem letzten Stand wird beim nächsten Abgleich mit verrechnet (kleines Geschenk obendrauf).
+    const dd = d as typeof d & { catchUpAt?: number; boostUntil?: number }
+    const shipCount = Object.values(d.ships ?? {}).reduce<number>((a, b) => a + (Number(b) || 0), 0)
+    const cu = catchUpFor({ herz: d.buildings?.nervenzentrum ?? 1, boostUntil: dd.boostUntil, catchUpAt: dd.catchUpAt, shipCount }, Date.now())
+    const cuChronit = cu?.chronit ?? 0
+    if (cu) {
+      catchUp = cu
+      update.boostUntil = Date.now() + CATCHUP_DAYS * 86_400_000
+      update.catchUpAt = Date.now()
+      if (cu.ships) for (const [k, n] of Object.entries(cu.ships)) update[`ships.${k}`] = FieldValue.increment(n)
+      update.chronit = FieldValue.increment(cuChronit + ((welcome as WelcomeGift | null)?.chronit ?? 0))
     }
     // Tagesserie: erster Besuch des Tages bringt einen wachsenden Bonus.
     // Ein verpasster Tag halbiert die Serie nur (kein harter Neustart).
@@ -64,13 +82,13 @@ export const claimSession = onCall(async (req) => {
       const chronit = base.chronit + herdChronit
       const erz = base.erz
       update.streak = { day: today, count }
-      update.chronit = FieldValue.increment(chronit + (welcome?.chronit ?? 0))
+      update.chronit = FieldValue.increment(chronit + ((welcome as WelcomeGift | null)?.chronit ?? 0) + cuChronit)
       update['res.erz'] = FieldValue.increment(erz + (welcome?.erz ?? 0))
       bonus = { streak: count, chronit, erz, herd: herdChronit }
     }
     tx.update(ref, update)
   })
-  return { ok: true, now: Date.now(), bonus, welcome, review, woke }
+  return { ok: true, now: Date.now(), bonus, welcome, review, woke, catchUp }
 })
 
 const feedback = db.collection('feedback')

@@ -6,7 +6,9 @@ import {
 } from 'firebase/firestore'
 import { api, auth, db, errMsg, SESSION_ID, DEVICE, sessionLost, afterMutation } from './firebase'
 import { APP_VERSION } from './version'
-import CommunityModal from './components/CommunityModal.vue'
+import { defineAsyncComponent } from 'vue'
+// Seltener geöffnete Fenster erst bei Bedarf laden (kleinerer Start)
+const CommunityModal = defineAsyncComponent(() => import('./components/CommunityModal.vue'))
 import ToastHost from './components/ToastHost.vue'
 import CelebrateHost from './components/CelebrateHost.vue'
 import { celebrate } from './celebrate'
@@ -21,15 +23,17 @@ import { UNITS, emptyShips } from './shared/units'
 import { soundOn, ambientOn, toggleSound, setAmbient } from './sound'
 import TutorialOverlay from './components/TutorialOverlay.vue'
 import MissionTracker from './components/MissionTracker.vue'
-import RankingModal from './components/RankingModal.vue'
-import TitlesModal from './components/TitlesModal.vue'
-import MentorModal from './components/MentorModal.vue'
+const RankingModal = defineAsyncComponent(() => import('./components/RankingModal.vue'))
+const TitlesModal = defineAsyncComponent(() => import('./components/TitlesModal.vue'))
+const MentorModal = defineAsyncComponent(() => import('./components/MentorModal.vue'))
 import LegalModal from './components/LegalModal.vue'
-import AccountModal from './components/AccountModal.vue'
-import AdminModal from './components/AdminModal.vue'
-import ProtectionModal from './components/ProtectionModal.vue'
+const AccountModal = defineAsyncComponent(() => import('./components/AccountModal.vue'))
+const AdminModal = defineAsyncComponent(() => import('./components/AdminModal.vue'))
+const ProtectionModal = defineAsyncComponent(() => import('./components/ProtectionModal.vue'))
 import type { DailyState, LoginStreak } from './shared/daily'
 import { emptyStats, type PlayerStats, type QuestContext } from './shared/quests'
+import type { SeasonSnap, SeasonGot } from './shared/season'
+import type { ZeichenSet } from './shared/walzeichen'
 import { tutorial, startTutorial } from './tutorial'
 import { effectiveBoss, BOSS_IDS, BOSSES, bossDocId, type BossState, type BossId } from './shared/boss'
 import { generateSystem, WORLD_ID, WORLD_SEED, type Colossus } from './shared/world'
@@ -64,10 +68,10 @@ import { playsLeft, gameOfDay, type MinigameState } from './shared/minigame'
 import { dayOf } from './shared/daily'
 import BattleReplay from './components/BattleReplay.vue'
 import ResourceHud from './components/ResourceHud.vue'
-import TowerModal from './components/TowerModal.vue'
-import DiveModal from './components/DiveModal.vue'
+const TowerModal = defineAsyncComponent(() => import('./components/TowerModal.vue'))
+const DiveModal = defineAsyncComponent(() => import('./components/DiveModal.vue'))
 import { initUpdater } from './updater'
-import { herzGateOn } from './shared/herzgate'
+import { herzGateOn, DIVE_PUBLIC } from './shared/herzgate'
 import type { DiveState } from './shared/dungeon'
 import CityView from './components/CityView.vue'
 import GalaxyView from './components/GalaxyView.vue'
@@ -177,11 +181,11 @@ function goQuest(nav: QuestNav) {
 // Kommandanten: Stand aus dem Spielerdokument, unterwegs = in einer eigenen Flotte
 watch(() => (player.value as { heroes?: Heroes } | null)?.heroes, (h) => { myHeroes.value = h ?? {} }, { immediate: true, deep: true })
 watch(ownFleets, (l) => { busyHeroes.value = l.map((f) => f.hero).filter(Boolean) as HeroKey[] }, { immediate: true })
-type DiveDocView = { diveBest?: number; dive?: DiveState | null; diveDay?: { day: string; n: number } | null; marken?: number; tester?: boolean }
+type DiveDocView = { diveBest?: number; dive?: DiveState | null; diveDay?: { day: string; n: number } | null; marken?: number; tester?: boolean; walzeichen?: ZeichenSet | null }
 const diveDoc = computed(() => (player.value ?? {}) as DiveDocView)
 const todayKey = computed(() => new Date(now.value + 3_600_000).toISOString().slice(0, 10))
-/** Tauchgänge sind noch im Test: nur für Admins und Testkonten, ab Kolossherz 4. */
-const diveShown = computed(() => (isAdmin.value || diveDoc.value.tester === true) && (live.value?.buildings.nervenzentrum ?? 0) >= 4)
+/** Tauchgänge ab Kolossherz 4 (vor der Freigabe nur für Admins und Testkonten). */
+const diveShown = computed(() => (DIVE_PUBLIC || isAdmin.value || diveDoc.value.tester === true) && (live.value?.buildings.nervenzentrum ?? 0) >= 4)
 const towerShown = computed(() => isExpert(live.value) || (tutDone.value && (live.value?.buildings.werft ?? 0) >= 1))
 async function doInstall() {
   if (isIos) { toast('📲 Auf dem iPhone installieren', 'Unten auf „Teilen“ tippen, dann „Zum Home-Bildschirm“. Danach startet Kolossmark wie eine App.', 'info', 9000); return }
@@ -255,6 +259,8 @@ async function claim() {
     if (r.data.woke === 'sleep') toast('🌙 Aus dem Winterschlaf erwacht', 'Dein Koloss war im Tarnnebel verborgen. Ein Tag Schutz ist aktiv.', 'epic', 9000)
     else if (r.data.woke === 'archived') toast('📦 Spielstand wiederhergestellt', 'Dein Koloss wurde aus dem Archiv geholt. Drei Tage Schutz sind aktiv.', 'epic', 10000)
     if (w) toast(`🐋 Willkommen zurück, Kommandant!`, `Du warst ${w.days} Tage weg. Die Herde hat an dich gedacht: +${w.chronit} Chronit · +${w.erz.toLocaleString('de-DE')} Erz · +${w.kristall.toLocaleString('de-DE')} Kristall · +${w.plasma.toLocaleString('de-DE')} Plasma`, 'epic', 9000)
+    const cu = r.data.catchUp
+    if (cu) toast('🌬 Rückenwind für deinen Koloss', `${cu.days} Tage +50 % Produktion und +${cu.chronit} Chronit${cu.ships ? ` · dazu eine kleine Flotte: ${cu.ships.jaeger} Schwarmjäger, ${cu.ships.frachter} Frachtlarven, ${cu.ships.lanze} Lanzenkreuzer` : ''}. Damit kommst du schnell über Kolossherz 4.`, 'epic', 11000)
     if (b) toast(`🔥 Tagesserie: ${b.streak} ${b.streak === 1 ? 'Tag' : 'Tage'}`, `Willkommen zurück! +${b.chronit} Chronit${b.herd ? ` (davon ${b.herd} vom Resonanzchor)` : ''} · +${b.erz.toLocaleString('de-DE')} Erz`, 'epic', 6000)
     api.adminStatus().then((r) => { isAdmin.value = r.data.admin; needsVerify.value = !!r.data.needsVerify }).catch(() => {})
     sessionLost.value = false
@@ -429,6 +435,9 @@ function intelFor(id: string) {
   const r = reports.value.find((x) => x.kind === 'scout' && x.target === id && x.intel)
   return r ? { intel: r.intel!, at: r.createdAt } : null
 }
+/** Saison: Startstand und eingelöste Stufen aus dem Spielstand. */
+const seasonSnapOf = computed(() => (player.value as { seasonSnap?: SeasonSnap } | null)?.seasonSnap ?? null)
+const seasonGotOf = computed(() => (player.value as { seasonGot?: SeasonGot } | null)?.seasonGot ?? null)
 const questCtx = computed<QuestContext | null>(() => live.value
   ? { s: live.value, stats: { ...emptyStats(), ...(player.value?.stats ?? {}) }, inHerd: !!myHerdId.value, wild: wildMax.value, berufung: (player.value as { berufung?: string } | null)?.berufung ?? null }
   : null)
@@ -582,7 +591,7 @@ onBeforeUnmount(() => { stopAuth(); stopListeners(); unsubWeekly(); unsubHerd();
       <button :class="{ on: mainView === 'system' }" data-view="system" @click="setView('system')"><Sun :size="17" /><span>System</span></button>
       <button :class="{ on: mainView === 'galaxie' }" data-view="galaxie" @click="setView('galaxie')"><Orbit :size="17" /><span>Galaxie</span></button>
     </nav>
-    <MissionTracker v-if="questCtx && !hasTarget" v-show="mState.tut || missionsOpen" :class="{ popup: !mState.tut && missionsOpen }" :popup="!mState.tut && missionsOpen" @state="mState = $event" @close="missionsOpen = false" @go="goQuest" :ctx="questCtx" :claimed="player.quests ?? []" :uid="user.uid" :careers="careersOf" :daily="player.daily" :streak="player.streak" :now="now" :ruf="player.ruf" />
+    <MissionTracker v-if="questCtx && !hasTarget" v-show="mState.tut || missionsOpen" :class="{ popup: !mState.tut && missionsOpen }" :popup="!mState.tut && missionsOpen" @state="mState = $event" @close="missionsOpen = false" @go="goQuest" :ctx="questCtx" :claimed="player.quests ?? []" :uid="user.uid" :careers="careersOf" :daily="player.daily" :streak="player.streak" :now="now" :ruf="player.ruf" :season-snap="seasonSnapOf" :season-got="seasonGotOf" />
   </StarMap>
   <VorrhMap v-if="vorrhOpen && player && user" ref="vorrhRef" :now="now" :my-id="user.uid" :fleets="fleets" :warpkern="live?.buildings.warpkern ?? 0" :tamed="tamed" :bosses="bosses" :wild-max="wildMax" @close="vorrhOpen = false">
     <template #target="{ target }">
@@ -595,7 +604,7 @@ onBeforeUnmount(() => { stopAuth(); stopListeners(); unsubWeekly(); unsubHerd();
   <BattleReplay v-if="replay" :key="replay.id" :report="replay" :my-name="player?.name" @close="replay = null" />
   <CommunityModal v-if="community && user" :my-id="user.uid" @close="community = false" />
   <MentorModal v-if="mentorOpen && player && live" :my-name="player.name" :herz="live.buildings.nervenzentrum" :now="now" :joined-at="player.joinedAt" :mentor-name="player.mentorName" :mentees="player.mentees" @close="mentorOpen = false" />
-  <DiveModal v-if="diveOpen && diveShown && live && player" :live="live" :dive="diveDoc.dive" :berufung="berufungOf" :dive-day="diveDoc.diveDay" :marken="diveDoc.marken" :dive-best="diveDoc.diveBest" :tester="diveDoc.tester" :now="now" :my-id="user!.uid" :my-name="player.name" :today="todayKey" @close="diveOpen = false" />
+  <DiveModal v-if="diveOpen && diveShown && live && player" :live="live" :dive="diveDoc.dive" :berufung="berufungOf" :dive-day="diveDoc.diveDay" :marken="diveDoc.marken" :dive-best="diveDoc.diveBest" :tester="diveDoc.tester" :zeichen="diveDoc.walzeichen" :now="now" :my-id="user!.uid" :my-name="player.name" :today="todayKey" @close="diveOpen = false" />
   <TowerModal v-if="towerOpen && live && player" v-show="!replay" :live="live" :tower="player.tower" :now="now" :my-name="player.name" :fleets="ownFleets" :my-id="user?.uid" @close="towerOpen = false" @replay="replay = $event" />
   <TitlesModal v-if="titlesOpen && questCtx" :ctx="questCtx" :current="player?.title" @close="titlesOpen = false" />
   <RankingModal v-if="ranking && user" :my-id="user.uid" :my-herd-id="myHerdId" @close="ranking = false" />

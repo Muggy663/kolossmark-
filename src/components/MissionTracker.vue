@@ -14,9 +14,12 @@ import { toast } from '../toast'
 import { celebrate } from '../celebrate'
 import { fmtDur } from '../format'
 import SternenrufCard from './SternenrufCard.vue'
+import SeasonCard from './SeasonCard.vue'
+import { SEASON_MIN_HERZ, seasonId, seasonDef, seasonClaimable, type SeasonSnap, type SeasonGot } from '../shared/season'
 import { CAREERS, careerTier, careerProgress, careerReady, careerReward, careerRewardText } from '../shared/careers'
 
 const props = defineProps<{ careers?: Record<string, number> | null; ctx: QuestContext; claimed: string[]; uid: string; daily: DailyState | null | undefined; streak?: LoginStreak | null; now: number; ruf?: Record<string, number>
+  seasonSnap?: SeasonSnap | null; seasonGot?: SeasonGot | null
   /** Aus dem Menü geöffnet: ganz ausgeklappt mit Schließen-Knopf */
   popup?: boolean }>()
 const emit = defineEmits<{ go: [nav: QuestNav]; close: []; state: [s: { tut: boolean; ready: number }] }>()
@@ -86,9 +89,15 @@ async function claimC(id: string, name: string) {
     celebrate('mission'); burst.value++
   } catch (e) { error.value = failMsg(e); toast('⚠ Das hat nicht geklappt', errMsg(e), 'warn', 6500) } finally { busy.value = '' }
 }
+// Saison (Endspiel ab Kolossherz 8): einlösbare Stufen zählen mit
+const seasonOn = computed(() => props.ctx.s.buildings.nervenzentrum >= SEASON_MIN_HERZ)
+const localSeason = ref<Record<string, number>>({})
+const seasonGotNow = computed<SeasonGot>(() => { const id = seasonId(props.now); return { ...(props.seasonGot ?? {}), [id]: { ...(props.seasonGot?.[id] ?? {}), ...localSeason.value } } })
+function onSeasonClaimed(goal: string, tier: number) { localSeason.value = { ...localSeason.value, [goal]: tier }; burst.value++ }
+const seasonReady = computed(() => { if (!seasonOn.value) return 0; const id = seasonId(props.now); return seasonDef(id).goals.filter((g) => typeof seasonClaimable(id, g.id, props.ctx.s.buildings.nervenzentrum, props.ctx.stats, props.seasonSnap, seasonGotNow.value) === 'number').length })
 const readyCount = computed(() => tut.value
   ? (isDone(tut.value, props.ctx) ? 1 : 0)
-  : free.value.filter((q) => isDone(q, props.ctx)).length + dailyReady.value + weeklyReady.value + careerReadyCount.value + (story.value && isDone(story.value, props.ctx) ? 1 : 0))
+  : free.value.filter((q) => isDone(q, props.ctx)).length + dailyReady.value + weeklyReady.value + careerReadyCount.value + seasonReady.value + (story.value && isDone(story.value, props.ctx) ? 1 : 0))
 
 watchEffect(() => emit('state', { tut: !!tut.value, ready: readyCount.value }))
 /** Mission antippen: dorthin springen, wo man sie erledigt. */
@@ -206,6 +215,7 @@ watch(() => tut.value && isDone(tut.value, props.ctx), (d, old) => {
       </div>
 
       <template v-if="open">
+        <SeasonCard v-if="seasonOn" :uid="uid" :now="now" :ctx="ctx" :snap="seasonSnap" :got="seasonGotNow" @claimed="onSeasonClaimed" />
         <SternenrufCard :uid="uid" :now="now" :claimed="ruf" />
         <div class="daily">
           <div class="dh">☀️ Tagesmissionen <span>neu in {{ fmtDur(nextReset(now) - now) }}</span></div>
