@@ -10,9 +10,11 @@ import { RES_LABEL, fmt, fmtDur, lackOf } from '../format'
 import { useConfirmFx } from '../confirmFx'
 import { t } from '../i18n'
 import BerufungCard from './BerufungCard.vue'
+import SongCard from './SongCard.vue'
+import type { SongState } from '../shared/song'
 import type { BerufungKey } from '../shared/berufung'
 
-const props = defineProps<{ live: PlayerState; now: number; berufung?: BerufungKey | null; berufungAt?: number }>()
+const props = defineProps<{ live: PlayerState; now: number; berufung?: BerufungKey | null; berufungAt?: number; song?: SongState | null }>()
 const busy = ref(false)
 const error = ref('')
 const lab = computed(() => props.live.buildings.genlabor)
@@ -50,6 +52,7 @@ const progress = computed(() => {
 <template>
   <div class="genome">
     <BerufungCard :herz="live.buildings.nervenzentrum" :current="berufung" :changed-at="berufungAt" :now="now" :chronit="live.chronit" />
+    <SongCard :herz="live.buildings.nervenzentrum" :plasma="live.res.plasma" :song="song" :now="now" />
     <p v-if="lab === 0" class="note" v-html="$tr('🧬 Baue ein <strong>Genlabor</strong> (Tab „Bauen“), um das Genom deines Kolosses zu entschlüsseln. Gene verändern den Koloss selbst – dauerhaft.')" />
     <p v-else class="lead">{{ $t(`Genlabor Stufe ${lab}: Gene bis Stufe ${lab * 2} erforschbar.`) }}</p>
 

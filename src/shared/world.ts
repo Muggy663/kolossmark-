@@ -50,6 +50,8 @@ export interface Colossus {
   divingUntil?: number | null
   /** Getragener Ehrentitel (kosmetisch). */
   title?: string | null
+  /** Kolossgesang (öffentlich): welches Lied bis wann, und ab wann das nächste geht. */
+  song?: import('./song').SongState | null
   /** Gestalt (Koloss-Evolution) und Stufe I–IV. */
   form?: string
   formStage?: number

@@ -33,6 +33,7 @@ import { berufungAttack, berufungHull, berufungHealLevels, berufungSonar } from 
 import { parseOutpostId, outpostPos, outpostBaseDefense, OUTPOST_GUARD_MS, type Outpost } from '../../src/shared/outposts'
 import { isShielded, isCloaked, strengthBlock, pruneFoes } from '../../src/shared/protection'
 import { playerScore } from '../../src/shared/ranking'
+import { songSpeed, songActive, SONG_WIRR_ATTACK, SONG_LOCK_LOOT } from '../../src/shared/song'
 import { lastSeenOf } from '../../src/shared/dormant'
 import { herzGateOn, herzMarken } from '../../src/shared/herzgate'
 import { maxFleets, usesSlot } from '../../src/shared/fleetslots'
@@ -84,6 +85,7 @@ export * from './fleetslots'
 export * from './comeback'
 export * from './weekly'
 export * from './season'
+export * from './song'
 export { registerPush } from './push'
 
 /** Herdenangriff: höchstens so viele Flotten, angeschlossene warten so lange auf die Anführer-Flotte. */
@@ -487,6 +489,8 @@ export const launchFleet = onCall(async (req) => {
     if (hero && !myHeroes[hero]) throw new HttpsError('failed-precondition', 'Diesen Kommandanten hast du noch nicht angeworben.')
     const hxp = hero ? myHeroes[hero] : undefined
     let sMult = fleetSpeedMult(state.genes, droneOnly) * herdSpeedMult(herd?.projects) * relicSpeed(state.relics) * equipSpeed(state.equipment) * warpSpeed(state.buildings.warpkern) * heroMult(hero, hxp, 'speed')
+    // Kolossgesang „Ruf“: eigene Flotten schneller, Verstärkung zu einem rufenden Verbündeten noch schneller
+    sMult *= songSpeed(colossus, targetCol?.data() as Colossus | undefined, mission === 'defend', now)
     // Plasma-Nachbrenner: kostet Plasma nach Flottenwert, beschleunigt Hin- und Rückflug
     if (boost) {
       const bc = afterburnerCost(ships)
@@ -1095,6 +1099,8 @@ let firstClear: { level: number; chronit: number; splitter: number; perlen: numb
     let defenderAttack = 1
     let defenderShield = 1
     let towerMods: { defenderTowerHull?: number; defenderTowerAttack?: number; defenderRebuild?: number } = {}
+    /** Kolossgesang „Verwirrung“ des Verteidigers schwächt die Angreifer. */
+    let songAttack = 1
     let bossNote: Record<string, unknown> | null = null
     let defenderGoods: Partial<Goods> | null = null
     let repaired: Partial<Ships> = {}
@@ -1275,6 +1281,7 @@ let firstClear: { level: number; chronit: number; splitter: number; perlen: numb
         return
       }
       defenderName = `${d.colossus.name} (${d.doc.name})`
+      if (songActive(d.colossus, f.arriveAt, 'wirr')) songAttack = SONG_WIRR_ATTACK
       const ownArmy = armyOf(d.state)
       defenderArmy = { ...ownArmy }
       for (const g of guards) for (const k of SHIP_KEYS) if (g.f.ships[k]) defenderArmy[k] = (defenderArmy[k] ?? 0) + g.f.ships[k]
@@ -1323,7 +1330,7 @@ let firstClear: { level: number; chronit: number; splitter: number; perlen: numb
     const wavg = (get: (x: FleetDoc) => number | undefined) => group.reduce((a, x) => a + (get(x.f) ?? 1) * fv(x.f), 0) / groupValue
     const battle = simulate({ ...atkShips }, defenderArmy, hashSeed(fleetId), {
       attackerHull: wavg((x) => x.hullMult), defenderHull, noRebuild: f.targetKind === 'boss',
-      attackerAttack: wavg((x) => x.attackMult), attackerShield: wavg((x) => x.shieldMult), defenderAttack, defenderShield, ...towerMods,
+      attackerAttack: wavg((x) => x.attackMult) * songAttack, attackerShield: wavg((x) => x.shieldMult), defenderAttack, defenderShield, ...towerMods,
     })
     // Überlebende anteilig auf die Flotten verteilen (Rest an die Anführer-Flotte)
     const groupSurv: Ships[] = group.map(() => emptyShips())
@@ -1346,6 +1353,8 @@ let firstClear: { level: number; chronit: number; splitter: number; perlen: numb
     applyDefender(battle.defenderEnd, battle.defenderRebuilt, loot, battle.winner)
     if (members.length) loot = lootShare(0)
     if (swarmLoot) loot = swarmLoot   // Schwarm-Belohnung wird nicht vom Laderaum begrenzt
+    const songLock = f.targetKind === 'wild' && battle.winner === 'attacker' && songActive(attackerCol, f.arriveAt, 'lock')
+    if (songLock) loot = { erz: Math.floor(loot.erz * SONG_LOCK_LOOT), kristall: Math.floor(loot.kristall * SONG_LOCK_LOOT), plasma: Math.floor(loot.plasma * SONG_LOCK_LOOT) }
 
     // Sternensplitter aus besiegten wilden Kolossen
     const won = battle.winner === 'attacker'
@@ -1417,6 +1426,7 @@ let firstClear: { level: number; chronit: number; splitter: number; perlen: numb
       targetKind: f.targetKind,
       pirates: npc,
       ...(f.hero ? { hero: f.hero } : {}),
+      ...(songAttack < 1 ? { song: 'wirr' } : songLock ? { song: 'lock' } : {}),
       ...(wildInfo ? { wild: wildInfo } : {}),
       ...(firstClear ? { firstClear } : {}),
       battle,

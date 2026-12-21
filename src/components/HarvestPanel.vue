@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { songSpeed } from '../shared/song'
 // Einsammeln an Trümmerfeldern und Kometen.
 import { computed, reactive, ref } from 'vue'
 import { SHIP_KEYS, UNITS, emptyShips, fleetCargo, fleetSpeed, type Ships, type ShipKey } from '../shared/units'
@@ -31,7 +32,7 @@ const hero = ref<HeroKey | ''>('')
 const hxp = computed(() => hero.value ? myHeroes.value[hero.value]?.xp ?? 0 : 0)
 const cMult = computed(() => cargoMult(props.live.genes) * equipCargo(props.live.equipment) * tractorCargo(props.live.buildings.traktor) * heroMult(hero.value || null, hero.value ? myHeroes.value[hero.value] : undefined, 'cargo'))
 const cargo = computed(() => fleetCargo(sel.value, cMult.value))
-const sMult = computed(() => fleetSpeedMult(props.live.genes, false) * herdSpeedMult(herdProjects.value) * relicSpeed(props.live.relics) * equipSpeed(props.live.equipment) * warpSpeed(props.live.buildings.warpkern) * heroMult(hero.value || null, hero.value ? myHeroes.value[hero.value] : undefined, 'speed'))
+const sMult = computed(() => fleetSpeedMult(props.live.genes, false) * herdSpeedMult(herdProjects.value) * relicSpeed(props.live.relics) * equipSpeed(props.live.equipment) * warpSpeed(props.live.buildings.warpkern) * heroMult(hero.value || null, hero.value ? myHeroes.value[hero.value] : undefined, 'speed') * songSpeed(props.home, null, false, props.now))
 const plan = computed(() => {
   const speed = fleetSpeed(sel.value) * sMult.value
   if (!speed) return null

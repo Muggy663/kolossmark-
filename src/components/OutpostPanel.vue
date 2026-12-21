@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { songSpeed } from '../shared/song'
 // Außenposten in den Gürteln: Besatzung stationieren (eigene und Herde) oder fremde Außenposten angreifen.
 import { computed, reactive, ref } from 'vue'
 import { SHIP_KEYS, UNITS, emptyShips, fleetCargo, fleetSpeed, countUnits, type Ships, type ShipKey } from '../shared/units'
@@ -36,7 +37,7 @@ const rows = SHIP_KEYS.filter((k) => k !== 'spaeher') as ShipKey[]
 const sel = computed<Ships>(() => { const s = emptyShips(); for (const k of rows) s[k] = Math.max(0, Math.min(props.live.ships[k], Math.floor(pick[k] || 0))); return s })
 const hero = ref<HeroKey | ''>('')
 const hxp = computed(() => hero.value ? myHeroes.value[hero.value]?.xp ?? 0 : 0)
-const sMult = computed(() => fleetSpeedMult(props.live.genes, false) * herdSpeedMult(herdProjects.value) * relicSpeed(props.live.relics) * equipSpeed(props.live.equipment) * warpSpeed(props.live.buildings.warpkern) * heroMult(hero.value || null, hero.value ? myHeroes.value[hero.value] : undefined, 'speed'))
+const sMult = computed(() => fleetSpeedMult(props.live.genes, false) * herdSpeedMult(herdProjects.value) * relicSpeed(props.live.relics) * equipSpeed(props.live.equipment) * warpSpeed(props.live.buildings.warpkern) * heroMult(hero.value || null, hero.value ? myHeroes.value[hero.value] : undefined, 'speed') * songSpeed(props.home, null, false, props.now))
 const cMult = computed(() => cargoMult(props.live.genes) * equipCargo(props.live.equipment) * tractorCargo(props.live.buildings.traktor))
 const cargo = computed(() => fleetCargo(sel.value, cMult.value))
 const plan = computed(() => {

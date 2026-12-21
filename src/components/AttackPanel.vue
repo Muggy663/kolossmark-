@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { songSpeed, songActive } from '../shared/song'
 import ShipPercent from './ShipPercent.vue'
 import HeroPicker from './HeroPicker.vue'
 import { computed, reactive, ref, watch } from 'vue'
@@ -92,7 +93,7 @@ const boost = ref(false)
 const boostCost = computed(() => afterburnerCost(sel.value))
 const boostOk = computed(() => props.live.res.plasma >= boostCost.value)
 watch(boostOk, (okNow) => { if (!okNow) boost.value = false })
-const sMult = computed(() => fleetSpeedMult(props.live.genes, mode.value === 'scout') * herdSpeedMult(herdProjects.value) * relicSpeed(props.live.relics) * equipSpeed(props.live.equipment) * warpSpeed(props.live.buildings.warpkern) * heroMult(hero.value || null, hero.value ? myHeroes.value[hero.value] : undefined, 'speed') * (boost.value ? AFTERBURNER_MULT : 1))
+const sMult = computed(() => fleetSpeedMult(props.live.genes, mode.value === 'scout') * herdSpeedMult(herdProjects.value) * relicSpeed(props.live.relics) * equipSpeed(props.live.equipment) * warpSpeed(props.live.buildings.warpkern) * heroMult(hero.value || null, hero.value ? myHeroes.value[hero.value] : undefined, 'speed') * (boost.value ? AFTERBURNER_MULT : 1) * songSpeed(props.home, null, false, props.now))
 const speed = computed(() => Math.round(fleetSpeed(sel.value) * sMult.value))
 // Startpunkt: eigener Koloss oder eine Kolonie ab COLONY_LAUNCH_LEVEL
 const wildCols = new Map([...generateSystem(WORLD_SEED).colossi, ...VORRH_COLOSSI].map((c) => [c.id, c]))
@@ -271,6 +272,7 @@ async function launch() {
     </div>
 
     <p v-if="toVorrh" :class="gateLocked ? 'gatelock' : 'gen'">{{ $t('🌀 Ziel in Vorrh-12: Der Flug führt durchs Sprungtor (15 min Sprung) – kein Rückruf möglich.') }}<template v-if="gateLocked"> {{ $t(`Dafür brauchst du einen Warpkern der Stufe ${GATE_WARPKERN} (du: ${live.buildings.warpkern ?? 0}).`) }}</template></p>
+    <p v-if="mode === 'attack' && songActive(target, now, 'wirr')" class="songwarn">{{ $t(`🌀 ${target.name} singt das Lied der Verwirrung: Angreifer kämpfen bis ${fmtClock(target.song!.until)} mit 15 % weniger Angriffskraft.`) }}</p>
     <p v-if="isProtected && mode === 'attack'" class="prot">{{ $t(`🛡 Neulingsschutz bis ${fmtClock(target.protectedUntil!)} – Spionage ist erlaubt.`) }}</p>
     <template v-else-if="canAttack || mode === 'scout'">
       <div v-for="k in rows" :key="k" class="row">
@@ -327,6 +329,7 @@ async function launch() {
 .intel { margin: 0; font-size: 12px; color: #ffb38a; }
 .unknown { margin: 0; font-size: 12px; color: #9fb4ff; }
 .prot { margin: 0; color: #7dffb0; font-size: 12px; }
+.songwarn { margin: 0; font-size: 12px; color: #cfc2ff; padding: 6px 9px; border-radius: 10px; border: 1px solid rgba(169,155,255,0.4); background: rgba(60,40,120,0.25); }
 .weak { margin: 0; font-size: 12px; color: #ffd76a; padding: 6px 9px; border-radius: 10px; border: 1px solid rgba(255,215,106,0.35); background: rgba(60,50,20,0.25); }
 .raid { display: grid; gap: 3px; padding: 7px 9px; border-radius: 10px; border: 1px solid rgba(125,255,176,0.3); background: rgba(20,60,40,0.25); font-size: 12px; }
 .raid label { display: flex; gap: 6px; align-items: center; }

@@ -593,7 +593,7 @@ watch(() => UNIT_KEYS.map(unitCount), (now, old) => {
       </ul>
       </template>
     </template>
-    <GenomeTab v-else-if="tab === 'genom'" :live="live" :now="now" :berufung="berufung" :berufung-at="berufungAt" />
+    <GenomeTab v-else-if="tab === 'genom'" :live="live" :now="now" :berufung="berufung" :berufung-at="berufungAt" :song="colossus.song" />
     <WerftTab v-else-if="tab === 'werft'" :live="live" :now="now" />
     <FleetList v-else-if="tab === 'flotten'" :fleets="fleets" :my-id="myId" :now="now" :live="live" :fleet-slots="fleetSlots" />
     <TradeTab v-else-if="tab === 'handel'" :live="live" :colossus="colossus" :now="now" />

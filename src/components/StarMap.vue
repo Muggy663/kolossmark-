@@ -22,6 +22,7 @@ import { eventAt, nextEvent } from '../shared/events'
 import { SWARM_COLOSSUS, SWARM_ID } from '../shared/swarm'
 import { PLANET_RANGE, traitOf } from '../shared/planets'
 import { isShielded, isCloaked, isNewbie } from '../shared/protection'
+import { songActive, SONGS } from '../shared/song'
 import { wildLevel } from '../shared/colonies'
 import { kolossTier } from '../shared/economy'
 import { WILD_IDS, wildVisible, wildUnlocked, wildAbove, wildNextLevel, wildRingOf, wildEff, WILD_TANK_H } from '../shared/wild'
@@ -493,6 +494,19 @@ function drawColossus(ctx: CanvasRenderingContext2D, c: Colossus, t: number, w: 
   if (c.owner && hz >= 3) drawHerzAura(ctx, hz, L, W, size, tnow, c.hue, isMe)
   ctx.restore()
 
+  // Kolossgesang: drei Klangwellen in der Farbe des Liedes laufen nach außen
+  if (c.owner && songActive(c, t)) {
+    const col = SONGS[c.song!.key].color, base = L * 1.25, span = L * 1.1, pt = performance.now() / 2200
+    ctx.save(); ctx.lineWidth = 1.5; ctx.shadowColor = col; ctx.shadowBlur = 6
+    for (let i = 0; i < 3; i++) {
+      const f = (pt + i / 3) % 1
+      ctx.globalAlpha = 0.6 * (1 - f)
+      ctx.strokeStyle = col
+      ctx.beginPath(); ctx.arc(s.x, s.y, base + span * f, -Math.PI * 0.85, -Math.PI * 0.15); ctx.stroke()
+      ctx.beginPath(); ctx.arc(s.x, s.y, base + span * f, Math.PI * 0.15, Math.PI * 0.85); ctx.stroke()
+    }
+    ctx.restore()
+  }
   // Schildkuppel: schimmernde Blase mit wanderndem Glanz
   if (isShielded(c, t)) {
     const r = L * 1.7, ph = performance.now() / 900
@@ -1338,6 +1352,7 @@ function whoText(c: NonNullable<typeof selected.value>) {
   let w = tl(`Kommandant: ${c.owner}`)
   if (c.herz) w += ` · ${kolossTier(c.herz).icon} ${tl(kolossTier(c.herz).name)}, ${tl(`Herz ${c.herz}`)}`
   if (isNewbie(c, simNow.value)) w += ` · ${tl('🛡 Neulingsschutz')}`
+  if (songActive(c, simNow.value)) w += ` · ${tl(`🎵 singt: ${SONGS[c.song!.key].name}`)}`
   return w
 }
 function resetTime() { timeScale.value = 1; previewOffset = 0; simTime = gameNow() }

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { songSpeed } from '../shared/song'
 import ShipPercent from './ShipPercent.vue'
 // Herdenverteidigung: Schiffe zu einem Verbündeten schicken, die dort eine Zeit lang mitkämpfen.
 import { computed, reactive, ref } from 'vue'
@@ -32,7 +33,7 @@ const sel = computed<Ships>(() => {
   return s
 })
 const total = computed(() => rows.reduce((s, k) => s + sel.value[k], 0))
-const sMult = computed(() => fleetSpeedMult(props.live.genes, false) * herdSpeedMult(herdProjects.value) * relicSpeed(props.live.relics) * equipSpeed(props.live.equipment) * warpSpeed(props.live.buildings.warpkern))
+const sMult = computed(() => fleetSpeedMult(props.live.genes, false) * herdSpeedMult(herdProjects.value) * relicSpeed(props.live.relics) * equipSpeed(props.live.equipment) * warpSpeed(props.live.buildings.warpkern) * songSpeed(props.home, props.target, true, props.now))
 const speed = computed(() => Math.round(fleetSpeed(sel.value) * sMult.value))
 const plan = computed(() => total.value ? planFlight(props.home, props.target, sel.value, props.now, sMult.value) : null)
 function share(p: number) { for (const k of rows) pick[k] = shareOfTotal(props.live.ships[k], k, p) }

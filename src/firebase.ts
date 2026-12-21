@@ -113,6 +113,7 @@ export const api = {
   recallFleet: fn<{ fleetId: string }, { ok: true }>('recallFleet'),
   deleteMyAccount: fn<{ confirm: string }, { ok: true }>('deleteMyAccount'),
   chooseBerufung: fn<{ berufung: string }, { ok: true; berufung: string }>('chooseBerufung'),
+  singSong: fn<{ song: string }, { ok: true; name: string }>('singSong'),
   exportMyData: fn<void, Record<string, unknown>>('exportMyData'),
   speedUpFleet: fn<{ fleetId: string }, { ok: true; paid: number }>('speedUpFleet'),
   deleteReports: fn<{ id?: string; all?: boolean }, { ok: true; removed: number }>('deleteReports'),

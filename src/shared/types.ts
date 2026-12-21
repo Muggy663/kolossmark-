@@ -43,6 +43,8 @@ export interface Fleet {
 }
 
 export interface Report {
+  /** Kolossgesang im Kampf: Verwirrung des Verteidigers oder Lockung des Angreifers. */
+  song?: 'wirr' | 'lock'
   id: string
   kind?: 'battle' | 'scout' | 'scouted' | 'expedition' | 'market' | 'blocked' | 'harvest'
   participants: string[]

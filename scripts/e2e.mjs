@@ -1354,6 +1354,38 @@ ok(!!fameTw?.firsts?.['tower-10'], 'Ruhmeshalle: erste(r) auf Etage 10')
   for (const id of ['e2e-ic-wild', ic.data.fleetId]) await adb.doc(`fleets/${id}`).delete()
   await adb.doc(`players/${uidA}`).update({ ships: p0.ships, 'stats.intercepts': 0, lastUpdate: Date.now() })
 }
+// Kolossgesang: ab Kolossherz 5, Ruf beschleunigt den Start, Verwirrung schwächt Angreifer
+{
+  for (const d of (await adb.collection('fleets').where('owner', '==', uidA).get()).docs) await d.ref.delete()
+  const p0 = (await adb.doc(`players/${uidA}`).get()).data()
+  await adb.doc(`players/${uidA}`).update({ 'buildings.nervenzentrum': 4, 'res.plasma': 50000, ships: { ...p0.ships, jaeger: 50 }, lastUpdate: Date.now() })
+  await adb.doc(`world/seraph7/colossi/${uidA}`).update({ song: null, cloakedSince: null, divingUntil: 0, shieldUntil: 0 })
+  await rejects(call('singSong', { song: 'ruf' }), 'Kolossgesang erst ab Kolossherz 5', 'Kolossherz 5')
+  await adb.doc(`players/${uidA}`).update({ 'buildings.nervenzentrum': 5 })
+  await rejects(call('singSong', { song: 'tanz' }), 'unbekanntes Lied abgelehnt', 'kennt')
+  const park = async () => { const r = await call('launchFleet', { target: 'pt:300,300', ships: { jaeger: 2 }, mission: 'defend' }); const sp = (await adb.doc(`fleets/${r.data.fleetId}`).get()).data().speedMult; await adb.doc(`fleets/${r.data.fleetId}`).delete(); return sp }
+  const sp0 = await park()
+  const pl0 = (await adb.doc(`players/${uidA}`).get()).data().res.plasma
+  const sg = await call('singSong', { song: 'ruf' })
+  const c1 = (await adb.doc(`world/seraph7/colossi/${uidA}`).get()).data()
+  const pl1 = (await adb.doc(`players/${uidA}`).get()).data().res.plasma
+  ok(sg.data.ok && c1.song?.key === 'ruf' && c1.song.until > Date.now() && pl1 < pl0 - 1500, `Lied des Rufes erklingt (−${Math.round(pl0 - pl1)} Plasma)`)
+  ok(((await adb.doc(`players/${uidA}`).get()).data().stats?.songs ?? 0) >= 1, 'Gesang für die Mission „Das erste Lied“ gezählt')
+  await rejects(call('singSong', { song: 'lock' }), 'nächstes Lied erst nach der Erholung', 'erholen')
+  const sp1 = await park()
+  ok(Math.abs(sp1 / sp0 - 1.2) < 0.001, `Ruf beschleunigt den Start (×${(sp1 / sp0).toFixed(2)})`)
+  // Verwirrung: Ein Angriff von B schlägt bei A ein, der Bericht vermerkt das Lied
+  await adb.doc(`world/seraph7/colossi/${uidA}`).update({ song: { key: 'wirr', until: Date.now() + 3_600_000, readyAt: Date.now() + 3_600_000 } })
+  const cA = (await adb.doc(`world/seraph7/colossi/${uidA}`).get()).data()
+  const at = Date.now() - 1000
+  await adb.doc('fleets/e2e-song-atk').set({ owner: uidB, ownerName: `Kraal${rnd}`, ownerHerd: null, target: uidA, targetKind: 'player', targetName: 'Ziel', ships: { jaeger: 5, frachter: 0, lanze: 0, spaeher: 0 }, speed: 250, launchAt: at - 60_000, arriveAt: at, from: { x: 0, y: 0 }, point: libWorld.colossusPos(cA, at), status: 'outbound', returnAt: null, loot: null, nextAt: at, reportId: null, mission: 'attack', hullMult: 1, attackMult: 1, shieldMult: 1 })
+  await call('sync')
+  const sr = (await adb.collection('reports').where('participants', 'array-contains', uidA).orderBy('createdAt', 'desc').limit(8).get()).docs.map((d) => d.data()).find((r) => r.kind === 'battle' && r.createdAt === at)
+  ok(sr?.song === 'wirr', 'Lied der Verwirrung wirkt im Kampf und steht im Bericht')
+  if ((await adb.doc('fleets/e2e-song-atk').get()).exists) await adb.doc('fleets/e2e-song-atk').delete()
+  await adb.doc(`world/seraph7/colossi/${uidA}`).update({ song: null })
+  await adb.doc(`players/${uidA}`).update({ ships: p0.ships, 'buildings.nervenzentrum': p0.buildings.nervenzentrum, lastUpdate: Date.now() })
+}
 // Parken im freien All: Punkt anfliegen, dort warten, zurückrufen
 {
   for (const d of (await adb.collection('fleets').where('owner', '==', uidA).get()).docs) await d.ref.delete()

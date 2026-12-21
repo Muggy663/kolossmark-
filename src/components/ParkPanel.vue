@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { songSpeed } from '../shared/song'
 // Flotte im freien All parken: Schiffe wählen, Punkt anfliegen, dort warten bis zum Rückruf.
 import { computed, reactive, ref } from 'vue'
 import { SHIP_KEYS, UNITS, emptyShips, fleetSpeed, type Ships, type ShipKey } from '../shared/units'
@@ -23,7 +24,7 @@ const pick = reactive<Ships>(emptyShips())
 const rows = SHIP_KEYS as ShipKey[]
 const sel = computed<Ships>(() => { const s = emptyShips(); for (const k of rows) s[k] = Math.max(0, Math.min(props.live.ships[k], Math.floor(pick[k] || 0))); return s })
 const total = computed(() => rows.reduce((a, k) => a + sel.value[k], 0))
-const sMult = computed(() => fleetSpeedMult(props.live.genes, false) * herdSpeedMult(herdProjects.value) * relicSpeed(props.live.relics) * equipSpeed(props.live.equipment) * warpSpeed(props.live.buildings.warpkern))
+const sMult = computed(() => fleetSpeedMult(props.live.genes, false) * herdSpeedMult(herdProjects.value) * relicSpeed(props.live.relics) * equipSpeed(props.live.equipment) * warpSpeed(props.live.buildings.warpkern) * songSpeed(props.home, null, false, props.now))
 const plan = computed(() => {
   const speed = fleetSpeed(sel.value) * sMult.value
   return speed ? planToField(colossusPos(props.home, props.now), props.now, speed, () => props.spot) : null

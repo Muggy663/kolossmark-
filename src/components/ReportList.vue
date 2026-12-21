@@ -97,6 +97,8 @@ const levelHint = ['', 'Nur Rohstoffe sichtbar. Die Abwehr siehst du ab 3 Drohne
             <template v-else>{{ $t(`🔥 ${fmt(r.boss.damage)} Schaden · Urkoloss bei ${(r.boss.healthAfter * 100).toFixed(1)} %`) }}</template>
           </div>
           <div v-if="r.fragment" class="frag">{{ $t(`🧩 Relikt-Fragment gefunden: ${fragName(r.fragment)}`) }}</div>
+          <div v-if="r.song === 'wirr'" class="heal">{{ $t('🌀 Lied der Verwirrung: Die Angreifer kämpften mit 15 % weniger Angriffskraft.') }}</div>
+          <div v-if="r.song === 'lock'" class="heal">{{ $t('🎶 Lied der Lockung: 25 % mehr Beute.') }}</div>
           <div v-if="r.repaired" class="heal">{{ $t(`🩹 Heilnest repariert: ${armyText(r.repaired)}`) }}</div>
           <div class="play">{{ $t('▶ Kampf ansehen') }}</div>
         </template>

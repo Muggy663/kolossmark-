@@ -29,6 +29,8 @@ export interface PlayerStats {
   seasonsGold?: number
   /** Angriffe, die man unterwegs vollständig abgefangen hat. */
   intercepts?: number
+  /** Angestimmte Kolossgesänge. */
+  songs?: number
 }
 export const emptyStats = (): PlayerStats => ({
   raidsWon: 0, pvpWon: 0, bossHits: 0, battles: 0, scouts: 0, expeditions: 0, trades: 0, piratesRepelled: 0, donated: 0, defends: 0, swarmWins: 0,
@@ -178,9 +180,34 @@ export const QUESTS: Quest[] = [
   { id: 's24', chain: 'story', dive: true, chapter: 'Kapitel 6 · Der Riss', title: 'Tiefer hinab', desc: 'Erreiche im Riss die Tiefe 5.',
     lore: 'Der Riss ist tiefer geworden. Die Brut hat dazugelernt.',
     hint: 'Menü → Tauchgänge → tiefer tauchen', progress: (c) => [Math.min(c.stats.diveBest ?? 0, 5), 5], reward: { erz: 30000, kristall: 22000, plasma: 10000, chronit: 40 } },
-  { id: 's25', chain: 'story', dive: true, chapter: 'Kapitel 6 · Der Riss', title: 'Herr der Tiefe', desc: 'Erreiche im Riss die Tiefe 10.',
-    lore: 'Ganz unten wartet die Brutmutter. Wer sie bezwingt, kehrt als Legende zurück.',
-    hint: 'Menü → Tauchgänge → tiefer tauchen', progress: (c) => [Math.min(c.stats.diveBest ?? 0, 10), 10], reward: { erz: 80000, kristall: 60000, plasma: 30000, chronit: 80 } },
+  // ── Kapitel 7: Erbe der Uralten (Endspiel, der Reihe nach; das Finale ist die Tiefe 10 im Riss) ──
+  { id: 's26', chain: 'story', chapter: 'Kapitel 7 · Erbe der Uralten', title: 'Stimme eines Titanen', desc: 'Baue das Kolossherz auf Stufe 9 aus.',
+    lore: 'Seit dem Riss träumt dein Koloss von einer Zeit vor den Sternen. Die Uralten haben ihn gehört – und sie antworten.',
+    hint: 'Tab 🏗 Bauen → Kolossherz', target: '[data-tab=bau]',
+    progress: lvl('nervenzentrum', 9), reward: { erz: 40000, kristall: 30000, plasma: 15000, chronit: 30 } },
+  { id: 's27', chain: 'story', chapter: 'Kapitel 7 · Erbe der Uralten', title: 'Das Gedächtnis des Turms', desc: 'Bezwinge Etage 70 im Leerenturm.',
+    lore: 'Die Echos im Leerenturm sind Erinnerungen. Je höher du steigst, desto älter werden sie – bis sie von Kolossen erzählen, die es nicht mehr gibt.',
+    hint: 'Menü → Leerenturm', target: '.tb.towerbtn',
+    progress: (c) => [Math.min(c.stats.towerFloor ?? 0, 70), 70], reward: { erz: 50000, kristall: 40000, plasma: 20000, chronit: 40 } },
+  { id: 's28', chain: 'story', chapter: 'Kapitel 7 · Erbe der Uralten', title: 'Narben der Giganten', desc: 'Greife die Uralten insgesamt 40-mal an.',
+    lore: 'Vhaal, Ysra und Kor’thal tragen dieselben Zeichen wie die Echos im Turm. Wer sie oft genug verwundet, kann sie lesen.',
+    hint: 'Uralte auf der Karte antippen (die Brutmutter geht auch allein)', target: '.wrap > canvas',
+    progress: (c) => [Math.min(c.stats.bossHits, 40), 40], reward: { erz: 60000, kristall: 45000, plasma: 25000, chronit: 40 } },
+  { id: 's29', chain: 'story', chapter: 'Kapitel 7 · Erbe der Uralten', title: 'Jenseits der Kartenränder', desc: 'Besiege einen Wal der Stufe 16.',
+    lore: 'Die Zeichen führen hinter das Tor. In Vorrh-12 ziehen Wale, die älter sind als Seraph-7 selbst.',
+    hint: 'Vorrh-12 öffnen → Jagd-Knopf, nächstes Ziel folgen', target: '.tb.gate',
+    progress: (c) => [Math.min(c.wild ?? 0, 16), 16], reward: { erz: 80000, kristall: 60000, plasma: 30000, chronit: 50 } },
+  { id: 's30', chain: 'story', chapter: 'Kapitel 7 · Erbe der Uralten', title: 'Strophen der Wochenwale', desc: 'Sammle beim Wochenwal insgesamt 600 Punkte.',
+    lore: 'Jede Woche taucht ein anderer Wal auf und singt eine Strophe des alten Liedes. Wer genug Strophen sammelt, versteht den Refrain.',
+    hint: 'Wochenwal-Knopf oben in der Leiste (ab Kolossherz 3)',
+    progress: (c) => [Math.min(c.stats.weeklyPoints ?? 0, 600), 600], reward: { erz: 70000, kristall: 55000, plasma: 30000, chronit: 50 } },
+  { id: 's31', chain: 'story', chapter: 'Kapitel 7 · Erbe der Uralten', title: 'Gold der Gezeiten', desc: 'Bringe in einem Monat alle Saisonziele auf Gold.',
+    lore: 'Die Gezeiten der Saison sind der Atem der Uralten. Wer einen ganzen Monat mit ihnen atmet, wird einer von ihnen.',
+    hint: 'Missionen → Saison (ab Kolossherz 8)',
+    progress: (c) => [Math.min(c.stats.seasonsGold ?? 0, 1), 1], reward: { erz: 100000, kristall: 80000, plasma: 40000, chronit: 60 } },
+  { id: 's25', chain: 'story', dive: true, chapter: 'Kapitel 7 · Erbe der Uralten', title: 'Herr der Tiefe', desc: 'Erreiche im Riss die Tiefe 10.',
+    lore: 'Ganz unten im Riss liegt, was die Uralten zurückließen: ihr Erbe. Die Brutmutter bewacht es. Wer sie bezwingt, kehrt als Legende zurück.',
+    hint: 'Menü → Tauchgänge → tiefer tauchen', progress: (c) => [Math.min(c.stats.diveBest ?? 0, 10), 10], reward: { erz: 150000, kristall: 110000, plasma: 60000, chronit: 120 } },
   // ── Freie Missionen (beliebige Reihenfolge, nach der Einweisung) ──
   { id: 'f_erz5', chain: 'frei', title: 'Tiefbohrung', desc: 'Erzbohrer Stufe 5.', progress: lvl('erzbohrer', 5), reward: { erz: 3000, kristall: 1000 } },
   { id: 'f_kri5', chain: 'frei', title: 'Kristallwald', desc: 'Kristallsieb Stufe 5.', progress: lvl('kristallsieb', 5), reward: { erz: 1500, kristall: 1900 } },
@@ -207,6 +234,7 @@ export const QUESTS: Quest[] = [
   { id: 'f_defl3', chain: 'frei', title: 'Schilde hoch', desc: 'Deflektorgitter Stufe 3 (schützt 15 % deiner Vorräte).', progress: lvl('deflektor', 3), reward: { erz: 15000, kristall: 12000, plasma: 6000 } },
   { id: 'f_tech10', chain: 'frei', title: 'Ingenieur', desc: 'Erforsche insgesamt 10 Stufen Sternenfahrer-Technik.', progress: (c) => [Math.min(['warpfeld', 'phaser', 'schildharmonik', 'replikatormatrix', 'traktorfokus', 'transwarp'].reduce((a, k) => a + ((c.s.genes as Record<string, number>)[k] ?? 0), 0), 10), 10], reward: { erz: 20000, kristall: 20000, plasma: 10000, chronit: 20 } },
   { id: 'f_vorrh10', chain: 'frei', title: 'Torwächter', desc: 'Besiege 10 wilde Kolosse in Vorrh-12.', progress: (c) => [Math.min(c.stats.vorrhRaids ?? 0, 10), 10], reward: { erz: 40000, kristall: 30000, plasma: 20000, chronit: 30 } },
+  { id: 'f_song1', chain: 'frei', title: 'Das erste Lied', desc: 'Stimme ab Kolossherz 5 einen Kolossgesang an.', hint: 'Tab 🧬 Genom → Kolossgesang', progress: (c) => [Math.min(c.stats.songs ?? 0, 1), 1], reward: { erz: 6000, kristall: 5000, plasma: 3000, chronit: 15 } },
   { id: 'f_sonar1', chain: 'frei', title: 'Lauschposten', desc: 'Errichte ein Sonar (ab Kolossherz 2).', progress: lvl('sonar', 1), reward: { erz: 2500, kristall: 3000, plasma: 800 } },
   // ── Wal-Kette: Stufen besiegen (Die Stufen 10–20 liegen in Vorrh-12) ──
   { id: 'f_wild3', chain: 'frei', title: 'Walfänger I', desc: 'Besiege einen Wal der Stufe 3.', hint: 'Karte → Jagd-Knopf, nächstes Ziel folgen', progress: (c) => [Math.min(c.wild ?? 0, 3), 3], reward: { erz: 4000, kristall: 2500, plasma: 800, chronit: 4 } },

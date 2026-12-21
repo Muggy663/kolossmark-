@@ -48,14 +48,23 @@ export const ROADMAP: RoadmapItem[] = [
   { title: 'Ranglisten', desc: 'Bestenlisten für Kommandanten und Herden.', status: 'fertig' },
   { title: 'Saisons', desc: 'Jeden Monat ein Thema mit fünf Zielen in drei Stufen und einer Monatswertung (ab Kolossherz 8).', status: 'fertig' },
   { title: 'Tauchgänge mit der Herde', desc: 'Das Echo eines Herdenmitglieds taucht mit. Später: mehrere echte Spieler gleichzeitig und eine Gruppensuche.', status: 'arbeit' },
-  { title: 'Kapitel 7: Endspiel-Geschichte', desc: 'Neue Story-Missionen für starke Kolosse nach dem Riss.', status: 'geplant' },
+  { title: 'Kapitel 7: Endspiel-Geschichte', desc: 'Neue Story-Missionen für starke Kolosse nach dem Riss.', status: 'fertig' },
   { title: 'Herden-Raid: Die Konjunktion', desc: 'Einmal pro Woche öffnet sich ein Tor. Die Herde plant gemeinsam, wessen Wal günstig steht.', status: 'idee' },
-  { title: 'Kolossgesang', desc: 'Kolosse können singen und so Verbündete herbeirufen oder Feinde verwirren.', status: 'idee' },
+  { title: 'Kolossgesang', desc: 'Ab Kolossherz 5 singt dein Koloss einmal am Tag: Ruf, Verwirrung oder Lockung.', status: 'fertig' },
 ]
 
 export interface ChangelogEntry { version: string; date: string; items: string[] }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: '0.86.0', date: '2026-12-20',
+    items: [
+      '📖 Kapitel 7 · Erbe der Uralten: sechs neue Story-Missionen für starke Kolosse (Kolossherz 9, Leerenturm 70, 40 Angriffe auf Uralte, Wal der Stufe 16, 600 Wochenwal-Punkte, eine goldene Saison). Das Finale ist jetzt die Tiefe 10 im Riss',
+      '🎵 Kolossgesang (Tab Genom, ab Kolossherz 5): Einmal am Tag stimmt dein Koloss ein Lied an. Ruf: Flotten starten 20 % schneller, Verstärkung deiner Herde kommt 50 % schneller. Verwirrung: Angreifer kämpfen 6 Stunden lang mit 15 % weniger Kraft. Lockung: 25 % mehr Beute bei wilden Walen. Kostet nur Plasma',
+      '🗺 Singende Kolosse sieht man auf der Karte an farbigen Klangwellen, im Angriffsfenster steht, wenn das Ziel Verwirrung singt',
+      '🎯 Neue Mission „Das erste Lied“',
+    ],
+  },
   {
     version: '0.85.1', date: '2026-12-20',
     items: [
