@@ -17,6 +17,7 @@ import { equipSpeed } from '../shared/equipment'
 import { relicSpeed } from '../shared/relics'
 import { herdSpeedMult } from '../shared/herds'
 import { herdProjects } from '../away'
+import { songSpeed } from '../shared/song'
 import { GOODS, GOOD_KEYS } from '../shared/frontier'
 import { api, failMsg } from '../firebase'
 import { fmt, fmtDur, fmtClock } from '../format'
@@ -66,7 +67,7 @@ const have = computed(() => props.live.ships.spaeher ?? 0)
 const n = computed(() => Math.max(0, Math.min(have.value, Math.floor(drones.value || 0))))
 const plan = computed(() => {
   if (!n.value || mine.value || props.fleet.status === 'stationed') return null
-  const sMult = fleetSpeedMult(props.live.genes, true) * herdSpeedMult(herdProjects.value) * relicSpeed(props.live.relics) * equipSpeed(props.live.equipment) * warpSpeed(props.live.buildings.warpkern)
+  const sMult = fleetSpeedMult(props.live.genes, true) * herdSpeedMult(herdProjects.value) * relicSpeed(props.live.relics) * equipSpeed(props.live.equipment) * warpSpeed(props.live.buildings.warpkern) * songSpeed(props.home, null, false, props.now)
   const speed = fleetSpeed({ spaeher: n.value } as never) * sMult
   const f = props.fleet
   const p = planToField(colossusPos(props.home, props.now), props.now, speed, (t) => fleetPos(f, ownerHome.value, t).pos)
@@ -94,7 +95,7 @@ const boostOk = computed(() => props.live.res.plasma >= boostCost.value)
 watch(boostOk, (okNow) => { if (!okNow) boost.value = false })
 const icPlan = computed(() => {
   if (!selTotal.value || !canIntercept.value) return null
-  const sMult = fleetSpeedMult(props.live.genes, false) * herdSpeedMult(herdProjects.value) * relicSpeed(props.live.relics) * equipSpeed(props.live.equipment) * warpSpeed(props.live.buildings.warpkern) * (boost.value ? AFTERBURNER_MULT : 1)
+  const sMult = fleetSpeedMult(props.live.genes, false) * herdSpeedMult(herdProjects.value) * relicSpeed(props.live.relics) * equipSpeed(props.live.equipment) * warpSpeed(props.live.buildings.warpkern) * (boost.value ? AFTERBURNER_MULT : 1) * songSpeed(props.home, null, false, props.now)
   const f = props.fleet
   return planToField(colossusPos(props.home, props.now), props.now, fleetSpeed(sel.value) * sMult, (t) => fleetPos(f, ownerHome.value, t).pos)
 })

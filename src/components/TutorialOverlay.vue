@@ -24,7 +24,7 @@ const steps: Step[] = [
     text: 'Erz ist die Grundlage für fast alles: Gebäude, Schiffe und Gene.',
     done: () => !!props.live && (props.live.queue?.building === 'erzbohrer' || props.live.buildings.erzbohrer >= 2),
   },
-  { title: '✓ Der Ausbau läuft', target: '.res', text: 'Erz, Kristall und Plasma fließen ständig, auch wenn du offline bist. Das Frachtgewölbe bestimmt, wie viel du lagern kannst.' },
+  { title: 'Deine Rohstoffe', target: '.res', text: 'Erz, Kristall und Plasma fließen ständig, auch wenn du offline bist. Das Frachtgewölbe bestimmt, wie viel du lagern kannst.' },
   { title: 'Deine Stadt', view: 'stadt', target: '.cityview', text: 'Hier wächst deine Stadt auf dem Rücken deines Kolosses. Jeder Ausbau ist sichtbar. Unten wechselst du zwischen Stadt, System und Galaxie.' },
   { title: 'Das System Seraph-7', view: 'system', target: '.wrap > canvas', text: 'Alle Kolosse ziehen eigene Bahnen um die Sonne, deiner ist gold umrandet. Graue Kolosse sind wild und deine erste Beute. In farbigen Asteroidengürteln förderst du dreifach.' },
   { title: '📋 Deine Missionen', target: '.mt', text: 'Folge den Missionen Schritt für Schritt, jede bringt eine Belohnung. Neue Bereiche schalten sich nach und nach frei. Über ❓ im Menü kannst du die Einführung wiederholen.' },

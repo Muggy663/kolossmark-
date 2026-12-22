@@ -1,6 +1,7 @@
 import { reactive } from 'vue'
 
-const KEY = 'km-tutorial'
+// Neuer Schlüssel seit der kürzeren Einweisung (v0.87): alte Schrittnummern passen nicht mehr
+const KEY = 'km-tutorial-2'
 
 export const tutorial = reactive({
   active: false,

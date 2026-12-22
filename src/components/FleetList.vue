@@ -11,6 +11,8 @@ import { EXPEDITION_HOURS, GOODS, GOOD_KEYS, expeditionLegMs } from '../shared/f
 import { SHIP_KEYS as SK, fleetSpeed } from '../shared/units'
 import { fleetSpeedMult } from '../shared/genome'
 import { herdSpeedMult } from '../shared/herds'
+import { relicSpeed } from '../shared/relics'
+import { equipSpeed } from '../shared/equipment'
 import { shareOfTotal, herdProjects } from '../away'
 import { fmtClock } from '../format'
 import { warpSpeed, chronitCost } from '../shared/economy'
@@ -89,7 +91,8 @@ const expShips = computed<Ships>(() => {
 const expPlan = computed(() => {
   if (!SK.some((k) => expShips.value[k])) return null
   const droneOnly = SK.every((k) => k === 'spaeher' || !expShips.value[k])
-  const speed = fleetSpeed(expShips.value) * fleetSpeedMult(props.live.genes, droneOnly) * herdSpeedMult(herdProjects.value) * warpSpeed(props.live.buildings.warpkern) * heroMult(expHero.value || null, expHero.value ? myHeroes.value[expHero.value] : undefined, 'speed')
+  // Wie auf dem Server: Gene, Herde, Relikte, Ausrüstung, Warpkern, Kommandant
+  const speed = fleetSpeed(expShips.value) * fleetSpeedMult(props.live.genes, droneOnly) * herdSpeedMult(herdProjects.value) * relicSpeed(props.live.relics) * equipSpeed(props.live.equipment) * warpSpeed(props.live.buildings.warpkern) * heroMult(expHero.value || null, expHero.value ? myHeroes.value[expHero.value] : undefined, 'speed')
   const leg = expeditionLegMs(speed)
   const total = leg * 2 + hours.value * 3_600_000
   return { speed: Math.round(speed), leg, total, back: props.now + total }

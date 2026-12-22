@@ -57,6 +57,17 @@ export interface ChangelogEntry { version: string; date: string; items: string[]
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.87.1', date: '2026-12-20',
+    items: [
+      '🎶 Lied der Lockung im Herdenangriff: Jeder, der selbst singt, bekommt auf seinen Beuteanteil 25 % mehr (vorher nur der Anführer)',
+      '📯 Lied des Rufes wirkt nur auf dem Hinflug. Ein Lied, das erst nach dem Einschlag angestimmt wird, zählt für diesen Kampf nicht mehr',
+      '🎯 Die Flugzeit-Vorschau beim Abfangen, beim Ausspähen fremder Flotten und bei Expeditionen rechnet jetzt alle Boni mit (Ruf, Relikte, Ausrüstung), so wie der Server',
+      '🔁 Wer auf einem neuen Gerät weiterspielt, bekommt keine Neulings-Begrüßung und keine Pflicht-Einweisung mehr',
+      '📱 Handy: Ist das Basisfenster ganz offen, liegen keine Kartenknöpfe mehr darüber. PC: Die Ansichtswahl unten wird bei mittleren Bildschirmbreiten nicht mehr von den runden Knöpfen verdeckt',
+      '🌍 Englisch und Französisch: Tabs und obere Leiste passen besser, Namensschilder in der 3D-Stadt überlappen nicht mehr',
+    ],
+  },
+  {
     version: '0.87.0', date: '2026-12-20',
     items: [
       '🐣 Neuer Start: Nach dem Schlüpfen begrüßt dich dein Wal, statt dass zuerst ein Alpha-Hinweis erscheint',

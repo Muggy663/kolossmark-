@@ -113,6 +113,7 @@ interface FleetDoc {
   ships: Ships
   speed: number
   speedMult?: number           // Gen Sternenstrom beim Start
+  songMult?: number            // Anteil des Kolossgesangs „Ruf“ an speedMult (gilt nur auf dem Hinflug)
   hullMult?: number            // Gen Panzerhaut beim Start
   attackMult?: number          // Gen Klingenkiefer beim Start
   shieldMult?: number          // Gen Schildgewebe beim Start
@@ -490,7 +491,9 @@ export const launchFleet = onCall(async (req) => {
     const hxp = hero ? myHeroes[hero] : undefined
     let sMult = fleetSpeedMult(state.genes, droneOnly) * herdSpeedMult(herd?.projects) * relicSpeed(state.relics) * equipSpeed(state.equipment) * warpSpeed(state.buildings.warpkern) * heroMult(hero, hxp, 'speed')
     // Kolossgesang „Ruf“: eigene Flotten schneller, Verstärkung zu einem rufenden Verbündeten noch schneller
-    sMult *= songSpeed(colossus, targetCol?.data() as Colossus | undefined, mission === 'defend', now)
+    // (Expeditionen haben eine feste Dauer mit Hin- und Rückweg, dort wirkt der Ruf nicht)
+    const songMult = mission === 'expedition' ? 1 : songSpeed(colossus, targetCol?.data() as Colossus | undefined, mission === 'defend', now)
+    sMult *= songMult
     // Plasma-Nachbrenner: kostet Plasma nach Flottenwert, beschleunigt Hin- und Rückflug
     if (boost) {
       const bc = afterburnerCost(ships)
@@ -501,7 +504,7 @@ export const launchFleet = onCall(async (req) => {
     const base = {
       owner: uid, ownerName: doc.name, ownerHerd: doc.herdId ?? null, ships, speedMult: sMult,
       hullMult: hullMult(state.genes) * relicHull(state.relics) * equipHull(state.equipment) * heroMult(hero, hxp, 'hull'), attackMult: attackMult(state.genes) * equipAttack(state.equipment) * heroMult(hero, hxp, 'attack') * berufungAttack((doc as { berufung?: string }).berufung), shieldMult: shieldMult(state.genes), cargoMult: cargoMult(state.genes) * equipCargo(state.equipment) * tractorCargo(state.buildings.traktor) * heroMult(hero, hxp, 'cargo'), launchAt: now, status: 'outbound' as const,
-      returnAt: null, loot: null, reportId: null, mission, ...(hero ? { hero } : {}), ...(boost ? { boosted: true } : {}),
+      returnAt: null, loot: null, reportId: null, mission, ...(hero ? { hero } : {}), ...(boost ? { boosted: true } : {}), ...(songMult !== 1 ? { songMult } : {}),
     }
     let fleet: FleetDoc
     let weeklyNext: WeeklyMine | null = null
@@ -723,7 +726,8 @@ const boostWild = (r: Resources, t: number): Resources => {
 function sendHome(tx: Transaction, ref: FirebaseFirestore.DocumentReference, f: FleetDoc, home: Colossus | undefined,
   survivors: Ships, loot: Resources | null, goods: Partial<Goods> | null, reportId: string, extraMs = 0) {
   if (countUnits(survivors) > 0 && home) {
-    const speed = fleetSpeed(survivors) * (f.speedMult ?? 1)
+    // Der Kolossgesang „Ruf“ wirkt nur auf dem Hinflug
+    const speed = fleetSpeed(survivors) * (f.speedMult ?? 1) / (f.songMult ?? 1)
     // Aus Vorrh-12 geht es zurück durchs Sprungtor
     const gate = f.system === 'vorrh' ? planGateReturn(f.point, home, speed, f.arriveAt) : null
     const returnAt = (gate ? gate.returnAt : planReturn(f.point, home, speed, f.arriveAt)) + extraMs
@@ -1349,12 +1353,14 @@ let firstClear: { level: number; chronit: number; splitter: number; perlen: numb
     const cargoAll = cargos.reduce((a, b) => a + b, 0)
     let loot = battle.winner === 'attacker' ? plunder(defenderRes, cargoAll) : { erz: 0, kristall: 0, plasma: 0 }
     const lootTotal = { ...loot }
-    const lootShare = (i: number): Resources => { const s = cargoAll ? cargos[i] / cargoAll : i === 0 ? 1 : 0; return { erz: Math.floor(lootTotal.erz * s), kristall: Math.floor(lootTotal.kristall * s), plasma: Math.floor(lootTotal.plasma * s) } }
+    // Kolossgesang „Lockung“: jeder Kommandant, der selbst singt, bekommt auf seinen Anteil 25 % mehr
+    const lockOf = (i: number) => f.targetKind === 'wild' && battle.winner === 'attacker' && songActive(group[i]?.home, f.arriveAt, 'lock') ? SONG_LOCK_LOOT : 1
+    const lootShare = (i: number): Resources => { const s = (cargoAll ? cargos[i] / cargoAll : i === 0 ? 1 : 0) * lockOf(i); return { erz: Math.floor(lootTotal.erz * s), kristall: Math.floor(lootTotal.kristall * s), plasma: Math.floor(lootTotal.plasma * s) } }
     applyDefender(battle.defenderEnd, battle.defenderRebuilt, loot, battle.winner)
     if (members.length) loot = lootShare(0)
+    else if (lockOf(0) > 1) loot = { erz: Math.floor(loot.erz * SONG_LOCK_LOOT), kristall: Math.floor(loot.kristall * SONG_LOCK_LOOT), plasma: Math.floor(loot.plasma * SONG_LOCK_LOOT) }
     if (swarmLoot) loot = swarmLoot   // Schwarm-Belohnung wird nicht vom Laderaum begrenzt
-    const songLock = f.targetKind === 'wild' && battle.winner === 'attacker' && songActive(attackerCol, f.arriveAt, 'lock')
-    if (songLock) loot = { erz: Math.floor(loot.erz * SONG_LOCK_LOOT), kristall: Math.floor(loot.kristall * SONG_LOCK_LOOT), plasma: Math.floor(loot.plasma * SONG_LOCK_LOOT) }
+    const songLock = group.some((_, i) => lockOf(i) > 1)
 
     // Sternensplitter aus besiegten wilden Kolossen
     const won = battle.winner === 'attacker'

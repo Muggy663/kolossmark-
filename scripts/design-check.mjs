@@ -14,10 +14,12 @@ requireFn('firebase-admin/app').initializeApp({ projectId: 'kolossmark' })
 const adb = requireFn('firebase-admin/firestore').getFirestore()
 const browser = await chromium.launch()
 const problems = []
+const consoleErrs = []
 const shot = (page, name) => page.screenshot({ path: `${OUT}/${name}.png` })
 
 async function join(page) {
   page.on('pageerror', (e) => problems.push(`pageerror: ${e.message}`))
+  page.on('console', (m) => { if (m.type() === 'error' || /optimized|reload/i.test(m.text())) consoleErrs.push(m.text().slice(0, 200)) })
   await page.goto(APP_URL)
   await page.waitForSelector('form.card')
   const rnd = Math.random().toString(36).slice(2, 7)
@@ -46,7 +48,12 @@ async function join(page) {
   if (LANG !== 'de') {
     await page.evaluate((l) => localStorage.setItem('km-lang', l), LANG)
     await page.reload()
-    await page.waitForSelector('aside.base', { timeout: 30000 })
+    await page.waitForSelector('aside.base', { timeout: 30000 }).catch(async (e) => {
+      await page.screenshot({ path: `${OUT}/reload-fehler.png` })
+      console.log('Seitenfehler bisher:', problems.filter((x) => x.startsWith('pageerror')).join(' | ') || 'keine', '| Konsole:', consoleErrs.join(' | ') || 'keine')
+      console.log('Nach dem Neuladen:', await page.evaluate(() => { const a = document.querySelector('aside.base'); const cs = a && getComputedStyle(a); return a ? { cls: a.className, display: cs.display, vis: cs.visibility, h: a.getBoundingClientRect().height, op: cs.opacity, lock: document.querySelector('.lock')?.textContent?.slice(0, 120) } : 'fehlt' }))
+      throw e
+    })
     await page.waitForTimeout(1500)
   }
   return uid

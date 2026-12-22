@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, ref, watch, watchEffect } from 'vue'
 import ColossusView from './ColossusView.vue'
 // 3D-Ansicht wird erst bei Bedarf geladen (eigene Datei, Three.js)
 const Colossus3D = defineAsyncComponent(() => import('./Colossus3D.vue'))
@@ -77,6 +77,9 @@ if (size.value === 'tall' && !isPhone.value) size.value = 'normal'
 if (size.value === 'normal' && isPhone.value) size.value = 'mini'
 const compact = computed(() => size.value === 'mini')
 const tall = computed(() => size.value === 'tall')
+// Handy, Fenster ganz offen: schwebende Kartenknöpfe (3D, Ortung, Jagd) ausblenden, damit sie keinen Text verdecken
+watchEffect(() => document.documentElement.classList.toggle('km-base-tall', isPhone.value && tall.value))
+onBeforeUnmount(() => document.documentElement.classList.remove('km-base-tall'))
 const canGrow = computed(() => size.value === 'mini')
 function setSize(s: Size) { size.value = s; localStorage.setItem('km-size', s) }
 function grow() { setSize(isPhone.value ? 'tall' : size.value === 'mini' ? 'normal' : 'tall') }

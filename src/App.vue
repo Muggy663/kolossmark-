@@ -224,6 +224,11 @@ function ackAlpha(withTutorial = false) {
   localStorage.setItem(ALPHA_KEY, '1'); alphaAck.value = true
   if (withTutorial) { showBase.value = true; startTutorial(true) }
 }
+// Erfahrene Spieler auf einem neuen Gerät: keine Begrüßung „… ist geschlüpft“ und keine Pflicht-Einweisung
+watch(() => player.value?.joinedAt, (j) => {
+  if (alphaAck.value || j == null) return
+  if (Date.now() - j > 24 * 3_600_000) ackAlpha(false)
+}, { immediate: true })
 const bossRaw = ref<Partial<Record<BossId, BossState>>>({})
 // Wochenwal: öffentliche Wertung der laufenden Woche (bei Wochenwechsel neu abonnieren)
 const weeklyDoc = ref<WeeklyDoc | null>(null)
@@ -267,7 +272,7 @@ async function claim() {
     const cu = r.data.catchUp
     if (cu) toast('🌬 Rückenwind für deinen Koloss', `${cu.days} Tage +50 % Produktion und +${cu.chronit} Chronit${cu.ships ? ` · dazu eine kleine Flotte: ${cu.ships.jaeger} Schwarmjäger, ${cu.ships.frachter} Frachtlarven, ${cu.ships.lanze} Lanzenkreuzer` : ''}. Damit kommst du schnell über Kolossherz 4.`, 'epic', 11000)
     // Am allerersten Tag kein „Willkommen zurück“ (die Belohnung wird trotzdem gutgeschrieben)
-      if (b && !(b.streak === 1 && Date.now() - (player.value?.joinedAt ?? 0) < 6 * 3_600_000)) toast(b.streak === 1 ? `🔥 Tagesserie: ${b.streak} Tag` : `🔥 Tagesserie: ${b.streak} Tage`, `Willkommen zurück! +${b.chronit} Chronit${b.herd ? ` (davon ${b.herd} vom Resonanzchor)` : ''} · +${b.erz.toLocaleString(intlLocale())} Erz`, 'epic', 6000)
+    if (b && !(b.streak === 1 && Date.now() - (player.value?.joinedAt ?? 0) < 6 * 3_600_000)) toast(b.streak === 1 ? `🔥 Tagesserie: ${b.streak} Tag` : `🔥 Tagesserie: ${b.streak} Tage`, `Willkommen zurück! +${b.chronit} Chronit${b.herd ? ` (davon ${b.herd} vom Resonanzchor)` : ''} · +${b.erz.toLocaleString(intlLocale())} Erz`, 'epic', 6000)
     // Neue Adresse: Wer noch über eine alte Adresse spielt, bekommt einmal pro Sitzung einen Hinweis
     if (/(\.web\.app|\.firebaseapp\.com|\.vercel\.app)$/.test(location.hostname)) toast('🏠 Neue Adresse: kolossmark.de', 'Kolossmark wohnt jetzt unter kolossmark.de. Dein Spielstand ist dort derselbe, du meldest dich nur einmal neu an. Wer das Spiel als App installiert hat, installiert es dort neu.', 'epic', 15000)
     api.adminStatus().then((r) => { isAdmin.value = r.data.admin; needsVerify.value = !!r.data.needsVerify }).catch(() => {})
@@ -714,6 +719,8 @@ onBeforeUnmount(() => { stopAuth(); stopListeners(); unsubWeekly(); unsubHerd();
   background: transparent !important; border-color: transparent !important; box-shadow: none !important; color: var(--muted); }
 .viewswitch button.on { color: #06081a; background: linear-gradient(100deg, #7fe3ff, #a99bff 55%, #ff9be6) !important; box-shadow: 0 6px 18px rgba(140,160,255,0.35) !important; }
 @media (min-width: 761px) and (min-height: 521px) { .viewswitch { left: calc(50% + 170px); } }
+/* Mittlere Breiten: zwischen Basisfenster (links) und den runden Kartenknöpfen (rechts) zentrieren, damit „Galaxie“ frei bleibt */
+@media (min-width: 761px) and (max-width: 1199px) and (min-height: 521px) { .viewswitch { left: calc(50% + 85px); } }
 @media (max-width: 760px) { .viewswitch { bottom: calc(var(--base-space, 0px) + 8px); transition: bottom .3s cubic-bezier(.2,.8,.3,1); padding: 3px; border-radius: 15px; } .viewswitch button { padding: 5px 11px !important; font-size: 12px; border-radius: 12px !important; } }
 @media (max-height: 520px) { .viewswitch { bottom: 8px; left: calc(46vw + 16px); right: auto; transform: none; } .viewswitch span { display: none; } .viewswitch button { padding: 7px 10px !important; } }
 @keyframes menuIn { from { opacity: 0; transform: translateY(-6px) scale(0.97); } }

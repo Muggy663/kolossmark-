@@ -21,6 +21,13 @@ describe('Kolossgesang', () => {
     expect(songSpeed(null, ruf, false, now)).toBe(1)
     expect(songSpeed(ruf, ruf, true, now + 4 * HOUR)).toBe(1)
   })
+  it('wirkt nicht rückwirkend auf Kämpfe vor dem Beginn des Liedes', () => {
+    const song = startSong('wirr', now)
+    expect(songActive({ song }, now - 1000, 'wirr')).toBe(false)
+    expect(songActive({ song }, now, 'wirr')).toBe(true)
+    // ältere Spielstände ohne Startzeit gelten weiter
+    expect(songActive({ song: { key: 'wirr', until: now + HOUR, readyAt: now } }, now - 1000, 'wirr')).toBe(true)
+  })
   it('kostet Plasma nach Kolossherz', () => {
     expect(songCost(5)).toBe(2000)
     expect(songCost(11)).toBe(4400)

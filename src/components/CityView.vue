@@ -37,7 +37,7 @@ const tagName = (t: CityTag) => t.b ? BUILDINGS[t.b].name : LM[t.lm!].name
 const shownTags = computed(() => {
   const pri = (t: CityTag) => sel.value?.id === t.id ? 9 : t.progress !== undefined ? 8 : t.up ? 7 : t.b === 'nervenzentrum' ? 6.5 : t.lm ? 6 : t.level ? 5 : t.locked ? 1 : 3
   const box = (t: CityTag, mini: boolean) => {
-    const w = mini ? (t.locked ? 34 : 26) : tagName(t).length * 6.3 + (t.b ? 34 : 20)
+    const w = mini ? (t.locked ? 34 : 26) : tl(tagName(t)).length * 6.3 + (t.b ? 34 : 20)
     const x0 = t.x - w / 2, y0 = mini ? t.y - 11 : t.y - 24
     return { x0, y0, x1: x0 + w, y1: y0 + (mini ? 22 : 24) }
   }
