@@ -53,7 +53,8 @@ function compile(raw: Record<string, string>): Dict {
     const parts = k.split(/\{(\d+)\}/)
     let src = '^'
     for (let i = 0; i < parts.length; i++) {
-      if (i % 2) { order.push(Number(parts[i])); src += '([\\s\\S]+?)' } else src += esc(parts[i])
+      // Platzhalter dürfen auch leer sein (z. B. optionale Zusätze wie „ (davon 2 vom Chor)“)
+      if (i % 2) { order.push(Number(parts[i])); src += '([\\s\\S]*?)' } else src += esc(parts[i])
     }
     const lit = k.replace(/\{\d+\}/g, '')
     if (!/[A-Za-zÄÖÜäöüß]{2}/.test(lit)) continue   // reine Platzhalter-Muster würden alles treffen

@@ -57,6 +57,16 @@ export interface ChangelogEntry { version: string; date: string; items: string[]
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.87.0', date: '2026-12-20',
+    items: [
+      '🐣 Neuer Start: Nach dem Schlüpfen begrüßt dich dein Wal, statt dass zuerst ein Alpha-Hinweis erscheint',
+      '🎓 Die Einweisung ist kürzer (5 statt 9 Schritte) und beginnt gleich mit der ersten Aufgabe. Das Hinweisfenster verdeckt nicht mehr, was du antippen sollst, und der Knopf „Weiter“ ist klar hervorgehoben',
+      '🛡 Neulingsschutz schützt jetzt auch vor dem Leerensturm: In den ersten Tagen bremst er deine Produktion nicht',
+      '🏗 Für Einsteiger steht in der Bauliste der Erzbohrer oben, das Kolossherz rückt ans Ende',
+      '🐛 Am ersten Tag erscheint kein „Willkommen zurück“ mehr, Übersetzungen mit optionalen Zusätzen klappen jetzt',
+    ],
+  },
+  {
     version: '0.86.0', date: '2026-12-20',
     items: [
       '📖 Kapitel 7 · Erbe der Uralten: sechs neue Story-Missionen für starke Kolosse (Kolossherz 9, Leerenturm 70, 40 Angriffe auf Uralte, Wal der Stufe 16, 600 Wochenwal-Punkte, eine goldene Saison). Das Finale ist jetzt die Tiefe 10 im Riss',

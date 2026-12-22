@@ -11,6 +11,7 @@ describe('Übersetzung', () => {
     'Es fehlen: {0}': 'Missing: {0}',
     '{0} Erz': '{0} ore',
     'Stufe {0}': 'Level {0}',
+    'Hallo{0} · {1} Erz': 'Hello{0} · {1} ore',
   })
   it('lässt Deutsch unverändert', () => {
     lang.value = 'de'
@@ -41,6 +42,11 @@ describe('Übersetzung', () => {
     lang.value = 'en'
     expect(t('300 Erz · Bauen')).toBe('300 ore · Build')
     expect(t('✴ Bauen')).toBe('✴ Build')
+  })
+  it('erlaubt leere Platzhalter', () => {
+    lang.value = 'en'
+    expect(t('Hallo · 5 Erz')).toBe('Hello · 5 ore')
+    expect(t('Hallo (Herde) · 5 Erz')).toBe('Hello (Herde) · 5 ore')
   })
   it('fällt bei unbekannten Texten auf Deutsch zurück', () => {
     lang.value = 'en'

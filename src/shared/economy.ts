@@ -341,7 +341,8 @@ export function productionFactors(
 ): Resources & { storm: boolean; belt: Belt | null; reso: number; planet: Resources } {
   const belt = beltAt(c, belts, t)
   const reso = resonanceFactor(c, allies, t, range)
-  const storm = inStorm(colossusPos(c, t), t)
+  // Neulingsschutz schirmt auch vor dem Leerensturm ab (die ersten Tage sollen nicht bestraft werden)
+  const storm = inStorm(colossusPos(c, t), t) && !((c.protectedUntil ?? 0) > t)
   const sf = storm ? stormFactors(resist, allies.length ? alliesInRange(c, allies, t, range).length : 0) : { erz: 1, kristall: 1, plasma: 1 }
   const planet = planetFactors(c, t)
   const out = { storm, belt, reso, planet, erz: 0, kristall: 0, plasma: 0 }

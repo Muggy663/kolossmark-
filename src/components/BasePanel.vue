@@ -124,7 +124,11 @@ const catOf = (b: BuildingKey) => B_CATS.find((c) => c.list.includes(b))?.key ??
 const visibleCats = computed(() => B_CATS.filter((c) => c.list.some((b) => shownBuildings.value.includes(b))))
 watch(visibleCats, (v) => { if (v.length && !v.some((c) => c.key === bcat.value)) bcat.value = v[0].key }, { immediate: true })
 /** Kolossherz immer oben, darunter der gewählte Unterpunkt. */
-const catBuildings = computed(() => shownBuildings.value.filter((b) => b === 'nervenzentrum' || catOf(b) === bcat.value))
+// Einsteiger (Kolossherz 1): zuerst bezahlbare Gebäude wie der Erzbohrer, das Kolossherz ans Ende
+const catBuildings = computed(() => {
+  const l = shownBuildings.value.filter((b) => b === 'nervenzentrum' || catOf(b) === bcat.value)
+  return props.live.buildings.nervenzentrum < 2 ? [...l.filter((b) => b !== 'nervenzentrum'), ...l.filter((b) => b === 'nervenzentrum')] : l
+})
 /** Läuft in diesem Unterpunkt gerade ein Bau? (Punkt auf dem Knopf) */
 const catBusy = (c: BCat) => B_CATS.find((x) => x.key === c)!.list.some((b) => props.live.queue?.building === b || props.live.queue2?.building === b || (props.live.buildQueue ?? []).some((q) => q.building === b))
 watch(shownTabs, (now) => {

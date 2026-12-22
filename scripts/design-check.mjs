@@ -31,9 +31,9 @@ async function join(page) {
   await page.fill('input[placeholder="Name deines Kolosses"]', 'Sternwal')
   await page.click('button[type=submit]')
   await page.waitForSelector('aside.base', { timeout: 30000 })
-  await page.waitForSelector('text=Einweisung beginnen', { timeout: 30000 })
-  await page.click('text=Einweisung beginnen')
-  for (let i = 0; i < 20 && await page.locator('.tut .card').count(); i++) { await page.click('.tut .next'); await page.waitForTimeout(200) }
+  await page.waitForSelector('.lockcard.alpha .go', { timeout: 30000 })
+  await page.click('.lockcard.alpha .go')
+  for (let i = 0; i < 20 && await page.locator('.tut .card').count(); i++) { await page.click('.tut .next, .tut .pass'); await page.waitForTimeout(200) }
   const snap = await adb.collection('players').where('name', '==', `Design${rnd}`).get()
   const uid = snap.docs[0].id
   // Fortgeschrittener Spielstand, damit alle Knöpfe und Tabs sichtbar sind

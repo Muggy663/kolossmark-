@@ -266,7 +266,8 @@ async function claim() {
     if (w) toast(`🐋 Willkommen zurück, Kommandant!`, `Du warst ${w.days} Tage weg. Die Herde hat an dich gedacht: +${w.chronit} Chronit · +${w.erz.toLocaleString(intlLocale())} Erz · +${w.kristall.toLocaleString(intlLocale())} Kristall · +${w.plasma.toLocaleString(intlLocale())} Plasma`, 'epic', 9000)
     const cu = r.data.catchUp
     if (cu) toast('🌬 Rückenwind für deinen Koloss', `${cu.days} Tage +50 % Produktion und +${cu.chronit} Chronit${cu.ships ? ` · dazu eine kleine Flotte: ${cu.ships.jaeger} Schwarmjäger, ${cu.ships.frachter} Frachtlarven, ${cu.ships.lanze} Lanzenkreuzer` : ''}. Damit kommst du schnell über Kolossherz 4.`, 'epic', 11000)
-    if (b) toast(`🔥 Tagesserie: ${b.streak} ${b.streak === 1 ? 'Tag' : 'Tage'}`, `Willkommen zurück! +${b.chronit} Chronit${b.herd ? ` (davon ${b.herd} vom Resonanzchor)` : ''} · +${b.erz.toLocaleString(intlLocale())} Erz`, 'epic', 6000)
+    // Am allerersten Tag kein „Willkommen zurück“ (die Belohnung wird trotzdem gutgeschrieben)
+      if (b && !(b.streak === 1 && Date.now() - (player.value?.joinedAt ?? 0) < 6 * 3_600_000)) toast(b.streak === 1 ? `🔥 Tagesserie: ${b.streak} Tag` : `🔥 Tagesserie: ${b.streak} Tage`, `Willkommen zurück! +${b.chronit} Chronit${b.herd ? ` (davon ${b.herd} vom Resonanzchor)` : ''} · +${b.erz.toLocaleString(intlLocale())} Erz`, 'epic', 6000)
     // Neue Adresse: Wer noch über eine alte Adresse spielt, bekommt einmal pro Sitzung einen Hinweis
     if (/(\.web\.app|\.firebaseapp\.com|\.vercel\.app)$/.test(location.hostname)) toast('🏠 Neue Adresse: kolossmark.de', 'Kolossmark wohnt jetzt unter kolossmark.de. Dein Spielstand ist dort derselbe, du meldest dich nur einmal neu an. Wer das Spiel als App installiert hat, installiert es dort neu.', 'epic', 15000)
     api.adminStatus().then((r) => { isAdmin.value = r.data.admin; needsVerify.value = !!r.data.needsVerify }).catch(() => {})
@@ -643,19 +644,24 @@ onBeforeUnmount(() => { stopAuth(); stopListeners(); unsubWeekly(); unsubHerd();
   <!-- Alpha-Hinweis beim ersten Besuch -->
   <div v-if="user && player && !alphaAck && !otherDevice" class="lock">
     <div class="lockcard alpha">
-      <h2>{{ $t('🧪 Willkommen in der Alpha!') }}</h2>
-      <p>{{ $t(`Kolossmark ist ein junges Community-Projekt (Version ${APP_VERSION}).`) }}</p>
-      <ul>
-        <li>{{ $t('Es gibt noch Fehler, Werte ändern sich häufig.') }}</li>
-        <li v-html="$tr('<strong>Spielstände können zurückgesetzt werden.</strong>')" />
-        <li v-html="$tr('Deine Ideen gestalten das Spiel mit – über <em>💬 Feedback & Ideen</em> oben in der Leiste.')" />
-      </ul>
-      <button @click="ackAlpha(true)">{{ $t('🎓 Einweisung beginnen') }}</button>
+      <div class="hatch" aria-hidden="true"><img src="/icon.svg" alt="" width="96" height="96" /></div>
+      <h2>{{ $t(`${myColossus?.name ?? 'Dein Koloss'} ist geschlüpft!`) }}</h2>
+      <p>{{ $t('Dein Sternwal treibt jetzt durch Seraph-7. Auf seinem Rücken baust du eine leuchtende Stadt, züchtest Schwärme und gehst auf Jagd.') }}</p>
+      <p class="first">{{ $t('Als Erstes baust du deinen Erzbohrer aus. Das dauert keine Minute.') }}</p>
+      <button class="go" @click="ackAlpha(true)">{{ $t('Los geht’s') }}</button>
+      <small class="alphanote">{{ $t(`Alpha-Version ${APP_VERSION} · Spielstände können noch zurückgesetzt werden · Ideen gern über Feedback & Ideen`) }}</small>
     </div>
   </div>
 </template>
 
 <style scoped>
+.lockcard.alpha { text-align: center; }
+.lockcard.alpha .hatch { display: grid; place-items: center; margin: 0 auto 8px; width: 110px; height: 110px; border-radius: 30px; background: radial-gradient(circle, rgba(169,155,255,0.35), transparent 70%); animation: hatchIn .6s cubic-bezier(.2,.8,.3,1) both; }
+.lockcard.alpha .hatch img { border-radius: 22px; box-shadow: 0 10px 30px rgba(0,0,0,0.5), 0 0 24px rgba(127,227,255,0.35); }
+@keyframes hatchIn { from { transform: scale(0.6); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+.lockcard.alpha .first { color: var(--mint); font-weight: 600; }
+.lockcard.alpha .go { width: 100%; margin-top: 6px; padding: 11px; font-size: 15px; font-weight: 700; border-radius: 12px; color: #0a0a1c; border: 0; background: linear-gradient(100deg, var(--cyan), var(--violet) 55%, var(--pink)); }
+.lockcard.alpha .alphanote { display: block; margin-top: 10px; font-size: 11px; color: var(--muted); line-height: 1.4; }
 .menulang { margin: 4px 6px; }
 .grow { flex: 1; }
 /* Obere Leiste: Hauptaktionen in der Leiste, alles Weitere im Menü (auf allen Größen) */

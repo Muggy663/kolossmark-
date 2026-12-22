@@ -61,14 +61,14 @@ async function joinGame(page, tag) {
   await page.fill('input[placeholder="Name deines Kolosses"]', 'Sternwal')
   await page.click('button[type=submit]')
   await page.waitForSelector('aside.base', { timeout: 30000 })
-  await page.waitForSelector('text=Willkommen in der Alpha', { timeout: 30000 })
+  await page.waitForSelector('.lockcard.alpha .go', { timeout: 30000 })
   await shot(page, `${tag}-0-alpha`)
-  await page.click('text=Einweisung beginnen')
+  await page.click('.lockcard.alpha .go')
   // Pflicht-Einführung: kein Beenden-Knopf, bis zum Ende durchklicken
   page.tutorialSkippable = await page.locator('.tut .skip').count()
   for (let i = 0; i < 20 && await page.locator('.tut .card').count(); i++) {
     if (i === 4 && tag === 'desktop') await shot(page, 'desktop-t1-tutorial')
-    await page.click('.tut .next'); await page.waitForTimeout(250)
+    await page.click('.tut .next, .tut .pass'); await page.waitForTimeout(250)
   }
   const snap = await adb.collection('players').where('name', '==', `Pilot${rnd}`).get()
   page.creds = { email: `ui${rnd}@test.de`, password: 'geheim123' }
@@ -105,7 +105,7 @@ async function desktop() {
   await page.waitForTimeout(400)
   await shot(page, 'desktop-m1-mission')
   // Ausbau mit Animation (erfüllt zugleich die Tutorial-Aufgabe)
-  await page.click('aside.base .blist li:nth-child(2) button')
+  await page.click('aside.base .blist li[data-b=erzbohrer] button')
   await page.waitForSelector('.blist li.launch', { timeout: 60000 }).catch(async (e) => { console.log('[desktop] Baufehler:', await page.locator('aside.base .err').allTextContents()); await shot(page, 'desktop-buildfail'); throw e })
   // Die Bauleiste muss sofort mit der Antwort erscheinen (ohne Neuladen)
   const barNow = await page.waitForSelector('aside.base .queue', { timeout: 1500 }).then(() => true, () => false)

@@ -17,30 +17,33 @@ interface Step {
   view?: MainView
 }
 
+// Erst handeln, dann erklären: Die erste Karte ist gleich die erste Aufgabe, danach nur noch das Nötigste.
 const steps: Step[] = [
-  { title: '🐋 Willkommen, Kommandant!', text: 'Du lenkst einen Sternenkoloss – ein lebendes Wesen, so groß wie ein Mond. Auf seinem Rücken baust du deine Stadt, während er unaufhaltsam durch das System Seraph-7 treibt.' },
-  { title: 'Die Sternenkarte', view: 'system', target: '.wrap > canvas', text: 'Alle Kolosse ziehen auf eigenen Bahnen um die Sonne. Ziehen verschiebt die Karte, Mausrad oder zwei Finger zoomen. Deiner ist gold umrandet.' },
-  { title: 'Deine Rohstoffe', target: '.res', text: 'Erz, Kristall und Plasma fließen ständig – auch wenn du offline bist. Das Lager begrenzt, wie viel du horten kannst.' },
-  { title: 'Deine Stadt', view: 'stadt', target: '.cityview', text: 'Das ist die Stadt auf dem Rücken deines Kolosses – deine Hauptansicht. Ziehen verschiebt, zwei Finger oder das Mausrad zoomen. Tippe ein Gebäude an, um es auszubauen. Unten wechselst du zwischen Stadt, Sonnensystem und Galaxie.' },
   {
-    title: 'Erste Aufgabe: Erzbohrer', target: '.blist li[data-b=erzbohrer]', task: 'Baue den Erzbohrer aus.',
-    text: 'Erz ist die Grundlage für fast alles. Klicke auf „Ausbauen“.',
+    title: '⛏ Deine erste Aufgabe', target: '.blist li[data-b=erzbohrer]', task: 'Tippe beim Erzbohrer auf „Ausbauen auf 2“.',
+    text: 'Erz ist die Grundlage für fast alles: Gebäude, Schiffe und Gene.',
     done: () => !!props.live && (props.live.queue?.building === 'erzbohrer' || props.live.buildings.erzbohrer >= 2),
   },
-  { title: 'Asteroidengürtel', target: '.sub', text: 'Zieht dein Koloss durch einen Gürtel (braun = Erz, blau = Kristall, pink = Plasma), förderst du dort den dreifachen Ertrag. Die Bahn bestimmt deine Wirtschaft!' },
-  { title: '❤ Das Kolossherz', target: '.blist li.heart', text: 'Das Kolossherz ist dein Hauptgebäude. Es bestimmt den Rang deines Kolosses (vom Jungtier bis zum Sternengott), wie hoch andere Gebäude wachsen dürfen und schaltet neue Gebäude frei.' },
-  { title: 'Ziele finden', view: 'system', target: '.wrap > canvas', text: 'Graue Kolosse sind wild und herrenlos – ideale erste Beute. Klicke einen an: Deine Flotte fliegt einen Abfangkurs zum vorausberechneten Treffpunkt.' },
-  { title: '📋 Deine Einweisung', target: '.mt', text: 'Hier stehen deine Missionen. Folge ihnen Schritt für Schritt – jede bringt eine Belohnung. Werft, Flotten, Genom, Herde und Handel schalten sich nach und nach frei und werden dann kurz erklärt. Über ❓ kannst du diese Einführung wiederholen.' },
+  { title: '✓ Der Ausbau läuft', target: '.res', text: 'Erz, Kristall und Plasma fließen ständig, auch wenn du offline bist. Das Frachtgewölbe bestimmt, wie viel du lagern kannst.' },
+  { title: 'Deine Stadt', view: 'stadt', target: '.cityview', text: 'Hier wächst deine Stadt auf dem Rücken deines Kolosses. Jeder Ausbau ist sichtbar. Unten wechselst du zwischen Stadt, System und Galaxie.' },
+  { title: 'Das System Seraph-7', view: 'system', target: '.wrap > canvas', text: 'Alle Kolosse ziehen eigene Bahnen um die Sonne, deiner ist gold umrandet. Graue Kolosse sind wild und deine erste Beute. In farbigen Asteroidengürteln förderst du dreifach.' },
+  { title: '📋 Deine Missionen', target: '.mt', text: 'Folge den Missionen Schritt für Schritt, jede bringt eine Belohnung. Neue Bereiche schalten sich nach und nach frei. Über ❓ im Menü kannst du die Einführung wiederholen.' },
 ]
 
 const step = computed(() => steps[Math.min(tutorial.step, steps.length - 1)])
 const rect = ref<DOMRect | null>(null)
 let timer = 0
 
+const cardEl = ref<HTMLElement | null>(null)
+const cardH = ref(200)
+let scrolledFor = -1
 function measure() {
   const sel = step.value.target
   const el = sel ? document.querySelector(sel) as HTMLElement | null : null
+  // Ziel einmal je Schritt in die Mitte holen (z. B. den Erzbohrer in der Bauliste)
+  if (el && scrolledFor !== tutorial.step && el.getBoundingClientRect().height < window.innerHeight * 0.6) { scrolledFor = tutorial.step; el.scrollIntoView({ block: 'center', behavior: 'smooth' }) }
   rect.value = el ? el.getBoundingClientRect() : null
+  if (cardEl.value) cardH.value = cardEl.value.offsetHeight
   if (step.value.done?.()) nextStep(steps.length)
 }
 onMounted(() => { measure(); timer = window.setInterval(measure, 300) })
@@ -57,7 +60,7 @@ watch(() => [tutorial.active, tutorial.step], () => {
 // Spotlight nur für kleine Elemente; bei der großen Karte genügt die Karte selbst
 const spot = computed(() => {
   const r = rect.value
-  if (!r || r.width > window.innerWidth * 0.8) return null
+  if (!r || (r.width > window.innerWidth * 0.8 && r.height > window.innerHeight * 0.5)) return null
   const pad = 6
   return { left: r.left - pad, top: r.top - pad, width: r.width + pad * 2, height: r.height + pad * 2 }
 })
@@ -65,25 +68,33 @@ const cardStyle = computed(() => {
   const s = spot.value
   const w = Math.min(330, window.innerWidth - 24)
   if (!s) return { left: `${(window.innerWidth - w) / 2}px`, top: `${window.innerHeight * 0.3}px`, width: `${w}px` }
+  const H = window.innerHeight, h = cardH.value, gap = 12
+  const left = `${Math.max(12, Math.min(s.left, window.innerWidth - w - 12))}px`
+  // Rechts daneben (breite Bildschirme), sonst darunter, sonst darüber, sonst unten angeheftet. Nie über dem Ziel.
   const right = s.left + s.width + 14
-  if (right + w < window.innerWidth) return { left: `${right}px`, top: `${Math.max(12, Math.min(s.top, window.innerHeight - 240))}px`, width: `${w}px` }
-  const below = s.top + s.height + 12
-  return { left: `${Math.max(12, Math.min(s.left, window.innerWidth - w - 12))}px`, top: `${Math.min(below, window.innerHeight - 230)}px`, width: `${w}px` }
+  if (right + w < window.innerWidth) return { left: `${right}px`, top: `${Math.max(12, Math.min(s.top, H - h - 12))}px`, width: `${w}px` }
+  const below = s.top + s.height + gap
+  if (below + h <= H - 12) return { left, top: `${below}px`, width: `${w}px` }
+  const above = s.top - gap - h
+  if (above >= 12) return { left, top: `${above}px`, width: `${w}px` }
+  return s.top > H / 2 ? { left, top: '12px', width: `${w}px` } : { left, top: `${H - h - 12}px`, width: `${w}px` }
 })
 </script>
 
 <template>
   <div v-if="tutorial.active" class="tut">
     <div v-if="spot" class="spot" :style="{ left: spot.left + 'px', top: spot.top + 'px', width: spot.width + 'px', height: spot.height + 'px' }" />
-    <div class="card" :style="cardStyle">
+    <div ref="cardEl" class="card" :style="cardStyle">
       <div class="prog">{{ tutorial.step + 1 }} / {{ steps.length }}</div>
       <h3>{{ $t(step.title) }}</h3>
       <p>{{ $t(step.text) }}</p>
       <p v-if="step.task" class="task">👉 {{ $t(step.task) }}</p>
       <div class="btns">
-        <button v-if="!tutorial.mandatory" class="skip" @click="stopTutorial">{{ $t('Beenden') }}</button>
-        <button v-if="tutorial.step > 0" @click="prevStep">{{ $t('Zurück') }}</button>
-        <button class="next" @click="nextStep(steps.length)">{{ step.task ? $t('Überspringen') : tutorial.step === steps.length - 1 ? $t('Los geht’s!') : $t('Weiter') }}</button>
+        <button v-if="!tutorial.mandatory" type="button" class="link skip" @click="stopTutorial">{{ $t('Beenden') }}</button>
+        <button v-if="step.task" type="button" class="link pass" @click="nextStep(steps.length)">{{ $t('Überspringen') }}</button>
+        <span class="grow" />
+        <button v-if="tutorial.step > 0 && !step.task" type="button" class="back" @click="prevStep">{{ $t('Zurück') }}</button>
+        <button v-if="!step.task" type="button" class="next" @click="nextStep(steps.length)">{{ tutorial.step === steps.length - 1 ? $t('Los geht’s!') : $t('Weiter') }}</button>
       </div>
     </div>
   </div>
@@ -101,8 +112,11 @@ h3 { margin: 2px 0 6px; color: #ffd76a; }
 p { margin: 0 0 8px; line-height: 1.45; }
 .task { color: #7dffb0; font-weight: 600; animation: taskBlink 1s infinite alternate; }
 @keyframes taskBlink { to { opacity: 0.6; } }
-.btns { display: flex; gap: 6px; justify-content: flex-end; }
-button { background: linear-gradient(180deg, rgba(40,52,110,0.85), rgba(22,30,70,0.85)); color: var(--text); border: 1px solid rgba(110,135,220,0.45); border-radius: 6px; padding: 5px 10px; cursor: pointer; font: inherit; }
-.next { border-color: #ffd76a; color: #ffd76a; background: #3a2e08; }
-.skip { margin-right: auto; opacity: 0.7; }
+.btns { display: flex; gap: 6px; align-items: center; }
+.btns .grow { flex: 1; }
+.btns button { font: inherit; cursor: pointer; border-radius: 10px !important; padding: 7px 14px !important; transition: filter .25s cubic-bezier(.2,.8,.3,1); }
+.btns .next { font-weight: 700; color: #0a0a1c !important; border: 0 !important; background: linear-gradient(100deg, var(--cyan), var(--violet) 55%, var(--pink)) !important; box-shadow: 0 0 14px rgba(169,155,255,0.35); }
+.btns .back { color: var(--text) !important; background: rgba(20,26,60,0.6) !important; border: 1px solid var(--line) !important; }
+.btns .link { padding: 4px 2px !important; font-size: 12px; color: var(--muted) !important; background: none !important; border: 0 !important; box-shadow: none !important; text-decoration: underline; text-underline-offset: 3px; }
+.btns button:hover { filter: brightness(1.12); }
 </style>

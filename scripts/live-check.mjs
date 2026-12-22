@@ -60,12 +60,12 @@ try {
   await page.fill('input[placeholder="Name deines Kolosses"]', 'Testwal')
   await page.click('button[type=submit]')
   await page.waitForSelector('aside.base', { timeout: 30000 })
-  await page.waitForSelector('text=Willkommen in der Alpha', { timeout: 10000 })
-  await page.click('text=Einweisung beginnen')
-  for (let i = 0; i < 20 && await page.locator('.tut .card').count(); i++) { await page.click('.tut .next'); await page.waitForTimeout(200) }
+  await page.waitForSelector('.lockcard.alpha .go', { timeout: 10000 })
+  await page.click('.lockcard.alpha .go')
+  for (let i = 0; i < 20 && await page.locator('.tut .card').count(); i++) { await page.click('.tut .next, .tut .pass'); await page.waitForTimeout(200) }
   await page.waitForTimeout(1500)
   await page.screenshot({ path: 'test-output/live-2-game.png' })
-  await page.click('aside.base li:nth-child(2) button')
+  await page.click('aside.base li[data-b=erzbohrer] button')
   await page.waitForSelector('.queue', { timeout: 20000 })
   console.log(`Bauanzeige: ${(await page.textContent('.queue')).replace(/\s+/g, ' ').trim()}`)
   await page.screenshot({ path: 'test-output/live-3-build.png' })
