@@ -22,6 +22,17 @@ let yaw = 0.4, gyaw = 0.4, pitch = 0.95, gpitch = 0.95, zoom = 1, gzoom = 1, fit
 
 function rnd(seed: number) { let s = seed; return () => { s = (s * 16807) % 2147483647; return s / 2147483647 } }
 function gauss(r: () => number) { return Math.sqrt(-2 * Math.log(r() + 1e-9)) * Math.cos(2 * Math.PI * r()) }
+/** Sternentstehungsgebiete an der Vorderkante der Arme: dort sitzen junge blaue Haufen und rosa Gasnebel. */
+function armKnots() {
+  const r = rnd(53), out: { x: number; z: number; s: number }[] = []
+  for (let arm = 0; arm < ARMS; arm++) for (let k = 0; k < 13; k++) {
+    const rr = 0.2 + (k / 13) * 0.75 + (r() - 0.5) * 0.05
+    const a = arm * (Math.PI * 2 / ARMS) + rr * TWIST + 0.06 + (r() - 0.5) * 0.12
+    out.push({ x: Math.cos(a) * rr * R, z: Math.sin(a) * rr * R, s: 0.6 + r() * 0.8 })
+  }
+  return out
+}
+const knots = armKnots()
 
 function softTexture(stops: [number, string][], size = 128) {
   const c = document.createElement('canvas'); c.width = c.height = size
@@ -46,13 +57,19 @@ function makeStars(n: number) {
   for (let i = 0; i < n; i++) {
     const kind = r()
     let x: number, y: number, z: number
-    if (kind < 0.16) {
-      // Kernbeule
+    if (kind < 0.12) {
+      // Kernbeule: alte, warme Sterne
       const rr = Math.abs(gauss(r)) * 1.5, th = r() * Math.PI * 2, ph = Math.acos(2 * r() - 1)
       x = rr * Math.sin(ph) * Math.cos(th); z = rr * Math.sin(ph) * Math.sin(th); y = rr * Math.cos(ph) * 0.55
-      c.setHSL(0.08 + r() * 0.05, 0.75, 0.68 + r() * 0.2)
-      size[i] = 0.9 + r() * 1.4
-    } else if (kind < 0.9) {
+      c.setHSL(0.08 + r() * 0.05, 0.75, 0.6 + r() * 0.18)
+      size[i] = 0.8 + r() * 1.1
+    } else if (kind < 0.24) {
+      // junge, helle Haufen in den Sternentstehungsgebieten
+      const k = knots[Math.floor(r() * knots.length)]
+      x = k.x + gauss(r) * 0.28 * k.s; z = k.z + gauss(r) * 0.28 * k.s; y = gauss(r) * 0.08
+      c.setHSL(0.58 + r() * 0.05, 0.75, 0.78 + r() * 0.15)
+      size[i] = 0.7 + r() * 1.3
+    } else if (kind < 0.86) {
       // Spiralarme
       const arm = i % ARMS, rr = Math.pow(r(), 0.62) * 0.97
       const spread = (0.5 - rr * 0.22) * (0.6 + 0.4 * r())
@@ -66,10 +83,10 @@ function makeStars(n: number) {
       else c.setHSL(0.92, 0.85, 0.72)
       size[i] = 0.5 + r() * 1.2 + (t > 0.97 ? 1.6 : 0)
     } else {
-      // Halo: verstreute Sterne zwischen den Armen
-      const rr = Math.pow(r(), 0.5) * R * 1.05, a = r() * Math.PI * 2
-      x = Math.cos(a) * rr; z = Math.sin(a) * rr; y = gauss(r) * 0.5
-      c.setHSL(0.62, 0.4, 0.6 + r() * 0.2)
+      // Scheibe zwischen den Armen: ältere, gelbliche Sterne, zur Mitte hin dichter
+      const rr = Math.pow(r(), 0.8) * R * 1.05, a = r() * Math.PI * 2
+      x = Math.cos(a) * rr; z = Math.sin(a) * rr; y = gauss(r) * 0.35
+      c.setHSL(0.09 + r() * 0.04, 0.45, 0.55 + r() * 0.2)
       size[i] = 0.4 + r() * 0.7
     }
     pos.set([x, y, z], i * 3); col.set([c.r, c.g, c.b], i * 3)
@@ -94,7 +111,6 @@ function makeStars(n: number) {
 function makeNebulae(group: THREE.Group, mobile: boolean) {
   const r = rnd(31)
   const glowTex = softTexture([[0, 'rgba(255,255,255,0.9)'], [0.35, 'rgba(255,255,255,0.35)'], [1, 'rgba(255,255,255,0)']])
-  const dustTex = softTexture([[0, 'rgba(0,0,0,0.85)'], [0.5, 'rgba(0,0,0,0.35)'], [1, 'rgba(0,0,0,0)']])
   const n = mobile ? 70 : 120
   for (let i = 0; i < n; i++) {
     const arm = i % ARMS, rr = 0.12 + r() * 0.85
@@ -104,19 +120,50 @@ function makeNebulae(group: THREE.Group, mobile: boolean) {
     const s = 1.6 + r() * 3.2 * (1 - rr * 0.4)
     sp.scale.set(s, s, 1); sp.position.set(Math.cos(a) * rr * R, (r() - 0.5) * 0.2, Math.sin(a) * rr * R); group.add(sp)
   }
-  for (let i = 0; i < (mobile ? 40 : 70); i++) {
-    const arm = i % ARMS, rr = 0.15 + r() * 0.7
-    const a = arm * (Math.PI * 2 / ARMS) + rr * TWIST - 0.28
-    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: dustTex, transparent: true, opacity: 0.28 + r() * 0.2, depthWrite: false }))
-    const s = 1.0 + r() * 1.6
-    sp.scale.set(s, s * 0.7, 1); sp.position.set(Math.cos(a) * rr * R, 0.05, Math.sin(a) * rr * R); group.add(sp)
+  // Rosa Gasnebel (H-II) über den jungen Sternhaufen
+  for (const k of knots) {
+    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: new THREE.Color().setHSL(0.93 + r() * 0.04, 0.85, 0.62), transparent: true, opacity: 0.22 + r() * 0.18, depthWrite: false, blending: THREE.AdditiveBlending }))
+    const s = 0.5 + k.s * 0.7
+    sp.scale.set(s, s, 1); sp.position.set(k.x + (r() - 0.5) * 0.3, 0.06, k.z + (r() - 0.5) * 0.3); sp.renderOrder = 2; group.add(sp)
   }
-  // Kernleuchten
-  const coreTex = softTexture([[0, 'rgba(255,244,225,1)'], [0.12, 'rgba(255,210,160,0.85)'], [0.4, 'rgba(200,120,220,0.25)'], [1, 'rgba(0,0,0,0)']], 256)
-  for (const [s, o] of [[9, 0.85], [4, 1]] as const) {
+  group.add(makeDust(mobile))
+  // Kernleuchten: warm und weich statt grellweiß
+  const coreTex = softTexture([[0, 'rgba(255,238,210,1)'], [0.1, 'rgba(255,208,150,0.75)'], [0.32, 'rgba(225,140,190,0.22)'], [1, 'rgba(0,0,0,0)']], 256)
+  for (const [s, o] of [[8, 0.7], [3.2, 0.85]] as const) {
     const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: coreTex, transparent: true, opacity: o, depthWrite: false, blending: THREE.AdditiveBlending }))
-    sp.scale.set(s, s, 1); group.add(sp)
+    sp.scale.set(s, s, 1); sp.renderOrder = 2; group.add(sp)
   }
+}
+
+/** Dunkle Staubbänder an der Innenkante der Arme, als flach liegende Scheibe gemalt (kippt mit der Ansicht mit). */
+function makeDust(mobile: boolean) {
+  const W = mobile ? 512 : 1024, S = R * 2.3, px = W / S
+  const cv = document.createElement('canvas'); cv.width = cv.height = W
+  const g = cv.getContext('2d')!, r = rnd(71)
+  const blob = (x: number, z: number, rad: number, al: number) => {
+    const cx = (x / S + 0.5) * W, cy = (z / S + 0.5) * W, rp = rad * px
+    const gr = g.createRadialGradient(cx, cy, 0, cx, cy, rp)
+    gr.addColorStop(0, `rgba(4,2,10,${al})`); gr.addColorStop(1, 'rgba(4,2,10,0)')
+    g.fillStyle = gr; g.fillRect(cx - rp, cy - rp, rp * 2, rp * 2)
+  }
+  for (let arm = 0; arm < ARMS; arm++) {
+    for (const [off, strength, width] of [[-0.22, 1, 1], [-0.42, 0.5, 0.7]] as const) {
+      let gap = 0
+      for (let i = 0; i < 320; i++) {
+        const rr = 0.08 + (i / 320) * 0.86
+        if (gap > 0) { gap--; continue }
+        if (r() < 0.012) { gap = 6 + Math.floor(r() * 14); continue }   // Lücken, damit es nicht wie ein Strich wirkt
+        const a = arm * (Math.PI * 2 / ARMS) + rr * TWIST + off + Math.sin(rr * 23 + arm) * 0.03
+        const d = rr * R + (r() - 0.5) * 0.25
+        blob(Math.cos(a) * d, Math.sin(a) * d, (0.16 + 0.32 * rr) * width * (0.6 + 0.7 * r()), 0.09 * strength * (1.2 - rr * 0.5))
+      }
+    }
+  }
+  const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace
+  const geo = new THREE.PlaneGeometry(S, S); geo.rotateX(-Math.PI / 2)
+  const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false }))
+  m.position.y = 0.02; m.renderOrder = 1
+  return m
 }
 
 /** Ferne Hintergrundsterne auf einer großen Kugel. */
@@ -146,13 +193,13 @@ function makeSystems() {
     const anchor = new THREE.Object3D(); anchor.position.copy(sysWorld(s)); disk.add(anchor)
     const col = new THREE.Color().setHSL(s.hue / 360, 1, 0.68)
     const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTexS, color: col, transparent: true, opacity: known ? 0.95 : 0.4, depthWrite: false, blending: THREE.AdditiveBlending }))
-    glow.scale.setScalar(known ? 2.2 : 1.2); anchor.add(glow)
+    glow.scale.setScalar(known ? 2.2 : 1.2); glow.renderOrder = 3; anchor.add(glow)
     const core = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTexS, color: 0xffffff, transparent: true, opacity: known ? 1 : 0.55, depthWrite: false, blending: THREE.AdditiveBlending }))
-    core.scale.setScalar(known ? 0.55 : 0.32); anchor.add(core)
+    core.scale.setScalar(known ? 0.55 : 0.32); core.renderOrder = 3; anchor.add(core)
     let ring: THREE.Sprite | undefined
     if (s.state === 'home' || s.state === 'open') {
       ring = new THREE.Sprite(new THREE.SpriteMaterial({ map: ringTexS, color: s.state === 'home' ? 0xffd76a : 0x7fe3ff, transparent: true, opacity: 0.9, depthWrite: false, blending: THREE.AdditiveBlending }))
-      anchor.add(ring)
+      ring.renderOrder = 3; anchor.add(ring)
     }
     sysObj.set(s.id, { core, glow, ring, anchor })
   }
@@ -166,7 +213,7 @@ function makeRoute() {
   const curve = new THREE.QuadraticBezierCurve3(p0, mid, p1)
   const geo = new THREE.BufferGeometry().setFromPoints(curve.getPoints(40))
   route = new THREE.Line(geo, new THREE.LineDashedMaterial({ color: props.vorrhOpen ? 0x7fe3ff : 0x8a98c8, dashSize: 0.3, gapSize: 0.22, transparent: true, opacity: props.vorrhOpen ? 0.85 : 0.4 }))
-  route.computeLineDistances(); disk.add(route)
+  route.computeLineDistances(); route.renderOrder = 3; disk.add(route)
 }
 
 function camPos(d: number) {

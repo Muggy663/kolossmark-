@@ -58,6 +58,13 @@ export interface ChangelogEntry { version: string; date: string; items: string[]
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.91.0', date: '2026-12-20',
+    items: [
+      '🪐 Schönere 3D-Sternenkarte: Jeder Planet hat jetzt eine eigene Oberfläche, Ozeanwelten mit Kontinenten und Wolken, Lavawelten, Gasriesen mit Bändern und Ringen, dazu eine leuchtende Atmosphäre. Die Sonne brodelt, und in den Asteroidengürteln treiben echte Felsbrocken',
+      '🌌 Neue Galaxie: Die Spiralarme haben dunkle Staubbänder, helle Haufen junger Sterne und rosa Gasnebel. Der Kern leuchtet warm statt grell',
+    ],
+  },
+  {
     version: '0.90.0', date: '2026-12-20',
     items: [
       '🌙 Rückkehr-Bericht: Wer mindestens sechs Stunden weg war, sieht auf einen Blick, was passiert ist: gewonnene und verlorene Raubzüge mit Beute, Angriffe auf den eigenen Koloss, Ernten, Expeditionen und Spionage. Dazu ein Hinweis, wenn das Lager übergelaufen ist',

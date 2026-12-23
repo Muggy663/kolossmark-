@@ -5,7 +5,8 @@ import { onBeforeUnmount, onMounted, ref } from 'vue'
 import * as THREE from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js'
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
+import { mergeGeometries, mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
+import { planetTextures, ringTexture, atmosphereMaterial } from '../planetTex'
 import { GATE_SERAPH, GATE_VORRH, generateSystem, WORLD_SEED } from '../shared/world'
 import { VORRH } from '../shared/vorrh'
 
@@ -19,7 +20,9 @@ const isVorrh = props.system === 'vorrh'
 const host = ref<HTMLDivElement | null>(null)
 let renderer: THREE.WebGLRenderer | null = null
 let scene: THREE.Scene, camera: THREE.OrthographicCamera, starLayer: THREE.Group, nebLayer: THREE.Group
-const planetMeshes = new Map<string, THREE.Mesh>()
+const planetMeshes = new Map<string, THREE.Group>()
+let mobile = false, planetGeo: THREE.SphereGeometry | null = null, sunMesh: THREE.Mesh | null = null
+const rockLayers: THREE.InstancedMesh[] = []
 const bodyMeshes = new Map<string, THREE.Group>()
 let bodyGeo: THREE.BufferGeometry, finGeo: THREE.BufferGeometry, glowTex: THREE.Texture
 /** Wal aus Blender (koloss_mini.glb): Haut- und Augen-Geometrie, auf die Länge des alten Körpers gebracht. */
@@ -122,7 +125,8 @@ function bodyFor(b: MapBody): THREE.Group {
   if (grp) return grp
   grp = new THREE.Group()
   const base = new THREE.Color().setHSL(b.hue / 360, b.kind === 'wild' ? 0.25 : 0.55, b.kind === 'wild' ? 0.32 : 0.45)
-  const mat = new THREE.MeshStandardMaterial({ color: base, roughness: 0.45, metalness: 0.2, emissive: new THREE.Color().setHSL(b.hue / 360, 0.8, 0.12), emissiveIntensity: 0.8 })
+  // Haut mit feuchtem Glanz (Klarlack) statt Plastik
+  const mat = new THREE.MeshPhysicalMaterial({ color: base, roughness: 0.5, metalness: 0.1, clearcoat: 0.7, clearcoatRoughness: 0.3, emissive: new THREE.Color().setHSL(b.hue / 360, 0.8, 0.12), emissiveIntensity: 0.8 })
   const glowCol = b.kind === 'me' ? 0xffd76a : b.kind === 'ally' ? 0x7dffb0 : b.kind === 'boss' ? 0xff7a30 : b.kind === 'swarm' ? 0xff3ad0 : new THREE.Color().setHSL(b.hue / 360, 0.9, 0.6).getHex()
   const boss = b.kind === 'boss' ? bossModels.get(b.id) : undefined
   if (boss) {
@@ -150,13 +154,69 @@ function bodyFor(b: MapBody): THREE.Group {
   return grp
 }
 
+/** Planet als Gruppe: Oberfläche (dreht sich), Wolken (etwas schneller), leuchtender Atmosphärenrand, bei Riesen ein Ringsystem. */
 function planetFor(p: MapFrame['planets'][number]) {
-  let m = planetMeshes.get(p.id)
-  if (m) return m
-  m = new THREE.Mesh(new THREE.SphereGeometry(1, 40, 24), new THREE.MeshStandardMaterial({ color: p.color, roughness: 0.75, metalness: 0.05 }))
-  const atm = sprite(p.color, 3.4, 0.35); atm.position.z = -0.5; m.add(atm)
-  scene.add(m); planetMeshes.set(p.id, m)
-  return m
+  let g = planetMeshes.get(p.id)
+  if (g) return g
+  planetGeo ??= new THREE.SphereGeometry(1, mobile ? 40 : 56, mobile ? 24 : 36)
+  const { surface, clouds, look } = planetTextures(p.id, p.color, mobile)
+  g = new THREE.Group()
+  const lava = look.kind === 'lava'
+  const body = new THREE.Mesh(planetGeo, new THREE.MeshStandardMaterial({ map: surface, roughness: look.kind === 'ocean' ? 0.55 : look.kind === 'gas' ? 0.7 : 0.9, metalness: 0,
+    emissive: lava ? 0xff6a20 : 0x000000, emissiveMap: lava ? surface : null, emissiveIntensity: lava ? 0.55 : 0 }))
+  body.rotation.x = 0.4; g.add(body)
+  if (clouds) {
+    const cl = new THREE.Mesh(planetGeo, new THREE.MeshStandardMaterial({ map: clouds, transparent: true, depthWrite: false, roughness: 1 }))
+    cl.scale.setScalar(1.018); body.add(cl); g.userData.clouds = cl
+  }
+  const atm = new THREE.Mesh(planetGeo, atmosphereMaterial(look.atmo, look.kind === 'gas' ? 0.8 : 1.15)); atm.scale.setScalar(1.07); g.add(atm)
+  const halo = sprite(look.atmo, 3.0, 0.16); halo.position.z = -0.5; g.add(halo)
+  if (look.rings) {
+    const ring = new THREE.RingGeometry(1.45, 2.35, 96, 1)
+    const pos = ring.attributes.position as THREE.BufferAttribute, uv = ring.attributes.uv as THREE.BufferAttribute
+    for (let i = 0; i < pos.count; i++) uv.setXY(i, (Math.hypot(pos.getX(i), pos.getY(i)) - 1.45) / 0.9, 0.5)
+    const rm = new THREE.Mesh(ring, new THREE.MeshBasicMaterial({ map: ringTexture(p.color), transparent: true, side: THREE.DoubleSide, depthWrite: false, opacity: 0.85 }))
+    rm.rotation.set(1.15, 0.25, 0); g.add(rm)
+  }
+  g.userData.body = body
+  scene.add(g); planetMeshes.set(p.id, g)
+  return g
+}
+
+/** Sonnenoberfläche: körnige Granulation mit hellen Fackeln (eine Textur, die Kugel dreht sich langsam). */
+function sunTexture(blue: boolean) {
+  const W = 256, H = 128, c = document.createElement('canvas'); c.width = W; c.height = H
+  const g = c.getContext('2d')!, img = g.createImageData(W, H), d = img.data
+  const lo = blue ? [150, 210, 255] : [255, 170, 70], hi = blue ? [245, 252, 255] : [255, 248, 220]
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    // feine Granulation (Konvektionszellen) statt grober Wellen
+    const cell = Math.abs(Math.sin(x * 0.9 + Math.sin(y * 0.7) * 1.5) * Math.sin(y * 1.1 + Math.sin(x * 0.6) * 1.5))
+    const k = 0.62 + 0.18 * cell + 0.08 * Math.sin(x * 0.05 + y * 0.08) + 0.12 * Math.random()
+    const i = (y * W + x) * 4
+    for (let j = 0; j < 3; j++) d[i + j] = lo[j] + (hi[j] - lo[j]) * Math.min(1, k)
+    d[i + 3] = 255
+  }
+  g.putImageData(img, 0, 0)
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t
+}
+/** Echte Felsbrocken im Asteroidengürtel (ein InstancedMesh je Gürtel), leicht in der Rohstofffarbe getönt. */
+function makeRocks(inner: number, outer: number, tint: number) {
+  let geo = mergeVertices(new THREE.IcosahedronGeometry(1, 1))
+  const pos = geo.attributes.position as THREE.BufferAttribute
+  for (let i = 0; i < pos.count; i++) { const k = 0.72 + 0.5 * Math.abs(Math.sin(pos.getX(i) * 5.1 + pos.getY(i) * 3.7 + pos.getZ(i) * 4.3)); pos.setXYZ(i, pos.getX(i) * k, pos.getY(i) * k, pos.getZ(i) * k) }
+  geo = geo.toNonIndexed(); geo.computeVertexNormals()
+  const n = mobile ? 70 : 170
+  const mat = new THREE.MeshStandardMaterial({ color: new THREE.Color(0x7a7480).lerp(new THREE.Color(tint), 0.25), roughness: 0.95, metalness: 0.05, flatShading: true })
+  const inst = new THREE.InstancedMesh(geo, mat, n)
+  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), v = new THREE.Vector3(), sc = new THREE.Vector3()
+  for (let i = 0; i < n; i++) {
+    const a = Math.random() * Math.PI * 2, r = inner + Math.random() * (outer - inner), s = 1.2 + Math.random() ** 3 * 4.5
+    v.set(Math.cos(a) * r, Math.sin(a) * r, (Math.random() - 0.5) * 6)
+    q.setFromEuler(e.set(Math.random() * 6, Math.random() * 6, Math.random() * 6)); sc.set(s, s * (0.6 + Math.random() * 0.5), s * (0.7 + Math.random() * 0.4))
+    inst.setMatrixAt(i, m.compose(v, q, sc))
+  }
+  rockLayers.push(inst)
+  return inst
 }
 
 /** Ein Bild zeichnen. Wird von der 2D-Karte jedes Frame aufgerufen. */
@@ -178,8 +238,10 @@ function render(f: MapFrame) {
   nebLayer.position.set(f.camX * 0.85, -f.camY * 0.85, -300); nebLayer.scale.setScalar(1 / Math.pow(f.zoom, 0.75))
   nebLayer.rotation.z = t / 400000
   for (const p of f.planets) {
-    const m = planetFor(p)
-    m.position.set(p.x, -p.y, 0); m.scale.setScalar(p.r); m.rotation.y = t / 6000; m.rotation.x = 0.4
+    const g = planetFor(p)
+    g.position.set(p.x, -p.y, 0); g.scale.setScalar(p.r)
+    ;(g.userData.body as THREE.Mesh).rotation.y = t / 9000
+    const cl = g.userData.clouds as THREE.Mesh | undefined; if (cl) cl.rotation.y = t / 26000
   }
   const seen = new Set<string>()
   for (const b of f.bodies) {
@@ -199,6 +261,8 @@ function render(f: MapFrame) {
   if (gateCore) { const k = 0.8 + 0.2 * Math.sin(t / 500); gateCore.scale.set(70 * k, 70 * k, 1); gateCore.material.opacity = 0.45 + 0.25 * Math.sin(t / 700) }
   // Gürtel drehen sich langsam mit, die Sonne pulsiert sanft
   beltLayers.forEach((p, i) => { p.rotation.z = t / (240000 + i * 90000) })
+  rockLayers.forEach((r, i) => { r.rotation.z = t / (240000 + i * 90000) })
+  if (sunMesh) sunMesh.rotation.z = t / 60000
   sunCorona.forEach((s, i) => { const base = s.userData.base as number; const k = 1 + 0.04 * Math.sin(t / (1400 + i * 600) + i); s.scale.set(base * k, base * k, 1) })
   renderer.render(scene, camera)
 }
@@ -212,6 +276,7 @@ onMounted(() => {
   host.value!.appendChild(renderer.domElement)
   scene = new THREE.Scene(); scene.background = new THREE.Color(0x03040c)
   camera = new THREE.OrthographicCamera(-1, 1, 1, -1, -2000, 2000); camera.position.z = 1000
+  mobile = window.innerWidth <= 760 || window.innerHeight <= 520
   glowTex = makeGlow(); bodyGeo = makeBodyGeo(); finGeo = new THREE.ConeGeometry(0.5, 1.1, 3)
   void loadWhale()
   // Licht: die Sonne in der Mitte beleuchtet alles von innen, dazu etwas Umgebungslicht und Licht von oben
@@ -220,8 +285,8 @@ onMounted(() => {
   const top = new THREE.DirectionalLight(0x9fb4ff, 0.6); top.position.set(0.3, 0.5, 1); scene.add(top)
   // Sonne mit mehrlagiger Korona
   // Vorrh-12: blauweißer Zwerg statt gelber Sonne
-  const sun = new THREE.Mesh(new THREE.SphereGeometry(isVorrh ? 30 : 34, 48, 32), new THREE.MeshBasicMaterial({ color: isVorrh ? 0xeefbff : 0xfff2d8 }))
-  scene.add(sun)
+  const sun = new THREE.Mesh(new THREE.SphereGeometry(isVorrh ? 30 : 34, 48, 32), new THREE.MeshBasicMaterial({ map: sunTexture(isVorrh), color: 0xffffff }))
+  sun.rotation.x = Math.PI / 2; scene.add(sun); sunMesh = sun
   for (const [c, s, o] of (isVorrh ? [[0xbdf4ff, 170, 0.9], [0x5ab8ff, 420, 0.45], [0x3a6aff, 900, 0.18]] : [[0xffd08a, 180, 0.9], [0xff9a40, 420, 0.45], [0xff6a30, 900, 0.18]]) as [number, number, number][]) { const sp = sprite(c, s, o); sp.userData.base = s; scene.add(sp); sunCorona.push(sp) }
   // Asteroidengürtel als funkelnde Punktringe in ihrer Rohstofffarbe
   for (const b of isVorrh ? VORRH.belts : generateSystem(WORLD_SEED).belts) {
@@ -231,6 +296,7 @@ onMounted(() => {
     const col = b.resource === 'erz' ? 0xffb36a : b.resource === 'kristall' ? 0x7fe3ff : 0xff8ae0
     const p = new THREE.Points(geo, new THREE.PointsMaterial({ color: col, size: 2.4, sizeAttenuation: false, transparent: true, opacity: 0.55, map: glowTex, depthWrite: false, blending: THREE.AdditiveBlending }))
     scene.add(p); beltLayers.push(p)
+    scene.add(makeRocks(b.inner, b.outer, col))
   }
   // Sprungtor nach Vorrh-12 (y gespiegelt wie die Karte)
   const gp = isVorrh ? GATE_VORRH : GATE_SERAPH
