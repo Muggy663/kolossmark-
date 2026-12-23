@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { winterAt, winterStatAt, WINTER_STAT, WINTER_YEAR } from './winter'
+import { winterAt, winterStatAt, winterLitPlots, winterNextGoal, WINTER_STAT, WINTER_YEAR } from './winter'
 import { QUESTS, isDone, emptyStats } from './quests'
 import { TITLE_BY_ID, titleEarned } from './titles'
 import { newPlayerState } from './economy'
@@ -25,5 +25,19 @@ describe('Sternenwinter', () => {
     for (const q of winter) expect(isDone(q, c)).toBe(true)
     expect(titleEarned(TITLE_BY_ID.get('lichterwal')!, c)).toBe(true)
     expect(isDone(winter[0], { ...c, stats: { ...emptyStats(), [WINTER_STAT]: 4 } })).toBe(false)
+  })
+  it('Lichterstadt: erstes Licht entzündet das Herz, 30 Lichter die ganze Stadt', () => {
+    expect(winterLitPlots(0, 20)).toBe(0)
+    expect(winterLitPlots(1, 20)).toBe(1)
+    expect(winterLitPlots(15, 20)).toBe(10)
+    expect(winterLitPlots(30, 20)).toBe(20)
+    expect(winterLitPlots(99, 20)).toBe(20)
+    for (let l = 1; l < 30; l++) expect(winterLitPlots(l + 1, 20)).toBeGreaterThanOrEqual(winterLitPlots(l, 20))
+  })
+  it('nächstes Winterziel', () => {
+    expect(winterNextGoal(0)).toBe(5)
+    expect(winterNextGoal(5)).toBe(15)
+    expect(winterNextGoal(29)).toBe(30)
+    expect(winterNextGoal(30)).toBeNull()
   })
 })

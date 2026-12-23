@@ -12,8 +12,10 @@ import { BUILDING_UNLOCK, buildTime, buildingCap, cost, missingRequirement, RESO
 import type { CityTag, Landmark } from '../view'
 import { ACCENT, glow, std } from '../city3d/models'
 import { createSky, type Sky } from '../skyBackdrop'
+import { winterLitPlots } from '../shared/winter'
+import { winterShown } from '../winterView'
 
-const props = defineProps<{ live: PlayerState; hue: number; now: number; storm?: boolean }>()
+const props = defineProps<{ live: PlayerState; hue: number; now: number; storm?: boolean; winterLights?: number }>()
 const emit = defineEmits<{ pick: [b: BuildingKey]; landmark: [id: Landmark]; tags: [tags: CityTag[]]; failed: [] }>()
 const host = ref<HTMLDivElement | null>(null)
 
@@ -901,6 +903,119 @@ function rebuildPlots() {
     anchors.push({ obj: anchor, b: p.b, lm: p.lm })
   }
   makeLife()
+  makeWinter()
+}
+
+// ── Sternenwinter: Lichterstadt ──
+// Jedes gefangene Winterlicht entzündet Laternen an einem weiteren Bauplatz (vom Kolossherz nach außen).
+// Dazu fällt goldener Sternenstaub, und bei allen Lichtern leuchtet ein Stern über dem Herz.
+// Alles als wenige Draw-Calls (ein InstancedMesh für die Laternen, zwei Punktwolken), ohne Postprocessing.
+let winterGroup: THREE.Group | null = null
+let winterTick: ((t: number) => void) | null = null
+const winterOn = () => winterShown(props.now).active
+const WARM = new THREE.Color(1.0, 0.7, 0.28), BULB_GEO = new THREE.SphereGeometry(0.085, 8, 6)
+function clearWinter() {
+  if (!winterGroup) return
+  world.remove(winterGroup)
+  winterGroup.traverse((x) => { const m = x as THREE.Mesh; if (m.geometry && m.geometry !== BULB_GEO) m.geometry.dispose(); const mt = m.material as THREE.Material | undefined; mt?.dispose() })
+  winterGroup = null; winterTick = null
+}
+const POSTS = 6
+/** Höhe der Lichterkette über der Haut: an den Pfosten 0,42, dazwischen durchhängend. */
+const garlandY = (a: number) => 0.42 - 0.14 * Math.abs(Math.sin(a * POSTS / 2))
+const garlandR = (size: number) => size * 0.66
+function makeWinter() {
+  clearWinter()
+  if (!ready || !winterOn()) return
+  if (!sparkTex) sparkTex = radialTexture('rgba(255,255,255,1)')
+  const mobile = window.innerWidth <= 760 || window.innerHeight <= 520
+  const g = new THREE.Group(); winterGroup = g; world.add(g)
+  const order = PLOTS.map((p, i) => ({ p, i, d: Math.hypot(p.x, p.z) })).sort((a, b) => a.d - b.d)
+  const lit = winterLitPlots(props.winterLights ?? 0, order.length)
+  // Laternenkränze: kleine Kugeln knapp außerhalb des Leuchtrings, der Körperwölbung folgend
+  const bulbs: { x: number; y: number; z: number; on: boolean; ph: number }[] = []
+  order.slice(0, lit).forEach(({ p }, rank) => {
+    const n = POSTS * 3, r = garlandR(p.size)
+    for (let k = 0; k < n; k++) {
+      const a = ((k + 0.5) / n) * Math.PI * 2, x = p.x + Math.cos(a) * r, z = p.z + Math.sin(a) * r
+      bulbs.push({ x, y: topY(x, z) + garlandY(a) - 0.07, z, on: true, ph: rank + Math.random() * 6.28 })
+    }
+  })
+  const m4 = new THREE.Matrix4(), c = new THREE.Color()
+  const postGeo = new THREE.CylinderGeometry(0.03, 0.045, 0.46, 6)
+  const posts = new THREE.InstancedMesh(postGeo, new THREE.MeshStandardMaterial({ color: 0x2a2f4a, roughness: 0.5, metalness: 0.6 }), Math.max(1, lit) * POSTS)
+  posts.count = lit * POSTS
+  order.slice(0, lit).forEach(({ p }, rank) => { for (let k = 0; k < POSTS; k++) {
+    const a = (k / POSTS) * Math.PI * 2, x = p.x + Math.cos(a) * garlandR(p.size), z = p.z + Math.sin(a) * garlandR(p.size)
+    posts.setMatrixAt(rank * POSTS + k, m4.makeTranslation(x, topY(x, z) + 0.21, z))
+  } })
+  posts.instanceMatrix.needsUpdate = true; g.add(posts)
+  const inst = new THREE.InstancedMesh(BULB_GEO, new THREE.MeshBasicMaterial({ color: 0xffffff }), Math.max(1, bulbs.length))
+  inst.count = bulbs.length
+  bulbs.forEach((b, i) => { inst.setMatrixAt(i, m4.makeTranslation(b.x, b.y, b.z)); inst.setColorAt(i, WARM) })
+  inst.instanceMatrix.needsUpdate = true; if (inst.instanceColor) inst.instanceColor.needsUpdate = true
+  g.add(inst)
+  // Goldener Draht der Lichterkette um jeden brennenden Platz (ein zusammengeführtes Netz)
+  const wires = order.slice(0, lit).map(({ p }) => {
+    const n = 96, r = garlandR(p.size), pos: number[] = [], idx: number[] = []
+    for (let k = 0; k <= n; k++) {
+      const a = (k / n) * Math.PI * 2, x = p.x + Math.cos(a) * r, z = p.z + Math.sin(a) * r, y = topY(x, z) + garlandY(a)
+      pos.push(x, y - 0.018, z, x, y + 0.018, z)
+      if (k < n) idx.push(k * 2, k * 2 + 1, k * 2 + 2, k * 2 + 1, k * 2 + 3, k * 2 + 2)
+    }
+    const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setIndex(idx)
+    return geo
+  })
+  if (wires.length) {
+    const wg = mergeGeometries(wires); for (const w of wires) w.dispose()
+    if (wg) g.add(new THREE.Mesh(wg, new THREE.MeshBasicMaterial({ color: 0xffc060, transparent: true, opacity: 0.85, side: THREE.DoubleSide, depthWrite: false })))
+  }
+  // Lichthöfe nur um brennende Laternen (additive Punkte)
+  const on = bulbs.filter((b) => b.on)
+  let halo: THREE.Points | null = null
+  if (on.length) {
+    const hp = new Float32Array(on.length * 3); on.forEach((b, i) => hp.set([b.x, b.y, b.z], i * 3))
+    const hg = new THREE.BufferGeometry(); hg.setAttribute('position', new THREE.BufferAttribute(hp, 3))
+    halo = new THREE.Points(hg, new THREE.PointsMaterial({ size: 0.8, map: sparkTex, color: 0xffc46a, transparent: true, opacity: 0.75, depthWrite: false, blending: THREE.AdditiveBlending }))
+    g.add(halo)
+  }
+  // Sternenstaub: fällt langsam und pendelt, unter der Haut beginnt er oben neu
+  const N = mobile ? 140 : 280, sp = new Float32Array(N * 3), col = new Float32Array(N * 3), vel = new Float32Array(N)
+  const spawn = (i: number, top: boolean) => {
+    const x = (Math.random() * 2 - 1) * (A + 2), z = (Math.random() * 2 - 1) * (B + 1.5)
+    sp.set([x, top ? 9 + Math.random() * 3 : topY(x, z) + Math.random() * 11, z], i * 3); vel[i] = 0.35 + Math.random() * 0.5
+  }
+  for (let i = 0; i < N; i++) { spawn(i, false); c.setRGB(1, 0.85 + Math.random() * 0.15, 0.6 + Math.random() * 0.4); col.set([c.r, c.g, c.b], i * 3) }
+  const sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.BufferAttribute(sp, 3)); sg.setAttribute('color', new THREE.BufferAttribute(col, 3))
+  const dust = new THREE.Points(sg, new THREE.PointsMaterial({ size: 0.24, map: sparkTex, vertexColors: true, transparent: true, opacity: 0.85, depthWrite: false, blending: THREE.AdditiveBlending }))
+  g.add(dust)
+  // Stern über dem Kolossherz, wenn alle Ziele erreicht sind (Lichterwal)
+  let star: THREE.Group | null = null
+  if (lit >= order.length) {
+    const heart = plotsGroup?.children[0]
+    const top = heart ? new THREE.Box3().setFromObject(heart).max.y : topY(0, 0) + 4
+    star = new THREE.Group(); star.position.set(PLOTS[0].x, top + 1.6, PLOTS[0].z)
+    const core = new THREE.Mesh(new THREE.OctahedronGeometry(0.6, 0), new THREE.MeshBasicMaterial({ color: 0xffe2a0 })); core.scale.y = 1.6; star.add(core)
+    const glowS = new THREE.Sprite(new THREE.SpriteMaterial({ map: sparkTex, color: 0xffc46a, transparent: true, opacity: 0.9, depthWrite: false, blending: THREE.AdditiveBlending })); glowS.scale.set(4.5, 4.5, 1); star.add(glowS)
+    g.add(star)
+  }
+  let last = performance.now(), frameN = 0
+  winterTick = (t) => {
+    const dt = Math.min(0.05, (t - last) / 1000); last = t
+    const a = sg.attributes.position as THREE.BufferAttribute
+    for (let i = 0; i < N; i++) {
+      const y = a.getY(i) - vel[i] * dt, x = a.getX(i) + Math.sin(t / 1400 + i) * 0.12 * dt, z = a.getZ(i)
+      if (y < topY(x, z) - 0.2 || y < -6) spawn(i, true); else a.setXYZ(i, x, y, z)
+    }
+    a.needsUpdate = true
+    // Laternen funkeln (Farben nur jedes dritte Bild neu, spart Akku)
+    if (++frameN % 3 === 0 && inst.instanceColor) {
+      bulbs.forEach((b, i) => { if (b.on) inst.setColorAt(i, c.copy(WARM).multiplyScalar(0.75 + 0.35 * Math.sin(t / 380 + b.ph))) })
+      inst.instanceColor.needsUpdate = true
+    }
+    if (halo) (halo.material as THREE.PointsMaterial).opacity = 0.62 + 0.13 * Math.sin(t / 900)
+    if (star) { star.rotation.y = t / 1600; star.position.y += Math.sin(t / 800) * 0.002 }
+  }
 }
 
 /** Leerenturm, Nomaden-Basar und Raumdock. Gibt die Höhe zurück. */
@@ -1125,6 +1240,7 @@ function frame() {
   for (const f of anim) f(t)
   for (const f of plotAnims) f(t)
   for (let i = fxAnims.length - 1; i >= 0; i--) if (!fxAnims[i](t)) fxAnims.splice(i, 1)
+  winterTick?.(t)
   skinMat.emissiveIntensity = props.storm ? 0.8 + Math.random() * 0.5 : 0.55
   sky?.update(t, camera, { storm: props.storm, now: props.now })
   // Tageslauf: das Umgebungslicht schwankt sanft (aus der Spielzeit)
@@ -1252,10 +1368,13 @@ onMounted(async () => {
 })
 watch(() => [PLOTS.map((p) => p.b ? props.live.buildings[p.b] : 0).join(), props.live.buildings.nervenzentrum, props.live.queue?.building, props.live.queue2?.building, props.live.queue?.finishAt, props.live.queue2?.finishAt].join('|'), () => rebuildPlots())
 watch(() => Object.values(props.live.ships).reduce((a, b) => a + (b ?? 0), 0), () => { if (ready) rebuildPlots() })
+// Sternenwinter beginnt/endet oder ein neues Licht wurde gefangen: nur die Lichterstadt neu aufbauen
+watch(() => `${winterOn()}|${winterLitPlots(props.winterLights ?? 0, PLOTS.length)}`, () => { if (ready) makeWinter() })
 onBeforeUnmount(() => {
   cancelAnimationFrame(raf); ro?.disconnect()
   window.removeEventListener('pointermove', pointerMove); window.removeEventListener('pointerup', pointerUp); window.removeEventListener('pointercancel', pointerUp)
   sky?.dispose(); sky = null
+  clearWinter()
   scene?.traverse((o) => { const m = o as THREE.Mesh; m.geometry?.dispose() })
   for (const m of tintCache.values()) m.dispose()
   renderer?.dispose(); renderer?.domElement.remove(); renderer = null

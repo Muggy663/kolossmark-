@@ -25,6 +25,17 @@ export function winterAt(t: number): WinterState {
   const year = t < winterWindow(y).startsAt ? y : y + 1
   return { active: false, year, ...winterWindow(year) }
 }
+/** Lichterstadt: Wie viele von n Bauplätzen (vom Kolossherz nach außen) bei so vielen Lichtern leuchten.
+ *  Das erste Licht entzündet sofort den Herzplatz, beim letzten Ziel (30) leuchtet die ganze Stadt. */
+export function winterLitPlots(lights: number, n: number): number {
+  const l = Math.max(0, Math.floor(lights || 0))
+  if (!l || n <= 0) return 0
+  return Math.min(n, Math.max(1, Math.round((l / WINTER_GOALS[WINTER_GOALS.length - 1]) * n)))
+}
+/** Nächstes Ziel über der aktuellen Lichterzahl (null, wenn alle erreicht sind). */
+export function winterNextGoal(lights: number): number | null {
+  return WINTER_GOALS.find((g) => g > (lights || 0)) ?? null
+}
 /** Statistik-Schlüssel für Lichter, wenn zum Zeitpunkt t Winter ist (sonst null). Nur der Winter aus WINTER_YEAR zählt. */
 export function winterStatAt(t: number): string | null {
   const w = winterAt(t)

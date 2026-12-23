@@ -58,6 +58,14 @@ export interface ChangelogEntry { version: string; date: string; items: string[]
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.89.0', date: '2026-12-20',
+    items: [
+      '🏮 Lichterstadt: Im Sternenwinter entzündet jedes gefangene Winterlicht Lichterketten an einem weiteren Bauplatz deiner 3D-Stadt, vom Kolossherz nach außen. Bei 30 Lichtern leuchtet die ganze Stadt und ein goldener Stern steht über dem Herz',
+      '✨ Über dem Koloss fällt im Winter goldener Sternenstaub',
+      '❄ Neuer Winter-Knopf in der Stadt: zeigt deine Lichter, die Ziele 5, 15 und 30, wie du Lichter fängst und wie lange der Winter noch dauert',
+    ],
+  },
+  {
     version: '0.88.0', date: '2026-12-20',
     items: [
       '❄ Sternenwinter vom 24. Dezember bis 6. Januar: Goldene Sternschnuppen regnen über Seraph-7. Für jeden Sieg über einen wilden Wal und jedes eingesammelte Feld gibt es ein Winterlicht, für jeden abgewehrten Piratenangriff zwei',

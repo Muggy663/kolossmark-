@@ -151,7 +151,7 @@ async function checkTop(page, tag) {
 
 const DESKTOP = [[1920, 1080], [1680, 1050], [1536, 864], [1440, 900], [1366, 768], [1280, 720], [1024, 768], [900, 700]]
 const page = await browser.newPage({ locale: 'de-DE', viewport: { width: 1440, height: 900 } })
-await page.addInitScript(() => { localStorage.setItem('km-3d', '0'); localStorage.setItem('km-3dmap', '0'); localStorage.setItem('km-expert', '1'); if (!localStorage.getItem('km-lang')) localStorage.setItem('km-lang', 'de'); localStorage.setItem('km-winter', '1') })
+await page.addInitScript(() => { localStorage.setItem('km-3d', '0'); localStorage.setItem('km-3dmap', '0'); localStorage.setItem('km-expert', '1'); if (!localStorage.getItem('km-lang')) localStorage.setItem('km-lang', 'de'); localStorage.setItem('km-winter', '1'); localStorage.setItem('km-winter-lights', '12') })
 await join(page)
 for (const [w, h] of DESKTOP) {
   await page.setViewportSize({ width: w, height: h })
@@ -182,6 +182,11 @@ await page.waitForSelector('.cityview .tag', { timeout: 25000 }).catch(() => pro
 await page.waitForTimeout(1500)
 await shot(page, 'pc-city')
 await checkOverlap(page, 'pc Stadt 3D'); await checkCovered(page, 'pc Stadt 3D')
+await page.click('.cityview .cam .wint').catch(() => problems.push('[pc] Winterknopf in der Stadt fehlt'))
+await page.waitForTimeout(500)
+await shot(page, 'pc-winter')
+await checkOverlap(page, 'pc Winterkarte'); await checkCovered(page, 'pc Winterkarte')
+await page.click('.cityview .wcard .x').catch(() => {})
 await page.click('.viewswitch [data-view=galaxie]').catch(() => {})
 await page.waitForTimeout(900)
 await shot(page, 'pc-galaxy')
@@ -195,7 +200,7 @@ await page.click('.modal .close').catch(() => {})
 
 const MOBILE = [[390, 844], [360, 780], [430, 932]]
 const mp = await browser.newPage({ locale: 'de-DE', viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 })
-await mp.addInitScript(() => { localStorage.setItem('km-3d', '0'); localStorage.setItem('km-3dmap', '0'); localStorage.setItem('km-expert', '1'); if (!localStorage.getItem('km-lang')) localStorage.setItem('km-lang', 'de'); localStorage.setItem('km-winter', '1') })
+await mp.addInitScript(() => { localStorage.setItem('km-3d', '0'); localStorage.setItem('km-3dmap', '0'); localStorage.setItem('km-expert', '1'); if (!localStorage.getItem('km-lang')) localStorage.setItem('km-lang', 'de'); localStorage.setItem('km-winter', '1'); localStorage.setItem('km-winter-lights', '12') })
 await join(mp)
 for (const [w, h] of MOBILE) {
   await mp.setViewportSize({ width: w, height: h })
@@ -231,6 +236,11 @@ await mp.waitForSelector('.cityview .iso canvas', { timeout: 20000 }).catch(() =
 await mp.waitForTimeout(4000)
 await shot(mp, 'handy-city3d')
 await checkOverlap(mp, 'handy Stadt 3D')
+await mp.$eval('.cityview .cam .wint', (el) => el.click()).catch(() => problems.push('[handy] Winterknopf in der Stadt fehlt'))
+await mp.waitForTimeout(500)
+await shot(mp, 'handy-winter')
+await checkOverlap(mp, 'handy Winterkarte')
+await mp.$eval('.cityview .wcard .x', (el) => el.click()).catch(() => {})
 await mp.$eval('.cityview .cam .dim', (el) => el.click()).catch(() => {})
 await mp.click('.viewswitch [data-view=galaxie]').catch(() => {})
 await mp.waitForTimeout(800)

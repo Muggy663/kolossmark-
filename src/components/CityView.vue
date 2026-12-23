@@ -2,7 +2,7 @@
 // Stadtansicht im Vollbild: der Rücken des eigenen Kolosses mit Namensschildern.
 // Antippen eines Gebäudes oder Bauwerks öffnet eine kleine Karte mit den passenden Aktionen.
 import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, ref } from 'vue'
-import { ZoomIn, ZoomOut, LocateFixed, RotateCcw, RotateCw, Hammer, Rocket, Dna, Scale, Castle, Sun, Orbit, X, Navigation, Lock, ArrowUp } from 'lucide-vue-next'
+import { ZoomIn, ZoomOut, LocateFixed, RotateCcw, RotateCw, Hammer, Rocket, Dna, Scale, Castle, Sun, Orbit, X, Navigation, Lock, ArrowUp, Snowflake } from 'lucide-vue-next'
 import ColossusView from './ColossusView.vue'
 import { BUILDING_UNLOCK, BUILDINGS, RESOURCE_KEYS, BUILD_QUEUE_MAX, cost, buildTime, buildingEffect, buildingCap, missingRequirement, hasSlot2, plannedLevel, queuedCost, type BuildingKey, type PlayerState } from '../shared/economy'
 import { relicBuild } from '../shared/relics'
@@ -14,9 +14,11 @@ import { t as tl } from '../i18n'
 import { isExpert } from '../onboarding'
 import { webglOk, notify3dFailed } from '../webgl'
 import type { CityTag, Landmark, MainView } from '../view'
+import { WINTER_GOALS, WINTER_GAIN, winterNextGoal } from '../shared/winter'
+import { winterShown } from '../winterView'
 const CityIso3D = defineAsyncComponent(() => import('./CityIso3D.vue'))
 
-const props = defineProps<{ live: PlayerState; hue: number; now: number; storm?: boolean; towerBest?: number; fleetsOut?: number; quests?: string[] }>()
+const props = defineProps<{ live: PlayerState; hue: number; now: number; storm?: boolean; towerBest?: number; fleetsOut?: number; quests?: string[]; winterLights?: number }>()
 const emit = defineEmits<{ open: [b: BuildingKey | null, tab: string]; landmark: [id: Landmark]; view: [v: MainView] }>()
 
 const use3D = ref(localStorage.getItem('km-3d') !== '0' && webglOk())
@@ -70,11 +72,20 @@ const ACTION: Partial<Record<BuildingKey, { label: string; icon: typeof Rocket; 
   warpkern: { label: 'Galaxie', icon: Orbit, view: 'galaxie' },
 }
 
+// Sternenwinter: Schneeflocke an den Kameraknöpfen, Karte mit Fortschritt und Zielen
+const winter = computed(() => winterShown(props.now))
+const lights = computed(() => Math.max(0, Math.floor(props.winterLights ?? 0)))
+const winterGoal = computed(() => winterNextGoal(lights.value))
+const winterMax = WINTER_GOALS[WINTER_GOALS.length - 1]
+const winterDays = computed(() => Math.max(1, Math.ceil((winter.value.endsAt - props.now) / 86_400_000)))
+const winterOpen = ref(false)
+function toggleWinter() { winterOpen.value = !winterOpen.value; if (winterOpen.value) sel.value = null }
+
 function tagTap(id: string) { if (!view3d.value?.dragged()) pick(id) }
 function pick(id: string) {
   const t = tags.value.find((x) => x.id === id)
   if (!t) return
-  sel.value = t; selPos.value = { x: t.x, y: t.y }
+  sel.value = t; selPos.value = { x: t.x, y: t.y }; winterOpen.value = false
 }
 function onPick3d(b: BuildingKey) { pick(b) }
 function onLandmark(id: Landmark) { pick(id) }
@@ -161,8 +172,8 @@ function toggle3D() {
 </script>
 
 <template>
-  <div class="cityview" @pointerdown.self="sel = null">
-    <CityIso3D v-if="use3D" ref="view3d" :live="live" :hue="hue" :now="now" :storm="storm"
+  <div :class="['cityview', { wopen: winterOpen && winter.active }]" @pointerdown.self="sel = null">
+    <CityIso3D v-if="use3D" ref="view3d" :live="live" :hue="hue" :now="now" :storm="storm" :winter-lights="lights"
       @pick="onPick3d" @landmark="onLandmark" @tags="tags = $event" @failed="use3D = false; notify3dFailed()" />
     <div v-else class="flat"><ColossusView :live="live" :hue="hue" :now="now" :storm="storm" @pick="onPick2d" /></div>
 
@@ -216,8 +227,26 @@ function toggle3D() {
     </transition>
 
 
+    <!-- Sternenwinter -->
+    <transition name="pop">
+      <div v-if="winterOpen && winter.active" class="card wcard" role="dialog">
+        <button class="x" :title="$t('Schließen')" @click="winterOpen = false"><X :size="15" /></button>
+        <h3><Snowflake :size="17" class="wico" /> {{ $t('Sternenwinter') }} <small>{{ winterDays === 1 ? $t('noch 1 Tag') : $t(`noch ${winterDays} Tage`) }}</small></h3>
+        <p>{{ $t('Jedes Winterlicht entzündet Laternen in deiner Stadt. Bei 30 Lichtern leuchtet ein Stern über dem Kolossherz.') }}</p>
+        <div class="wbar"><b :style="{ width: Math.min(100, lights / winterMax * 100) + '%' }" /><i v-for="g in WINTER_GOALS" :key="g" :class="{ ok: lights >= g }" :style="{ left: g / winterMax * 100 + '%' }">{{ g }}</i></div>
+        <p class="wnum"><b>{{ lights === 1 ? $t('1 Licht') : $t(`${lights} Lichter`) }}</b> · <span v-if="winterGoal">{{ $t(`nächstes Ziel: ${winterGoal}`) }}</span><span v-else class="done">{{ $t('alle Ziele erreicht: Lichterwal') }}</span></p>
+        <ul class="wgain">
+          <li><span>{{ $t('Raubzug gegen wilde Wale gewonnen') }}</span><b>+{{ WINTER_GAIN.raid }}</b></li>
+          <li><span>{{ $t('Feld erfolgreich abgeerntet') }}</span><b>+{{ WINTER_GAIN.harvest }}</b></li>
+          <li><span>{{ $t('Piratenangriff abgewehrt') }}</span><b>+{{ WINTER_GAIN.pirates }}</b></li>
+        </ul>
+        <p class="muted">{{ $t('Die Belohnungen holst du in den Wintermissionen ab.') }}</p>
+      </div>
+    </transition>
+
     <!-- Kamera -->
     <div class="cam">
+      <button v-if="winter.active" :class="['wint', { on: winterOpen }]" :title="$t('Sternenwinter: Winterlichter fangen')" @click="toggleWinter"><Snowflake :size="15" /><b>{{ lights }}</b></button>
       <template v-if="use3D">
         <button :title="$t('Herauszoomen')" @click="view3d?.zoom(-1)"><ZoomOut :size="16" /></button>
         <button :title="$t('Zur Mitte')" @click="view3d?.recenter()"><LocateFixed :size="16" /></button>
@@ -227,7 +256,7 @@ function toggle3D() {
       </template>
       <button class="dim" :title="use3D ? $t('Zur 2D-Ansicht (spart Akku)') : $t('Zur 3D-Ansicht')" @click="toggle3D">{{ use3D ? '2D' : '3D' }}</button>
     </div>
-    <p v-if="use3D" class="hint">{{ $t('Ziehen = verschieben · Mausrad = Zoom · rechte Maustaste = drehen · Gebäude antippen') }}</p>
+    <p v-if="use3D && !(winterOpen && winter.active)" class="hint">{{ $t('Ziehen = verschieben · Mausrad = Zoom · rechte Maustaste = drehen · Gebäude antippen') }}</p>
   </div>
 </template>
 
@@ -288,6 +317,22 @@ function toggle3D() {
 .cam { position: absolute; right: 14px; bottom: 16px; display: flex; gap: 6px; z-index: 2; }
 .cam button { width: 38px; height: 36px; display: grid; place-items: center; padding: 0 !important; border-radius: 12px !important; background: rgba(8,12,30,0.72) !important; }
 .cam .dim { font-weight: 700; font-size: 12px; }
+.cam .wint { width: auto; min-width: 38px; display: inline-flex; align-items: center; justify-content: center; gap: 4px; padding: 0 9px !important; color: #ffe2a0 !important; border-color: rgba(255,210,122,0.45) !important; }
+.cam .wint b { font-size: 12px; font-weight: 700; }
+.cam .wint.on { box-shadow: 0 0 16px rgba(255,200,110,0.45) !important; }
+.wcard { right: 14px; bottom: 64px; width: 310px; z-index: 4; }
+.wcard .wico { color: #ffd27a; }
+.wbar { position: relative; height: 8px; margin: 4px 4px 22px; border-radius: 4px; background: rgba(255,255,255,0.1); }
+.wbar b { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 4px; background: linear-gradient(90deg, #ffe2a0, #ffb25e); box-shadow: 0 0 10px rgba(255,190,100,0.5); transition: width .4s cubic-bezier(.2,.8,.3,1); }
+.wbar i { position: absolute; top: 11px; transform: translateX(-50%); font-style: normal; font-size: 10.5px; color: var(--muted); }
+.wbar i::before { content: ''; position: absolute; left: 50%; top: -14px; width: 2px; height: 10px; margin-left: -1px; border-radius: 1px; background: rgba(255,255,255,0.35); }
+.wbar i:last-child { transform: translateX(-100%); }
+.wbar i:last-child::before { left: auto; right: 0; }
+.wbar i.ok { color: #ffd27a; }
+.card p.wnum { color: #dfe4f7; } .card p.wnum b { color: #ffd27a; } .card p.wnum .done { color: var(--mint); }
+.wgain { list-style: none; margin: 0 0 8px; padding: 0; display: grid; gap: 3px; font-size: 12px; }
+.wgain li { display: flex; justify-content: space-between; gap: 10px; color: #dfe4f7; }
+.wgain b { color: #ffd27a; }
 .hint { position: absolute; left: 50%; bottom: 74px; transform: translateX(-50%); margin: 0; font-size: 11px; color: rgba(200,210,255,0.55); pointer-events: none; white-space: nowrap; }
 /* Desktop: Basisfenster links lässt Platz */
 @media (min-width: 761px) and (min-height: 521px) { .hint { left: calc(50% + 170px); } }
@@ -295,7 +340,10 @@ function toggle3D() {
   .card { left: 8px; right: 8px; width: auto; bottom: calc(var(--base-space, 0px) + 12px); top: auto; max-height: 60vh; overflow-y: auto; z-index: 6; }
   .cam { bottom: calc(var(--base-space, 0px) + 70px); right: 10px; flex-direction: column; }
   .cam .rot { display: none; }
+  .cam .wint { width: 38px; min-width: 0; height: 44px; flex-direction: column; gap: 1px; padding: 0 !important; }
+  .cam .wint b { font-size: 11px; }
+  .wopen .cam { display: none; }
   .hint { display: none; }
 }
-@media (max-height: 520px) { .hint { display: none; } .cam { bottom: 10px; } }
+@media (max-height: 520px) { .hint { display: none; } .cam { bottom: 10px; } .wcard { bottom: 56px; max-height: calc(100vh - 110px); overflow-y: auto; } }
 </style>

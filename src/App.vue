@@ -33,6 +33,8 @@ const AdminModal = defineAsyncComponent(() => import('./components/AdminModal.vu
 const ProtectionModal = defineAsyncComponent(() => import('./components/ProtectionModal.vue'))
 import type { DailyState, LoginStreak } from './shared/daily'
 import { emptyStats, type PlayerStats, type QuestContext } from './shared/quests'
+import { WINTER_STAT } from './shared/winter'
+import { winterPreviewLights } from './winterView'
 import type { SeasonSnap, SeasonGot } from './shared/season'
 import type { ZeichenSet } from './shared/walzeichen'
 import { tutorial, startTutorial } from './tutorial'
@@ -246,6 +248,8 @@ const tamed = ref<Record<string, { tamedBy: string; tamedName: string }>>({})
 /** Wann ein wilder Wal zuletzt überfallen wurde (für den Beute-Tank) und wie weit der Spieler in der Wal-Kette ist. */
 const wildRaid = ref<Record<string, number>>({})
 const wildMax = computed(() => wildMaxOf(player.value?.wildWins))
+/** Gefangene Winterlichter des laufenden Sternenwinters (Lichterstadt in der 3D-Ansicht). */
+const winterLightsOf = computed(() => winterPreviewLights() ?? Number((player.value?.stats as Record<string, number> | undefined)?.[WINTER_STAT] ?? 0))
 // Alle Urkolosse mit automatischem Wiedererwachen
 const bosses = computed(() => Object.fromEntries(BOSS_IDS.map((id) => [id, effectiveBoss(bossRaw.value[id], now.value, id)])) as Record<BossId, BossState>)
 const boss = computed(() => bosses.value.urkoloss)
@@ -595,7 +599,7 @@ onBeforeUnmount(() => { stopAuth(); stopListeners(); unsubWeekly(); unsubHerd();
         @launched="mapRef?.clearSelection()" />
     </template>
     <CityView v-if="mainView === 'stadt' && live && myColossus" :live="live" :hue="myColossus.hue" :now="now" :tower-best="player.tower?.best ?? 0"
-      :fleets-out="fleets.filter((f) => f.owner === user!.uid).length" :quests="player.quests ?? []" @open="openFromCity" @landmark="towerOpen = true" @view="setView" />
+      :fleets-out="fleets.filter((f) => f.owner === user!.uid).length" :quests="player.quests ?? []" :winter-lights="winterLightsOf" @open="openFromCity" @landmark="towerOpen = true" @view="setView" />
     <GalaxyView v-else-if="mainView === 'galaxie'" :warpkern="live?.buildings.warpkern ?? 0" @system="setView('system')" @vorrh="vorrhOpen = true" />
     <ResourceHud v-if="live" :live="live" />
     <BasePanel v-if="showBase && myColossus && live" ref="baseRef" :hide-view="mainView === 'stadt' || small" :hide-res="true" :live="live" :now="now" :colossus="myColossus" :belts="belts"
