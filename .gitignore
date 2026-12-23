@@ -7,3 +7,6 @@ dist
 functions/lib
 test-output
 functions/node_modules
+.playwright-mcp
+semantic-review
+.kiro/settings/mcp.json
