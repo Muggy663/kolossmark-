@@ -62,7 +62,7 @@ const looksGerman = (s) => {
   const lit = s.replace(/\{\d+\}/g, ' ').trim()
   if (!/[A-Za-zÄÖÜäöüß]{2}/.test(lit)) return false
   if (/^(https?:|mailto:|\/|\.\/|#|@)/.test(lit)) return false
-  if (/\b\d+px\b|rgba?\(|var\(--|cubic-bezier|linear-gradient|^[.#]?[a-z][\w-]*(\s+[.#]?[a-z][\w-]*)*$/.test(lit) && !/[äöüß]/.test(lit)) return false
+  if (/\b\d+px\b|rgba?\(|hsla?\(|var\(--|cubic-bezier|linear-gradient|^[.#]?[a-z][\w-]*(\s+[.#]?[a-z][\w-]*)*$/.test(lit) && !/[äöüß]/.test(lit)) return false
   if (/^[\w$.-]+(\/[\w${}.-]+)+$/.test(s)) return false   // Pfade wie world/x/colossi
   if (/^[\w.{}$:-]+$/.test(s) && /[.{:]/.test(s)) return false   // Feldnamen wie heroes.{0}.perks
   if (!/\s/.test(lit)) {

@@ -25,7 +25,7 @@ export const claimQuest = onCall(async (req) => {
     const { doc, state } = await loadPlayer(tx, uid, now, req)
     const d = doc as typeof doc & { stats?: PlayerStats }
     const claimed = d.quests ?? []
-    const err = canClaim(id, claimed, { s: state, stats: { ...emptyStats(), ...(d.stats ?? {}) }, inHerd: !!doc.herdId, wild: wildMaxOf((doc as typeof doc & { wildWins?: Record<string, number> }).wildWins), berufung: (doc as typeof doc & { berufung?: string }).berufung ?? null })
+    const err = canClaim(id, claimed, { s: state, stats: { ...emptyStats(), ...(d.stats ?? {}) }, inHerd: !!doc.herdId, wild: wildMaxOf((doc as typeof doc & { wildWins?: Record<string, number> }).wildWins), berufung: (doc as typeof doc & { berufung?: string }).berufung ?? null, now })
     if (err) throw new HttpsError('failed-precondition', ERR[err])
     const r = QUEST_BY_ID.get(id)!.reward
     for (const k of RESOURCE_KEYS) state.res[k] += r[k] ?? 0       // darf das Lager überschreiten

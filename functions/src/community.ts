@@ -26,12 +26,15 @@ export const claimSession = onCall(async (req) => {
   let welcome: WelcomeGift | null = null
   let review: Record<string, number> | null = null
   let catchUp: CatchUp | null = null
+  let awaySince: number | null = null
   await db.runTransaction(async (tx) => {
-    welcome = null; bonus = null; review = null; catchUp = null   // bei Wiederholung der Transaktion neu bestimmen
+    welcome = null; bonus = null; review = null; catchUp = null; awaySince = null   // bei Wiederholung der Transaktion neu bestimmen
     const snap = await tx.get(ref)
     if (!snap.exists) throw new HttpsError('failed-precondition', 'Kein Spielstand vorhanden.')
     const d = snap.data() as PlayerDoc & { streak?: { day: string; count: number } }
     const herd = d.herdId ? (await tx.get(herdRef(d.herdId))).data() as Herd | undefined : undefined
+    // Rückkehr-Bericht: letzter Besuch vor dieser Anmeldung (der Client fasst die Berichte seitdem zusammen)
+    awaySince = d.session?.at ?? null
     const update: { [k: string]: object | number | string } = { session: { id, at: Date.now(), device } }
     // Wochenrückblick: beim ersten Besuch einer neuen Woche die Taten der Vorwoche zusammenfassen
     const wk = weekId(Date.now())
@@ -88,7 +91,7 @@ export const claimSession = onCall(async (req) => {
     }
     tx.update(ref, update)
   })
-  return { ok: true, now: Date.now(), bonus, welcome, review, woke, catchUp }
+  return { ok: true, now: Date.now(), bonus, welcome, review, woke, catchUp, awaySince }
 })
 
 const feedback = db.collection('feedback')

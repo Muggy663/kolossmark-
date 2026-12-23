@@ -20,7 +20,7 @@ describe('Sternenwinter', () => {
   })
   it('Wintermissionen und Titel hängen an der Zahl der Lichter', () => {
     const c = { s: newPlayerState(0), stats: { ...emptyStats(), [WINTER_STAT]: 30 }, inHerd: false }
-    const winter = QUESTS.filter((q) => q.winter)
+    const winter = QUESTS.filter((q) => q.winter && q.id.startsWith('f_winter'))
     expect(winter.length).toBe(3)
     for (const q of winter) expect(isDone(q, c)).toBe(true)
     expect(titleEarned(TITLE_BY_ID.get('lichterwal')!, c)).toBe(true)

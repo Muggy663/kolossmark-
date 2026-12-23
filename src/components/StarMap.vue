@@ -23,7 +23,9 @@ import { SWARM_COLOSSUS, SWARM_ID } from '../shared/swarm'
 import { PLANET_RANGE, traitOf } from '../shared/planets'
 import { isShielded, isCloaked, isNewbie } from '../shared/protection'
 import { songActive, SONGS } from '../shared/song'
-import { winterShown } from '../winterView'
+import { winterShown, fireworksShown } from '../winterView'
+import { createFireworks } from '../fireworks'
+import { NEWYEAR, newYearStart } from '../shared/newyear'
 import { toast } from '../toast'
 import { wildLevel } from '../shared/colonies'
 import { kolossTier } from '../shared/economy'
@@ -212,6 +214,7 @@ function milkyWay() {
 }
 let meteor: { x: number; y: number; vx: number; vy: number; t0: number } | null = null
 let nextMeteor = 0
+const fireworks = createFireworks()
 const dust = Array.from({ length: 40 }, () => ({ x: starRand(), y: starRand(), s: 0.6 + starRand() * 1.4, v: 0.3 + starRand() * 0.7 }))
 
 // Asteroiden in Gürteln
@@ -782,6 +785,15 @@ const eventInfo = computed(() => {
   const nx = nextEvent(t)
   return nx ? { active: false, icon: nx.icon, name: '', short: fmtDur(nx.startsAt - t), title: tl(`Nächstes Ereignis: ${nx.name} in ${fmtDur(nx.startsAt - t)}. ${nx.desc}`) } : null
 })
+/** Neujahrsgruß einmal pro Gerät, sobald das neue Jahr begonnen hat (bis 6. Januar). */
+let greeted = false
+function newYearGreeting(t: number) {
+  if (greeted || t < newYearStart(NEWYEAR) || !winter.value.active) return
+  greeted = true
+  const key = `km-newyear-${NEWYEAR}`
+  try { if (localStorage.getItem(key)) return; localStorage.setItem(key, '1') } catch { return }
+  toast(tl(`🎆 Frohes neues Jahr ${NEWYEAR}!`), tl('Die Uralten schicken dir ein Neujahrsgeschenk. Du findest es bei den Missionen.'), 'epic', 10000)
+}
 /** Sternenwinter (24.12. bis 6.1.): Chip in der Leiste und goldene Sternschnuppen. */
 const winter = computed(() => winterShown(simNow.value))
 function winterTip() { toast(tl('❄ Sternenwinter'), tl(`Bis zum 6. Januar regnen Sternschnuppen über Seraph-7. Besiege wilde Wale, sammle Felder ein oder wehre Piraten ab, um Winterlichter zu fangen. Drei Wintermissionen belohnen 5, 15 und 30 Lichter, die letzte mit dem Ehrentitel „Lichterwal“. Noch ${fmtDur(winter.value.endsAt - simNow.value)}.`), 'epic', 9000) }
@@ -1189,6 +1201,9 @@ function frame(now: number) {
     }
     ctx.globalAlpha = 1
   }
+  // Jahreswechsel: Feuerwerk über der Karte (auch über der 3D-Karte, das Canvas liegt darüber)
+  fireworks.draw(ctx, w, h, now, fireworksShown(simTime))
+  newYearGreeting(simTime)
 
   raf = requestAnimationFrame(frame)
 }

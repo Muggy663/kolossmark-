@@ -34,6 +34,8 @@ const ProtectionModal = defineAsyncComponent(() => import('./components/Protecti
 import type { DailyState, LoginStreak } from './shared/daily'
 import { emptyStats, type PlayerStats, type QuestContext } from './shared/quests'
 import { WINTER_STAT } from './shared/winter'
+import { awaySummary, type AwaySummary } from './shared/away'
+import AwayModal from './components/AwayModal.vue'
 import { winterPreviewLights } from './winterView'
 import type { SeasonSnap, SeasonGot } from './shared/season'
 import type { ZeichenSet } from './shared/walzeichen'
@@ -256,6 +258,7 @@ const boss = computed(() => bosses.value.urkoloss)
 
 // Ein aktives Gerät pro Konto: beim Laden dieses Gerät aktivieren
 const claimed = ref(false)
+const awayInfo = ref<AwaySummary | null>(null)
 async function claim() {
   try {
     const r = await api.claimSession({ device: DEVICE })
@@ -263,6 +266,8 @@ async function claim() {
     claimed.value = true
     const b = r.data.bonus
     const w = r.data.welcome
+    // Rückkehr-Bericht: kurz warten, bis die Berichte geladen sind
+    if (r.data.awaySince) { const since = r.data.awaySince, at = Date.now(); setTimeout(() => { awayInfo.value = awaySummary(reports.value, player.value?.name ?? '', since, at) }, 2500) }
     // Wochenrückblick
     const rv = r.data.review
     if (rv) {
@@ -455,8 +460,10 @@ function intelFor(id: string) {
 /** Saison: Startstand und eingelöste Stufen aus dem Spielstand. */
 const seasonSnapOf = computed(() => (player.value as { seasonSnap?: SeasonSnap } | null)?.seasonSnap ?? null)
 const seasonGotOf = computed(() => (player.value as { seasonGot?: SeasonGot } | null)?.seasonGot ?? null)
+/** Spielzeit auf die Minute gerundet (für zeitgebundene Missionen, ohne die Missionen jede Sekunde neu zu berechnen). */
+const minuteNow = computed(() => Math.floor(now.value / 60_000) * 60_000)
 const questCtx = computed<QuestContext | null>(() => live.value
-  ? { s: live.value, stats: { ...emptyStats(), ...(player.value?.stats ?? {}) }, inHerd: !!myHerdId.value, wild: wildMax.value, berufung: (player.value as { berufung?: string } | null)?.berufung ?? null }
+  ? { s: live.value, stats: { ...emptyStats(), ...(player.value?.stats ?? {}) }, inHerd: !!myHerdId.value, wild: wildMax.value, berufung: (player.value as { berufung?: string } | null)?.berufung ?? null, now: minuteNow.value }
   : null)
 const hostile = (f: Fleet) => f.status === 'outbound' && f.mission !== 'defend' && f.owner !== user.value?.uid
 const nextIncoming = computed(() => incomingFleets.value
@@ -629,6 +636,7 @@ onBeforeUnmount(() => { stopAuth(); stopListeners(); unsubWeekly(); unsubHerd();
   <TitlesModal v-if="titlesOpen && questCtx" :ctx="questCtx" :current="player?.title" @close="titlesOpen = false" />
   <RankingModal v-if="ranking && user" :my-id="user.uid" :my-herd-id="myHerdId" @close="ranking = false" />
   <AdminModal v-if="adminOpen && isAdmin" @close="adminOpen = false" />
+  <AwayModal v-if="awayInfo && live" :summary="awayInfo" :live="live" @close="awayInfo = null" @reports="awayInfo = null; openFromCity(null, 'berichte')" />
   <ProtectionModal v-if="protOpen && live && myColossus" :live="live" :colossus="myColossus" :now="now"
     :cooldown-until="player?.shieldCooldownUntil" :protected-until="player?.protectedUntil" @close="protOpen = false" />
   <ToastHost />

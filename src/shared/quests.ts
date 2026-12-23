@@ -3,6 +3,7 @@
 import type { PlayerState, Resources } from './economy'
 import type { Ships } from './units'
 import { WINTER_YEAR, WINTER_STAT, WINTER_GOALS } from './winter'
+import { NEWYEAR, newYearStart } from './newyear'
 
 export interface PlayerStats {
   raidsWon: number; pvpWon: number; bossHits: number; battles: number
@@ -47,6 +48,8 @@ export interface QuestContext {
   wild?: number
   /** Gewählte Berufung des Wals. */
   berufung?: string | null
+  /** Zeitpunkt (für zeitgebundene Missionen wie das Neujahrsgeschenk; der Server setzt ihn selbst). */
+  now?: number
 }
 
 export interface Quest {
@@ -243,6 +246,7 @@ export const QUESTS: Quest[] = [
   { id: `f_winter${WINTER_YEAR}_1`, chain: 'frei', winter: true, title: 'Erste Winterlichter', desc: `Fange im Sternenwinter ${WINTER_GOALS[0]} Winterlichter.`, hint: 'Wilde Wale besiegen, Felder einsammeln oder Piraten abwehren', progress: (c) => [Math.min(c.stats[WINTER_STAT] ?? 0, WINTER_GOALS[0]), WINTER_GOALS[0]], reward: { erz: 8000, kristall: 6000, plasma: 3000, chronit: 15 } },
   { id: `f_winter${WINTER_YEAR}_2`, chain: 'frei', winter: true, title: 'Lichterkette', desc: `Fange im Sternenwinter ${WINTER_GOALS[1]} Winterlichter.`, hint: 'Wilde Wale besiegen, Felder einsammeln oder Piraten abwehren', progress: (c) => [Math.min(c.stats[WINTER_STAT] ?? 0, WINTER_GOALS[1]), WINTER_GOALS[1]], reward: { erz: 20000, kristall: 15000, plasma: 8000, chronit: 30 } },
   { id: `f_winter${WINTER_YEAR}_3`, chain: 'frei', winter: true, title: 'Lichterwal', desc: `Fange im Sternenwinter ${WINTER_GOALS[2]} Winterlichter. Belohnung: der Ehrentitel „Lichterwal“.`, hint: 'Wilde Wale besiegen, Felder einsammeln oder Piraten abwehren', progress: (c) => [Math.min(c.stats[WINTER_STAT] ?? 0, WINTER_GOALS[2]), WINTER_GOALS[2]], reward: { erz: 40000, kristall: 30000, plasma: 15000, chronit: 60 } },
+  { id: `f_newyear${NEWYEAR}`, chain: 'frei', winter: true, title: 'Neujahrsgeschenk', desc: `Frohes neues Jahr! Ab dem 1. Januar wartet ein Geschenk der Uralten auf dich.`, hint: 'Ab 1. Januar, 0 Uhr einlösbar', progress: (c) => [c.now !== undefined && c.now >= newYearStart(NEWYEAR) ? 1 : 0, 1], reward: { erz: 20000, kristall: 15000, plasma: 8000, chronit: 27 } },
   { id: 'f_song1', chain: 'frei', title: 'Das erste Lied', desc: 'Stimme ab Kolossherz 5 einen Kolossgesang an.', hint: 'Tab 🧬 Genom → Kolossgesang', progress: (c) => [Math.min(c.stats.songs ?? 0, 1), 1], reward: { erz: 6000, kristall: 5000, plasma: 3000, chronit: 15 } },
   { id: 'f_sonar1', chain: 'frei', title: 'Lauschposten', desc: 'Errichte ein Sonar (ab Kolossherz 2).', progress: lvl('sonar', 1), reward: { erz: 2500, kristall: 3000, plasma: 800 } },
   // ── Wal-Kette: Stufen besiegen (Die Stufen 10–20 liegen in Vorrh-12) ──

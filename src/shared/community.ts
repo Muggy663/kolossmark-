@@ -58,6 +58,14 @@ export interface ChangelogEntry { version: string; date: string; items: string[]
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.90.0', date: '2026-12-20',
+    items: [
+      '🌙 Rückkehr-Bericht: Wer mindestens sechs Stunden weg war, sieht auf einen Blick, was passiert ist: gewonnene und verlorene Raubzüge mit Beute, Angriffe auf den eigenen Koloss, Ernten, Expeditionen und Spionage. Dazu ein Hinweis, wenn das Lager übergelaufen ist',
+      '🎆 Silvester: In der Neujahrsnacht steigt über der Sternenkarte ein Feuerwerk, schon ab dem Abend vereinzelte Raketen, nach Mitternacht zwei Stunden lang das volle Feuerwerk',
+      '🎁 Neujahrsgeschenk: Eine neue Wintermission schenkt ab dem 1. Januar, 0 Uhr Rohstoffe und 27 Chronit. Sie ist schon jetzt bei den Wintermissionen zu sehen',
+    ],
+  },
+  {
     version: '0.89.0', date: '2026-12-20',
     items: [
       '🏮 Lichterstadt: Im Sternenwinter entzündet jedes gefangene Winterlicht Lichterketten an einem weiteren Bauplatz deiner 3D-Stadt, vom Kolossherz nach außen. Bei 30 Lichtern leuchtet die ganze Stadt und ein goldener Stern steht über dem Herz',
