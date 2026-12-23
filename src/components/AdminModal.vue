@@ -3,9 +3,10 @@ import { onBeforeUnmount, reactive, ref } from 'vue'
 import { collection, limit, onSnapshot, orderBy, query } from 'firebase/firestore'
 import { api, db, errMsg, type AdminHerdChat } from '../firebase'
 import { FEEDBACK_CATEGORIES, FEEDBACK_STATUS } from '../shared/community'
+import { FUNNEL_STEPS } from '../shared/funnel'
 
 const emit = defineEmits<{ close: [] }>()
-const tab = ref<'feedback' | 'chat' | 'tools'>('feedback')
+const tab = ref<'feedback' | 'chat' | 'tools' | 'funnel'>('feedback')
 const error = ref('')
 const info = ref('')
 async function run(fn: () => Promise<unknown>, ok = '') {
@@ -40,6 +41,12 @@ const limitInput = ref(300000)
 const grant = reactive({ name: '', erz: 0, kristall: 0, plasma: 0, chronit: 0, reason: '' })
 const tickerText = ref('')
 const testerMail = ref('')
+// ── Einsteiger
+type Funnel = Awaited<ReturnType<typeof api.adminFunnel>>['data']
+const funnel = ref<Funnel | null>(null)
+async function loadFunnel() { await run(async () => { funnel.value = (await api.adminFunnel()).data }) }
+const stepLabel = (k: string) => FUNNEL_STEPS.find((x) => x.key === k)?.label ?? k
+const pct = (n: number) => funnel.value?.total ? Math.round((n / funnel.value.total) * 100) : 0
 const date = (t: number) => new Date(t).toLocaleString('de-DE', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
 </script>
 
@@ -52,6 +59,7 @@ const date = (t: number) => new Date(t).toLocaleString('de-DE', { day: '2-digit'
         <button :class="{ on: tab === 'feedback' }" @click="tab = 'feedback'">Community-Tafel</button>
         <button :class="{ on: tab === 'chat' }" @click="tab = 'chat'; loadChats()">Chat-Moderation</button>
         <button :class="{ on: tab === 'tools' }" @click="tab = 'tools'; loadUsage()">Werkzeuge & Betrieb</button>
+        <button :class="{ on: tab === 'funnel' }" @click="tab = 'funnel'; loadFunnel()">Einsteiger</button>
       </nav>
       <p v-if="error" class="err">{{ error }}</p>
       <p v-if="info" class="ok">{{ info }}</p>
@@ -90,6 +98,22 @@ const date = (t: number) => new Date(t).toLocaleString('de-DE', { day: '2-digit'
             <span class="txt">{{ m.text }}</span>
             <button class="del" @click="delMsg(h, m.id)">✕</button>
           </div>
+        </div>
+      </section>
+
+      <section v-else-if="tab === 'funnel'">
+        <p class="meta">Spieler der letzten 60 Tage. Gezählt wird nur aus dem Spielstand, ohne Tracking. Jeder Schritt zählt für sich.</p>
+        <button @click="loadFunnel">↻ Neu laden</button>
+        <div v-if="funnel" class="funnel">
+          <div v-for="s in FUNNEL_STEPS" :key="s.key" class="fstep">
+            <span class="fl">{{ s.label }}</span>
+            <span class="fbar"><i :style="{ width: pct(funnel.counts[s.key] ?? 0) + '%' }" /></span>
+            <b>{{ funnel.counts[s.key] ?? 0 }}</b><small>{{ pct(funnel.counts[s.key] ?? 0) }} %</small>
+          </div>
+          <table class="use">
+            <tr><th>Spieler</th><th>Angemeldet</th><th>Zuletzt da</th><th>Herkunft</th><th>Weitester Schritt</th></tr>
+            <tr v-for="r in funnel.rows" :key="r.name + r.joinedAt"><td>{{ r.name }}<small v-if="r.dormant"> ({{ r.dormant }})</small></td><td>{{ date(r.joinedAt) }}</td><td>{{ date(r.lastAt) }}</td><td>{{ r.source ?? '–' }}</td><td>{{ stepLabel(r.reached) }}</td></tr>
+          </table>
         </div>
       </section>
 
@@ -169,4 +193,9 @@ button { cursor: pointer; }
 .use .fn { font-size: 11px; opacity: 0.75; }
 .row input[type=number] { width: 90px; flex: 0 0 auto; min-width: 0; }
 .err { color: #ff8a8a; } .ok { color: #7dffb0; }
+.funnel { display: grid; gap: 6px; margin-top: 8px; }
+.fstep { display: grid; grid-template-columns: 230px 1fr 40px 44px; gap: 8px; align-items: center; }
+.fbar { height: 10px; border-radius: 5px; background: rgba(120,160,255,0.12); overflow: hidden; }
+.fbar i { display: block; height: 100%; background: linear-gradient(90deg, #7fe3ff, #a99bff); }
+.fstep b { text-align: right; } .fstep small { opacity: 0.6; }
 </style>

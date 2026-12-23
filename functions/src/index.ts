@@ -34,6 +34,9 @@ import { parseOutpostId, outpostPos, outpostBaseDefense, OUTPOST_GUARD_MS, type 
 import { isShielded, isCloaked, strengthBlock, pruneFoes } from '../../src/shared/protection'
 import { playerScore } from '../../src/shared/ranking'
 import { songSpeed, songActive, SONG_WIRR_ATTACK, SONG_LOCK_LOOT } from '../../src/shared/song'
+import { winterStatAt, WINTER_GAIN } from '../../src/shared/winter'
+/** Sternenwinter: Winterlichter für eine Tat (zum Zeitpunkt t, nur im Ereigniszeitraum). */
+const winterLights = (t: number, n: number): Record<string, FirebaseFirestore.FieldValue> => { const k = winterStatAt(t); return k ? { [k]: FieldValue.increment(n) } : {} }
 import { lastSeenOf } from '../../src/shared/dormant'
 import { herzGateOn, herzMarken } from '../../src/shared/herzgate'
 import { maxFleets, usesSlot } from '../../src/shared/fleetslots'
@@ -867,6 +870,7 @@ async function resolveHarvest(tx: Transaction, ref: FirebaseFirestore.DocumentRe
     const left: FieldDoc = { ...field, res: { erz: field.res.erz - got.erz, kristall: field.res.kristall - got.kristall, plasma: field.res.plasma - got.plasma }, splitter: Math.max(0, (field.splitter ?? 0) - spl) }
     if (fieldValue(left.res) < 100) tx.delete(fieldRef(f.target)); else tx.set(fieldRef(f.target), left)
   }
+  if (fieldValue(got) > 0 && winterStatAt(f.arriveAt)) tx.set(playerRef(f.owner), { stats: winterLights(f.arriveAt, WINTER_GAIN.harvest) }, { merge: true })
   const reportRef = reports.doc()
   tx.set(reportRef, { kind: 'harvest', participants: [f.owner], createdAt: f.arriveAt, attackerName: f.ownerName, defenderName: f.targetName, targetKind: 'field', loot: got, goods })
   out.push({ uid: f.owner, title: '♻ Eingesammelt', body: `${f.targetName}: ${Math.round(fieldValue(got)).toLocaleString('de-DE')} Rohstoffe`, tag: 'report' })
@@ -1371,7 +1375,7 @@ let firstClear: { level: number; chronit: number; splitter: number; perlen: numb
       const bossDealt = (bossNote as { damage?: number } | null)?.damage ?? 0
       const statKey = f.targetKind === 'weekly' ? null : f.targetKind === 'boss' ? (bossDealt > 0 ? 'bossHits' : null) : won ? (f.targetKind === 'wild' ? 'raidsWon' : f.targetKind === 'swarm' ? 'swarmWins' : f.targetKind === 'outpost' ? 'outpostRaids' : 'pvpWon') : null
       tx.set(playerRef(f.owner), {
-        stats: { battles: FieldValue.increment(1), ...(statKey ? { [statKey]: FieldValue.increment(1) } : {}) },
+        stats: { battles: FieldValue.increment(1), ...(statKey ? { [statKey]: FieldValue.increment(1) } : {}), ...(statKey === 'raidsWon' ? winterLights(f.arriveAt, WINTER_GAIN.raid) : {}) },
       }, { merge: true })
       // Relikt-Fragment: 35 % bei Siegen über wilde Kolosse, 60 % bei Piratenschwarm-Wellen
       fragment = won && (f.targetKind === 'wild' || f.targetKind === 'swarm') ? rollFragment(fleetId, f.targetKind === 'swarm' ? 0.6 : wildInfo?.elite ? ELITE_FRAGMENT_CHANCE : 0.35) : null
@@ -1399,14 +1403,14 @@ let firstClear: { level: number; chronit: number; splitter: number; perlen: numb
       for (const m of members) {
         const o = m.f.owner
         tx.set(playerRef(o), {
-          stats: { battles: FieldValue.increment(1), ...(statKey ? { [statKey]: FieldValue.increment(1) } : {}), ...(won && f.targetKind === 'wild' && isVorrhId(f.target) ? { vorrhRaids: FieldValue.increment(1) } : {}) },
+          stats: { battles: FieldValue.increment(1), ...(statKey ? { [statKey]: FieldValue.increment(1) } : {}), ...(won && f.targetKind === 'wild' && isVorrhId(f.target) ? { vorrhRaids: FieldValue.increment(1) } : {}), ...(statKey === 'raidsWon' ? winterLights(f.arriveAt, WINTER_GAIN.raid) : {}) },
           ...(won && f.targetKind === 'wild' ? { wildWins: { [wildKey(f.target, wildRing)]: FieldValue.increment(1) } } : {}),
         }, { merge: true })
         if (statKey === 'raidsWon') rufBump(tx, o, m.f.ownerName, 'raids', 1, now)
         if (f.targetKind === 'boss' && bossDealt > 0) rufBump(tx, o, m.f.ownerName, 'boss', Math.round((bossDealt * (attackShares[o] ?? 0)) / 100) / 10, now)
       }
     } else if (!won) {
-      tx.set(playerRef(f.target), { stats: { piratesRepelled: FieldValue.increment(1) }, rep: { piraten: FieldValue.increment(REP.pirateRepelled) } }, { merge: true })
+      tx.set(playerRef(f.target), { stats: { piratesRepelled: FieldValue.increment(1), ...winterLights(f.arriveAt, WINTER_GAIN.pirates) }, rep: { piraten: FieldValue.increment(REP.pirateRepelled) } }, { merge: true })
     }
 
     // Trümmerfeld: 30 % der zerstörten Schiffe treiben am Kampfort

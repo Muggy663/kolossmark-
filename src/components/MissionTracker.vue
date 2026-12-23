@@ -15,6 +15,7 @@ import { celebrate } from '../celebrate'
 import { fmtDur } from '../format'
 import { t as tl, intlLocale } from '../i18n'
 import SternenrufCard from './SternenrufCard.vue'
+import { winterShown } from '../winterView'
 import SeasonCard from './SeasonCard.vue'
 import { SEASON_MIN_HERZ, seasonId, seasonDef, seasonClaimable, type SeasonSnap, type SeasonGot } from '../shared/season'
 import { CAREERS, careerTier, careerProgress, careerReady, careerReward, careerRewardText } from '../shared/careers'
@@ -41,9 +42,12 @@ const tut = computed(() => currentTutorial(claimedAll.value))
 const story = computed(() => currentStory(claimedAll.value))
 const tutIndex = computed(() => tut.value ? TUTORIAL.indexOf(tut.value) + 1 : TUTORIAL.length)
 const storyIndex = computed(() => story.value ? STORY.indexOf(story.value) + 1 : STORY.length)
-const free = computed(() => QUESTS.filter((q) => q.chain === 'frei' && !claimedAll.value.includes(q.id)))
-const doneFree = computed(() => QUESTS.filter((q) => q.chain === 'frei' && claimedAll.value.includes(q.id)).length)
-const totalFree = QUESTS.filter((q) => q.chain === 'frei').length
+// Wintermissionen nur im Sternenwinter (oder solange ein erfüllter Auftrag noch einzulösen ist)
+const winterOn = computed(() => winterShown(props.now).active)
+const listed = (q: Quest) => q.chain === 'frei' && (!q.winter || winterOn.value || claimedAll.value.includes(q.id) || isDone(q, props.ctx))
+const free = computed(() => QUESTS.filter((q) => listed(q) && !claimedAll.value.includes(q.id)))
+const doneFree = computed(() => QUESTS.filter((q) => listed(q) && claimedAll.value.includes(q.id)).length)
+const totalFree = computed(() => QUESTS.filter((q) => listed(q)).length)
 
 // Tagesmissionen
 const localDaily = ref<string[]>([])

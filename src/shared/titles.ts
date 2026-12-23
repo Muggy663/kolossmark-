@@ -1,6 +1,7 @@
 // Ehrentitel: rein kosmetisch. Man verdient sie durch Taten und trägt einen davon sichtbar auf der Karte.
 import type { QuestContext } from './quests'
 import { TECH_BUILDINGS } from './economy'
+import { WINTER_YEAR, WINTER_STAT, WINTER_GOALS } from './winter'
 
 export interface TitleDef { id: string; name: string; desc: string; progress: (c: QuestContext) => [number, number] }
 const n = (v: number | undefined, goal: number): [number, number] => [Math.min(v ?? 0, goal), goal]
@@ -30,6 +31,7 @@ export const TITLES: TitleDef[] = [
   { id: 'kriegsherr', name: 'Kriegsherr', desc: '25 Kommandanten besiegt', progress: (c) => n(c.stats.pvpWon, 25) },
   { id: 'bahnwaechter', name: 'Wächter der Bahnen', desc: '5 Angriffe unterwegs abgefangen und vernichtet', progress: (c) => n(c.stats.intercepts, 5) },
   { id: 'saisonheld', name: 'Held der Saison', desc: 'In einem Monat alle Saisonziele auf Gold gebracht', progress: (c) => n(c.stats.seasonsGold, 1) },
+  { id: 'lichterwal', name: 'Lichterwal', desc: `${WINTER_GOALS[2]} Winterlichter im Sternenwinter ${WINTER_YEAR}/${String(WINTER_YEAR + 1).slice(2)} gefangen`, progress: (c) => n(c.stats[WINTER_STAT], WINTER_GOALS[2]) },
   { id: 'tiefengefaehrte', name: 'Tiefengefährte', desc: '10-mal als Echo im Tauchgang der Herde mitgekämpft', progress: (c) => n(c.stats.diveAssists, 10) },
 ]
 export const TITLE_BY_ID = new Map(TITLES.map((t) => [t.id, t]))

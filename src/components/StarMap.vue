@@ -23,6 +23,8 @@ import { SWARM_COLOSSUS, SWARM_ID } from '../shared/swarm'
 import { PLANET_RANGE, traitOf } from '../shared/planets'
 import { isShielded, isCloaked, isNewbie } from '../shared/protection'
 import { songActive, SONGS } from '../shared/song'
+import { winterShown } from '../winterView'
+import { toast } from '../toast'
 import { wildLevel } from '../shared/colonies'
 import { kolossTier } from '../shared/economy'
 import { WILD_IDS, wildVisible, wildUnlocked, wildAbove, wildNextLevel, wildRingOf, wildEff, WILD_TANK_H } from '../shared/wild'
@@ -780,6 +782,9 @@ const eventInfo = computed(() => {
   const nx = nextEvent(t)
   return nx ? { active: false, icon: nx.icon, name: '', short: fmtDur(nx.startsAt - t), title: tl(`Nächstes Ereignis: ${nx.name} in ${fmtDur(nx.startsAt - t)}. ${nx.desc}`) } : null
 })
+/** Sternenwinter (24.12. bis 6.1.): Chip in der Leiste und goldene Sternschnuppen. */
+const winter = computed(() => winterShown(simNow.value))
+function winterTip() { toast(tl('❄ Sternenwinter'), tl(`Bis zum 6. Januar regnen Sternschnuppen über Seraph-7. Besiege wilde Wale, sammle Felder ein oder wehre Piraten ab, um Winterlichter zu fangen. Drei Wintermissionen belohnen 5, 15 und 30 Lichter, die letzte mit dem Ehrentitel „Lichterwal“. Noch ${fmtDur(winter.value.endsAt - simNow.value)}.`), 'epic', 9000) }
 const stormInfo = computed(() => {
   const s = nextStorm(simNow.value)
   return s.active || (simNow.value >= s.startsAt && simNow.value < s.endsAt)
@@ -856,7 +861,8 @@ function frame(now: number) {
   }
   ctx.globalAlpha = 1
   if (now > nextMeteor) {
-    nextMeteor = now + 5000 + Math.random() * 9000
+    // Sternenwinter: Sternschnuppen fallen fast ununterbrochen, golden statt bläulich
+    nextMeteor = now + (winter.value.active ? 900 + Math.random() * 1400 : 5000 + Math.random() * 9000)
     const a = 0.35 + Math.random() * 0.5
     meteor = { x: Math.random() * w * 0.8, y: Math.random() * h * 0.4, vx: Math.cos(a) * 0.9, vy: Math.sin(a) * 0.9, t0: now }
   }
@@ -866,7 +872,8 @@ function frame(now: number) {
     else {
       const k = age / 900, x = meteor.x + meteor.vx * age, y = meteor.y + meteor.vy * age
       const g = ctx.createLinearGradient(x, y, x - meteor.vx * 140, y - meteor.vy * 140)
-      g.addColorStop(0, `rgba(255,255,255,${0.9 * (1 - k)})`); g.addColorStop(1, 'rgba(160,200,255,0)')
+      if (winter.value.active) { g.addColorStop(0, `rgba(255,246,214,${0.95 * (1 - k)})`); g.addColorStop(0.4, `rgba(255,215,106,${0.5 * (1 - k)})`); g.addColorStop(1, 'rgba(255,155,230,0)') }
+      else { g.addColorStop(0, `rgba(255,255,255,${0.9 * (1 - k)})`); g.addColorStop(1, 'rgba(160,200,255,0)') }
       ctx.strokeStyle = g; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x - meteor.vx * 140, y - meteor.vy * 140); ctx.stroke(); ctx.lineWidth = 1
     }
   }
@@ -1397,6 +1404,7 @@ const fmtTime = (t: number) => new Date(t).toLocaleString(intlLocale(), { weekda
       <span v-if="eventInfo" :class="['eventchip', { active: eventInfo.active }]" :title="eventInfo.title">
         <span>{{ eventInfo.icon }}</span><span v-if="eventInfo.name" class="evname">{{ eventInfo.name }} ·</span><span class="evtime">{{ eventInfo.short }}</span>
       </span>
+      <button v-if="winter.active" type="button" class="winterchip" :title="$t('Sternenwinter: Winterlichter fangen')" @click="winterTip">❄<span class="wname">{{ $t('Sternenwinter') }}</span></button>
       <i class="brk" aria-hidden="true" />
       <slot name="toolbar" />
     </header>
@@ -1492,6 +1500,10 @@ canvas { width: 100%; height: 100%; display: block; touch-action: none; cursor: 
 .brand { display: flex; align-items: center; gap: 8px; margin-right: 6px; white-space: nowrap; }
 /* Desktop-Breiten: Leiste schrittweise verdichten statt überlaufen */
 @media (max-width: 1365px) { .eventchip .evname { display: none; } }
+.winterchip { display: inline-flex; align-items: center; gap: 5px; padding: 4px 11px !important; border-radius: 999px !important; font-size: 12px; font-weight: 600; color: #fff6d8 !important;
+  background: linear-gradient(100deg, rgba(127,227,255,0.22), rgba(255,215,106,0.22)) !important; border: 1px solid rgba(255,230,170,0.5) !important; box-shadow: 0 0 12px rgba(255,215,106,0.25); }
+@media (max-width: 1799px) { .winterchip .wname { display: none; } }
+@media (max-width: 760px) and (min-height: 521px) { .winterchip { order: 0; padding: 4px 8px !important; } }
 @media (max-width: 1279px) { .brand strong { display: none; } .top { gap: 6px; } }
 @media (max-width: 1099px) { .sys, .prev { display: none; } }
 .logo { width: 26px; height: 26px; border-radius: 8px; display: grid; place-items: center; font-weight: 800; font-family: var(--display);

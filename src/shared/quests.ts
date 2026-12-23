@@ -2,6 +2,7 @@
 // Bedingungen hängen nur vom Spielstand ab, damit der Server sie beim Einlösen selbst prüfen kann.
 import type { PlayerState, Resources } from './economy'
 import type { Ships } from './units'
+import { WINTER_YEAR, WINTER_STAT, WINTER_GOALS } from './winter'
 
 export interface PlayerStats {
   raidsWon: number; pvpWon: number; bossHits: number; battles: number
@@ -31,6 +32,8 @@ export interface PlayerStats {
   intercepts?: number
   /** Angestimmte Kolossgesänge. */
   songs?: number
+  /** Sternenwinter: gefangene Winterlichter (je Winter ein eigener Schlüssel, z. B. winter2026). */
+  [winter: `winter${number}`]: number | undefined
 }
 export const emptyStats = (): PlayerStats => ({
   raidsWon: 0, pvpWon: 0, bossHits: 0, battles: 0, scouts: 0, expeditions: 0, trades: 0, piratesRepelled: 0, donated: 0, defends: 0, swarmWins: 0,
@@ -50,6 +53,8 @@ export interface Quest {
   id: string
   chain: 'einweisung' | 'story' | 'frei'
   chapter?: string            // Kapitelname (Story)
+  /** Wintermission: nur während des Sternenwinters sichtbar (oder solange sie eingelöst werden kann). */
+  winter?: boolean
   /** Gehört zu den Tauchgängen: erscheint erst, wenn DIVE_PUBLIC gesetzt ist. */
   dive?: boolean
   lore?: string               // Erzähltext
@@ -234,6 +239,10 @@ export const QUESTS: Quest[] = [
   { id: 'f_defl3', chain: 'frei', title: 'Schilde hoch', desc: 'Deflektorgitter Stufe 3 (schützt 15 % deiner Vorräte).', progress: lvl('deflektor', 3), reward: { erz: 15000, kristall: 12000, plasma: 6000 } },
   { id: 'f_tech10', chain: 'frei', title: 'Ingenieur', desc: 'Erforsche insgesamt 10 Stufen Sternenfahrer-Technik.', progress: (c) => [Math.min(['warpfeld', 'phaser', 'schildharmonik', 'replikatormatrix', 'traktorfokus', 'transwarp'].reduce((a, k) => a + ((c.s.genes as Record<string, number>)[k] ?? 0), 0), 10), 10], reward: { erz: 20000, kristall: 20000, plasma: 10000, chronit: 20 } },
   { id: 'f_vorrh10', chain: 'frei', title: 'Torwächter', desc: 'Besiege 10 wilde Kolosse in Vorrh-12.', progress: (c) => [Math.min(c.stats.vorrhRaids ?? 0, 10), 10], reward: { erz: 40000, kristall: 30000, plasma: 20000, chronit: 30 } },
+  // ── Sternenwinter (24.12. bis 6.1.) ──
+  { id: `f_winter${WINTER_YEAR}_1`, chain: 'frei', winter: true, title: 'Erste Winterlichter', desc: `Fange im Sternenwinter ${WINTER_GOALS[0]} Winterlichter.`, hint: 'Wilde Wale besiegen, Felder einsammeln oder Piraten abwehren', progress: (c) => [Math.min(c.stats[WINTER_STAT] ?? 0, WINTER_GOALS[0]), WINTER_GOALS[0]], reward: { erz: 8000, kristall: 6000, plasma: 3000, chronit: 15 } },
+  { id: `f_winter${WINTER_YEAR}_2`, chain: 'frei', winter: true, title: 'Lichterkette', desc: `Fange im Sternenwinter ${WINTER_GOALS[1]} Winterlichter.`, hint: 'Wilde Wale besiegen, Felder einsammeln oder Piraten abwehren', progress: (c) => [Math.min(c.stats[WINTER_STAT] ?? 0, WINTER_GOALS[1]), WINTER_GOALS[1]], reward: { erz: 20000, kristall: 15000, plasma: 8000, chronit: 30 } },
+  { id: `f_winter${WINTER_YEAR}_3`, chain: 'frei', winter: true, title: 'Lichterwal', desc: `Fange im Sternenwinter ${WINTER_GOALS[2]} Winterlichter. Belohnung: der Ehrentitel „Lichterwal“.`, hint: 'Wilde Wale besiegen, Felder einsammeln oder Piraten abwehren', progress: (c) => [Math.min(c.stats[WINTER_STAT] ?? 0, WINTER_GOALS[2]), WINTER_GOALS[2]], reward: { erz: 40000, kristall: 30000, plasma: 15000, chronit: 60 } },
   { id: 'f_song1', chain: 'frei', title: 'Das erste Lied', desc: 'Stimme ab Kolossherz 5 einen Kolossgesang an.', hint: 'Tab 🧬 Genom → Kolossgesang', progress: (c) => [Math.min(c.stats.songs ?? 0, 1), 1], reward: { erz: 6000, kristall: 5000, plasma: 3000, chronit: 15 } },
   { id: 'f_sonar1', chain: 'frei', title: 'Lauschposten', desc: 'Errichte ein Sonar (ab Kolossherz 2).', progress: lvl('sonar', 1), reward: { erz: 2500, kristall: 3000, plasma: 800 } },
   // ── Wal-Kette: Stufen besiegen (Die Stufen 10–20 liegen in Vorrh-12) ──

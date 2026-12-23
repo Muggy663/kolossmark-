@@ -134,4 +134,5 @@ html.km-base-tall .wrap .mapmode, html.km-base-tall .wrap .gps, html.km-base-tal
 
 /* Längere Sprachen (Englisch, Französisch). Hier global, weil :global(…) in scoped CSS den ganzen Selektor auf html verkürzt. */
 html:not([lang=de]) aside.base .tabs button { font-size: 8.6px; letter-spacing: -0.15px; }
-@media (min-width: 761px) and (max-width: 1000px) { html:not([lang=de]) header.top .tb .lbl { display: none; } }
+/* Mittlere Breiten: nur Symbole in der oberen Leiste (in allen Sprachen, seit dem Winter-Knopf wird es sonst zu eng) */
+@media (min-width: 761px) and (max-width: 1000px) { header.top .tb .lbl { display: none; } }

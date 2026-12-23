@@ -406,7 +406,7 @@ async function desktop() {
   await shot(page, 'desktop-map3d')
   await page.click('.mapmode').catch(() => {})
   // Stadt als Hauptansicht (3D): Namensschilder, Gebäude-Karte, Leerenturm im Stadtbild
-  await page.click('text=Hier weiterspielen', { timeout: 1500 }).catch(() => {})
+  await page.click('text=Hier weiterspielen', { timeout: 6000 }).catch(() => {})
   await ctx2.close().catch(() => {})
   await page.click('.viewswitch [data-view=stadt]')
   const cityOk = await page.waitForSelector('.cityview', { timeout: 8000 }).then(() => true, () => false)

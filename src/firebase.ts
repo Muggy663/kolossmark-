@@ -94,6 +94,7 @@ export const api = {
   rerollDaily: fn<void, { ok: true }>('rerollDaily'),
   trade: fn<{ station: string; from: string; to: string; amount: number }, { ok: true; got: number }>('trade'),
   refreshRankings: fn<void, { ok: true; players: number }>('refreshRankings'),
+  adminFunnel: fn<void, { total: number; counts: Record<string, number>; rows: { name: string; joinedAt: number; lastAt: number; source: string | null; reached: string; dormant: string | null }[] }>('adminFunnel'),
   adminSetFeedback: fn<{ id: string; status: string; reply?: string }, { ok: true }>('adminSetFeedback'),
   adminDeleteFeedback: fn<{ id: string }, { ok: true }>('adminDeleteFeedback'),
   adminListChats: fn<void, { herds: AdminHerdChat[] }>('adminListChats'),

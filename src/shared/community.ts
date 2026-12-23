@@ -49,6 +49,7 @@ export const ROADMAP: RoadmapItem[] = [
   { title: 'Saisons', desc: 'Jeden Monat ein Thema mit fünf Zielen in drei Stufen und einer Monatswertung (ab Kolossherz 8).', status: 'fertig' },
   { title: 'Tauchgänge mit der Herde', desc: 'Das Echo eines Herdenmitglieds taucht mit. Später: mehrere echte Spieler gleichzeitig und eine Gruppensuche.', status: 'arbeit' },
   { title: 'Kapitel 7: Endspiel-Geschichte', desc: 'Neue Story-Missionen für starke Kolosse nach dem Riss.', status: 'fertig' },
+  { title: 'Sternenwinter', desc: 'Jahreswechsel-Ereignis mit goldenen Sternschnuppen, Winterlichtern und dem Ehrentitel „Lichterwal“.', status: 'fertig' },
   { title: 'Herden-Raid: Die Konjunktion', desc: 'Einmal pro Woche öffnet sich ein Tor. Die Herde plant gemeinsam, wessen Wal günstig steht.', status: 'idee' },
   { title: 'Kolossgesang', desc: 'Ab Kolossherz 5 singt dein Koloss einmal am Tag: Ruf, Verwirrung oder Lockung.', status: 'fertig' },
 ]
@@ -56,6 +57,14 @@ export const ROADMAP: RoadmapItem[] = [
 export interface ChangelogEntry { version: string; date: string; items: string[] }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: '0.88.0', date: '2026-12-20',
+    items: [
+      '❄ Sternenwinter vom 24. Dezember bis 6. Januar: Goldene Sternschnuppen regnen über Seraph-7. Für jeden Sieg über einen wilden Wal und jedes eingesammelte Feld gibt es ein Winterlicht, für jeden abgewehrten Piratenangriff zwei',
+      '🎯 Drei Wintermissionen belohnen 5, 15 und 30 Winterlichter mit Rohstoffen und Chronit, die letzte zusätzlich mit dem Ehrentitel „Lichterwal“. Der Winter-Knopf oben in der Leiste erklärt alles',
+      '🛠 Für die Betreiber: eine Übersicht, wie weit neue Spieler kommen (ohne Tracking, nur aus dem Spielstand)',
+    ],
+  },
   {
     version: '0.87.1', date: '2026-12-20',
     items: [

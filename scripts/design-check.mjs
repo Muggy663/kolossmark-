@@ -151,7 +151,7 @@ async function checkTop(page, tag) {
 
 const DESKTOP = [[1920, 1080], [1680, 1050], [1536, 864], [1440, 900], [1366, 768], [1280, 720], [1024, 768], [900, 700]]
 const page = await browser.newPage({ locale: 'de-DE', viewport: { width: 1440, height: 900 } })
-await page.addInitScript(() => { localStorage.setItem('km-3d', '0'); localStorage.setItem('km-3dmap', '0'); localStorage.setItem('km-expert', '1'); if (!localStorage.getItem('km-lang')) localStorage.setItem('km-lang', 'de') })
+await page.addInitScript(() => { localStorage.setItem('km-3d', '0'); localStorage.setItem('km-3dmap', '0'); localStorage.setItem('km-expert', '1'); if (!localStorage.getItem('km-lang')) localStorage.setItem('km-lang', 'de'); localStorage.setItem('km-winter', '1') })
 await join(page)
 for (const [w, h] of DESKTOP) {
   await page.setViewportSize({ width: w, height: h })
@@ -195,7 +195,7 @@ await page.click('.modal .close').catch(() => {})
 
 const MOBILE = [[390, 844], [360, 780], [430, 932]]
 const mp = await browser.newPage({ locale: 'de-DE', viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 })
-await mp.addInitScript(() => { localStorage.setItem('km-3d', '0'); localStorage.setItem('km-3dmap', '0'); localStorage.setItem('km-expert', '1'); if (!localStorage.getItem('km-lang')) localStorage.setItem('km-lang', 'de') })
+await mp.addInitScript(() => { localStorage.setItem('km-3d', '0'); localStorage.setItem('km-3dmap', '0'); localStorage.setItem('km-expert', '1'); if (!localStorage.getItem('km-lang')) localStorage.setItem('km-lang', 'de'); localStorage.setItem('km-winter', '1') })
 await join(mp)
 for (const [w, h] of MOBILE) {
   await mp.setViewportSize({ width: w, height: h })

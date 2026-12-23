@@ -9,6 +9,7 @@ import type { Herd } from '../../src/shared/herds'
 import { db, belts, worldRef, herdRef, requireAuth, ADMIN_EMAILS, usageDay, usageRef, configRef, playerRef, type PlayerDoc, type OpsConfig } from './common'
 import { FieldValue } from 'firebase-admin/firestore'
 import { ensureRufTarget } from './sternenruf'
+import { funnelOf, funnelReached, FUNNEL_STEPS, type FunnelKey } from '../../src/shared/funnel'
 
 /** Admins (Google-Konto des Betreibers). E-Mail muss verifiziert sein; im Emulator genügt die Adresse. */
 
@@ -180,4 +181,20 @@ export const adminDeleteMessage = onCall(async (req) => {
   requireAdmin(req)
   await herdRef(String(req.data?.herdId ?? '')).collection('messages').doc(String(req.data?.msgId ?? '')).delete()
   return { ok: true }
+})
+
+/** Einsteiger-Trichter: Spieler der letzten 60 Tage und wie weit sie gekommen sind (nur Spielname, keine E-Mail). */
+export const adminFunnel = onCall(async (req) => {
+  requireAdmin(req)
+  const since = Date.now() - 60 * 86_400_000
+  const snap = await db.collection('players').where('joinedAt', '>=', since)
+    .select('name', 'joinedAt', 'session', 'buildings', 'queue', 'buildQueue', 'quests', 'source', 'dormant').get()
+  const counts = Object.fromEntries(FUNNEL_STEPS.map((x) => [x.key, 0])) as Record<FunnelKey, number>
+  const rows = snap.docs.map((d) => {
+    const p = d.data() as { name?: string; joinedAt?: number; session?: { at?: number } | null; source?: string; dormant?: string }
+    const f = funnelOf(p as never)
+    for (const k of FUNNEL_STEPS) if (f[k.key]) counts[k.key]++
+    return { name: p.name ?? '?', joinedAt: p.joinedAt ?? 0, lastAt: p.session?.at ?? p.joinedAt ?? 0, source: p.source ?? null, reached: funnelReached(p as never), dormant: p.dormant ?? null }
+  }).sort((a, b) => b.joinedAt - a.joinedAt)
+  return { total: rows.length, counts, rows }
 })
