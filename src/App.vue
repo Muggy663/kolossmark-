@@ -711,6 +711,8 @@ onBeforeUnmount(() => { stopAuth(); stopListeners(); unsubWeekly(); unsubHerd();
 .tbmore .who .wn { display: grid; line-height: 1.2; flex: 1; min-width: 0; }
 .tbmore .who .wn b { overflow: hidden; text-overflow: ellipsis; }
 .tbmore .who small { color: var(--muted); font-weight: 500; font-size: 11px; }
+/* Schmale Fenster (Französisch ist am längsten): Avatar im Menüknopf weglassen, sonst läuft die Leiste über */
+@media (max-width: 960px) { .morebtn .avatar { display: none; } .morebtn { padding-left: 8px !important; } }
 @media (max-width: 760px), (max-height: 520px) {
   .deskonly { display: none !important; }
   .tbmore .monly { display: inline-flex !important; }

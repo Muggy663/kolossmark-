@@ -8,6 +8,7 @@ import * as THREE from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js'
 import { BUILDING_UNLOCK, buildTime, buildingCap, cost, missingRequirement, RESOURCE_KEYS, type BuildingKey, type PlayerState } from '../shared/economy'
 import type { CityTag, Landmark } from '../view'
 import { ACCENT, glow, std } from '../city3d/models'
@@ -184,7 +185,7 @@ function skinTextures(hue: number) {
   // Helle Flecken wie Seepocken und Narben
   for (let i = 0; i < 160; i++) {
     const x = Math.random() * W, y = Math.random() * H * 0.55, r = 1.5 + Math.random() * 3.5
-    g.fillStyle = `hsla(${hue + 20},30%,${68 + Math.random() * 18}%,0.55)`; g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill()
+    g.fillStyle = `hsla(${hue + 20},28%,${58 + Math.random() * 16}%,0.32)`; g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill()
   }
   const e = document.createElement('canvas'); e.width = W; e.height = H
   const eg = e.getContext('2d')!
@@ -233,7 +234,7 @@ function makeBody() {
   }
   geo.computeVertexNormals()
   const { map, em } = skinTextures(props.hue)
-  skinMat = new THREE.MeshPhysicalMaterial({ map, emissiveMap: em, emissive: 0xffffff, emissiveIntensity: 0.55, roughness: 0.55, clearcoat: 0.6, clearcoatRoughness: 0.4 })
+  skinMat = new THREE.MeshPhysicalMaterial({ map, emissiveMap: em, emissive: 0xffffff, emissiveIntensity: 0.45, roughness: 0.55, clearcoat: 0.6, clearcoatRoughness: 0.4 })
   const body = new THREE.Mesh(geo, skinMat); body.receiveShadow = true
   world.add(body)
   fallbackParts = new THREE.Group(); world.add(fallbackParts)
@@ -378,8 +379,8 @@ function ownMat(name: string, accent: number): THREE.Material | null {
   const col = new THREE.Color(accent)
   let m: THREE.Material | null = null
   switch (name) {
-    case 'B_Hull': m = new THREE.MeshStandardMaterial({ color: 0x48557c, metalness: 0.3, roughness: 0.48 }); break
-    case 'B_Panel': m = new THREE.MeshStandardMaterial({ color: 0xc3cadf, metalness: 0.25, roughness: 0.4 }); break
+    case 'B_Hull': m = new THREE.MeshStandardMaterial({ color: 0x4a5882, metalness: 0.55, roughness: 0.36 }); break
+    case 'B_Panel': m = new THREE.MeshStandardMaterial({ color: 0xc3cadf, metalness: 0.35, roughness: 0.3 }); break
     case 'B_Accent': m = new THREE.MeshStandardMaterial({ color: col, emissive: col, emissiveIntensity: 0.14, metalness: 0.4, roughness: 0.34 }); break
     case 'B_Glow': m = glow(accent); break
     case 'B_Glass': m = new THREE.MeshStandardMaterial({ color: col.clone().lerp(new THREE.Color(0xffffff), 0.45), emissive: col, emissiveIntensity: 0.28, transparent: true, opacity: 0.38, roughness: 0.08, depthWrite: false }); break
@@ -388,6 +389,7 @@ function ownMat(name: string, accent: number): THREE.Material | null {
     case 'B_Crystal': m = new THREE.MeshStandardMaterial({ color: col.clone().lerp(new THREE.Color(0xffffff), 0.3), emissive: col, emissiveIntensity: 0.75, transparent: true, opacity: 0.86, roughness: 0.12 }); break
     case 'B_Dark': m = new THREE.MeshStandardMaterial({ color: 0x07080f, roughness: 0.7 }); break
   }
+  if (m) reflect(name, m)
   if (m) ownMatCache.set(key, m)
   return m
 }
@@ -1149,6 +1151,19 @@ function ownShip(src: THREE.Object3D, len: number) {
 
 let sky: Sky | null = null
 let hemi: THREE.HemisphereLight | null = null
+let envTex: THREE.Texture | null = null
+/** Weiche Umgebung (einmal vorberechnet), nur für Metall und Glas der Gebäude (ownMat). Haut und Bauplätze bleiben ohne,
+ *  weil sie fast das ganze Bild füllen und die Spiegelung dort auf schwachen Handys zu teuer wäre. */
+function addReflections() {
+  if (!renderer || envTex) return
+  const pm = new THREE.PMREMGenerator(renderer)
+  envTex = pm.fromScene(new RoomEnvironment(), 0.04).texture; pm.dispose()
+  for (const [key, m] of ownMatCache) reflect(key.split(':')[0], m)
+}
+function reflect(name: string, m: THREE.Material) {
+  if (!(m instanceof THREE.MeshStandardMaterial) || !envTex || name === 'B_Rock' || name === 'B_Dark') return
+  m.envMap = envTex; m.envMapIntensity = 0.45; m.needsUpdate = true
+}
 function makeBackdrop() {
   sky = createSky(scene, { hue: props.hue, radius: 150, mobile: window.innerWidth < 760, now: props.now })
   const planet = new THREE.Mesh(new THREE.SphereGeometry(14, 40, 20), new THREE.MeshStandardMaterial({ color: 0xb06a8a, emissive: 0x2a1838, roughness: 0.8 }))
@@ -1244,7 +1259,7 @@ function frame() {
   skinMat.emissiveIntensity = props.storm ? 0.8 + Math.random() * 0.5 : 0.55
   sky?.update(t, camera, { storm: props.storm, now: props.now })
   // Tageslauf: das Umgebungslicht schwankt sanft (aus der Spielzeit)
-  if (hemi && tagFrame % 30 === 0) hemi.intensity = 1.05 + 0.2 * Math.sin((props.now / 86_400_000) * Math.PI * 2 - 1.2)
+  if (hemi && tagFrame % 30 === 0) hemi.intensity = 0.88 + 0.2 * Math.sin((props.now / 86_400_000) * Math.PI * 2 - 1.2)
   renderer.render(scene, camera)
   if (tagFrame % 7 === 0) emitTags()
 }
@@ -1346,7 +1361,7 @@ onMounted(async () => {
   scene = new THREE.Scene(); scene.background = new THREE.Color(0x05061a)
   if (import.meta.env.DEV) (window as unknown as { __city3dScene?: THREE.Scene }).__city3dScene = scene
   camera = new THREE.PerspectiveCamera(30, 1, 0.5, 600)
-  hemi = new THREE.HemisphereLight(0xcfd8ff, 0x3a2a50, 1.1); scene.add(hemi)
+  hemi = new THREE.HemisphereLight(0xcfd8ff, 0x3a2a50, 0.9); scene.add(hemi)
   sun = new THREE.DirectionalLight(0xfff0d8, 2.4); sun.position.set(14, 26, 10); sun.castShadow = true
   sun.shadow.mapSize.set(mobile ? 1024 : 2048, mobile ? 1024 : 2048)
   Object.assign(sun.shadow.camera, { left: -22, right: 22, top: 14, bottom: -14, near: 1, far: 70 }); sun.shadow.bias = -0.0008; sun.shadow.normalBias = 0.03
@@ -1364,6 +1379,8 @@ onMounted(async () => {
   addOwnKoloss()
   ready = true
   rebuildPlots()
+  // Spiegelungen erst nach dem ersten Aufbau berechnen, damit die Stadt nicht später erscheint
+  setTimeout(addReflections, 1200)
   if (!sessionStorage.getItem('km-fly')) { sessionStorage.setItem('km-fly', '1'); startFly() }
 })
 watch(() => [PLOTS.map((p) => p.b ? props.live.buildings[p.b] : 0).join(), props.live.buildings.nervenzentrum, props.live.queue?.building, props.live.queue2?.building, props.live.queue?.finishAt, props.live.queue2?.finishAt].join('|'), () => rebuildPlots())
@@ -1377,6 +1394,7 @@ onBeforeUnmount(() => {
   clearWinter()
   scene?.traverse((o) => { const m = o as THREE.Mesh; m.geometry?.dispose() })
   for (const m of tintCache.values()) m.dispose()
+  envTex?.dispose(); envTex = null
   renderer?.dispose(); renderer?.domElement.remove(); renderer = null
 })
 </script>

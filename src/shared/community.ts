@@ -58,6 +58,14 @@ export interface ChangelogEntry { version: string; date: string; items: string[]
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.92.0', date: '2026-12-20',
+    items: [
+      '🐋 Schönerer Koloss in 3D: Die Haut hat jetzt Relief, Furchen und Platten fangen das Licht. Metall und Glas der Gebäude spiegeln ihre Umgebung',
+      '🧬 Neue Genbilder: Jeder Zweig hat seine eigene Farbe, Bergbau orange, Wirtschaft grün, Kampf rot, Navigation blau, Technik violett, Verteidigung gold. Die Motive sind größer',
+      '🏗️ Gebäude- und Werftbilder neu gerendert: heller, kräftiger und mit Gegenlicht in der Gebäudefarbe',
+    ],
+  },
+  {
     version: '0.91.0', date: '2026-12-20',
     items: [
       '🪐 Schönere 3D-Sternenkarte: Jeder Planet hat jetzt eine eigene Oberfläche, Ozeanwelten mit Kontinenten und Wolken, Lavawelten, Gasriesen mit Bändern und Ringen, dazu eine leuchtende Atmosphäre. Die Sonne brodelt, und in den Asteroidengürteln treiben echte Felsbrocken',

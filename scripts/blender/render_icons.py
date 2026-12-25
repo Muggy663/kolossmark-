@@ -1,6 +1,7 @@
 # Rendert Bilder der Gebäude für das Baumenü: je Gebäude Stufe 1 und jede Ausbaustufe (S<n>_-Teile).
 # Aufruf: blender -b <kopie>.blend --python scripts/blender/render_icons.py -- <ausgabeordner> [nur=erzbohrer,lager]
 # Die Farben folgen der Akzentfarbe des Gebäudes wie in der Stadt (src/city3d/models.ts).
+# Seit 0.92: hellere Umgebung, Gegenlicht in der Gebäudefarbe, Kamera etwas näher.
 import bpy, re, sys, math, os
 from mathutils import Vector
 
@@ -49,13 +50,13 @@ def setup_scene(sc):
     sc.render.image_settings.color_mode = 'RGBA'
     try: sc.eevee.taa_render_samples = 48
     except Exception: pass
-    try: sc.view_settings.view_transform = 'AgX'; sc.view_settings.look = 'AgX - Medium High Contrast'
+    try: sc.view_settings.view_transform = 'AgX'; sc.view_settings.look = 'AgX - Punchy'
     except Exception:
         try: sc.view_settings.view_transform = 'Filmic'
         except Exception: pass
     # Welt: dunkles Blau als Umgebungslicht (unsichtbar dank transparentem Film)
     w = bpy.data.worlds.new('IconWorld'); w.use_nodes = True
-    bg = next(n for n in w.node_tree.nodes if n.type == 'BACKGROUND'); bg.inputs[0].default_value = (0.05, 0.07, 0.16, 1); bg.inputs[1].default_value = 0.55
+    bg = next(n for n in w.node_tree.nodes if n.type == 'BACKGROUND'); bg.inputs[0].default_value = (0.08, 0.1, 0.2, 1); bg.inputs[1].default_value = 0.9
     sc.world = w
     # Licht: warme Sonne von vorn links, kühles Gegenlicht von hinten, weiches Fülllicht
     for o in [o for o in sc.objects if o.type == 'LIGHT']: o.hide_render = True
@@ -63,9 +64,9 @@ def setup_scene(sc):
         d = bpy.data.lights.new(name, kind); d.energy = energy; d.color = color
         if size is not None and hasattr(d, 'angle'): d.angle = size
         o = bpy.data.objects.new(name, d); o.rotation_euler = rot; o.location = loc; sc.collection.objects.link(o); return o
-    light('IconKey', 'SUN', 4.6, (1.0, 0.93, 0.82), (math.radians(52), 0, math.radians(-35)), size=math.radians(6))
-    light('IconRim', 'SUN', 4.0, (0.55, 0.75, 1.0), (math.radians(-60), 0, math.radians(160)), size=math.radians(10))
-    light('IconFill', 'SUN', 0.45, (0.75, 0.7, 1.0), (math.radians(70), 0, math.radians(80)), size=math.radians(30))
+    light('IconKey', 'SUN', 5.4, (1.0, 0.93, 0.82), (math.radians(52), 0, math.radians(-35)), size=math.radians(6))
+    light('IconRim', 'SUN', 5.5, (0.55, 0.75, 1.0), (math.radians(-60), 0, math.radians(160)), size=math.radians(10))
+    light('IconFill', 'SUN', 0.9, (0.75, 0.7, 1.0), (math.radians(70), 0, math.radians(80)), size=math.radians(30))
     cd = bpy.data.cameras.new('IconCam'); cd.lens = 60
     cam = bpy.data.objects.new('IconCam', cd); sc.collection.objects.link(cam); sc.camera = cam
     return cam
@@ -77,7 +78,7 @@ def frame(cam, objs):
     lo = Vector((min(p.x for p in pts), min(p.y for p in pts), min(p.z for p in pts)))
     hi = Vector((max(p.x for p in pts), max(p.y for p in pts), max(p.z for p in pts)))
     mid = (lo + hi) / 2; r = (hi - lo).length / 2
-    dist = r / math.tan(cam.data.angle / 2) * 0.86
+    dist = r / math.tan(cam.data.angle / 2) * 0.8
     cam.location = mid + DIR * dist
     cam.rotation_euler = (-DIR).to_track_quat('-Z', 'Y').to_euler()
     cam.data.clip_end = dist * 4
@@ -106,6 +107,8 @@ for r in roots:
         if o.type in ('MESH', 'CURVE', 'EMPTY'): o.hide_render = o not in mine
     stages = sorted({int(m.group(1)) for c in r.children_recursive for m in [re.match(r'^S(\d+)_', c.name)] if m})
     tint(ACCENT[key])
+    rl = geb.objects.get('IconRim')
+    if rl: rl.data.color = tuple(0.4 + 0.6 * x for x in rgb(ACCENT[key]))
     for lv in [1] + stages:
         show_stage(r, lv)
         geb.view_layers[0].update() if 'geb' in dir() else None

@@ -63,9 +63,11 @@ done = 0
 # Schiffe: Lackfarbe setzen, schräg von vorn rechts oben (Nase zeigt nach +y)
 b = bsdf(bpy.data.materials.get('SH_Paint'))
 if b: b.inputs['Base Color'].default_value = (*PAINT, 1)
-sh = bpy.data.scenes['Schiffe']; cam = setup_scene(sh)
+sh = bpy.data.scenes['Schiffe']; cam = setup_scene(sh, 1.2)
+sh.view_settings.look = 'AgX - Punchy'   # seit 0.92 kräftiger und heller
 done += shoot(sh, cam, [o for o in sh.objects if o.name.startswith('SHIP_')], 'SHIP_', Vector((1.0, 0.75, 0.62)), 1.02)
 # Türme: wie die Gebäude schräg von vorn
-tw = bpy.data.scenes['Tuerme']; cam = setup_scene(tw)
+tw = bpy.data.scenes['Tuerme']; cam = setup_scene(tw, 1.2)
+tw.view_settings.look = 'AgX - Punchy'
 done += shoot(tw, cam, [o for o in tw.objects if o.name.startswith('TW_')], 'TW_', Vector((0.62, -1.0, 0.7)), 0.82)
 print('UNITS FERTIG', done)

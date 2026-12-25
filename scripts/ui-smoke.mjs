@@ -220,7 +220,7 @@ async function desktop() {
   await page.waitForTimeout(2500)
   await shot(page, 'desktop-6b-replay-fight')
   console.log(`[desktop] Kampf in 3D: ${await page.locator('.stage canvas.c3d').isVisible().catch(() => false)}`)
-  if (!(await page.locator('.modal .acts .res').count())) await page.click('.stage .skip', { timeout: 5000 }).catch(() => {})
+  if (!(await page.locator('.modal .acts .res').count())) await page.click('.stage .skip', { timeout: 20000, force: true }).catch(() => {})   // Software-GL im Test ist langsam: ohne force wartet der Klick auf ruhige Frames
   await page.waitForSelector('.modal .acts .res', { timeout: 40000 })
   await page.waitForTimeout(800)
   await shot(page, 'desktop-7-replay-end')
