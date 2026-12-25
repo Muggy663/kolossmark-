@@ -84,13 +84,14 @@ export const QUESTS: Quest[] = [
   { id: 'e3', chain: 'einweisung', title: 'Lebenssaft', desc: 'Errichte einen Plasmazapfer.', hint: 'Tab 🏗 Bauen → Plasmazapfer', target: '[data-tab=bau]',
     progress: lvl('plasmazapfer', 1), reward: { erz: 400, kristall: 200, plasma: 150 } },
   { id: 'e4', chain: 'einweisung', title: 'Die Brut', desc: 'Errichte eine Brutwerft.', hint: 'Tab 🏗 Bauen → Brutwerft', target: '[data-tab=bau]',
-    progress: lvl('werft', 1), reward: { erz: 600, kristall: 200, ships: { jaeger: 5 } } },
+    progress: lvl('werft', 1), reward: { erz: 600, kristall: 200, ships: { jaeger: 8 } } },
+  // Erster Raubzug gleich nach der Brutwerft: Neulinge erleben früh einen Kampf statt nur Bauaufträge
+  { id: 'e6', chain: 'einweisung', title: 'Erster Raubzug', desc: 'Besiege einen wilden Koloss.', hint: 'Grauen Koloss auf der Karte anklicken → Angriff starten', target: '.wrap > canvas',
+    progress: (c) => [Math.min(c.stats.raidsWon, 1), 1], reward: { erz: 900, kristall: 500, plasma: 200 } },
   { id: 'e5', chain: 'einweisung', title: 'Schwarmgeburt', desc: 'Züchte Schwarmjäger, bis du 15 besitzt.', hint: 'Tab 🚀 Werft → Schwarmjäger züchten', target: '[data-tab=werft]',
     progress: (c) => [Math.min(c.s.ships.jaeger, 15), 15], reward: { erz: 800, kristall: 400, ships: { frachter: 2 } } },
   { id: 'e10', chain: 'einweisung', title: 'Vorräte', desc: 'Baue das Frachtgewölbe auf Stufe 1 aus.', hint: 'Tab 🏗 Bauen → Frachtgewölbe', target: '[data-tab=bau]',
     progress: lvl('lager', 1), reward: { erz: 3000, kristall: 2000, plasma: 1000, ships: { lanze: 2 } } },
-  { id: 'e6', chain: 'einweisung', title: 'Erster Raubzug', desc: 'Besiege einen wilden Koloss.', hint: 'Grauen Koloss auf der Karte anklicken → Angriff starten', target: '.wrap > canvas',
-    progress: (c) => [Math.min(c.stats.raidsWon, 1), 1], reward: { erz: 900, kristall: 500, plasma: 200 } },
   { id: 'e7', chain: 'einweisung', title: 'Das Genom', desc: 'Baue das Kolossherz auf Stufe 2 aus und errichte ein Genlabor.', hint: 'Tab 🏗 Bauen → Kolossherz, dann Genlabor', target: '[data-tab=bau]',
     progress: lvl('genlabor', 1), reward: { erz: 800, kristall: 800, plasma: 300 } },
   { id: 'e8', chain: 'einweisung', title: 'Mutation', desc: 'Erforsche dein erstes Gen.', hint: 'Tab 🧬 Genom', target: '[data-tab=genom]',
@@ -269,6 +270,8 @@ for (const q of QUESTS) q.reward.chronit ??= CHRONIT_BY_CHAIN[q.chain]
 
 export const QUEST_BY_ID = new Map(QUESTS.map((q) => [q.id, q]))
 export const TUTORIAL = QUESTS.filter((q) => q.chain === 'einweisung')
+/** Einweisung ganz abgeschlossen (alle Schritte, nicht nur ein bestimmter: die Reihenfolge hat sich schon geändert). */
+export const tutorialDone = (quests: string[] | null | undefined) => TUTORIAL.every((q) => (quests ?? []).includes(q.id))
 export const STORY = QUESTS.filter((q) => q.chain === 'story' && (DIVE_PUBLIC || !q.dive))
 
 /** Aktuelle Story-Mission (nach der Einweisung) oder null. */

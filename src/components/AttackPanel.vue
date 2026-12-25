@@ -4,7 +4,7 @@ import ShipPercent from './ShipPercent.vue'
 import HeroPicker from './HeroPicker.vue'
 import { computed, reactive, ref, watch } from 'vue'
 import { emptyShips, SHIP_KEYS, UNITS, fleetCargo, fleetSpeed, type Ships, type ShipKey } from '../shared/units'
-import { planFlight, wildDefense } from '../shared/missions'
+import { planFlight, planFirstRaid, isFirstRaid, wildDefense } from '../shared/missions'
 import { generateSystem, WORLD_SEED, type Colossus } from '../shared/world'
 import { warpSpeed, type PlayerState } from '../shared/economy'
 import { fleetSpeedMult } from '../shared/genome'
@@ -106,7 +106,9 @@ const fromId = ref('')
 watch(origins, (o) => { if (fromId.value && !o.some((c) => c.id === fromId.value)) fromId.value = '' })
 const origin = computed(() => (fromId.value && wildCols.get(fromId.value)) || props.home)
 /** Flugplan: nach Vorrh-12 durchs Sprungtor, außer der Start liegt schon dort. */
-const planFrom = (o: Colossus) => toVorrh.value && !isVorrhId(o.id) ? planGateFlight(o, props.target, sel.value, props.now, sMult.value) : planFlight(o, props.target, sel.value, props.now, sMult.value)
+// Erster Raubzug: wie auf dem Server höchstens FIRST_RAID_MAX_MS Flug (nur vom eigenen Koloss, nicht als Anschluss)
+const firstRaid = computed(() => !toVorrh.value && !fromId.value && !joining.value && isFirstRaid(props.wildMax ?? 0, isWild.value, mode.value))
+const planFrom = (o: Colossus) => toVorrh.value && !isVorrhId(o.id) ? planGateFlight(o, props.target, sel.value, props.now, sMult.value) : firstRaid.value && o === props.home ? planFirstRaid(o, props.target, sel.value, props.now, sMult.value) : planFlight(o, props.target, sel.value, props.now, sMult.value)
 const plan = computed(() => total.value ? planFrom(origin.value) : null)
 // Herdenangriff: offener Angriff eines Verbündeten auf dasselbe Ziel
 const openRaid = computed(() => mode.value === 'attack' ? props.raids?.find((r) => r.target === props.target.id && r.owner !== props.myId && r.arriveAt - props.now > 60_000) ?? null : null)
@@ -169,6 +171,10 @@ async function tame() {
 
 /** Anteil der verfügbaren Schiffe übernehmen (0 … 1). */
 function share(p: number) { for (const k of rows.value) pick[k] = shareOfTotal(props.live.ships[k], k, p) }
+// Erster Raubzug: Wer noch keinen Wal besiegt hat, bekommt alle Schiffe vorgewählt (sonst steht alles auf 0 und der Startknopf ist gesperrt)
+watch(() => props.target.id, () => {
+  if (isWild.value && mode.value === 'attack' && !(props.wildMax ?? 0) && total.value === 0) share(1)
+}, { immediate: true })
 
 // Stärkeschutz: Hinweis aus der Rangliste (alle 15 min neu berechnet). Entscheiden tut der Server.
 const isPlayerTarget = computed(() => !!props.target.owner && !isBoss.value && !isSwarm.value && !isWeekly.value)
@@ -195,7 +201,7 @@ async function launch() {
   error.value = ''; info.value = ''; busy.value = true
   try {
     sfx('launch')
-    await api.launchFleet({ target: props.target.id, ships: { ...sel.value }, mission: mode.value, ...(fromId.value && origin.value !== props.home ? { from: fromId.value } : {}), ...(joining.value ? { joinFleet: openRaid.value!.leaderId } : {}), ...(hero.value ? { hero: hero.value } : {}), ...(boost.value ? { boost: true } : {}) })
+    await api.launchFleet({ target: props.target.id, ships: { ...sel.value }, mission: mode.value, ...(fromId.value && origin.value !== props.home ? { from: fromId.value } : {}), ...(joining.value ? { joinFleet: openRaid.value!.leaderId } : {}), ...(hero.value ? { hero: hero.value } : {}), ...(boost.value && !firstRaid.value ? { boost: true } : {}) })
     toast(mode.value === 'scout' ? '🛰 Drohnen unterwegs' : isBoss.value ? `🔥 Auf zu ${props.target.name}!` : '⚔ Flotte gestartet', `Ziel: ${props.target.name} · Ankunft ${plan.value ? fmtClock(plan.value.arriveAt) : ''}`, 'success', 3500)
     for (const k of SHIP_KEYS) pick[k] = 0
     if (hero.value) busyHeroes.value = [...busyHeroes.value, hero.value]
@@ -306,7 +312,7 @@ async function launch() {
         <template v-if="mode === 'attack'">{{ $t(`Laderaum ${fmt(fleetCargo(sel))}`) }}</template>
       </p>
       <p v-else-if="total" class="miss">{{ $t('Ziel ist mit diesem Tempo nicht innerhalb von 48 h erreichbar.') }}</p>
-      <label v-if="total" :class="['burn', { on: boost, off: !boostOk }]" :title="boostOk ? $t('Die Flotte verbrennt Plasma und fliegt hin und zurück schneller.') : $t('Dafür fehlt dir Plasma.')">
+      <label v-if="total && !firstRaid" :class="['burn', { on: boost, off: !boostOk }]" :title="boostOk ? $t('Die Flotte verbrennt Plasma und fliegt hin und zurück schneller.') : $t('Dafür fehlt dir Plasma.')">
         <input v-model="boost" type="checkbox" :disabled="!boostOk || busy" />
         <span v-html="$tr(`<b>Plasma-Nachbrenner</b> +${Math.round((AFTERBURNER_MULT - 1) * 100)} % Tempo hin und zurück <small>${fmt(boostCost)} Plasma</small>`)" />
       </label>

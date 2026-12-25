@@ -127,7 +127,6 @@ const TICKER = ['⚔ Kämpfe in 3D', '🐋 20 Wal-Stufen', '🎖 Kommandanten', 
     </div>
 
     <section class="hero">
-      <LangPicker compact class="herolang" />
       <div class="bg" aria-hidden="true"><img src="/shots/stadt.jpg" alt="" width="1280" height="720" fetchpriority="high" decoding="async" /></div>
       <div class="veil" aria-hidden="true" />
       <TransitionGroup tag="div" name="ev" class="feed ftop" aria-hidden="true">
@@ -137,6 +136,7 @@ const TICKER = ['⚔ Kämpfe in 3D', '🐋 20 Wal-Stufen', '🎖 Kommandanten', 
       <header class="brand">
         <span class="logo">K</span><span class="word">KOLOSSMARK</span>
         <span class="alpha" :title="$t('Spielstände können während der Alpha zurückgesetzt werden')">{{ $t(`Alpha ${APP_VERSION}`) }}</span>
+        <LangPicker compact class="herolang" />
         <button type="button" class="hlogin" @click="focusForm('login')"><LogIn :size="15" /> {{ $t('Anmelden') }}</button>
       </header>
 
@@ -232,8 +232,10 @@ const TICKER = ['⚔ Kämpfe in 3D', '🐋 20 Wal-Stufen', '🎖 Kommandanten', 
 </template>
 
 <style scoped>
-.herolang { position: absolute; top: 12px; right: 12px; z-index: 6; backdrop-filter: blur(18px) saturate(1.5); }
-@media (max-width: 760px) { .herolang { top: 60px; right: 10px; } }
+/* In der Kopfzeile vor „Anmelden“ (vorher absolut am Seitenrand: lag bei 1240–1500 px Breite über dem Knopf) */
+.herolang { margin-left: auto; backdrop-filter: blur(18px) saturate(1.5); }
+.herolang + .hlogin { margin-left: 8px; }
+@media (max-width: 760px) { .herolang { position: absolute; top: 56px; right: 16px; z-index: 6; } .herolang + .hlogin { margin-left: auto; } }
 .landing { position: fixed; inset: 0; overflow-y: auto; overflow-x: hidden; color: var(--text); font-family: var(--font); scroll-behavior: smooth;
   background: radial-gradient(ellipse at 70% 30%, rgba(90,50,170,0.35), transparent 60%), radial-gradient(ellipse at 20% 80%, rgba(20,90,170,0.3), transparent 60%), #04050c; }
 

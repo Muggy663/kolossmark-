@@ -32,7 +32,7 @@ const AccountModal = defineAsyncComponent(() => import('./components/AccountModa
 const AdminModal = defineAsyncComponent(() => import('./components/AdminModal.vue'))
 const ProtectionModal = defineAsyncComponent(() => import('./components/ProtectionModal.vue'))
 import type { DailyState, LoginStreak } from './shared/daily'
-import { emptyStats, type PlayerStats, type QuestContext } from './shared/quests'
+import { emptyStats, tutorialDone, type PlayerStats, type QuestContext } from './shared/quests'
 import { WINTER_STAT } from './shared/winter'
 import { awaySummary, type AwaySummary } from './shared/away'
 import AwayModal from './components/AwayModal.vue'
@@ -198,7 +198,7 @@ async function doInstall() {
   if (isIos) { toast('📲 Auf dem iPhone installieren', 'Unten auf „Teilen“ tippen, dann „Zum Home-Bildschirm“. Danach startet Kolossmark wie eine App.', 'info', 9000); return }
   if (await installApp()) toast('📲 Installiert', 'Kolossmark liegt jetzt auf deinem Startbildschirm.', 'success', 4000)
 }
-const tutDone = computed(() => (player.value?.quests ?? []).includes('e10'))
+const tutDone = computed(() => tutorialDone(player.value?.quests))
 /** Freiwillige Spende in neuem Tab öffnen. */
 const openDonate = () => window.open(DONATE_URL, '_blank', 'noopener,noreferrer')
 const mentorOpen = ref(false)

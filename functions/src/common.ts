@@ -39,7 +39,14 @@ export function checkSession(doc: PlayerDoc, req: CallableRequest) {
 // ───────── Betrieb: Nutzungszahlen, Kostenbremse, Wartung ─────────
 /** Admins (Google-Konto des Betreibers). */
 export const ADMIN_EMAILS = ['rwkleiterksve@gmail.com', 'marcel.buenger@gmx.de', 'admin@kolossmark.test']
-const isAdminToken = (req: CallableRequest) => ADMIN_EMAILS.includes(String(req.auth?.token.email ?? '').toLowerCase())
+// Nur bestätigte Adressen zählen (sonst könnte sich jemand mit einer Admin-Adresse registrieren); die Testadresse nur im Emulator
+// (gleiche Regel wie isAdmin in admin.ts)
+const isAdminToken = (req: CallableRequest) => {
+  const email = String(req.auth?.token.email ?? '').toLowerCase()
+  if (!ADMIN_EMAILS.includes(email)) return false
+  if (process.env.FUNCTIONS_EMULATOR === 'true') return true
+  return !email.endsWith('.test') && req.auth?.token.email_verified === true
+}
 export const usageDay = (t = Date.now()) => new Date(t + 3_600_000).toISOString().slice(0, 10)
 export const usageRef = (day: string) => worldRef.collection('meta').doc('usage').collection('days').doc(day)
 export const configRef = worldRef.collection('meta').doc('config')

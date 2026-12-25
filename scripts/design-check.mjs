@@ -59,6 +59,25 @@ async function join(page) {
   return uid
 }
 
+// Startseite: Kopfzeile (Sprachwahl, Anmelden) darf sich bei keiner Breite überlappen
+for (const [w, h] of [[390, 844], [1024, 768], [1280, 800], [1366, 768], [1440, 900], [1600, 900], [1920, 1080]]) {
+  const p = await browser.newPage({ viewport: { width: w, height: h } })
+  await p.goto(APP_URL); await p.waitForSelector('form.card'); await p.waitForTimeout(400)
+  const r = await p.evaluate(() => {
+    const box = (q) => { const e = document.querySelector(q); return e ? e.getBoundingClientRect() : null }
+    const a = box('.herolang'), b = box('.hlogin'), c = box('.brand .alpha')
+    const hit = (x, y) => x && y && x.left < y.right && y.left < x.right && x.top < y.bottom && y.top < x.bottom
+    return { lang: !!a, login: !!b, overLogin: hit(a, b), overAlpha: hit(a, c), scroll: document.documentElement.scrollWidth > innerWidth + 1 }
+  })
+  if (!r.lang || !r.login) problems.push(`[Start ${w}px] Sprachwahl oder Anmelden fehlt`)
+  if (r.overLogin) problems.push(`[Start ${w}px] Sprachwahl liegt über dem Anmelden-Knopf`)
+  if (r.overAlpha) problems.push(`[Start ${w}px] Sprachwahl liegt über der Alpha-Plakette`)
+  if (r.scroll) problems.push(`[Start ${w}px] Startseite scrollt seitwärts`)
+  if (w === 1366 || w === 390) await p.screenshot({ path: `${OUT}/start-${w}.png` })
+  await p.close()
+}
+console.log('Startseite geprüft')
+
 /** Sichtbare Texte, die sich gegenseitig überdecken (verschiedene schwebende Ebenen, beide oben sichtbar). */
 async function checkOverlap(page, tag) {
   const hits = await page.evaluate(() => {

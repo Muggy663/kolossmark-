@@ -2,6 +2,7 @@
 // Wer alles sehen will, schaltet im Menü die volle Ansicht ein (ab Kolossherz 5 automatisch).
 import { ref } from 'vue'
 import { BUILDING_UNLOCK, type BuildingKey, type PlayerState } from './shared/economy'
+import { tutorialDone } from './shared/quests'
 
 export type TabKey = 'bau' | 'genom' | 'werft' | 'flotten' | 'berichte' | 'handel' | 'herde'
 const KEY = 'km-expert'
@@ -12,10 +13,10 @@ export const isExpert = (s: Pick<PlayerState, 'buildings'> | null | undefined) =
 
 /** Ab welcher abgeschlossenen Mission ein Tab erscheint (oder wenn er schon genutzt wird). */
 const TAB_AFTER: Record<TabKey, string | null> = {
-  bau: null, werft: 'e3', flotten: 'e4', berichte: 'e5', genom: 'e6', herde: 'e8', handel: 'e9',
+  bau: null, werft: 'e3', flotten: 'e4', berichte: 'e4', genom: 'e6', herde: 'e8', handel: 'e9',
 }
 export function tabVisible(t: TabKey, quests: string[], s: PlayerState, inHerd: boolean): boolean {
-  if (isExpert(s) || quests.includes('e10')) return true
+  if (isExpert(s) || tutorialDone(quests)) return true
   const after = TAB_AFTER[t]
   if (!after || quests.includes(after)) return true
   if (t === 'werft') return s.buildings.werft > 0

@@ -24,10 +24,14 @@ const BASE_VALUE: Record<TradeKey, number> = { erz: 1, kristall: 1.6, plasma: 3,
 export const TRADE_FEE = 0.15
 export const BAZAAR_RANGE = 280
 
-/** Kursfaktor einer Ware an einer Station für den Tag (0,75–1,25). */
+/** Höchste Abweichung einer Station vom Tageskurs. Jeder Tausch verliert mindestens 5 % (Faktor 0,95 in tradeQuote),
+ * daher muss der Kursunterschied zweier Stationen unter 1/0,95 bleiben, sonst bringt Kaufen hier und Verkaufen dort Gewinn. */
+export const STATION_SPREAD = 0.025
+/** Kursfaktor einer Ware an einer Station für den Tag: Tageskurs (0,75–1,25, für alle Stationen gleich) mal Stationsabweichung (±2,5 %). */
 export function stationFactor(stationId: string, key: TradeKey, day: string): number {
   if (key === 'erz') return 1
-  return 0.75 + rng(hashSeed(`${stationId}:${key}:${day}`))() * 0.5
+  const dayF = 0.75 + rng(hashSeed(`kurs:${key}:${day}`))() * 0.5
+  return dayF * (1 - STATION_SPREAD + rng(hashSeed(`${stationId}:${key}:${day}`))() * 2 * STATION_SPREAD)
 }
 export function tradeValue(stationId: string, key: TradeKey, day: string) {
   return BASE_VALUE[key] * stationFactor(stationId, key, day)

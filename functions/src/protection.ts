@@ -28,10 +28,9 @@ export const buyShield = onCall(async (req) => {
 /** Tarnnebel aktivieren (Urlaubsmodus). Nur ohne Flotten unterwegs. */
 export const startCloak = onCall(async (req) => {
   const uid = requireAuth(req)
-  const own = await db.collection('fleets').where('owner', '==', uid).count().get()
-  if (own.data().count > 0) throw new HttpsError('failed-precondition', 'Hole erst alle Flotten heim.')
   await db.runTransaction(async (tx) => {
     const now = Date.now()
+    if (!(await tx.get(db.collection('fleets').where('owner', '==', uid).limit(1))).empty) throw new HttpsError('failed-precondition', 'Hole erst alle Flotten heim.')
     const { doc, state } = await loadPlayer(tx, uid, now, req)
     if (state.cloakedSince) throw new HttpsError('failed-precondition', 'Der Tarnnebel ist bereits aktiv.')
     { const dv = (doc as { dive?: { over: unknown; until: number } }).dive; if (dv && dv.over == null && dv.until > now) throw new HttpsError('failed-precondition', 'Dein Wal ist im Riss. Der Tarnnebel geht erst danach.') }

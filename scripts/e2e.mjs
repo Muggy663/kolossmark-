@@ -115,6 +115,7 @@ const r1 = await call('launchFleet', { target: 'wild4', ships: { jaeger: 80, fra
 const fleetId = r1.data.fleetId
 const f1 = (await getDoc(doc(db, 'fleets', fleetId))).data()
 ok(f1?.status === 'outbound' && f1.arriveAt > Date.now(), `Flotte unterwegs, Ankunft in ${((f1.arriveAt - Date.now()) / 60000).toFixed(1)} min`)
+ok(f1.firstRaid === true && f1.arriveAt - f1.launchAt <= 121_000, `Erster Raubzug fliegt schnell (${((f1.arriveAt - f1.launchAt) / 1000).toFixed(0)} s)`)
 const pa1 = (await getDoc(doc(db, 'players', uidA))).data()
 ok(pa1.ships.jaeger === 40 && pa1.ships.frachter === 2, 'Schiffe vom Koloss abgezogen')
 
@@ -123,6 +124,7 @@ await adb.doc(`fleets/${fleetId}`).update({ arriveAt: past, nextAt: past })
 await call('sync')
 const f2 = (await getDoc(doc(db, 'fleets', fleetId))).data()
 ok(f2?.status === 'returning' && f2.reportId, 'Kampf ausgewertet, Flotte kehrt zurück')
+ok(f2.returnAt - past <= 5 * 60_000, `Rückflug vom ersten Raubzug ist kurz (${((f2.returnAt - past) / 1000).toFixed(0)} s)`)
 const rep = (await getDoc(doc(db, 'reports', f2.reportId))).data()
 ok(rep.battle.winner === 'attacker', `Kampfbericht lesbar, Sieger: ${rep.battle.winner}, ${rep.battle.rounds.length} Runden`)
 ok(rep.loot.erz > 0, `Beute: ${rep.loot.erz} Erz, ${rep.loot.kristall} Kristall, ${rep.loot.plasma} Plasma`)
@@ -449,6 +451,9 @@ const rank = (await getDoc(doc(db, 'world', 'seraph7', 'meta', 'rankings'))).dat
 ok(rr.data.players >= 2 && rank.players[0].score >= rank.players[1].score && rank.herds.length >= 1,
   `Rangliste berechnet (${rank.players.length} Spieler, Platz 1: ${rank.players[0].name} mit ${rank.players[0].score} Punkten)`)
 await rejects(setDoc(doc(db, 'world', 'seraph7', 'meta', 'rankings'), { players: [] }), 'Rangliste kann nicht gefälscht werden', 'permission')
+await rejects(getDoc(doc(db, 'world', 'seraph7', 'meta', 'config')), 'Betriebseinstellungen sind nicht lesbar', 'permission')
+await rejects(getDoc(doc(db, 'world', 'seraph7', 'meta', 'usage', 'days', '2026-01-01')), 'Nutzungszahlen sind nicht lesbar', 'permission')
+ok((await getDoc(doc(db, 'world', 'seraph7', 'meta', 'rankings'))).exists(), 'Rangliste bleibt lesbar')
 
 // ───────────── Grenzland: Piraten (Admin), Spionage, Expedition, Handel, Kolossherz ─────────────
 const sp = await call('adminSpawnPirates', { uid: uidA })

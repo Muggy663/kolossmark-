@@ -22,11 +22,11 @@ export async function fameFirst(key: string, text: string) {
 export const rebirth = onCall(async (req) => {
   const uid = requireAuth(req)
   if (req.data?.confirm !== 'NEU SCHLÜPFEN') throw new HttpsError('invalid-argument', 'Bitte bestätige die Wiedergeburt.')
-  const out = await db.collection('fleets').where('owner', '==', uid).count().get()
-  if (out.data().count) throw new HttpsError('failed-precondition', 'Hole zuerst alle Flotten heim.')
   let n = 0, name = ''
   await db.runTransaction(async (tx) => {
     const now = Date.now()
+    // In der Transaktion prüfen, damit kein paralleler Flottenstart durch die Wiedergeburt rutscht
+    if (!(await tx.get(db.collection('fleets').where('owner', '==', uid).limit(1))).empty) throw new HttpsError('failed-precondition', 'Hole zuerst alle Flotten heim.')
     const { doc, state } = await loadPlayer(tx, uid, now, req)
     if (state.buildings.nervenzentrum < REBIRTH_HERZ) throw new HttpsError('failed-precondition', `Wiedergeburt erst ab Kolossherz ${REBIRTH_HERZ}.`)
     n = (state.rebirths ?? 0) + 1; name = doc.name

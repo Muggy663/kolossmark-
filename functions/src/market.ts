@@ -1,5 +1,6 @@
 // Spielermarkt: Festpreis, Auktionen mit Sofortkauf, Treuhand und automatische Abrechnung.
 import { onCall, HttpsError } from 'firebase-functions/v2/https'
+import type { Transaction } from 'firebase-admin/firestore'
 import { onSchedule } from 'firebase-functions/v2/scheduler'
 import * as logger from 'firebase-functions/logger'
 import { GOOD_KEYS, type GoodKey } from '../../src/shared/frontier'
@@ -36,6 +37,11 @@ function parseSide(raw: unknown): MarketSide {
 }
 const sideText = (s: MarketSide) => `${s.amount.toLocaleString('de-DE')} ${marketLabel(s.key)}`
 const openOf = (d: object) => (d as { marketOpen?: number }).marketOpen ?? 0
+/** Wie loadPlayer, aber null statt Fehler, wenn das Konto inzwischen gelöscht ist (sonst hängt das Angebot fest). */
+async function loadIf(tx: Transaction, uid: string, now: number) {
+  const p = await tx.get(playerRef(uid))
+  return p.exists ? loadPlayer(tx, uid, now).catch(() => null) : null
+}
 
 /** Angebot einstellen (Festpreis oder Auktion). Die angebotene Ware geht sofort in Treuhand. */
 export const createOffer = onCall(async (req) => {
@@ -83,9 +89,10 @@ export const acceptOffer = onCall(async (req) => {
     if (o.seller === uid) throw new HttpsError('failed-precondition', 'Eigene Angebote kannst du nicht kaufen.')
     if (o.expiresAt < now) throw new HttpsError('failed-precondition', 'Das Angebot ist abgelaufen.')
     const buyer = await loadPlayer(tx, uid, now, req)
-    const sell = await loadPlayer(tx, o.seller, now)
+    const sell = await loadIf(tx, o.seller, now)
+    if (!sell) throw new HttpsError('not-found', 'Den Anbieter gibt es nicht mehr.')
     const prevBid = o.auction?.bid && o.auction.bid.uid !== uid ? o.auction.bid : null
-    const prev = prevBid ? await loadPlayer(tx, prevBid.uid, now) : null
+    const prev = prevBid ? await loadIf(tx, prevBid.uid, now) : null
     // Eigenes Gebot wird angerechnet
     const own = o.auction?.bid?.uid === uid ? o.auction.bid.amount : 0
     if (have(buyer.state, o.want.key) + own < o.want.amount) throw new HttpsError('failed-precondition', 'Dir fehlt der Kaufpreis.')
@@ -129,7 +136,7 @@ export const bidOffer = onCall(async (req) => {
     const bidder = await loadPlayer(tx, uid, now, req)
     const prevBid = o.auction.bid ?? null
     const same = prevBid?.uid === uid
-    const prev = prevBid && !same ? await loadPlayer(tx, prevBid.uid, now) : null
+    const prev = prevBid && !same ? await loadIf(tx, prevBid.uid, now) : null
     const need = amount - (same ? prevBid!.amount : 0)
     if (have(bidder.state, o.want.key) < need) throw new HttpsError('failed-precondition', 'So viel hast du nicht.')
     add(bidder.state, o.want.key, -need)
@@ -180,9 +187,15 @@ export const marketSettle = onSchedule({ schedule: 'every 10 minutes', region: '
         const snap = await tx.get(d.ref)
         if (!snap.exists) return
         const o = snap.data() as Offer
-        const sell = await loadPlayer(tx, o.seller, now)
+        const sell = await loadIf(tx, o.seller, now)
         const bid = o.auction?.bid
-        const win = bid ? await loadPlayer(tx, bid.uid, now) : null
+        const win = bid ? await loadIf(tx, bid.uid, now) : null
+        // Anbieter gelöscht: Gebot zurück, Angebot weg
+        if (!sell) {
+          if (bid && win) { add(win.state, o.want.key, bid.amount); tx.update(playerRef(bid.uid), stateFields(win.state)) }
+          tx.delete(snap.ref)
+          return
+        }
         if (bid && win) {
           add(win.state, o.give.key, o.give.amount)
           add(sell.state, o.want.key, Math.floor(bid.amount * (1 - MARKET_FEE)))

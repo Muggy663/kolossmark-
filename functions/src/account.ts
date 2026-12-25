@@ -2,7 +2,7 @@
 import { onCall, HttpsError } from 'firebase-functions/v2/https'
 import { logger } from 'firebase-functions/v2'
 import { getAuth } from 'firebase-admin/auth'
-import { FieldValue } from 'firebase-admin/firestore'
+import { FieldValue, FieldPath } from 'firebase-admin/firestore'
 import { db, worldRef, playerRef, colossusRef, herdRef, requireAuth } from './common'
 import { getHerd, removeMember } from './herds'
 import { outpostRef } from './outposts'
@@ -38,7 +38,18 @@ export async function deleteAccountData(uid: string): Promise<void> {
     if (rest.length) await r.ref.update({ participants: rest }); else await r.ref.delete()
   }
   for (const f of (await db.collection('feedback').where('author', '==', uid).get()).docs) await f.ref.delete()
-  for (const o of (await db.collection('market').where('seller', '==', uid).get()).docs) await o.ref.delete()
+  // Eigene Angebote: Höchstgebote anderer Spieler zurückgeben, dann löschen
+  for (const o of (await db.collection('market').where('seller', '==', uid).get()).docs) {
+    const bid = (o.data().auction?.bid ?? null) as { uid: string; amount: number } | null
+    const key = String(o.data().want?.key ?? '')
+    if (bid && bid.uid !== uid && key) {
+      const field = /^(erz|kristall|plasma)$/.test(key) ? 'res' : key.startsWith('frag:') ? 'fragments' : 'goods'
+      await playerRef(bid.uid).update(new FieldPath(field, key), FieldValue.increment(bid.amount)).catch(() => {})
+    }
+    await o.ref.delete()
+  }
+  // Eigene Höchstgebote auf fremden Auktionen entfernen, damit die Auktion weiterläuft
+  for (const o of (await db.collection('market').where('auction.bid.uid', '==', uid).get()).docs) await o.ref.update({ 'auction.bid': null }).catch(() => {})
   // Name, öffentliche Außenposten, Koloss, Spielstand
   if (d?.name) {
     const n = db.doc(`names/${d.name.toLowerCase()}`)

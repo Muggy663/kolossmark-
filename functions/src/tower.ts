@@ -26,9 +26,12 @@ export const towerFight = onCall(async (req) => {
   const gain: Resources = { erz: 0, kristall: 0, plasma: 0 }
   let chronit = 0
   let written: ReturnType<typeof stateFields> | null = null
-  // Ganze Flotte: auch Schiffe, die gerade unterwegs sind
-  const away = (await db.collection('fleets').where('owner', '==', uid).get()).docs.map((d) => d.data() as { ships?: Record<string, number> })
   await db.runTransaction(async (tx) => {
+    // Bei einem Neuversuch der Transaktion von vorn zählen
+    cleared.length = 0; chronit = 0
+    for (const k of RESOURCE_KEYS) gain[k] = 0
+    // Ganze Flotte: auch Schiffe, die gerade unterwegs sind (in der Transaktion, damit eine landende Flotte nicht doppelt zählt)
+    const away = (await tx.get(db.collection('fleets').where('owner', '==', uid))).docs.map((d) => d.data() as { ships?: Record<string, number> })
     const { doc, state } = await loadPlayer(tx, uid, now, req)
     name = doc.name
     const t = towerState((doc as typeof doc & { tower?: TowerState }).tower, now)

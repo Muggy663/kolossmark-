@@ -79,8 +79,9 @@ export const dailyList = (uid: string, d: DailyState) => dailyFor(uid, d.day, d.
 
 export function bumpDaily(d: DailyState | null | undefined, t: number, key: DailyKey, n = 1): DailyState {
   const s = dailyState(d, t)
-  s.counts[key] = (s.counts[key] ?? 0) + n
-  s.wcounts![key] = (s.wcounts![key] ?? 0) + n
+  // n < 0 nimmt einen Fortschritt zurück (abgebrochener Auftrag), nie unter 0
+  s.counts[key] = Math.max(0, (s.counts[key] ?? 0) + n)
+  s.wcounts![key] = Math.max(0, (s.wcounts![key] ?? 0) + n)
   return s
 }
 

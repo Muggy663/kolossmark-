@@ -33,6 +33,23 @@ describe('Nomadenhandel', () => {
     const back = tradeQuote('s1', 'plasma', 'erz', k, '2025-02-02', true)
     expect(back).toBeLessThan(30000)
   })
+  it('kein Gewinn durch Kaufen an einer Station und Verkaufen an einer anderen', () => {
+    const st = ['s0', 's1', 's2']
+    const keys = ['kristall', 'plasma', 'splitter', 'perlen', 'urkern'] as const
+    for (let d = 1; d <= 120; d++) {
+      const day = `2026-${String(1 + (d % 12)).padStart(2, '0')}-${String(1 + (d % 28)).padStart(2, '0')}`
+      for (const a of st) for (const b of st) for (const k of keys) {
+        // bester Fall für den Spieler: beide Teile am Basar (ohne Gebühr)
+        const got = tradeQuote(a, 'erz', k, 10_000_000, day, true)
+        expect(tradeQuote(b, k, 'erz', got, day, true)).toBeLessThan(10_000_000)
+        // Umweg über eine zweite Ware an der anderen Station
+        for (const k2 of keys) if (k2 !== k) {
+          const y = tradeQuote(b, k, k2, got, day, true)
+          expect(tradeQuote(a, k2, 'erz', y, day, true)).toBeLessThan(10_000_000)
+        }
+      }
+    }
+  })
   it('Sondergüter sind wertvoll', () => {
     expect(tradeQuote('s2', 'splitter', 'erz', 1, '2025-01-01', true)).toBeGreaterThan(200)
   })

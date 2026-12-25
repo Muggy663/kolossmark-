@@ -57,6 +57,22 @@ export function planFlight(from: Colossus, target: Colossus, ships: Partial<Ship
   return hit ? { arriveAt: hit.time, point: hit.point, speed } : null
 }
 
+/** Erster Raubzug: Wer noch keinen wilden Wal besiegt hat, fliegt höchstens so lange hin (und gleich schnell zurück).
+ * Vorher dauerte der erste Flug oft 40 Minuten und mehr, das hat Neulinge mitten in der Einweisung verloren. */
+export const FIRST_RAID_MAX_MS = 2 * 60_000
+export const isFirstRaid = (wildMax: number, targetIsWild: boolean, mission: string) => targetIsWild && mission === 'attack' && wildMax <= 0
+/** Wie planFlight, beim ersten Raubzug aber so beschleunigt, dass die Flotte nach höchstens FIRST_RAID_MAX_MS ankommt. */
+export function planFirstRaid(from: Colossus, target: Colossus, ships: Partial<Ships>, now: number, speedFactor = 1): FlightPlan | null {
+  let f = speedFactor
+  let plan = planFlight(from, target, ships, now, f)
+  // Das Ziel bewegt sich weiter, daher in wenigen Schritten nachschärfen
+  for (let i = 0; i < 4 && plan && plan.arriveAt - now > FIRST_RAID_MAX_MS; i++) {
+    f *= ((plan.arriveAt - now) / FIRST_RAID_MAX_MS) * 1.05
+    plan = planFlight(from, target, ships, now, f)
+  }
+  return plan
+}
+
 /** Position einer Flotte zur Zeit t (Hinflug und Rückflug geradlinig). */
 export function fleetPos(
   f: { launchAt: number; arriveAt: number; returnAt: number | null; point: Vec; status: string; from?: Vec | null; system?: string; gateAt?: number; returnGateAt?: number },

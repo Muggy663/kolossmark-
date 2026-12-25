@@ -38,6 +38,7 @@ import { winterStatAt, WINTER_GAIN } from '../../src/shared/winter'
 /** Sternenwinter: Winterlichter für eine Tat (zum Zeitpunkt t, nur im Ereigniszeitraum). */
 const winterLights = (t: number, n: number): Record<string, FirebaseFirestore.FieldValue> => { const k = winterStatAt(t); return k ? { [k]: FieldValue.increment(n) } : {} }
 import { lastSeenOf } from '../../src/shared/dormant'
+import { tutorialDone } from '../../src/shared/quests'
 import { herzGateOn, herzMarken } from '../../src/shared/herzgate'
 import { maxFleets, usesSlot } from '../../src/shared/fleetslots'
 import { afterburnerCost, afterburnerAllowed, AFTERBURNER_MULT } from '../../src/shared/afterburner'
@@ -55,7 +56,7 @@ import { simulate, plunder, hashSeed, type Army } from '../../src/shared/combat'
 import { DEFEND_HOURS } from '../../src/shared/missions'
 import { parseParkId, PARK_MAX_MS } from '../../src/shared/parking'
 import {
-  planFlight, planReturn, wildDefense, wildResources, fleetPos, PROTECTION_MS,
+  planFlight, planReturn, wildDefense, wildResources, fleetPos, PROTECTION_MS, planFirstRaid, isFirstRaid,
 } from '../../src/shared/missions'
 
 // App Check: Aufrufe nur aus der echten App (reCAPTCHA Enterprise). Im Emulator aus, damit die Tests ohne Token laufen.
@@ -117,6 +118,7 @@ interface FleetDoc {
   speed: number
   speedMult?: number           // Gen Sternenstrom beim Start
   songMult?: number            // Anteil des Kolossgesangs „Ruf“ an speedMult (gilt nur auf dem Hinflug)
+  firstRaid?: boolean          // erster Raubzug eines Neulings (kurzer Flug hin und zurück)
   hullMult?: number            // Gen Panzerhaut beim Start
   attackMult?: number          // Gen Klingenkiefer beim Start
   shieldMult?: number          // Gen Schildgewebe beim Start
@@ -221,12 +223,12 @@ export const buildUnits = onCall(async (req) => {
   const key = String(req.data?.unit ?? '') as UnitKey
   const count = Number(req.data?.count)
   if (!UNIT_KEYS.includes(key)) throw new HttpsError('invalid-argument', UNIT_ERRORS.unknown)
-  // Schiffe unterwegs belegen ihren Hangarplatz weiter
-  const away = emptyShips()
-  for (const d of (await fleets.where('owner', '==', uid).get()).docs) for (const k of SHIP_KEYS) away[k] += (d.data() as FleetDoc).ships[k] ?? 0
   let written: ReturnType<typeof stateFields> | null = null
   await db.runTransaction(async (tx) => {
     const now = Date.now()
+    // Schiffe unterwegs belegen ihren Hangarplatz weiter (in der Transaktion gelesen, damit Start und Landung nicht dazwischenfunken)
+    const away = emptyShips()
+    for (const d of (await tx.get(fleets.where('owner', '==', uid))).docs) for (const k of SHIP_KEYS) away[k] += (d.data() as FleetDoc).ships[k] ?? 0
     const { state, doc, herd } = await loadPlayer(tx, uid, now, req)
     const r = orderUnits(state, key, count, now, herdBreedMult(herd?.projects) * eventBreedMult(now), away)
     if (typeof r === 'string') throw new HttpsError('failed-precondition', UNIT_ERRORS[r])
@@ -255,11 +257,13 @@ export const cancelQueue = onCall(async (req) => {
   await db.runTransaction(async (tx) => {
     const now = Date.now()
     const rufSnap = await tx.get(rufRef(weekId(now)))
-    const { state } = await loadPlayer(tx, uid, now, req)
+    const { state, doc } = await loadPlayer(tx, uid, now, req)
     const unitsCancelled = kind === 'units' ? state.unitQueue[index]?.count ?? 0 : 0
     const r = kind === 'build' || kind === 'build2' ? cancelBuild(state, now, kind === 'build2') : kind === 'research' || kind === 'research2' ? cancelResearch(state, now, kind === 'research2') : cancelUnits(state, index, now)
     if (r === 'none') throw new HttpsError('failed-precondition', 'Da läuft nichts, was man abbrechen könnte.')
-    tx.update(playerRef(uid), (written = stateFields(r)))
+    // Tagesfortschritt zurücknehmen, sonst lässt sich die Tagesmission mit Bestellen und Abbrechen fast kostenlos erfüllen
+    const daily = kind === 'build' || kind === 'build2' ? bumpDaily(doc.daily, now, 'builds', -1) : kind === 'units' && unitsCancelled ? bumpDaily(doc.daily, now, 'units', -unitsCancelled) : kind === 'research' || kind === 'research2' ? bumpDaily(doc.daily, now, 'research', -1) : null
+    tx.update(playerRef(uid), { ...(written = stateFields(r)), ...(daily ? { daily } : {}) })
     if (kind === 'build' || kind === 'build2') rufUnbump(tx, rufSnap, uid, 'builds', 1, now)
     if (kind === 'units') rufUnbump(tx, rufSnap, uid, 'units', unitsCancelled, now)
   })
@@ -403,27 +407,27 @@ export const launchFleet = onCall(async (req) => {
   if (mission === 'defend' && !parseOutpostId(targetId) && !targetId.startsWith('pt:') && !DEFEND_HOURS.includes(hours)) throw new HttpsError('invalid-argument', 'Ungültige Dauer für die Verstärkung.')
   if (targetId === uid) throw new HttpsError('invalid-argument', 'Du kannst deinen eigenen Koloss nicht angreifen.')
 
-  // Spionageflüge belegen keinen Slot und dürfen auch bei vollen Slots starten
-  if (mission !== 'scout') {
-    const mine = await fleets.where('owner', '==', uid).select('mission').get()
-    const busy = mine.docs.filter((d) => usesSlot(d.data() as { mission?: string })).length
-    const maxF = maxFleets(((await playerRef(uid).get()).data() as { fleetSlots?: number[] } | undefined)?.fleetSlots, Date.now())
-    if (busy >= maxF) throw new HttpsError('failed-precondition', `Maximal ${maxF} Flotten gleichzeitig. Zusätzliche Flottenslots gibt es im Flotten-Tab für Chronit.`)
-  }
   // Kommandant: muss dir gehören und darf nicht schon mit einer anderen Flotte unterwegs sein
   const rawHero: unknown = req.data?.hero ?? null
   if (rawHero !== null && !isHeroKey(rawHero)) throw new HttpsError('invalid-argument', 'Unbekannter Kommandant.')
   const hero: HeroKey | null = isHeroKey(rawHero) ? rawHero : null
-  if (hero) {
-    const away = await fleets.where('owner', '==', uid).where('hero', '==', hero).count().get()
-    if (away.data().count) throw new HttpsError('failed-precondition', `${HEROES[hero].name} ist schon mit einer Flotte unterwegs.`)
-  }
 
   const fleetRef = fleets.doc()
   let incoming: Push | null = null
   let herdAlarm: { herdId: string; text: string } | null = null
   await db.runTransaction(async (tx) => {
     const now = Date.now()
+    // Slots und Kommandant in der Transaktion prüfen: parallele Starts sehen sonst beide noch einen freien Slot
+    {
+      const mine = (await tx.get(fleets.where('owner', '==', uid))).docs.map((d) => d.data() as { mission?: string; hero?: string })
+      // Spionageflüge belegen keinen Slot und dürfen auch bei vollen Slots starten
+      if (mission !== 'scout') {
+        const busy = mine.filter((d) => usesSlot(d)).length
+        const maxF = maxFleets(((await tx.get(playerRef(uid))).data() as { fleetSlots?: number[] } | undefined)?.fleetSlots, now)
+        if (busy >= maxF) throw new HttpsError('failed-precondition', `Maximal ${maxF} Flotten gleichzeitig. Zusätzliche Flottenslots gibt es im Flotten-Tab für Chronit.`)
+      }
+      if (hero && mine.some((d) => d.hero === hero)) throw new HttpsError('failed-precondition', `${HEROES[hero].name} ist schon mit einer Flotte unterwegs.`)
+    }
     const isBoss = isBossId(targetId)
     const bossDef = isBoss ? BOSSES[targetId as BossId] : null
     const wild = wildById.get(targetId)
@@ -638,7 +642,8 @@ export const launchFleet = onCall(async (req) => {
       if (toVorrh && (state.buildings.warpkern ?? 0) < GATE_WARPKERN) throw new HttpsError('failed-precondition', `Für den Sprung nach Vorrh-12 brauchst du einen Warpkern der Stufe ${GATE_WARPKERN}.`)
       if (fromVorrh && !toVorrh) throw new HttpsError('failed-precondition', 'Von einer Kolonie in Vorrh-12 aus erreichst du nur Ziele in Vorrh-12.')
       const gate = toVorrh && !fromVorrh ? planGateFlight(origin, target, ships, now, sMult) : null
-      const plan = toVorrh && !fromVorrh ? gate : planFlight(origin, target, ships, now, sMult)
+      const firstRaid = !toVorrh && !fromId && !leader && isFirstRaid(wildMaxOf((doc as { wildWins?: Record<string, number> }).wildWins), !!wild, mission)
+      const plan = toVorrh && !fromVorrh ? gate : firstRaid ? planFirstRaid(origin, target, ships, now, sMult) : planFlight(origin, target, ships, now, sMult)
       if (!plan) throw new HttpsError('failed-precondition', 'Ziel ist innerhalb von 48 h nicht erreichbar.')
       if (leader && plan.arriveAt > leader.arriveAt) {
         throw new HttpsError('failed-precondition', `Zu langsam: Deine Flotte käme ${Math.ceil((plan.arriveAt - leader.arriveAt) / 60_000)} min nach dem Einschlag an. Nimm schnellere Schiffe oder starte von näher dran.`)
@@ -647,6 +652,8 @@ export const launchFleet = onCall(async (req) => {
         speed: plan.speed, arriveAt: plan.arriveAt, point: plan.point, nextAt: plan.arriveAt, ...(mission === 'defend' ? { hours } : {}),
         ...(fromId ? { from: colossusPos(origin, now), originId: fromId, originName: origin.name } : {}),
         ...(toVorrh ? { system: 'vorrh' as const, ...(gate ? { gateAt: gate.gateAt, exitAt: gate.exitAt } : {}) } : {}) }
+      // Erster Raubzug: der Rückflug (sendHome rechnet mit speedMult) ist genauso schnell wie der Hinflug
+      if (firstRaid) { fleet.speedMult = plan.speed / Math.max(1e-9, fleetSpeed(ships)); fleet.firstRaid = true }
       // Angeschlossen: gemeinsamer Einschlag mit der Anführer-Flotte (sie löst den Kampf aus; nextAt ist nur die Rückfallebene)
       if (leader) Object.assign(fleet, { arriveAt: leader.arriveAt, point: leader.point, nextAt: leader.arriveAt + JOINT_FALLBACK_MS, jointId: joinId })
     }
@@ -1509,7 +1516,7 @@ export async function spawnPirates(uid: string, force = false, quick = false): P
     const col = c.data() as Colossus & { protectedUntil?: number }
     if (!force) {
       if ((col.protectedUntil ?? 0) > now || isShielded(col, now) || isCloaked(col)) return false
-      if (!(doc.quests ?? []).includes('e10')) return false        // erst nach der Einweisung
+      if (!tutorialDone(doc.quests)) return false        // erst nach der Einweisung
       // Ruf bei den Piraten: Tribut macht Überfälle seltener (Legende: gar keine mehr)
       if ((doc.lastPirateAt ?? 0) > now - PIRATE_COOLDOWN * pirateCooldownMult((doc as PlayerDoc & { rep?: Reputation }).rep)) return false
     }
@@ -1543,7 +1550,7 @@ export const challengePirates = onCall(async (req) => {
   if (!doc || !c.exists) throw new HttpsError('failed-precondition', 'Kein Spielstand vorhanden.')
   checkSession(doc, req)
   const col = c.data() as Colossus
-  if (!(doc.quests ?? []).includes('e10')) throw new HttpsError('failed-precondition', 'Schließe zuerst die Einweisung ab.')
+  if (!tutorialDone(doc.quests)) throw new HttpsError('failed-precondition', 'Schließe zuerst die Einweisung ab.')
   if (isCloaked(col) || isShielded(col, Date.now())) throw new HttpsError('failed-precondition', 'Mit Schildkuppel oder Tarnnebel trauen sich die Piraten nicht heran.')
   const left = (doc.lastPirateAt ?? 0) + 6 * HOUR - Date.now()
   if (left > 0) throw new HttpsError('failed-precondition', `Die Piraten sammeln sich noch. Wieder möglich in ${Math.ceil(left / 60_000)} Minuten.`)

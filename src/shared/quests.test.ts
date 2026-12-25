@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { QUESTS, QUEST_BY_ID, TUTORIAL, canClaim, currentTutorial, currentStory, emptyStats, isDone, rewardText } from './quests'
+import { QUESTS, QUEST_BY_ID, TUTORIAL, tutorialDone, canClaim, currentTutorial, currentStory, emptyStats, isDone, rewardText } from './quests'
 import { newPlayerState, buildingEffect, buildingOutput, buildingCap, kolossTier, startBuild } from './economy'
 
 const ctx = () => ({ s: newPlayerState(0), stats: emptyStats(), inHerd: false })
@@ -20,6 +20,15 @@ describe('Missionen', () => {
     expect(canClaim('e2', [], c)).toBe('locked')
     expect(canClaim('e2', ['e1'], c)).toBeNull()
     expect(canClaim('e1', ['e1'], c)).toBe('claimed')
+  })
+
+  it('erster Raubzug direkt nach der Brutwerft, Einweisung erst mit allen Schritten fertig', () => {
+    const ids = TUTORIAL.map((q) => q.id)
+    expect(ids.indexOf('e6')).toBe(ids.indexOf('e4') + 1)
+    expect(QUEST_BY_ID.get('e4')!.reward.ships?.jaeger).toBeGreaterThanOrEqual(8)
+    expect(tutorialDone(['e1', 'e2', 'e3', 'e4', 'e6', 'e5', 'e10'])).toBe(false)
+    expect(tutorialDone(ids)).toBe(true)
+    expect(tutorialDone(null)).toBe(false)
   })
 
   it('freie Missionen erst nach der Einweisung', () => {

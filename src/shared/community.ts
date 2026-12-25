@@ -58,6 +58,16 @@ export interface ChangelogEntry { version: string; date: string; items: string[]
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.94.0', date: '2026-12-25',
+    items: [
+      '⚔ Schnellerer Einstieg: Der erste Raubzug kommt jetzt gleich nach der Brutwerft statt erst nach drei weiteren Schritten. Die Brutwerft bringt dafür 8 Schwarmjäger, beim ersten Angriff sind alle Schiffe schon ausgewählt, und der Flug zum ersten wilden Wal dauert höchstens zwei Minuten, hin wie zurück (vorher oft über 40 Minuten)',
+      '🛡 Piratenüberfälle, das Minispiel und alle Bereiche öffnen sich erst nach der ganzen Einweisung, nicht schon mittendrin',
+      '⚖ Nomadenhandel: Alle Stationen folgen jetzt einem gemeinsamen Tageskurs und weichen nur noch leicht davon ab. Kaufen an einer Station und Verkaufen an einer anderen bringt keinen Gewinn mehr',
+      '🔧 Fehler behoben: Auktionen bleiben nicht mehr hängen, wenn ein Bieter sein Konto löscht, und sein Gebot geht zurück. Gleichzeitige Flottenstarts können die Flottenslots nicht mehr überziehen. Abgebrochene Aufträge zählen nicht mehr für Tagesmissionen. Der Leerenturm zählt Etagen auch bei viel Betrieb richtig',
+      '✨ Kleinigkeiten: „Wird abgeholt …“ beim Einlösen von Missionen, auf der Startseite verdeckt die Sprachwahl nicht mehr den Anmelden-Knopf, Belohnungen nennen Schiffe auf Englisch und Französisch richtig',
+    ],
+  },
+  {
     version: '0.93.0', date: '2026-12-25',
     items: [
       '🐋 Neuer Look für die Wale auf der Sternenkarte und die Uralten: Kehlfurchen am Bauch, Kiele am Schwanz, eine leuchtende Maulnaht, Brauenwülste und Höcker an der Schnauze. Die Brustflossen sind kräftig und rund wie beim Buckelwal, mit Höckern an der Vorderkante',

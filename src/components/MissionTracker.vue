@@ -193,7 +193,7 @@ watch(() => tut.value && isDone(tut.value, props.ctx), (d, old) => {
       <div class="bar"><div :style="{ width: pct(tut) + '%' }" /></div>
       <div class="rw">🎁 {{ $t(rewardText(tut.reward)) }}</div>
       <div class="btns">
-        <button v-if="isDone(tut, ctx)" class="claim" :disabled="!!busy" @click.stop="claim(tut)">{{ $t('🎁 Belohnung abholen') }}</button>
+        <button v-if="isDone(tut, ctx)" class="claim" :disabled="!!busy" @click.stop="claim(tut)">{{ busy === tut.id ? $t('⏳ Wird abgeholt …') : $t('🎁 Belohnung abholen') }}</button>
         <button v-else-if="tut.hint" class="show" @click.stop="show(tut)">👉 {{ $t(tut.hint) }}</button>
       </div>
     </div>
@@ -214,7 +214,7 @@ watch(() => tut.value && isDone(tut.value, props.ctx), (d, old) => {
         <div class="bar"><div :style="{ width: pct(story) + '%' }" /></div>
         <div class="row">
           <span class="rw">🎁 {{ $t(rewardText(story.reward)) }}</span>
-          <button v-if="isDone(story, ctx)" class="claim sm" :disabled="!!busy" @click.stop="claim(story)">{{ $t('Abholen') }}</button>
+          <button v-if="isDone(story, ctx)" class="claim sm" :disabled="!!busy" @click.stop="claim(story)">{{ busy === story.id ? '⏳' : $t('Abholen') }}</button>
           <button v-else-if="story.hint && story.target" class="show sm" @click.stop="show(story)">👉</button>
         </div>
       </div>

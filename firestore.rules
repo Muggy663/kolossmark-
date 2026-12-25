@@ -4,8 +4,19 @@ service cloud.firestore {
   match /databases/{database}/documents {
     function signedIn() { return request.auth != null; }
 
-    match /world/{doc=**} {
+    // Welt: für Angemeldete lesbar. Ausnahme Betriebsdaten (Aufrufzahlen mit UIDs, Kostenbremse):
+    // nur der Server, der Admin liest sie über adminUsage. Regeln gelten mit ODER, daher die Ausnahme in der Bedingung.
+    function opsDoc(col, id) { return col == 'meta' && (id == 'usage' || id == 'config'); }
+    match /world/{w} {
       allow read: if signedIn();
+      allow write: if false;
+    }
+    match /world/{w}/{col}/{id} {
+      allow read: if signedIn() && !opsDoc(col, id);
+      allow write: if false;
+    }
+    match /world/{w}/{col}/{id}/{rest=**} {
+      allow read: if signedIn() && !opsDoc(col, id);
       allow write: if false;
     }
     match /players/{uid} {
