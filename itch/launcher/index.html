@@ -1,17 +1,37 @@
-<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Kolossmark</title><style>
 html,body{margin:0;height:100%;background:#04050c;color:#eef3ff;font-family:Inter,'Segoe UI',system-ui,sans-serif;overflow:hidden}
 .bg{position:fixed;inset:0;background:url(bg.jpg) center/cover;filter:saturate(1.1)}
-.veil{position:fixed;inset:0;background:linear-gradient(90deg,rgba(4,5,12,.94) 0%,rgba(4,5,12,.7) 45%,rgba(4,5,12,.1) 100%)}
-.box{position:relative;height:100%;display:flex;flex-direction:column;justify-content:center;padding:0 6%;max-width:520px}
+.veil{position:fixed;inset:0;background:linear-gradient(90deg,rgba(4,5,12,.94) 0%,rgba(4,5,12,.72) 48%,rgba(4,5,12,.1) 100%)}
+.box{position:relative;height:100%;display:flex;flex-direction:column;justify-content:center;padding:0 6%;max-width:540px}
 h1{margin:0 0 8px;font-size:clamp(20px,5vw,34px);line-height:1.1}
 h1 em{font-style:normal;background:linear-gradient(90deg,#7fe3ff,#a99bff,#ff9be6);-webkit-background-clip:text;color:transparent}
-p{margin:0 0 16px;font-size:clamp(12px,2.6vw,15px);color:#cfd8f5;line-height:1.5}
+p{margin:0 0 10px;font-size:clamp(12px,2.6vw,15px);color:#cfd8f5;line-height:1.5}
+ul{margin:0 0 16px;padding:0;list-style:none;font-size:clamp(11px,2.4vw,14px);color:#cfd8f5;line-height:1.6}
+li::before{content:'✦ ';color:#a99bff}
 a{align-self:flex-start;display:inline-block;padding:12px 22px;border-radius:14px;font-weight:700;font-size:clamp(13px,2.8vw,16px);color:#06081a;text-decoration:none;background:linear-gradient(100deg,#7fe3ff,#a99bff 55%,#ff9be6);box-shadow:0 10px 30px rgba(140,160,255,.4)}
+a:hover{filter:brightness(1.08)}
 small{display:block;margin-top:10px;color:#8f9ac0;font-size:11px}
+@media (max-height:360px){ul{display:none}}
 </style></head><body><div class="bg"></div><div class="veil"></div><div class="box">
-<h1>Deine Stadt auf dem Rücken eines <em>Sternenwals</em>.</h1>
-<p>Kostenloses Weltraum-Strategiespiel im Browser. Ohne Werbung, ohne Pay-to-Win. Auch als App auf dem Handy.</p>
-<a href="https://kolossmark.de/?von=itch" target="_blank" rel="noopener">Jetzt spielen auf kolossmark.de</a>
-<small>Öffnet sich in einem neuen Tab. Free browser strategy game, currently in German.</small>
-</div></body></html>
+<h1 id="h"></h1><p id="p"></p><ul id="u"></ul>
+<a id="a" href="https://kolossmark.de/?von=itch" target="_blank" rel="noopener"></a>
+<small id="s"></small>
+</div><script>
+var T={
+en:{h:'Build a city on the back of a <em>star whale</em>.',p:'Free space strategy in your browser. No ads, no pay-to-win.',
+u:['Your whale drifts through a star system, its orbit decides what you mine','Breed swarms, raid wild whales, hunt ancient ones with your herd','Short sessions: progress continues while you are away'],
+a:'Play now on kolossmark.de',s:'Opens in a new tab. Nothing to download. English, Deutsch, Français.'},
+de:{h:'Deine Stadt auf dem Rücken eines <em>Sternenwals</em>.',p:'Kostenloses Weltraum-Strategiespiel im Browser. Ohne Werbung, ohne Pay-to-Win.',
+u:['Dein Wal zieht durch ein Sternsystem, seine Bahn bestimmt, was du abbaust','Züchte Schwärme, überfalle wilde Wale, jage mit deiner Herde Uralte','Kurze Runden: Es geht weiter, während du weg bist'],
+a:'Jetzt spielen auf kolossmark.de',s:'Öffnet sich in einem neuen Tab. Kein Download. Deutsch, English, Français.'},
+fr:{h:'Bâtis une ville sur le dos d\u2019une <em>baleine stellaire</em>.',p:'Jeu de stratégie spatiale gratuit dans le navigateur. Sans pub, sans pay-to-win.',
+u:['Ta baleine dérive dans un système stellaire, son orbite décide de ce que tu extrais','Élève des essaims, pille des baleines sauvages, chasse les Anciens avec ta horde','Parties courtes : tout continue pendant ton absence'],
+a:'Jouer sur kolossmark.de',s:'S\u2019ouvre dans un nouvel onglet. Rien à télécharger. Français, English, Deutsch.'}};
+var L='en',ls=navigator.languages&&navigator.languages.length?navigator.languages:[navigator.language||''];
+for(var i=0;i<ls.length;i++){var k=(ls[i]||'').slice(0,2).toLowerCase();if(T[k]){L=k;break}}
+var t=T[L];document.documentElement.lang=L;
+document.getElementById('h').innerHTML=t.h;document.getElementById('p').textContent=t.p;
+document.getElementById('u').innerHTML=t.u.map(function(x){return '<li>'+x+'</li>'}).join('');
+document.getElementById('a').textContent=t.a;document.getElementById('s').textContent=t.s;
+</script></body></html>

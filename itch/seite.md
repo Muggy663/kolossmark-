@@ -1,0 +1,34 @@
+# itch.io-Seite (Stand v0.93)
+
+Werte am 25.12.: 475 Impressionen in 7 Tagen, CTR 1,26 %, 17 Aufrufe, 1 Browser-Play, keine Bewertungen.
+Üblich sind auf itch 2 bis 5 % CTR. Hebel: Titelbild, Kurzbeschreibung, Tags (Impressionen → Aufrufe) und der Launcher (Aufrufe → Spieler).
+
+## Edit game
+- **Title:** Kolossmark
+- **Short description (Englisch, das sieht man in den Listen):** Build a city on the back of a space whale. Free browser strategy, no pay-to-win.
+- **Cover image:** `itch/cover-neu.png` (Englisch, Blender-Key-Art). Nicht mehr `itch/cover.png` (alter Screenshot, deutscher Text).
+- **Uploads:** `itch/kolossmark-itch.zip` ersetzen (neuer Launcher, dreisprachig). „This file will be played in the browser“ anhaken.
+- **Embed options:** 960 × 600, „Mobile friendly“ an, „Fullscreen button“ aus (der Knopf öffnet ohnehin einen neuen Tab).
+- **Genre:** Strategy
+- **Tags (max. 10):** strategy, space, idle, incremental, city-builder, multiplayer, browser, sci-fi, base-building, mmo
+  Nicht mehr „german“: das Spiel ist dreisprachig, und der Tag spricht nur wenige an.
+- **Languages:** English, German, French
+- **Inputs:** Mouse, Touchscreen · **Accessibility:** Configurable controls weglassen
+- **Screenshots:** alle aus `public/shots`, Stadt zuerst. Dazu `itch/keyart.jpg`.
+
+## Beschreibung (Englisch)
+> **Build a glowing city on the back of a giant space whale.**
+>
+> Your whale drifts through a star system, and its orbit decides which asteroid belts you mine. Breed swarms, raid wild whales, join a herd with other players and hunt the Ancient Ones together. Dive into the rift with role-based group fights and climb the Void Tower floor by floor. A monthly season gives the late game its own goals.
+>
+> - Free, no ads, no pay-to-win. Chronit, the only premium currency, is earned in game.
+> - Runs in the browser, installable as an app on phones.
+> - Short sessions: queue builds, send a fleet, done. Progress continues while you're away.
+> - English, German and French.
+>
+> **[Play now on kolossmark.de](https://kolossmark.de/?von=itch)**
+>
+> Open alpha. I'd love to hear what's confusing or fun in the first 15 minutes. Leave a comment below.
+
+## Devlogs
+Jeder Devlog-Beitrag bringt das Spiel kurz in die Listen „Recently updated“. Bei jedem Release einen kurzen Beitrag (Englisch, ein Bild) posten. Vorlagen: `itch/devlog-*.md`.

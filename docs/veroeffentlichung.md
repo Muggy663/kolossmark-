@@ -20,7 +20,7 @@ Regeln jedes Subreddits vorher lesen. Viele erlauben Eigenwerbung nur selten ode
 > - Free, no ads, no pay-to-win (Chronit, the only "premium" currency, is earned in game)
 > - Runs in the browser, installable as an app on phones
 > - Short sessions: check in, queue builds, send a fleet, done
-> - Currently German only (English is on the list if there's interest)
+> - English, German and French
 >
 > https://kolossmark.de/?von=reddit
 >
@@ -46,6 +46,8 @@ Regeln jedes Subreddits vorher lesen. Viele erlauben Eigenwerbung nur selten ode
 Gleicher Text wie oben, ergänzt um: „Progress continues while you're away: buildings finish, fleets fly, your whale keeps moving.“
 
 ## itch.io
+
+Aktuelle Seitentexte, Tags und Dateien: `itch/seite.md`.
 
 Kostenloses Konto, „Create new project“:
 - **Kind of project:** HTML (nur als Link) oder „Downloadable“ ohne Datei. Einfacher: Art „HTML“ wählen und im Text auf kolossmark.de verlinken, keine Spieldateien hochladen (das Spiel braucht die eigene Adresse für Anmeldung und Bot-Schutz).

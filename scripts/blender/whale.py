@@ -24,18 +24,57 @@ loft('w_body', [(p[0], p[1], p[2], p[3], p[4], 2.25) for p in PROF], S, n=32, su
 # Fluke als Halbmond (Umriss in x/y, beidseitig), glatt per Subdivision
 fl = [(-26.6, 0.0), (-27.4, 1.6), (-28.8, 4.2), (-31.0, 7.4), (-33.2, 9.4), (-32.4, 8.0), (-31.4, 5.6), (-31.0, 3.2), (-31.6, 1.2), (-32.2, 0.0),
       (-31.6, -1.2), (-31.0, -3.2), (-31.4, -5.6), (-32.4, -8.0), (-33.2, -9.4), (-31.0, -7.4), (-28.8, -4.2), (-27.4, -1.6)]
-plate('w_fluke', fl, 0.8, S, z=0.0, bevel=0.3)
-# Brustflossen: lang und geschwungen wie beim Buckelwal
+plate('w_fluke', fl, 0.75, S, z=0.0, bevel=0.3)   # taper/dihedral gelten nur für x > 0
+# Brustflossen: lang und geschwungen wie beim Buckelwal. Loft entlang der Spannweite mit linsenförmigem
+# Querschnitt (Mitte dick, Kanten rund), damit sie nicht wie ein flaches Blatt wirken.
+# (y, Mitte x, halbe Profiltiefe, halbe Dicke)
+FIN = [(8.6, 9.6, 2.8, 0.62), (9.6, 9.3, 2.7, 0.6), (12.3, 7.2, 2.4, 0.5), (14.9, 4.0, 2.0, 0.38), (16.2, 1.8, 1.2, 0.22), (16.75, 0.7, 0.3, 0.07)]
 for s in (1, -1):
-    fin = [(12.0, 9.4 * s), (9.6, 12.4 * s), (6.0, 15.0 * s), (2.2, 16.6 * s), (0.4, 16.5 * s), (2.0, 14.8 * s), (4.8, 12.2 * s), (6.6, 9.8 * s)]
-    if s < 0: fin = list(reversed(fin))
-    f = plate('w_fin%d' % s, fin, 0.9, S, z=-1.2, bevel=0.32)
+    f = loft('w_fin%d' % s, [(y * s, x, -1.2, hc, ht, 2.4) for (y, x, hc, ht) in FIN], S, n=16, sub=1, axis='y')
     f.rotation_euler = (math.radians(-10 * s), 0, 0)
+    # Höcker an der Vorderkante (Tuberkel wie beim Buckelwal)
+    a = math.radians(-10 * s)
+    for (y, x, hc, ht) in FIN[1:5]:
+        yy, zz = y * s, -1.2
+        sphere('w_tb', ht * 0.6, S, loc=(x + hc * 0.9, yy * math.cos(a) - zz * math.sin(a), yy * math.sin(a) + zz * math.cos(a)), seg=8, rings=5, scale=(1, 1.4, 0.8))
 # Rückenkamm: nach hinten geneigte Stacheln, zum Schwanz kleiner
 for i, x in enumerate([12, 9, 6, 3, 0, -3, -6, -9, -12, -15, -18]):
     w, h, cz = at(x)
     hgt = 2.2 * (1 - abs(x - 4) / 26) + 0.5
     cone('w_sp%d' % i, 0.55 * hgt / 2.2 + 0.2, 0.02, hgt, S, loc=(x, 0, cz + h - 0.15 + hgt / 2 * 0.8), rot=(0, math.radians(-28), 0), seg=8, sub=0)
+# Kehlfurchen wie bei einem Furchenwal: erhabene Rippen am Bauch, von der Schnauze bis zur Körpermitte
+def surf(x, ang, k=2.25):
+    w, h, cz = at(x)
+    c, sn = math.cos(ang), math.sin(ang)
+    return (w * math.copysign(abs(c) ** (2 / k), c), cz + h * math.copysign(abs(sn) ** (2 / k), sn))
+for s in (1, -1):
+    for j, ang in enumerate([-0.62, -0.84, -1.06, -1.28]):
+        secs = []
+        for x in [19.2 - 1.9 * i for i in range(10)]:
+            yy, zz = surf(x, ang)
+            secs.append((x, yy * s * 0.992, zz * 0.992, 0.2, 0.17))
+        loft('w_pleat%d_%d' % (s, j), secs, S, n=8, sub=0, axis='x')
+# Kiele am Schwanzstiel (oben und unten)
+for sgn in (1, -1):
+    secs = []
+    for x in [-11.0, -14.0, -17.0, -20.0, -23.0, -26.0]:
+        w, h, cz = at(x)
+        secs.append((x, 0, cz + sgn * h * 0.97, 0.13 + 0.12 * (x + 27) / 16, 0.3 + 0.28 * (x + 27) / 16))
+    loft('w_keel%d' % sgn, secs, S, n=8, sub=0, axis='x')
+# Maulnaht: dünne leuchtende Linie entlang der Kieferkante
+for s in (1, -1):
+    secs = []
+    for x in [21.0, 20.2, 19.0, 17.6, 16.0, 14.4]:
+        yy, zz = surf(x, -0.2)
+        secs.append((x, yy * s * 0.985, zz - 0.1, 0.09, 0.09))
+    loft('w_mouth%d' % s, secs, E, n=6, sub=0, axis='x')
+# Brauenwülste über den Augen und Höcker an der Schnauze (wie beim Buckelwal)
+for s in (1, -1):
+    w, h, cz = at(17.6)
+    sphere('w_brow%d' % s, 1.15, S, loc=(17.9, (w - 0.1) * s, cz + 1.35), seg=10, rings=6, scale=(1.5, 0.7, 0.45))
+for i, (x, y) in enumerate([(21.0, 0.0), (20.3, 1.5), (20.3, -1.5), (19.5, 2.8), (19.5, -2.8), (19.6, 0.0), (18.6, 1.4), (18.6, -1.4)]):
+    w, h, cz = at(x)
+    sphere('w_tub%d' % i, 0.34, S, loc=(x, y, cz + h * 0.88), seg=8, rings=5, scale=(1, 1, 0.7))
 # Rückenfinne
 w, h, cz = at(-14)
 f = plate('w_dfin', [(-11.0, 0.0), (-15.5, 0.0), (-17.6, 2.6), (-14.2, 2.1)], 0.5, S, bevel=0.18)

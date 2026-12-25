@@ -58,6 +58,12 @@ export interface ChangelogEntry { version: string; date: string; items: string[]
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.93.0', date: '2026-12-25',
+    items: [
+      '🐋 Neuer Look für die Wale auf der Sternenkarte und die Uralten: Kehlfurchen am Bauch, Kiele am Schwanz, eine leuchtende Maulnaht, Brauenwülste und Höcker an der Schnauze. Die Brustflossen sind kräftig und rund wie beim Buckelwal, mit Höckern an der Vorderkante',
+    ],
+  },
+  {
     version: '0.92.0', date: '2026-12-20',
     items: [
       '🐋 Schönerer Koloss in 3D: Die Haut hat jetzt Relief, Furchen und Platten fangen das Licht. Metall und Glas der Gebäude spiegeln ihre Umgebung',
