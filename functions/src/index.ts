@@ -56,7 +56,7 @@ import { simulate, plunder, hashSeed, type Army } from '../../src/shared/combat'
 import { DEFEND_HOURS } from '../../src/shared/missions'
 import { parseParkId, PARK_MAX_MS } from '../../src/shared/parking'
 import {
-  planFlight, planReturn, wildDefense, wildResources, fleetPos, PROTECTION_MS, planFirstRaid, isFirstRaid,
+  planFlight, planReturn, wildDefense, wildResources, fleetPos, PROTECTION_MS, planFirstRaid, isFastStartRaid,
 } from '../../src/shared/missions'
 
 // App Check: Aufrufe nur aus der echten App (reCAPTCHA Enterprise). Im Emulator aus, damit die Tests ohne Token laufen.
@@ -642,7 +642,8 @@ export const launchFleet = onCall(async (req) => {
       if (toVorrh && (state.buildings.warpkern ?? 0) < GATE_WARPKERN) throw new HttpsError('failed-precondition', `Für den Sprung nach Vorrh-12 brauchst du einen Warpkern der Stufe ${GATE_WARPKERN}.`)
       if (fromVorrh && !toVorrh) throw new HttpsError('failed-precondition', 'Von einer Kolonie in Vorrh-12 aus erreichst du nur Ziele in Vorrh-12.')
       const gate = toVorrh && !fromVorrh ? planGateFlight(origin, target, ships, now, sMult) : null
-      const firstRaid = !toVorrh && !fromId && !leader && isFirstRaid(wildMaxOf((doc as { wildWins?: Record<string, number> }).wildWins), !!wild, mission)
+      const myWildMax = wildMaxOf((doc as { wildWins?: Record<string, number> }).wildWins)
+      const firstRaid = !toVorrh && !fromId && !leader && isFastStartRaid({ wildMax: myWildMax, targetIsWild: !!wild, mission, tutorialDone: tutorialDone(doc.quests), level: wild ? wildEff(wildLevel(wild), wildRingOf(myWildMax)) : 99 })
       const plan = toVorrh && !fromVorrh ? gate : firstRaid ? planFirstRaid(origin, target, ships, now, sMult) : planFlight(origin, target, ships, now, sMult)
       if (!plan) throw new HttpsError('failed-precondition', 'Ziel ist innerhalb von 48 h nicht erreichbar.')
       if (leader && plan.arriveAt > leader.arriveAt) {

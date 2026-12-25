@@ -37,7 +37,7 @@ export async function deleteAccountData(uid: string): Promise<void> {
     const rest = ((r.data().participants ?? []) as string[]).filter((p) => p !== uid)
     if (rest.length) await r.ref.update({ participants: rest }); else await r.ref.delete()
   }
-  for (const f of (await db.collection('feedback').where('author', '==', uid).get()).docs) await f.ref.delete()
+  for (const f of (await db.collection('feedback').where('author', '==', uid).get()).docs) await db.recursiveDelete(f.ref)
   // Eigene Angebote: Höchstgebote anderer Spieler zurückgeben, dann löschen
   for (const o of (await db.collection('market').where('seller', '==', uid).get()).docs) {
     const bid = (o.data().auction?.bid ?? null) as { uid: string; amount: number } | null

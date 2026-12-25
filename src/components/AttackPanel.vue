@@ -4,7 +4,7 @@ import ShipPercent from './ShipPercent.vue'
 import HeroPicker from './HeroPicker.vue'
 import { computed, reactive, ref, watch } from 'vue'
 import { emptyShips, SHIP_KEYS, UNITS, fleetCargo, fleetSpeed, type Ships, type ShipKey } from '../shared/units'
-import { planFlight, planFirstRaid, isFirstRaid, wildDefense } from '../shared/missions'
+import { planFlight, planFirstRaid, isFastStartRaid, wildDefense } from '../shared/missions'
 import { generateSystem, WORLD_SEED, type Colossus } from '../shared/world'
 import { warpSpeed, type PlayerState } from '../shared/economy'
 import { fleetSpeedMult } from '../shared/genome'
@@ -49,6 +49,8 @@ const props = defineProps<{
   /** Wochenwal: öffentliche Wertung und eigener Stand. */
   weekly?: WeeklyDoc | null
   weeklyMine?: WeeklyMine | null
+  /** Einweisung abgeschlossen (sonst fliegen Raubzüge auf kleine Wale schnell). */
+  tutDone?: boolean
 }>()
 const emit = defineEmits<{ launched: [] }>()
 
@@ -107,7 +109,7 @@ watch(origins, (o) => { if (fromId.value && !o.some((c) => c.id === fromId.value
 const origin = computed(() => (fromId.value && wildCols.get(fromId.value)) || props.home)
 /** Flugplan: nach Vorrh-12 durchs Sprungtor, außer der Start liegt schon dort. */
 // Erster Raubzug: wie auf dem Server höchstens FIRST_RAID_MAX_MS Flug (nur vom eigenen Koloss, nicht als Anschluss)
-const firstRaid = computed(() => !toVorrh.value && !fromId.value && !joining.value && isFirstRaid(props.wildMax ?? 0, isWild.value, mode.value))
+const firstRaid = computed(() => !toVorrh.value && !fromId.value && !joining.value && isFastStartRaid({ wildMax: props.wildMax ?? 0, targetIsWild: isWild.value, mission: mode.value, tutorialDone: props.tutDone ?? true, level: wLvl.value }))
 const planFrom = (o: Colossus) => toVorrh.value && !isVorrhId(o.id) ? planGateFlight(o, props.target, sel.value, props.now, sMult.value) : firstRaid.value && o === props.home ? planFirstRaid(o, props.target, sel.value, props.now, sMult.value) : planFlight(o, props.target, sel.value, props.now, sMult.value)
 const plan = computed(() => total.value ? planFrom(origin.value) : null)
 // Herdenangriff: offener Angriff eines Verbündeten auf dasselbe Ziel

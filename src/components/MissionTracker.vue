@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch, watchEffect } from 'vue'
+import { computed, onBeforeUnmount, ref, watch, watchEffect } from 'vue'
 import { X } from 'lucide-vue-next'
 import { navForQuest, navForDaily, type QuestNav } from '../questNav'
 import {
@@ -163,9 +163,18 @@ function show(q: Quest) {
   }, 120)
 }
 
+// Aufgeklappte Karte (nicht als Popup): andere Ansichten können darauf reagieren (Galerie-Titel auf dem Handy, style.css)
+watchEffect(() => document.documentElement.classList.toggle('km-mt-open', !mini.value && !props.popup))
+onBeforeUnmount(() => document.documentElement.classList.remove('km-mt-open'))
 const justDone = ref(false)
 watch(() => tut.value && isDone(tut.value, props.ctx), (d, old) => {
-  if (d && !old) { justDone.value = true; setTimeout(() => { justDone.value = false }, 2500) }
+  if (d && !old) {
+    justDone.value = true; setTimeout(() => { justDone.value = false }, 2500)
+    // Handy: Die große Bauliste verdeckt die Missionskarte. Einklappen und die Karte mit dem Abholknopf zeigen,
+    // sonst sieht ein Neuling nach dem Bau nur „Ausbau abgeschlossen“ und weiß nicht weiter.
+    if (!props.popup && document.documentElement.classList.contains('km-base-tall')) window.dispatchEvent(new CustomEvent('km-panel', { detail: 'close' }))
+    if (!props.popup) mini.value = false
+  }
 })
 </script>
 

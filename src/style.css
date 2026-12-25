@@ -130,6 +130,8 @@ aside.base { overflow-x: hidden; }
 @media (max-width: 760px) and (min-height: 521px) { :root { --bar2: 40px; } }
 
 /* Handy: Basisfenster ganz offen, schwebende Kartenknöpfe würden darüber liegen */
+/* Handy: Ist die Missionskarte aufgeklappt, weicht der Galerie-Titel (er läge darunter) */
+@media (max-width: 760px) { html.km-mt-open .galaxy .title { visibility: hidden; } }
 html.km-base-tall .wrap .mapmode, html.km-base-tall .wrap .gps, html.km-base-tall .wrap .huntbtn, html.km-base-tall .wrap .huntmenu { display: none !important; }
 
 /* Längere Sprachen (Englisch, Französisch). Hier global, weil :global(…) in scoped CSS den ganzen Selektor auf html verkürzt. */

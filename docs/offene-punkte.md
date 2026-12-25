@@ -1,4 +1,10 @@
-# Offene Punkte und Wünsche (Stand 21.12.2026)
+# Offene Punkte und Wünsche (Stand 26.12.2026)
+## Nacht 25./26.12. (autonome Runde)
+- Spielerdaten (nur gelesen): 4 Spieler. „BroDude“ kam über itch, spielte 11 Minuten und blieb bei Einweisung 3 stehen (Belohnung nicht abgeholt). „Bsbsb“ (Handy) hat nach dem Erwecken nichts mehr getan.
+- Nachspiel als neuer Spieler (Skripte `test-output/playtest.mjs`, `test-output/playtest-m.mjs`, Start über `test-output/pt.ps1`): Vor v0.94 kam der erste Kampf erst bei Schritt 7, und der Flug dauerte über 40 Minuten. Jetzt ist der erste Kampf nach etwa 9 Minuten gewonnen.
+- Handy: Die große Bauliste verdeckte die Missionskarte samt Abholknopf. Jetzt klappt sie während der Einweisung ein, sobald ein Schritt erfüllt ist.
+- Sicherheitsprüfung der Functions (v0.94): Markt bei gelöschten Konten, Slot- und Kommandantenprüfung in der Transaktion, Wiedergeburt und Tarnnebel, Turmkampf bei Neuversuchen, Tagesmissionen beim Abbrechen, Admin-Erkennung nur mit bestätigter Adresse, Betriebsdaten in den Regeln gesperrt, Nomadenhandel ohne Gewinnschleife.
+- Bewusst offen gelassen: Die Minispiel-Bestenliste vertraut der Punktzahl des Browsers (Belohnung ist gedeckelt). Marktpreise erlauben Werttransfer zwischen eigenen Konten (5 % Gebühr). Feedback-Dokumente zeigen allen das Gerät des Absenders (z. B. „PC“).
 ## Erledigt am 21.12.
 - v0.84 bis v0.86: Stärkeschutz (1/5 der Ranglistenpunkte, Ausnahmen Vergeltung 48 h und 7 Tage inaktiv), Bilder in Baumenü, Werft und Genlabor, eigene 3D-Schiffe; Englisch und Französisch (`src/i18n.ts`, Texte sammeln mit `node scripts/i18n-extract.mjs`); neues App-Icon; Roadmap aktualisiert; Kapitel 7 „Erbe der Uralten“ (s26 bis s31, Finale s25 Tiefe 10); Kolossgesang (`src/shared/song.ts`, `functions/src/song.ts`).
 - v0.78: Neue Schiffe, neuer Walkörper, Fasen an Gebäuden; Spähflüge ohne Flottenslot; Flottenzahl im eingeklappten Reiter.

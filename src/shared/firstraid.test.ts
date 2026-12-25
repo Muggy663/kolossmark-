@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { generateSystem, makePlayerColossus, WORLD_SEED } from './world'
-import { planFlight, planFirstRaid, isFirstRaid, FIRST_RAID_MAX_MS } from './missions'
+import { planFlight, planFirstRaid, isFirstRaid, isFastStartRaid, TUTORIAL_RAID_MAX_LEVEL, FIRST_RAID_MAX_MS } from './missions'
 
 describe('Erster Raubzug', () => {
   const sys = generateSystem(WORLD_SEED)
@@ -9,6 +9,14 @@ describe('Erster Raubzug', () => {
     expect(isFirstRaid(1, true, 'attack')).toBe(false)
     expect(isFirstRaid(0, false, 'attack')).toBe(false)
     expect(isFirstRaid(0, true, 'scout')).toBe(false)
+  })
+  it('während der Einweisung auch weitere Raubzüge, aber nur auf kleine Wale', () => {
+    const base = { wildMax: 1, targetIsWild: true, mission: 'attack', tutorialDone: false, level: 2 }
+    expect(isFastStartRaid(base)).toBe(true)
+    expect(isFastStartRaid({ ...base, level: TUTORIAL_RAID_MAX_LEVEL + 1 })).toBe(false)
+    expect(isFastStartRaid({ ...base, tutorialDone: true })).toBe(false)
+    expect(isFastStartRaid({ ...base, wildMax: 0, tutorialDone: true, level: 5 })).toBe(true)
+    expect(isFastStartRaid({ ...base, targetIsWild: false })).toBe(false)
   })
   it('kommt für neue Spieler an jeder Startposition in höchstens zwei Minuten an', () => {
     const now = Date.UTC(2026, 11, 25, 20)

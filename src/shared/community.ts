@@ -58,6 +58,14 @@ export interface ChangelogEntry { version: string; date: string; items: string[]
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.95.0', date: '2026-12-26',
+    items: [
+      '📱 Handy: Ist ein Schritt der Einweisung geschafft, klappt die Bauliste ein und die Missionskarte mit „Belohnung abholen“ erscheint. Vorher lag sie versteckt hinter der Liste',
+      '⚔ Während der Einweisung fliegen auch weitere Raubzüge auf Wale der Stufe 1 und 2 in höchstens zwei Minuten hin und zurück. So ist der Schritt „3 Raubzüge gewinnen“ in wenigen Minuten machbar',
+      '🔒 Datenschutz: In Beiträgen auf der Community-Tafel sehen andere Spieler nur noch die Geräteart (PC oder Handy), nicht mehr die Browserkennung',
+    ],
+  },
+  {
     version: '0.94.0', date: '2026-12-25',
     items: [
       '⚔ Schnellerer Einstieg: Der erste Raubzug kommt jetzt gleich nach der Brutwerft statt erst nach drei weiteren Schritten. Die Brutwerft bringt dafür 8 Schwarmjäger, beim ersten Angriff sind alle Schiffe schon ausgewählt, und der Flug zum ersten wilden Wal dauert höchstens zwei Minuten, hin wie zurück (vorher oft über 40 Minuten)',

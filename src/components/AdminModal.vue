@@ -1,6 +1,6 @@
 ﻿<script setup lang="ts">
 import { onBeforeUnmount, reactive, ref } from 'vue'
-import { collection, limit, onSnapshot, orderBy, query } from 'firebase/firestore'
+import { collection, doc, getDoc, limit, onSnapshot, orderBy, query } from 'firebase/firestore'
 import { api, db, errMsg, type AdminHerdChat } from '../firebase'
 import { FEEDBACK_CATEGORIES, FEEDBACK_STATUS } from '../shared/community'
 import { FUNNEL_STEPS } from '../shared/funnel'
@@ -22,6 +22,11 @@ const unsub = onSnapshot(query(collection(db, 'feedback'), orderBy('createdAt', 
   for (const i of items.value) if (replies[i.id] === undefined) replies[i.id] = i.reply ?? ''
 })
 onBeforeUnmount(() => unsub())
+// Browser-Kennstring liegt geschützt unter feedback/<id>/private/meta (nur Admin), wird erst auf Wunsch geladen
+const devFull = reactive<Record<string, string>>({})
+async function loadDevice(id: string) {
+  await run(async () => { devFull[id] = String((await getDoc(doc(db, 'feedback', id, 'private', 'meta'))).data()?.device ?? '–') })
+}
 const filter = ref('offen')
 const shown = () => items.value.filter((i) => filter.value === 'alle' || (filter.value === 'offen' ? ['neu', 'geprueft'].includes(i.status) : i.status === filter.value))
 const cat = (k: string) => FEEDBACK_CATEGORIES.find((c) => c.key === k)?.label ?? k
@@ -74,7 +79,7 @@ const date = (t: number) => new Date(t).toLocaleString('de-DE', { day: '2-digit'
             <div class="meta">{{ cat(i.category) }} · ▲{{ i.votes }} · {{ i.authorName }} · {{ date(i.createdAt) }} · v{{ i.version }}</div>
             <strong>{{ i.title }}</strong>
             <p>{{ i.text }}</p>
-            <p v-if="i.device" class="dev">{{ i.device }}</p>
+            <p v-if="i.device" class="dev">{{ devFull[i.id] || i.device }} <button v-if="!devFull[i.id]" type="button" class="devmore" @click="loadDevice(i.id)">Details</button></p>
             <div class="row">
               <select :value="i.status" @change="run(() => api.adminSetFeedback({ id: i.id, status: ($event.target as HTMLSelectElement).value }), 'Status gespeichert.')">
                 <option v-for="(s, k) in FEEDBACK_STATUS" :key="k" :value="k">{{ s.label }}</option>
@@ -180,6 +185,7 @@ button { cursor: pointer; }
 .list li { background: rgba(30,40,80,0.4); border-radius: 8px; padding: 10px; }
 .list p { margin: 4px 0; white-space: pre-wrap; }
 .meta, .dev { font-size: 11px; opacity: 0.6; }
+.devmore { margin-left: 6px; padding: 1px 7px !important; font-size: 10.5px; border-radius: 8px !important; }
 .row { display: flex; gap: 6px; flex-wrap: wrap; }
 .row input { flex: 1; min-width: 180px; }
 .del { border-color: #ff6a6a; color: #ff8a8a; }

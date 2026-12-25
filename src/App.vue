@@ -601,7 +601,7 @@ onBeforeUnmount(() => { stopAuth(); stopListeners(); unsubWeekly(); unsubHerd();
     </template>
     <template #target="{ target }">
       <DefendPanel v-if="myHerdId && target.herdId === myHerdId && live && myColossus" :target="target" :home="myColossus" :live="live" :now="now" @launched="mapRef?.clearSelection()" />
-      <AttackPanel v-else-if="live && myColossus" :target="target" :home="myColossus" :live="live" :now="now"
+      <AttackPanel v-else-if="live && myColossus" :target="target" :home="myColossus" :live="live" :now="now" :tut-done="tutDone"
         :weekly="weeklyDoc" :weekly-mine="weeklyMine" :boss="bosses[target.id as BossId] ?? null" :my-herd-id="myHerdId" :my-id="user.uid" :intel="intelFor(target.id)" :swarm-wins="swarmWins(player.swarm, now)" :wild-wins="player.wildWins?.[target.id] ?? 0" :tamed="tamed[target.id] ?? null" :raids="herdRaids" :wild-max="wildMax" :wild-hit="player.wildHits?.[target.id] ?? null" :wild-raid-at="wildRaid[target.id] ?? 0"
         @launched="mapRef?.clearSelection()" />
     </template>
@@ -622,7 +622,7 @@ onBeforeUnmount(() => { stopAuth(); stopListeners(); unsubWeekly(); unsubHerd();
   </StarMap>
   <VorrhMap v-if="vorrhOpen && player && user" ref="vorrhRef" :now="now" :my-id="user.uid" :fleets="fleets" :warpkern="live?.buildings.warpkern ?? 0" :tamed="tamed" :bosses="bosses" :wild-max="wildMax" @close="vorrhOpen = false">
     <template #target="{ target }">
-      <AttackPanel v-if="live && myColossus" :target="target" :home="myColossus" :live="live" :now="now"
+      <AttackPanel v-if="live && myColossus" :target="target" :home="myColossus" :live="live" :now="now" :tut-done="tutDone"
         :boss="bosses[target.id as BossId] ?? null" :my-herd-id="myHerdId" :my-id="user.uid" :intel="intelFor(target.id)" :wild-wins="player.wildWins?.[target.id] ?? 0" :tamed="tamed[target.id] ?? null" :raids="herdRaids" :wild-max="wildMax" :wild-hit="player.wildHits?.[target.id] ?? null" :wild-raid-at="wildRaid[target.id] ?? 0"
         @launched="vorrhRef?.clearSelection()" />
     </template>

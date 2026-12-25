@@ -61,6 +61,11 @@ export function planFlight(from: Colossus, target: Colossus, ships: Partial<Ship
  * Vorher dauerte der erste Flug oft 40 Minuten und mehr, das hat Neulinge mitten in der Einweisung verloren. */
 export const FIRST_RAID_MAX_MS = 2 * 60_000
 export const isFirstRaid = (wildMax: number, targetIsWild: boolean, mission: string) => targetIsWild && mission === 'attack' && wildMax <= 0
+/** Während der Einweisung fliegen auch weitere Raubzüge so schnell, aber nur gegen Wale bis zu dieser Stufe (kleine Beute, nichts auszunutzen). */
+export const TUTORIAL_RAID_MAX_LEVEL = 2
+/** Schneller Flug: erster Raubzug überhaupt oder ein Raubzug auf einen kleinen Wal, solange die Einweisung läuft (Schritt „3 Raubzüge“). */
+export const isFastStartRaid = (o: { wildMax: number; targetIsWild: boolean; mission: string; tutorialDone: boolean; level: number }) =>
+  isFirstRaid(o.wildMax, o.targetIsWild, o.mission) || (o.targetIsWild && o.mission === 'attack' && !o.tutorialDone && o.level <= TUTORIAL_RAID_MAX_LEVEL)
 /** Wie planFlight, beim ersten Raubzug aber so beschleunigt, dass die Flotte nach höchstens FIRST_RAID_MAX_MS ankommt. */
 export function planFirstRaid(from: Colossus, target: Colossus, ships: Partial<Ships>, now: number, speedFactor = 1): FlightPlan | null {
   let f = speedFactor

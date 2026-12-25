@@ -114,10 +114,15 @@ export const submitFeedback = onCall(async (req) => {
   if (recent.data().count >= FEEDBACK_PER_DAY) {
     throw new HttpsError('resource-exhausted', `Maximal ${FEEDBACK_PER_DAY} Beiträge pro Tag. Danke für deinen Eifer!`)
   }
-  const ref = await feedback.add({
-    author: uid, authorName: p?.name ?? 'Unbekannt', category, title, text, version, device,
+  // Öffentlich nur die Geräteart („PC“, „Handy/Tablet“); den Browser-Kennstring liest nur der Admin (private/meta)
+  const ref = feedback.doc()
+  const batch = db.batch()
+  batch.set(ref, {
+    author: uid, authorName: p?.name ?? 'Unbekannt', category, title, text, version, device: device.split(' · ')[0].slice(0, 30),
     status: 'neu', votes: 1, voters: [uid], createdAt: Date.now(),
   })
+  batch.set(ref.collection('private').doc('meta'), { device })
+  await batch.commit()
   return { ok: true, id: ref.id }
 })
 
