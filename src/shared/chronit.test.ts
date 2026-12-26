@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import {
   newPlayerState, startBuild, startResearch, orderUnits, cancelBuild, cancelResearch, cancelUnits, refundShare,
-  speedUp, speedCost, chronitCost, resolve, cost, buildTime, START_CHRONIT, MAX_REFUND, type PlayerState,
+  speedUp, speedCost, speedFree, chronitCost, resolve, cost, buildTime, START_CHRONIT, MAX_REFUND, FREE_FINISH_MS, FREE_FINISH_NEW_MS, type PlayerState,
 } from './economy'
 import { geneCost } from './genome'
 import { UNITS } from './units'
@@ -34,10 +34,35 @@ describe('Chronit', () => {
   })
 
   it('zu wenig Chronit wird abgelehnt', () => {
-    const s = startBuild(rich(), 'lager', T) as PlayerState
+    const r0 = rich(); r0.buildings.nervenzentrum = 3
+    const s = startBuild(r0, 'lager', T) as PlayerState
     s.chronit = 0
     expect(speedUp(s, 'build', T)).toBe('chronit')
     expect(speedUp(rich(), 'build', T)).toBe('none')
+  })
+
+  it('kurze Restzeit: kostenlos (Einsteiger bis 10 min, sonst 3 min), Zucht nie', () => {
+    // Einsteiger (Kolossherz 2): Frachtgewölbe dauert unter 10 Minuten → gratis
+    const s = startBuild(rich(), 'lager', T) as PlayerState
+    s.chronit = 0
+    expect(buildTime('lager', 1, 2)).toBeLessThanOrEqual(FREE_FINISH_NEW_MS)
+    expect(speedFree(s, 'build', T)).toBe(true)
+    expect(speedCost(s, 'build', T)).toBe(0)
+    const r = resolve(speedUp(s, 'build', T) as PlayerState, col, belts, T)
+    expect(r.buildings.lager).toBe(1)
+    expect(r.chronit).toBe(0)
+    // Ab Kolossherz 3 nur noch die letzten 3 Minuten
+    const h3 = rich(); h3.buildings.nervenzentrum = 3
+    const b3 = startBuild(h3, 'lager', T) as PlayerState
+    const left = b3.queue!.finishAt - T
+    expect(speedFree(b3, 'build', T)).toBe(left <= FREE_FINISH_MS)
+    expect(speedFree(b3, 'build', b3.queue!.finishAt - FREE_FINISH_MS)).toBe(true)
+    // Zucht bleibt kostenpflichtig, auch wenn nur Sekunden übrig sind
+    const u = orderUnits(rich(), 'jaeger', 1, T) as PlayerState
+    expect(speedFree(u, 'units', T)).toBe(false)
+    expect(speedCost(u, 'units', T)).toBeGreaterThan(0)
+    // Nichts läuft: weder gratis noch Preis
+    expect(speedFree(rich(), 'research', T)).toBe(false)
   })
 
   it('Zucht sofort fertig, Folgeaufträge rücken nach', () => {

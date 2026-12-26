@@ -58,6 +58,14 @@ export interface ChangelogEntry { version: string; date: string; items: string[]
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.98.0', date: '2026-12-26',
+    items: [
+      '⚡ Gratis fertig: Bauten und Forschung mit wenig Restzeit stellst du kostenlos sofort fertig. Bis Kolossherz 2 bei bis zu 10 Minuten, danach bei bis zu 3 Minuten. Die Zucht bleibt davon ausgenommen',
+      '🚀 Die Startseite lädt schneller: Das Spiel selbst wird erst im Hintergrund nachgeladen, das Titelbild ist ein Drittel kleiner',
+      '🏷️ Die Namensschilder in der 3D-Stadt folgen der Kamera jetzt direkt, statt hinterherzuschwimmen und sich kurz zu überdecken',
+    ],
+  },
+  {
     version: '0.97.0', date: '2026-12-26',
     items: [
       '🤖 Die Rivalen melden sich im Ereignis-Ticker: wenn sie eine Punktemarke erreichen, wiedergeboren werden oder dich in der Rangliste überholen',

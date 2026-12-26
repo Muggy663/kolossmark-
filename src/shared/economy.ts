@@ -724,19 +724,35 @@ export function cancelUnits(s: PlayerState, i: number, now: number): PlayerState
 export type SpeedKind = 'build' | 'build2' | 'research' | 'research2' | 'units'
 export type SpeedError = 'none' | 'chronit'
 
-/** Preis für sofortiges Fertigstellen. */
+// Kostenlos sofort fertig, wenn nur noch wenig Restzeit übrig ist: nur Bau und Forschung, nicht die Zucht
+// (Zuchtaufträge ließen sich sonst in viele kleine Teile zerlegen). Einsteiger bis Kolossherz 2 großzügiger,
+// damit die Einweisung nicht an Wartezeiten von 5 bis 10 Minuten hängt.
+export const FREE_FINISH_MS = 3 * 60_000
+export const FREE_FINISH_NEW_MS = 10 * 60_000
+export const FREE_FINISH_NEW_HERZ = 2
+export const freeFinishMs = (s: Pick<PlayerState, 'buildings'>) => (s.buildings.nervenzentrum ?? 1) <= FREE_FINISH_NEW_HERZ ? FREE_FINISH_NEW_MS : FREE_FINISH_MS
+/** Restzeit des Auftrags (ms) oder null, wenn dort nichts läuft. */
+function speedRemaining(s: PlayerState, kind: SpeedKind, now: number): number | null {
+  const q = kind === 'build' ? s.queue : kind === 'build2' ? s.queue2 : kind === 'research' ? s.research : kind === 'research2' ? s.research2 : null
+  if (kind === 'units') return s.unitQueue[0] ? unitOrderRemaining(s, 0, now) : null
+  return q ? Math.max(0, q.finishAt - now) : null
+}
+/** Läuft dort etwas, das gerade kostenlos fertiggestellt werden kann? */
+export function speedFree(s: PlayerState, kind: SpeedKind, now: number): boolean {
+  const rem = speedRemaining(s, kind, now)
+  return rem !== null && kind !== 'units' && rem <= freeFinishMs(s)
+}
+/** Preis für sofortiges Fertigstellen (0 = nichts läuft oder kostenlos, siehe speedFree). */
 export function speedCost(s: PlayerState, kind: SpeedKind, now: number): number {
-  if (kind === 'build') return s.queue ? chronitCost(s.queue.finishAt - now) : 0
-  if (kind === 'build2') return s.queue2 ? chronitCost(s.queue2.finishAt - now) : 0
-  if (kind === 'research') return s.research ? chronitCost(s.research.finishAt - now) : 0
-  if (kind === 'research2') return s.research2 ? chronitCost(s.research2.finishAt - now) : 0
-  return s.unitQueue[0] ? chronitCost(unitOrderRemaining(s, 0, now)) : 0
+  const rem = speedRemaining(s, kind, now)
+  if (rem === null || speedFree(s, kind, now)) return 0
+  return chronitCost(rem)
 }
 
 /** Stellt Bau, Forschung oder den ersten Zuchtauftrag sofort fertig. Danach `resolve` aufrufen. */
 export function speedUp(s: PlayerState, kind: SpeedKind, now: number): PlayerState | SpeedError {
+  if (speedRemaining(s, kind, now) === null) return 'none'
   const price = speedCost(s, kind, now)
-  if (!price) return 'none'
   if ((s.chronit ?? 0) < price) return 'chronit'
   const n = cloneState(s)
   n.chronit -= price

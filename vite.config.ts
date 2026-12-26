@@ -15,6 +15,9 @@ const versionFile = (): Plugin => ({
 })
 export default defineConfig({
   plugins: [vue(), versionFile()],
+  // Entwicklung und Tests: Die Spielteile werden seit v0.98 nachgeladen. Der Dev-Server übersetzt sie sonst erst beim ersten Abruf,
+  // was im ausgelasteten Testlauf Sekunden kostet. Vorwärmen wie früher durch die festen Importe (wirkt nicht auf den Build).
+  server: { warmup: { clientFiles: ['./src/components/*.vue', './src/*.ts', './src/shared/*.ts'] } },
   build: {
     chunkSizeWarningLimit: 700,
     rollupOptions: {

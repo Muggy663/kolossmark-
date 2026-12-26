@@ -2,7 +2,7 @@
 import { sternResearchMult } from '../shared/factions'
 import { computed, ref, watch } from 'vue'
 import { GENES, BRANCHES, geneCost, geneTime, geneCap, geneUnlocked, type GeneKey, type BranchKey } from '../shared/genome'
-import { relayResearch, RESOURCE_KEYS, WORLD_SPEED, speedCost, refundShare, hasLab2, LAB2_COST, type PlayerState } from '../shared/economy'
+import { relayResearch, RESOURCE_KEYS, WORLD_SPEED, speedCost, speedFree, refundShare, hasLab2, LAB2_COST, type PlayerState } from '../shared/economy'
 import QueueActions from './QueueActions.vue'
 import TipBox from './TipBox.vue'
 import { api, errMsg, failMsg } from '../firebase'
@@ -60,12 +60,12 @@ const progress = computed(() => {
       {{ GENES[live.research.gene].icon }} {{ $t(GENES[live.research.gene].name) }} → {{ $t(`Stufe ${live.research.level}`) }}
       <strong>{{ fmtDur(live.research.finishAt - now) }}</strong>
       <div class="pbar"><div class="pfill" :style="{ width: progress * 100 + '%' }" /></div>
-      <QueueActions kind="research" :cost="speedCost(live, 'research', now)" :chronit="live.chronit" :refund="refundShare(live, 'research', 0, now)" />
+      <QueueActions kind="research" :cost="speedCost(live, 'research', now)" :free="speedFree(live, 'research', now)" :chronit="live.chronit" :refund="refundShare(live, 'research', 0, now)" />
     </div>
     <div v-if="live.research2" class="queue q2">
       <span class="slot">{{ $t('2. Labor') }}</span> {{ GENES[live.research2.gene].icon }} {{ $t(GENES[live.research2.gene].name) }} → {{ $t(`Stufe ${live.research2.level}`) }}
       <strong>{{ fmtDur(live.research2.finishAt - now) }}</strong>
-      <QueueActions kind="research2" :cost="speedCost(live, 'research2', now)" :chronit="live.chronit" :refund="refundShare(live, 'research2', 0, now)" />
+      <QueueActions kind="research2" :cost="speedCost(live, 'research2', now)" :free="speedFree(live, 'research2', now)" :chronit="live.chronit" :refund="refundShare(live, 'research2', 0, now)" />
     </div>
     <div v-if="live.research" class="slot2">
       <span>{{ lab2On ? $t(`⧗ Zweiter Forschungsplatz aktiv · noch ${fmtDur((live.lab2Until ?? 0) - now)}`) : $t('Zwei Gene gleichzeitig erforschen? Zweiter Forschungsplatz für 24 h.') }}</span>

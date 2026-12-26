@@ -8,6 +8,8 @@ import { api, auth, db, errMsg, SESSION_ID, DEVICE, sessionLost, afterMutation }
 import { APP_VERSION } from './version'
 import { t, intlLocale } from './i18n'
 import { defineAsyncComponent } from 'vue'
+// Spielteile laden erst nach dem Login, die Startseite holt sie im Hintergrund vor (src/preloadGame.ts)
+import type StarMapType from './components/StarMap.vue'
 // Seltener geöffnete Fenster erst bei Bedarf laden (kleinerer Start)
 const CommunityModal = defineAsyncComponent(() => import('./components/CommunityModal.vue'))
 import ToastHost from './components/ToastHost.vue'
@@ -23,7 +25,7 @@ import { GENES } from './shared/genome'
 import { UNITS, emptyShips } from './shared/units'
 import { soundOn, ambientOn, toggleSound, setAmbient } from './sound'
 import TutorialOverlay from './components/TutorialOverlay.vue'
-import MissionTracker from './components/MissionTracker.vue'
+const MissionTracker = defineAsyncComponent(() => import('./components/MissionTracker.vue'))
 const RankingModal = defineAsyncComponent(() => import('./components/RankingModal.vue'))
 const TitlesModal = defineAsyncComponent(() => import('./components/TitlesModal.vue'))
 const MentorModal = defineAsyncComponent(() => import('./components/MentorModal.vue'))
@@ -35,7 +37,7 @@ import type { DailyState, LoginStreak } from './shared/daily'
 import { emptyStats, tutorialDone, type PlayerStats, type QuestContext } from './shared/quests'
 import { WINTER_STAT } from './shared/winter'
 import { awaySummary, type AwaySummary } from './shared/away'
-import AwayModal from './components/AwayModal.vue'
+const AwayModal = defineAsyncComponent(() => import('./components/AwayModal.vue'))
 import NotifyAsk from './components/NotifyAsk.vue'
 import InstallAsk from './components/InstallAsk.vue'
 import { installMode, isPhone, promptInstall } from './install'
@@ -54,15 +56,15 @@ import { playerScore } from './shared/ranking'
 import { gameNow } from './clock'
 import { setAwayFrom, herdProjects } from './away'
 import { swarmWins, type SwarmProgress } from './shared/swarm'
-import StarMap from './components/StarMap.vue'
-import VorrhMap from './components/VorrhMap.vue'
+const StarMap = defineAsyncComponent(() => import('./components/StarMap.vue'))
+const VorrhMap = defineAsyncComponent(() => import('./components/VorrhMap.vue'))
 import { canInstall, installed, isIos, installApp } from './pwa'
 import HarvestPanel, { type MapField } from './components/HarvestPanel.vue'
-import OutpostPanel from './components/OutpostPanel.vue'
-import FleetPanel from './components/FleetPanel.vue'
+const OutpostPanel = defineAsyncComponent(() => import('./components/OutpostPanel.vue'))
+const FleetPanel = defineAsyncComponent(() => import('./components/FleetPanel.vue'))
 import { weeklyTriesLeft, WEEKLY_MIN_HERZ, type WeeklyDoc, type WeeklyMine } from './shared/weekly'
 import { weekId } from './shared/sternenruf'
-import ParkPanel from './components/ParkPanel.vue'
+const ParkPanel = defineAsyncComponent(() => import('./components/ParkPanel.vue'))
 import type { OutpostPublic } from './shared/outposts'
 import TickerBar from './components/TickerBar.vue'
 import { isExpert, expertFlag, setExpert } from './onboarding'
@@ -70,13 +72,13 @@ import type { HerdRaid } from './shared/raids'
 import LoginView from './components/LoginView.vue'
 import LoadingScreen from './components/LoadingScreen.vue'
 import JoinView from './components/JoinView.vue'
-import BasePanel from './components/BasePanel.vue'
-import AttackPanel from './components/AttackPanel.vue'
-import DefendPanel from './components/DefendPanel.vue'
-import MiniGame from './components/MiniGame.vue'
+const BasePanel = defineAsyncComponent(() => import('./components/BasePanel.vue'))
+const AttackPanel = defineAsyncComponent(() => import('./components/AttackPanel.vue'))
+const DefendPanel = defineAsyncComponent(() => import('./components/DefendPanel.vue'))
+const MiniGame = defineAsyncComponent(() => import('./components/MiniGame.vue'))
 import { playsLeft, gameOfDay, type MinigameState } from './shared/minigame'
 import { dayOf } from './shared/daily'
-import BattleReplay from './components/BattleReplay.vue'
+const BattleReplay = defineAsyncComponent(() => import('./components/BattleReplay.vue'))
 import ResourceHud from './components/ResourceHud.vue'
 const TowerModal = defineAsyncComponent(() => import('./components/TowerModal.vue'))
 const DiveModal = defineAsyncComponent(() => import('./components/DiveModal.vue'))
@@ -84,8 +86,8 @@ import { initUpdater } from './updater'
 import { herzGateOn, DIVE_PUBLIC } from './shared/herzgate'
 import { DONATE_URL } from './legal'
 import type { DiveState } from './shared/dungeon'
-import CityView from './components/CityView.vue'
-import GalaxyView from './components/GalaxyView.vue'
+const CityView = defineAsyncComponent(() => import('./components/CityView.vue'))
+const GalaxyView = defineAsyncComponent(() => import('./components/GalaxyView.vue'))
 import LangPicker from './components/LangPicker.vue'
 import { mainView, type MainView } from './view'
 import type { QuestNav } from './questNav'
@@ -133,7 +135,7 @@ let unsubRaids: Unsubscribe = () => {}
 /** Offene Herdenangriffe der eigenen Herde. */
 const herdRaids = ref<HerdRaid[]>([])
 const showBase = ref(true)
-const mapRef = ref<InstanceType<typeof StarMap> | null>(null)
+const mapRef = ref<InstanceType<typeof StarMapType> | null>(null)
 // Auf kleinen Bildschirmen ist immer nur ein großes Fenster offen
 const isSmall = () => window.innerWidth <= 760 || window.innerHeight <= 520
 /** Handy: Die Stadt hat eine eigene Ansicht, das Basisfenster zeigt sie nicht noch einmal. */

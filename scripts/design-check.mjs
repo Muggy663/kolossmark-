@@ -196,6 +196,8 @@ for (const t of ['bau', 'genom', 'werft', 'flotten', 'handel', 'herde']) {
   await checkOverlap(page, `pc Tab ${t} gescrollt`); await checkCovered(page, `pc Tab ${t} gescrollt`)
 }
 await page.click('.viewswitch [data-view=stadt]').catch(() => {})
+// Die Stadtansicht wird nachgeladen (v0.98): erst warten, dann auf 3D schalten
+await page.waitForSelector('.cityview .cam .dim', { timeout: 15000 }).catch(() => {})
 await page.click('.cityview .cam .dim').catch(() => {})
 await page.waitForSelector('.cityview .tag', { timeout: 25000 }).catch(() => problems.push('[pc] Stadt ohne Namensschilder'))
 await page.waitForTimeout(1500)
@@ -247,6 +249,7 @@ for (const t of ['bau', 'werft', 'flotten', 'handel']) {
 await mp.click('.sizehandle .szbtn.shrink', { timeout: 5000 }).catch(() => {})
 await mp.waitForTimeout(400)
 await mp.click('.viewswitch [data-view=stadt]').catch(() => {})
+await mp.waitForSelector('.cityview .cam .dim', { timeout: 15000 }).catch(() => {})
 await mp.waitForTimeout(800)
 await shot(mp, 'handy-city')
 await checkOverlap(mp, 'handy Stadt 2D')

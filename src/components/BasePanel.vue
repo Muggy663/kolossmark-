@@ -31,7 +31,7 @@ import QueueActions from './QueueActions.vue'
 import { buildingImage } from '../buildingImages'
 import { t as tl } from '../i18n'
 import { Shield, CloudFog, Hammer, Dna, Rocket, Navigation, ScrollText, Scale, Users, Pickaxe, Gem, Droplets, Warehouse, Heart, FlaskConical, HeartPulse, Egg, Container, Radar, ChevronUp, ChevronDown, Satellite, Boxes, Magnet, Atom, RadioTower, ShieldHalf, Grid3x3, Vault, Lock } from 'lucide-vue-next'
-import { vaultSafe, speedCost, refundShare, isOverloaded, OVERLOAD_DECAY, hasSlot2, SLOT2_COST, SLOT2_HOURS, BUILD_QUEUE_MAX, plannedLevel, queuedCost, buildingRequirements, missingRequirement } from '../shared/economy'
+import { vaultSafe, speedCost, speedFree, refundShare, isOverloaded, OVERLOAD_DECAY, hasSlot2, SLOT2_COST, SLOT2_HOURS, BUILD_QUEUE_MAX, plannedLevel, queuedCost, buildingRequirements, missingRequirement } from '../shared/economy'
 import TradeTab from './TradeTab.vue'
 import RebirthBox from './RebirthBox.vue'
 import { tabVisible, buildingVisible, newlyVisible, isExpert, TAB_INFO } from '../onboarding'
@@ -461,13 +461,13 @@ watch(() => UNIT_KEYS.map(unitCount), (now, old) => {
         🏗 {{ $t(`${BUILDINGS[live.queue.building].name} → Stufe ${live.queue.level}`) }}
         <strong>{{ fmtDur(live.queue.finishAt - now) }}</strong>
         <div class="pbar"><div class="pfill" :style="{ width: queueProgress * 100 + '%' }" /></div>
-        <QueueActions kind="build" :cost="speedCost(live, 'build', now)" :chronit="live.chronit" :refund="refundShare(live, 'build', 0, now)" />
+        <QueueActions kind="build" :cost="speedCost(live, 'build', now)" :free="speedFree(live, 'build', now)" :chronit="live.chronit" :refund="refundShare(live, 'build', 0, now)" />
       </div>
       <div v-if="live.queue2" class="queue q2">
         <span class="slot">{{ $t('2. Bauplatz') }}</span> 🏗 {{ $t(`${BUILDINGS[live.queue2.building].name} → Stufe ${live.queue2.level}`) }}
         <strong>{{ fmtDur(live.queue2.finishAt - now) }}</strong>
         <div class="pbar"><div class="pfill" :style="{ width: queue2Progress * 100 + '%' }" /></div>
-        <QueueActions kind="build2" :cost="speedCost(live, 'build2', now)" :chronit="live.chronit" :refund="refundShare(live, 'build2', 0, now)" />
+        <QueueActions kind="build2" :cost="speedCost(live, 'build2', now)" :free="speedFree(live, 'build2', now)" :chronit="live.chronit" :refund="refundShare(live, 'build2', 0, now)" />
       </div>
       <div v-if="live.buildQueue?.length" class="bq">
         <div class="bqh">{{ $t(`⏳ Warteschlange (${live.buildQueue.length}/${BUILD_QUEUE_MAX}) – startet automatisch nacheinander`) }}</div>

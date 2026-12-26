@@ -13,7 +13,9 @@ $only = 'auth,firestore,functions'
 if ($Mode -eq 'e2e') {
   firebase emulators:exec --only $only 'node scripts/e2e.mjs'
 } elseif ($Mode -eq 'ui' -or $Mode -eq 'design') {
-  $vite = Start-Process -FilePath 'node' -ArgumentList 'node_modules/vite/bin/vite.js', '--mode', 'emu', '--port', '5173', '--strictPort' -PassThru -WindowStyle Hidden
+  # Ausgabe von Vite in eine Datei: Ohne Leser im versteckten Fenster ist Vite in langen Läufen abgestürzt (v0.98), und Fehler waren nicht nachlesbar
+  New-Item -ItemType Directory -Force test-output | Out-Null
+  $vite = Start-Process -FilePath 'node' -ArgumentList 'node_modules/vite/bin/vite.js', '--mode', 'emu', '--port', '5173', '--strictPort' -PassThru -WindowStyle Hidden -RedirectStandardOutput "test-output\vite-$Mode.log" -RedirectStandardError "test-output\vite-$Mode.err.log"
   try {
     $script = if ($Mode -eq 'design') { 'node scripts/design-check.mjs' } else { 'node scripts/ui-smoke.mjs' }
     firebase emulators:exec --only $only $script

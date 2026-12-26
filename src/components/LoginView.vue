@@ -23,6 +23,7 @@ import { t as tl, intlLocale } from '../i18n'
 /** Über einen Einladungslink gekommen: Name des Einladenden. */
 const inviter = invitedBy()
 import LegalLinks from './LegalLinks.vue'
+import { preloadGame } from '../preloadGame'
 
 const mode = ref<'login' | 'register'>('login')
 const email = ref('')
@@ -88,6 +89,7 @@ function pushEvent() {
   feed.value = [{ id: feedN++, ...e }, ...feed.value].slice(0, 3)
 }
 onMounted(() => {
+  preloadGame()
   pushEvent()
   if (!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) feedTimer = window.setInterval(pushEvent, 2800)
 })
@@ -127,7 +129,7 @@ const TICKER = ['⚔ Kämpfe in 3D', '🐋 20 Wal-Stufen', '🎖 Kommandanten', 
     </div>
 
     <section class="hero">
-      <div class="bg" aria-hidden="true"><img src="/shots/stadt.jpg" alt="" width="1280" height="720" fetchpriority="high" decoding="async" /></div>
+      <div class="bg" aria-hidden="true"><picture><source srcset="/shots/stadt.webp" type="image/webp" /><img src="/shots/stadt.jpg" alt="" width="1280" height="720" fetchpriority="high" decoding="async" /></picture></div>
       <div class="veil" aria-hidden="true" />
       <TransitionGroup tag="div" name="ev" class="feed ftop" aria-hidden="true">
         <div v-for="(e, i) in feed" :key="e.id" :class="['ev', e.c]" :style="{ '--k': i }">{{ $t(e.t) }}</div>

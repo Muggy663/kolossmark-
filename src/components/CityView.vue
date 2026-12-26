@@ -272,6 +272,8 @@ function toggle3D() {
 .tags { position: absolute; inset: 0; pointer-events: none; }
 .tag { position: absolute; left: 0; top: 0; pointer-events: auto; touch-action: none; display: inline-flex; align-items: center; gap: 5px; padding: 3px 4px 3px 9px !important; border-radius: 999px !important;
   font-size: 11px; font-weight: 600; white-space: nowrap; color: #eef2ff; will-change: transform;
+  /* Schilder folgen der Kamera direkt (die Knopf-Übergänge für transform ließen sie hinterherschwimmen und überlappen) */
+  transition: box-shadow .25s ease, border-color .25s ease, opacity .25s ease;
   background: linear-gradient(160deg, rgba(20,26,60,0.78), rgba(8,11,28,0.82)) !important; border: 1px solid rgba(150,180,255,0.35) !important;
   backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); box-shadow: 0 6px 18px rgba(0,0,0,0.4) !important; }
 .tag::after { content: ''; position: absolute; left: 50%; bottom: -5px; width: 1px; height: 5px; background: rgba(170,200,255,0.5); }
