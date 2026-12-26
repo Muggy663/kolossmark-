@@ -58,6 +58,14 @@ export interface ChangelogEntry { version: string; date: string; items: string[]
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.99.0', date: '2026-12-26',
+    items: [
+      '🚀 Die Startseite ist schneller: Das Titelbild erscheint rund 1,5 Sekunden früher, die Bilder weiter unten laden erst danach und sind nur noch halb so groß',
+      '🛡️ Der Bot-Schutz (reCAPTCHA) lädt für neue Besucher erst, wenn die Startseite steht. Wer schon angemeldet war, merkt keinen Unterschied',
+      '🔎 Kolossmark ist für Suchmaschinen besser zu finden (Beschreibung, Sitemap, Spielinfos)',
+    ],
+  },
+  {
     version: '0.98.0', date: '2026-12-26',
     items: [
       '⚡ Gratis fertig: Bauten und Forschung mit wenig Restzeit stellst du kostenlos sofort fertig. Bis Kolossherz 2 bei bis zu 10 Minuten, danach bei bis zu 3 Minuten. Die Zucht bleibt davon ausgenommen',

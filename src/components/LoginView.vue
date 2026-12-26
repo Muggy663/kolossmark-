@@ -12,7 +12,7 @@ import { eventAt } from '../shared/events'
 import { BUILDING_KEYS } from '../shared/economy'
 import { MINIGAMES } from '../shared/minigame'
 import { HEROES } from '../shared/heroes'
-import { auth, errMsg } from '../firebase'
+import { auth, errMsg, startAppCheck } from '../firebase'
 import { APP_VERSION } from '../version'
 import { openLegal } from '../legal'
 import DonateLink from './DonateLink.vue'
@@ -36,6 +36,7 @@ const agree = ref(false)
 
 async function run(fn: () => Promise<unknown>) {
   error.value = ''; info.value = ''; busy.value = true
+  startAppCheck()
   try { await fn() } catch (e) { error.value = errMsg(e) } finally { busy.value = false }
 }
 const submit = () => mode.value === 'register' && !agree.value ? (error.value = tl('Bitte bestätige zuerst die Nutzungsbedingungen und die Datenschutzerklärung.')) : run(() => mode.value === 'login'
@@ -97,17 +98,20 @@ onBeforeUnmount(() => clearInterval(feedTimer))
 
 // Spielablauf in drei Schritten, mit Bildern aus dem echten Spiel (erzeugt mit scripts/make-shots.mjs)
 const LOOP = [
-  { icon: Hammer, title: 'Bauen', img: '/shots/stadt.jpg', alt: 'Die 3D-Stadt auf dem Rücken eines Sternenwals',
+  { icon: Hammer, title: 'Bauen', img: '/shots/stadt.webp', alt: 'Die 3D-Stadt auf dem Rücken eines Sternenwals',
     text: 'Bohrer, Labore und Werften wachsen auf dem Rücken deines Wals. Jede neue Stufe siehst du in der Stadt.' },
-  { icon: Swords, title: 'Züchten und kämpfen', img: '/shots/kampf.jpg', alt: 'Ein Raumkampf in 3D mit Jägern und Türmen',
+  { icon: Swords, title: 'Züchten und kämpfen', img: '/shots/kampf.webp', alt: 'Ein Raumkampf in 3D mit Jägern und Türmen',
     text: 'Züchte Schwärme in der Brutwerft und schick sie auf Raubzug. Jeder Kampf läuft vor deinen Augen in 3D ab.' },
-  { icon: Compass, title: 'Erkunden', img: '/shots/karte.jpg', alt: 'Wale ziehen durch das Sternsystem Seraph-7',
+  { icon: Compass, title: 'Erkunden', img: '/shots/karte.webp', alt: 'Wale ziehen durch das Sternsystem Seraph-7',
     text: 'Zieh durch Seraph-7, zähme wilde Kolosse und jag mit deiner Herde die Uralten.' },
 ]
+// Galeriebilder erst nach dem Titelbild laden (Chrome lädt „lazy“-Bilder auf dem Handy sonst sofort mit, v0.99)
+const picsReady = ref(document.readyState === 'complete')
+if (!picsReady.value) window.addEventListener('load', () => { picsReady.value = true }, { once: true })
 const SHOTS = [
-  { src: '/shots/turm.jpg', title: 'Der Leerenturm', alt: 'Der Leerenturm aus leuchtenden Etagen', w: 1280, h: 720 },
-  { src: '/shots/minispiel.jpg', title: `${MINIGAMES.length} Minispiele`, alt: 'Das Minispiel Splitterjagd mit Kristallen und Quallen', w: 522, h: 642 },
-  { src: '/shots/stadt.jpg', title: 'Deine Stadt auf dem Wal', alt: 'Die 3D-Stadt auf dem Rücken eines Sternenwals', w: 1280, h: 720 },
+  { src: '/shots/turm.webp', title: 'Der Leerenturm', alt: 'Der Leerenturm aus leuchtenden Etagen', w: 1280, h: 720 },
+  { src: '/shots/minispiel.webp', title: `${MINIGAMES.length} Minispiele`, alt: 'Das Minispiel Splitterjagd mit Kristallen und Quallen', w: 522, h: 642 },
+  { src: '/shots/stadt.webp', title: 'Deine Stadt auf dem Wal', alt: 'Die 3D-Stadt auf dem Rücken eines Sternenwals', w: 1280, h: 720 },
 ]
 const FEATURES = [
   { icon: Building2, title: 'Für Zwischendurch', text: 'Bauen und Züchten laufen weiter, während du weg bist. Fünf Minuten am Tag reichen.' },
@@ -197,7 +201,7 @@ const TICKER = ['⚔ Kämpfe in 3D', '🐋 20 Wal-Stufen', '🎖 Kommandanten', 
       <h2 class="sec">{{ $t('So spielst du') }}</h2>
       <div class="loopgrid">
         <article v-for="(s, i) in LOOP" :key="s.title" class="step">
-          <div class="pic"><img :src="s.img" :alt="$t(s.alt)" width="1280" height="720" loading="lazy" decoding="async" /><span class="num">{{ i + 1 }}</span></div>
+          <div class="pic"><img :src="picsReady ? s.img : undefined" :alt="$t(s.alt)" width="1280" height="720" loading="lazy" decoding="async" /><span class="num">{{ i + 1 }}</span></div>
           <h3><component :is="s.icon" :size="18" /> {{ $t(s.title) }}</h3>
           <p>{{ $t(s.text) }}</p>
         </article>
@@ -217,7 +221,7 @@ const TICKER = ['⚔ Kämpfe in 3D', '🐋 20 Wal-Stufen', '🎖 Kommandanten', 
     <section class="shots" :aria-label="$t('Bilder aus dem Spiel')">
       <h2 class="sec">{{ $t('So sieht es aus') }}</h2>
       <div class="strip">
-        <figure v-for="x in SHOTS" :key="x.src + x.title"><img :src="x.src" :alt="$t(x.alt)" :width="x.w" :height="x.h" loading="lazy" decoding="async" /><figcaption>{{ $t(x.title) }}</figcaption></figure>
+        <figure v-for="x in SHOTS" :key="x.src + x.title"><img :src="picsReady ? x.src : undefined" :alt="$t(x.alt)" :width="x.w" :height="x.h" loading="lazy" decoding="async" /><figcaption>{{ $t(x.title) }}</figcaption></figure>
       </div>
     </section>
 

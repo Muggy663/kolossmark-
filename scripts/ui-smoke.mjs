@@ -422,7 +422,10 @@ async function desktop() {
   const cityOk = await page.waitForSelector('.cityview', { timeout: 8000 }).then(() => true, () => false)
   if (!cityOk) errors.push('[desktop] Stadtansicht fehlt')
   // 3D-Stadt nur einschalten, wenn sie nicht schon läuft (der Startzustand hängt vom gespeicherten 2D/3D-Merker ab)
-  if (!(await page.locator('.cityview .iso canvas').count())) await page.click('.cityview .cam .dim', { timeout: 5000 }).catch(async (e) => { errors.push('[desktop] Stadt-3D-Knopf: ' + e.message.split('\n').slice(0, 6).join(' | ')); await page.$eval('.cityview .cam .dim', (el) => el.click()).catch(() => {}) })
+  // Zustand am Knopf ablesen (zeigt „3D“, solange 2D läuft). Die Leinwand fehlt kurz, während die 3D-Stadt nachlädt (v0.98).
+  await page.waitForSelector('.cityview .cam .dim', { timeout: 15000 }).catch(() => {})
+  const is2d = async () => /3D/.test(await page.$eval('.cityview .cam .dim', (el) => el.textContent || '').catch(() => ''))
+  if (await is2d()) await page.click('.cityview .cam .dim', { timeout: 5000 }).catch(async (e) => { errors.push('[desktop] Stadt-3D-Knopf: ' + e.message.split('\n').slice(0, 6).join(' | ')); await page.$eval('.cityview .cam .dim', (el) => el.click()).catch(() => {}) })
   const tagsOk = await page.waitForSelector('.cityview .tag[data-tag=nervenzentrum]', { timeout: 45000 }).then(() => true, () => false)
   console.log(`[desktop] Stadt 3D mit Namensschildern: ${tagsOk}`)
   if (!tagsOk) errors.push('[desktop] Stadt: keine Namensschilder')
@@ -689,7 +692,8 @@ async function mobile() {
   await page.waitForTimeout(800)
   await shot(page, 'mobile-city')
   // Querschnitt in 3D auf dem Handy: Start und ganz herausgezoomt
-  if (!(await page.locator('.cityview .iso canvas').count())) await page.$eval('.cityview .cam .dim', (el) => el.click()).catch(() => {})
+  await page.waitForSelector('.cityview .cam .dim', { timeout: 15000 }).catch(() => {})
+  if (/3D/.test(await page.$eval('.cityview .cam .dim', (el) => el.textContent || '').catch(() => ''))) await page.$eval('.cityview .cam .dim', (el) => el.click()).catch(() => {})
   if (await page.waitForSelector('.cityview .iso canvas', { timeout: 20000 }).then(() => true, () => false)) {
     await page.waitForTimeout(3500)
     await shot(page, 'mobile-city3d')

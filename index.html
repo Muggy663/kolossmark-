@@ -20,6 +20,10 @@
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:image" content="https://kolossmark.de/og.jpg" />
     <meta name="theme-color" content="#05061a" />
+    <!-- Titelbild der Startseite früh laden, aber nur für Besucher, die noch nicht angemeldet waren (Merker aus App.vue) -->
+    <script>try{if(!localStorage.getItem('km-signed')){var l=document.createElement('link');l.rel='preload';l.as='image';l.type='image/webp';l.href='/shots/stadt.webp';l.setAttribute('fetchpriority','high');document.head.appendChild(l)}}catch(e){}</script>
+    <!-- Strukturierte Daten für Suchmaschinen (schema.org VideoGame) -->
+    <script type="application/ld+json">{"@context":"https://schema.org","@type":"VideoGame","name":"Kolossmark","url":"https://kolossmark.de/","image":"https://kolossmark.de/og.jpg","description":"Kostenloses Weltraum-Strategiespiel im Browser: Baue eine Stadt auf dem Rücken eines Sternenwals, züchte Schwärme und jage mit deiner Herde. Ohne Werbung, ohne Pay-to-Win.","genre":["Strategie","Aufbauspiel","Weltraum"],"gamePlatform":["Webbrowser","Android","iOS"],"applicationCategory":"Game","operatingSystem":"Any","inLanguage":["de","en","fr"],"playMode":"MultiPlayer","isAccessibleForFree":true,"offers":{"@type":"Offer","price":"0","priceCurrency":"EUR"}}</script>
     <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="icon" type="image/svg+xml" href="/icon.svg" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
@@ -30,7 +34,9 @@
   </head>
   <body>
     <!-- Ladebildschirm: erscheint sofort, Vue ersetzt ihn beim Start (langsame Handys sahen sonst bis zu 5 s nichts) -->
-    <div id="app"><div class="km-splash" aria-label="Kolossmark lädt"><div class="km-sp-logo">K</div><div class="km-sp-name">KOLOSSMARK</div><div class="km-sp-bar"><i></i></div></div></div>
+    <div id="app"><div class="km-splash" aria-label="Kolossmark lädt"><div class="km-sp-logo">K</div><div class="km-sp-name">KOLOSSMARK</div><div class="km-sp-bar"><i></i></div>
+      <!-- Kurzbeschreibung für Suchmaschinen und Screenreader, solange das Spiel lädt (Vue ersetzt sie) -->
+      <div class="km-sr"><h1>Kolossmark – Weltraum-Strategiespiel im Browser</h1><p>Baue eine Stadt auf dem Rücken eines Sternenwals, züchte Schwärme, schick sie auf Raubzug und jage mit deiner Herde die Uralten. Kämpfe in 3D, Leerenturm, Tauchgänge und Minispiele. Kostenlos, ohne Werbung und ohne Pay-to-Win, auf PC und Handy.</p></div></div></div>
     <style>
       html, body { margin: 0; background: #04050c; }
       .km-splash { position: fixed; inset: 0; display: grid; place-content: center; justify-items: center; gap: 18px; color: #eef2ff;
@@ -41,6 +47,7 @@
       .km-sp-bar { width: 140px; height: 3px; border-radius: 3px; overflow: hidden; background: rgba(150,180,255,0.15); }
       .km-sp-bar i { display: block; width: 40%; height: 100%; border-radius: 3px; background: linear-gradient(90deg, #7fe3ff, #a99bff, #ff9be6); animation: kmsp 1.4s cubic-bezier(.4,0,.2,1) infinite; }
       @keyframes kmsp { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
+      .km-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
       @media (prefers-reduced-motion: reduce) { .km-sp-bar i { animation: none; width: 100%; opacity: 0.5; } }
     </style>
     <script type="module" src="/src/main.ts"></script>

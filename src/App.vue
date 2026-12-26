@@ -4,7 +4,7 @@ import { onAuthStateChanged, signOut, sendEmailVerification, type User } from 'f
 import {
   collection, doc, getDocFromServer, limit, onSnapshot, orderBy, query, where, disableNetwork, enableNetwork, type Unsubscribe,
 } from 'firebase/firestore'
-import { api, auth, db, errMsg, SESSION_ID, DEVICE, sessionLost, afterMutation } from './firebase'
+import { api, auth, db, errMsg, SESSION_ID, DEVICE, sessionLost, afterMutation, startAppCheck, SIGNED_KEY } from './firebase'
 import { APP_VERSION } from './version'
 import { t, intlLocale } from './i18n'
 import { defineAsyncComponent } from 'vue'
@@ -306,7 +306,11 @@ let unsubs: Unsubscribe[] = []
 let claiming = false
 const stopListeners = () => { unsubs.forEach((u) => u()); unsubs = [] }
 
-const stopAuth = onAuthStateChanged(auth, (u) => { user.value = u; authReady.value = true })
+// App Check vor der ersten Firestore-Anfrage starten und merken, dass dieses Gerät angemeldet war
+const stopAuth = onAuthStateChanged(auth, (u) => {
+  if (u) { startAppCheck(); try { localStorage.setItem(SIGNED_KEY, '1') } catch { /* privat */ } } else { try { localStorage.removeItem(SIGNED_KEY) } catch { /* privat */ } }
+  user.value = u; authReady.value = true
+})
 
 watch(user, (u) => {
   stopListeners()

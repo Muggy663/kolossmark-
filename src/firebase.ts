@@ -21,7 +21,17 @@ export const app = initializeApp({
 
 // App Check (Schutz vor Bots): nur aktiv, wenn beim Build VITE_APPCHECK_KEY (reCAPTCHA-Enterprise-Websitekey aus Google Cloud „Fraud Defense“) gesetzt ist
 const appCheckKey = import.meta.env.VITE_APPCHECK_KEY as string | undefined
-if (appCheckKey && import.meta.env.MODE !== 'emu') initializeAppCheck(app, { provider: new ReCaptchaEnterpriseProvider(appCheckKey), isTokenAutoRefreshEnabled: true })
+let appCheckOn = false
+/** Startet App Check (lädt reCAPTCHA, rund 360 KB). Firestore und Functions übernehmen es auch nachträglich.
+ *  Muss vor der ersten Firestore- oder Function-Anfrage laufen. Mehrfacher Aufruf ist harmlos. */
+export function startAppCheck() {
+  if (appCheckOn || !appCheckKey || import.meta.env.MODE === 'emu') return
+  appCheckOn = true
+  initializeAppCheck(app, { provider: new ReCaptchaEnterpriseProvider(appCheckKey), isTokenAutoRefreshEnabled: true })
+}
+/** Merker „war schon angemeldet“: dann App Check sofort, sonst erst, wenn die Startseite steht (v0.99). */
+export const SIGNED_KEY = 'km-signed'
+try { if (localStorage.getItem(SIGNED_KEY)) startAppCheck() } catch { startAppCheck() }
 
 export const auth = getAuth(app)
 // Long-Polling-Erkennung: stabiler in Mobilfunknetzen und nach App-Wechseln
