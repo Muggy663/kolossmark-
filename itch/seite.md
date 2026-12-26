@@ -7,7 +7,7 @@ Werte am 25.12.: 475 Impressionen in 7 Tagen, CTR 1,26 %, 17 Aufrufe, 1 Browser-
 - **Title:** Kolossmark
 - **Short description (Englisch, das sieht man in den Listen):** Build a city on the back of a space whale. Free browser strategy, no pay-to-win.
 - **Cover image:** `itch/cover-animiert.gif` (3D-Stadt in Nahaufnahme, nahtlose Schleife, mit Titelband, 630 × 500, 2,5 MB). Bewegte Titelbilder fallen in den Listen stärker auf. Als ruhige Alternative: `itch/cover-neu.png`.
-- **Trailer:** itch nimmt nur YouTube- oder Vimeo-Links. `itch/kolossmark-trailer-musik.mp4` (40 s, 1920 × 1080, 30 fps, mit eigener Musik; ohne Ton: `itch/kolossmark-trailer.mp4`) dort hochladen und den Link unter „Gameplay video or trailer“ eintragen. Das Video eignet sich auch für Reddit (r/WebGames, r/incremental_games, r/playmygame).
+- **Trailer:** YouTube https://youtu.be/L3nImIy3-os (veröffentlicht am 26.12. um 19:45, Thumbnail `itch/youtube-thumbnail.jpg`). itch nimmt nur YouTube- oder Vimeo-Links. `itch/kolossmark-trailer-musik.mp4` (40 s, 1920 × 1080, 30 fps, mit eigener Musik; ohne Ton: `itch/kolossmark-trailer.mp4`) dort hochladen und den Link unter „Gameplay video or trailer“ eintragen. Das Video eignet sich auch für Reddit (r/WebGames, r/incremental_games, r/playmygame).
 - **Uploads:** `itch/kolossmark-itch.zip` ersetzen (neuer Launcher, dreisprachig). „This file will be played in the browser“ anhaken.
 - **Embed options:** 960 × 600, „Mobile friendly“ an, „Fullscreen button“ aus (der Knopf öffnet ohnehin einen neuen Tab).
 - **Genre:** Strategy
