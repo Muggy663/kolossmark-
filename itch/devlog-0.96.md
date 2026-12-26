@@ -13,6 +13,6 @@ Kolossmark is a small world right now, so I gave it some company.
 - After your first won raid, your colossus asks once if it may notify you: builds done, fleet back, attack incoming. The browser only asks after you say yes.
 - On phones, Kolossmark offers once to sit on your home screen like an app. On iPhone this is the only way notifications can work.
 **New trailer**
-- 30 seconds of real gameplay: the 3D city, the living star system, a raid and the galaxy.
+- 40 seconds of real gameplay in 1080p: the 3D city up close, the living star system, a raid against towers and a shield dome, and the galaxy.
 As always: free, no ads, no pay-to-win.
 https://kolossmark.de/?von=itch

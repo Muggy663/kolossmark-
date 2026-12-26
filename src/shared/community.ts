@@ -58,6 +58,15 @@ export interface ChangelogEntry { version: string; date: string; items: string[]
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.97.0', date: '2026-12-26',
+    items: [
+      '🤖 Die Rivalen melden sich im Ereignis-Ticker: wenn sie eine Punktemarke erreichen, wiedergeboren werden oder dich in der Rangliste überholen',
+      '🏆 Überholst du selbst einen Rivalen, gibt es eine kurze Erfolgsmeldung',
+      '⚡ Schnellerer Start: Ein Ladebildschirm erscheint sofort, statt dass die Seite auf langsamen Handys mehrere Sekunden leer bleibt',
+      '🎬 Neuer Trailer in 1080p mit echtem Spielgeschehen',
+    ],
+  },
+  {
     version: '0.96.0', date: '2026-12-26',
     items: [
       '👉 Zeigepfeil in der Einweisung: Das gesuchte Gebäude bzw. die Schiffsart leuchtet golden mit „Hier“, und die Bauliste springt selbst zum richtigen Unterpunkt (z. B. Brutwerft unter „Flotte“)',

@@ -48,7 +48,9 @@ import { generateSystem, WORLD_ID, WORLD_SEED, type Colossus } from './shared/wo
 import { resolve, type PlayerState } from './shared/economy'
 import type { Fleet, Report } from './shared/types'
 import type { Herd } from './shared/herds'
-import { fmtDur } from './format'
+import { fmtDur, fmt } from './format'
+import { rivalEvents, rivalsPassed } from './shared/rivals'
+import { playerScore } from './shared/ranking'
 import { gameNow } from './clock'
 import { setAwayFrom, herdProjects } from './away'
 import { swarmWins, type SwarmProgress } from './shared/swarm'
@@ -448,6 +450,25 @@ function restartHerd(id: string | null) {
 }
 // Lokale Vorschau. Die verbindlichen Werte berechnet der Server.
 const live = computed(() => player.value && myColossus.value ? resolve(player.value, myColossus.value, belts, now.value, allies.value) : null)
+// ── Rivalen (KI, src/shared/rivals.ts) ──
+// Punkte wie in der Rangliste (gleiche Formel wie der Server). Ticker-Meldungen werden nur hier berechnet, ohne Serverdaten.
+const myRankScore = computed(() => live.value ? playerScore(live.value).total : null)
+const rivalTicker = computed(() => {
+  const ev = rivalEvents(Math.floor(now.value / 60_000) * 60_000, 24 * 3_600_000, myRankScore.value)
+  const shown = [...ev.filter((e) => e.kind === 'passed').slice(0, 1), ...ev.filter((e) => e.kind !== 'passed').slice(0, 2)]
+  return shown.map((e) => ({ at: e.at, text: e.kind === 'passed' ? t(`🤖 Rivale ${t(e.rival.colossus)} hat dich in der Rangliste überholt`)
+    : e.kind === 'reborn' ? t(`🤖 Rivale ${t(e.rival.colossus)} wurde wiedergeboren und beginnt von vorn`)
+    : t(`🤖 Rivale ${t(e.rival.colossus)} hat ${fmt(e.score ?? 0)} Punkte erreicht`) }))
+})
+const tickerAll = computed(() => [...ticker.value, ...rivalTicker.value].sort((a, b) => b.at - a.at))
+// Selbst einen Rivalen überholt: kurze Erfolgsmeldung
+watch(myRankScore, (after, before) => {
+  if (before == null || after == null) return
+  const p = rivalsPassed(before, after, Date.now())[0]
+  if (!p) return
+  toast(`🏆 Rivale überholt: ${t(p.colossus)}`, `Du stehst jetzt in der Rangliste vor ${p.name}.`, 'epic', 5500)
+  celebrate('mission')
+})
 const berufungOf = computed(() => (player.value as { berufung?: BerufungKey } | null)?.berufung ?? null)
 const markenGate = computed(() => herzGateOn(diveDoc.value.tester))
 const fleetSlotsOf = computed(() => (player.value as { fleetSlots?: number[] } | null)?.fleetSlots ?? null)
@@ -639,7 +660,7 @@ onBeforeUnmount(() => { stopAuth(); stopListeners(); unsubWeekly(); unsubHerd();
     <BasePanel v-if="showBase && myColossus && live" ref="baseRef" :hide-view="mainView === 'stadt' || small" :hide-res="true" :live="live" :now="now" :colossus="myColossus" :belts="belts"
       :fleets="fleets" :reports="reports" :my-id="user.uid" :my-name="player.name" :berufung="berufungOf" :berufung-at="berufungAtOf" :marken-gate="markenGate" :fleet-slots="fleetSlotsOf"
       :herd="herd" :allies="allies" :all-colossi="colossi" :raids="herdRaids" :quests="player.quests ?? []" :in-herd="!!myHerdId" @replay="replay = $event" @protection="protOpen = true" />
-    <TickerBar class="incity" :items="ticker" :now="now" />
+    <TickerBar class="incity" :items="tickerAll" :now="now" />
     <nav class="viewswitch" :aria-label="$t('Ansicht')">
       <button :class="{ on: mainView === 'stadt' }" data-view="stadt" @click="setView('stadt')"><House :size="17" /><span>{{ $t('Stadt') }}</span></button>
       <button :class="{ on: mainView === 'system' }" data-view="system" @click="setView('system')"><Sun :size="17" /><span>{{ $t('System') }}</span></button>

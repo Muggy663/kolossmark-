@@ -50,6 +50,36 @@ export const rivalRows = (now: number) => RIVALS.map((r) => rivalRow(r, now))
 export function withRivals(players: RankPlayer[], now: number): RankPlayer[] {
   return [...players, ...rivalRows(now)].sort((a, b) => b.score - a.score)
 }
+/** Punktemarken, die im Ereignis-Ticker gemeldet werden. */
+export const RIVAL_MILESTONES = [250, 1000, 2500, 5000, 10000, 20000, 30000, 40000]
+/** Anteil im Zyklus (0 … 1), an dem ein Rivale s Punkte erreicht, oder null, wenn er sie nie erreicht. */
+function cycleXFor(r: Rival, s: number): number | null {
+  const q = (s / r.cap - 0.03) / 0.97
+  return q <= 0 || q > 1 ? null : Math.pow(q, 1 / 1.6)
+}
+export interface RivalEvent { kind: 'milestone' | 'reborn' | 'passed'; rival: Rival; at: number; score?: number }
+/**
+ * Ereignisse der Rivalen in den letzten windowMs (neueste zuerst): Punktemarke erreicht, wiedergeboren
+ * und – wenn myScore gegeben ist – „hat dich überholt“ (Zeitpunkt, an dem der Rivale deine heutigen Punkte erreichte).
+ */
+export function rivalEvents(now: number, windowMs: number, myScore?: number | null): RivalEvent[] {
+  const out: RivalEvent[] = []
+  for (const r of RIVALS) {
+    const len = r.days * DAY
+    const start = now - rivalCycle(r, now) * len
+    for (const cs of [start, start - len]) {
+      const inWin = (at: number) => at <= now && at > now - windowMs
+      if (inWin(cs)) out.push({ kind: 'reborn', rival: r, at: cs })
+      for (const m of RIVAL_MILESTONES) { const x = cycleXFor(r, m); if (x !== null && inWin(cs + x * len)) out.push({ kind: 'milestone', rival: r, at: cs + x * len, score: m }) }
+      if (myScore != null && myScore > 0) { const x = cycleXFor(r, myScore); if (x !== null && inWin(cs + x * len) && rivalScore(r, now) > myScore) out.push({ kind: 'passed', rival: r, at: cs + x * len }) }
+    }
+  }
+  return out.sort((a, b) => b.at - a.at)
+}
+/** Rivalen, die der Spieler zwischen zwei Punkteständen überholt hat (für die Erfolgsmeldung). */
+export function rivalsPassed(before: number, after: number, now: number): RankPlayer[] {
+  return after > before ? rivalRows(now).filter((r) => r.score > before && r.score <= after) : []
+}
 /** Der nächste Rivale vor dem Spieler (für „Noch X Punkte bis …“). */
 export function nextRival(myScore: number, now: number): RankPlayer | null {
   return rivalRows(now).filter((r) => r.score > myScore).sort((a, b) => a.score - b.score)[0] ?? null

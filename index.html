@@ -29,7 +29,20 @@
     <meta name="apple-mobile-web-app-title" content="Kolossmark" />
   </head>
   <body>
-    <div id="app"></div>
+    <!-- Ladebildschirm: erscheint sofort, Vue ersetzt ihn beim Start (langsame Handys sahen sonst bis zu 5 s nichts) -->
+    <div id="app"><div class="km-splash" aria-label="Kolossmark lädt"><div class="km-sp-logo">K</div><div class="km-sp-name">KOLOSSMARK</div><div class="km-sp-bar"><i></i></div></div></div>
+    <style>
+      html, body { margin: 0; background: #04050c; }
+      .km-splash { position: fixed; inset: 0; display: grid; place-content: center; justify-items: center; gap: 18px; color: #eef2ff;
+        background: radial-gradient(ellipse at 50% 42%, rgba(70,50,150,0.35), rgba(4,5,12,0) 60%), #04050c; font-family: system-ui, -apple-system, 'Segoe UI', sans-serif; }
+      .km-sp-logo { width: 72px; height: 72px; border-radius: 20px; display: grid; place-items: center; font: 700 38px/1 system-ui, sans-serif; color: #0a0c1e;
+        background: linear-gradient(135deg, #7fe3ff, #a99bff 55%, #ff9be6); box-shadow: 0 0 50px rgba(169,155,255,0.5); }
+      .km-sp-name { font-weight: 700; font-size: 20px; letter-spacing: 9px; padding-left: 9px; opacity: 0.92; }
+      .km-sp-bar { width: 140px; height: 3px; border-radius: 3px; overflow: hidden; background: rgba(150,180,255,0.15); }
+      .km-sp-bar i { display: block; width: 40%; height: 100%; border-radius: 3px; background: linear-gradient(90deg, #7fe3ff, #a99bff, #ff9be6); animation: kmsp 1.4s cubic-bezier(.4,0,.2,1) infinite; }
+      @keyframes kmsp { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
+      @media (prefers-reduced-motion: reduce) { .km-sp-bar i { animation: none; width: 100%; opacity: 0.5; } }
+    </style>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

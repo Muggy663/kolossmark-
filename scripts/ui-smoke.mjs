@@ -93,7 +93,7 @@ async function selectTarget(page) {
 async function desktop() {
   const page = await browser.newPage({ locale: 'de-DE', viewport: { width: 1366, height: 800 } })
   // Headless rendert WebGL in Software – 3D nur gezielt prüfen
-  await page.addInitScript(() => { if (!sessionStorage.getItem('km-init')) { localStorage.setItem('km-3d', '0'); localStorage.setItem('km-3dmap', '0'); sessionStorage.setItem('km-init', '1') } })
+  await page.addInitScript(() => { if (!sessionStorage.getItem('km-init')) { localStorage.setItem('km-3d', '0'); localStorage.setItem('km-3dmap', '0'); localStorage.setItem('km-notify-asked', '1'); localStorage.setItem('km-install-asked', '1'); sessionStorage.setItem('km-init', '1') } })
   const uid = await joinGame(page, 'desktop')
   await page.waitForTimeout(1000)
   await shot(page, 'desktop-1-game')
@@ -500,7 +500,8 @@ async function desktop() {
 
 async function landscape() {
   const page = await browser.newPage({ locale: 'de-DE', viewport: { width: 844, height: 390 }, isMobile: true, hasTouch: true })
-  await page.addInitScript(() => { localStorage.setItem('km-3d', '0'); localStorage.setItem('km-3dmap', '0'); localStorage.setItem('km-expert', '1') })
+  // Einmalige Nachfragen (Benachrichtigungen, App installieren) würden sonst mitten im Rundgang Fenster öffnen
+  await page.addInitScript(() => { localStorage.setItem('km-3d', '0'); localStorage.setItem('km-3dmap', '0'); localStorage.setItem('km-expert', '1'); localStorage.setItem('km-notify-asked', '1'); localStorage.setItem('km-install-asked', '1'); })
   await joinGame(page, 'quer')
   await page.waitForTimeout(1500)
   await shot(page, 'quer-1-game')
@@ -523,7 +524,8 @@ async function landscape() {
 
 async function mobile() {
   const page = await browser.newPage({ locale: 'de-DE', viewport: { width: 390, height: 844 } })
-  await page.addInitScript(() => { localStorage.setItem('km-3d', '0'); localStorage.setItem('km-3dmap', '0'); localStorage.setItem('km-expert', '1') })
+  // Einmalige Nachfragen (Benachrichtigungen, App installieren) würden sonst mitten im Rundgang Fenster öffnen
+  await page.addInitScript(() => { localStorage.setItem('km-3d', '0'); localStorage.setItem('km-3dmap', '0'); localStorage.setItem('km-expert', '1'); localStorage.setItem('km-notify-asked', '1'); localStorage.setItem('km-install-asked', '1'); })
   const muid = await joinGame(page, 'mobile')
   await page.waitForTimeout(1200)
   await shot(page, 'mobile-1-game')

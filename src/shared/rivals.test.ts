@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { RIVALS, rivalScore, rivalRow, withRivals, nextRival, isRival, rivalCycle } from './rivals'
+import { RIVALS, rivalScore, rivalRow, rivalRows, withRivals, nextRival, isRival, rivalCycle, rivalEvents, rivalsPassed } from './rivals'
 
 const T = Date.UTC(2026, 11, 26)
 const DAY = 86_400_000
@@ -31,6 +31,26 @@ describe('Rivalen', () => {
     const list = withRivals([me], T)
     expect(list).toHaveLength(RIVALS.length + 1)
     for (let i = 1; i < list.length; i++) expect(list[i - 1].score).toBeGreaterThanOrEqual(list[i].score)
+  })
+  it('Ereignisse liegen im Zeitfenster und passen zu den Punkten', () => {
+    const W = 2 * DAY
+    for (let d = 0; d < 90; d += 3) {
+      const now = T + d * DAY
+      for (const e of rivalEvents(now, W, 300)) {
+        expect(e.at).toBeLessThanOrEqual(now)
+        expect(e.at).toBeGreaterThan(now - W)
+        if (e.kind === 'milestone') expect(Math.abs(rivalScore(e.rival, e.at + 1) - e.score!)).toBeLessThanOrEqual(Math.max(2, e.score! * 0.01))
+        if (e.kind === 'passed') expect(rivalScore(e.rival, now)).toBeGreaterThan(300)
+      }
+    }
+    // Über einen längeren Zeitraum gibt es Meldungen
+    expect(rivalEvents(T, 30 * DAY).length).toBeGreaterThan(5)
+  })
+  it('erkennt überholte Rivalen', () => {
+    const rows = rivalRows(T).sort((a, b) => a.score - b.score)
+    const r = rows[2]
+    expect(rivalsPassed(r.score - 1, r.score + 1, T).map((x) => x.uid)).toContain(r.uid)
+    expect(rivalsPassed(r.score + 1, r.score - 1, T)).toEqual([])
   })
   it('Einsteiger haben immer einen Rivalen in Reichweite', () => {
     for (let d = 0; d < 120; d += 1) {
