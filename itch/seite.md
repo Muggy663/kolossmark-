@@ -1,6 +1,7 @@
 # itch.io-Seite (Stand v0.99)
 
 Werte am 25.12.: 475 Impressionen in 7 Tagen, CTR 1,26 %, 17 Aufrufe, 1 Browser-Play, keine Bewertungen.
+Werte am 26.12. um 20 Uhr (vor neuem Cover, Trailer und Devlog 0.99): 519 Impressionen in 7 Tagen, CTR 1,35 %, 22 Aufrufe, 1 Browser-Play, 0 Bewertungen, 0 Kommentare.
 Üblich sind auf itch 2 bis 5 % CTR. Hebel: Titelbild, Kurzbeschreibung, Tags (Impressionen → Aufrufe) und der Launcher (Aufrufe → Spieler).
 
 ## Edit game
