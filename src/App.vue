@@ -17,7 +17,7 @@ import type { BerufungKey } from './shared/berufung'
 import { kolossTier } from './shared/economy'
 import { toast } from './toast'
 import { FileText, Download, LayoutGrid, GraduationCap, Award, Orbit, Building2, Siren, MessageSquareHeart, Trophy, Volume2, VolumeX, Music, ShieldCheck, MailCheck, CircleHelp, LogOut, Bell, BellOff, Menu, Sparkles, Castle, Waves, House, Sun, ClipboardList, Coffee, UserPlus } from 'lucide-vue-next'
-import { notifyOn, enableNotifications, disableNotifications, registerSW, scheduleUpcoming, localNotify, type Upcoming } from './notify'
+import { notifyOn, notifySupported, enableNotifications, disableNotifications, registerSW, scheduleUpcoming, localNotify, type Upcoming } from './notify'
 import { BUILDINGS } from './shared/economy'
 import { GENES } from './shared/genome'
 import { UNITS, emptyShips } from './shared/units'
@@ -36,6 +36,9 @@ import { emptyStats, tutorialDone, type PlayerStats, type QuestContext } from '.
 import { WINTER_STAT } from './shared/winter'
 import { awaySummary, type AwaySummary } from './shared/away'
 import AwayModal from './components/AwayModal.vue'
+import NotifyAsk from './components/NotifyAsk.vue'
+import InstallAsk from './components/InstallAsk.vue'
+import { installMode, isPhone, promptInstall } from './install'
 import { winterPreviewLights } from './winterView'
 import type { SeasonSnap, SeasonGot } from './shared/season'
 import type { ZeichenSet } from './shared/walzeichen'
@@ -472,6 +475,30 @@ const nextIncoming = computed(() => incomingFleets.value
 // ── Benachrichtigungen ──
 void registerSW()
 initUpdater(appBusy)
+// Nach dem ersten gewonnenen Raubzug (Einweisung e6, in dieser Sitzung abgeholt) einmal fragen, ob der Koloss Bescheid geben soll
+const notifyAsk = ref(false)
+watch(() => (player.value?.quests ?? []).includes('e6'), (has, had) => {
+  if (!has || had !== false || tutorialDone(player.value?.quests)) return
+  if (!notifySupported || Notification.permission !== 'default' || notifyOn.value || localStorage.getItem('km-notify-asked')) return
+  // erst nach der Belohnungs-Meldung (5,5 s), sonst überdeckt sie den Dialog
+  setTimeout(() => { notifyAsk.value = true }, 6500)
+})
+// Handy: nach der Schwarmgeburt (Einweisung e5) einmal anbieten, Kolossmark als App zu installieren
+const installAsk = ref(false)
+watch(() => (player.value?.quests ?? []).includes('e5'), (has, had) => {
+  if (!has || had !== false || !installMode.value || !isPhone() || localStorage.getItem('km-install-asked')) return
+  setTimeout(() => { if (!notifyAsk.value) installAsk.value = true }, 6500)
+})
+async function answerInstall(yes: boolean) {
+  installAsk.value = false
+  localStorage.setItem('km-install-asked', '1')
+  if (yes && await promptInstall()) toast('📲 Installiert', 'Kolossmark liegt jetzt auf deinem Startbildschirm.', 'success', 4000)
+}
+function answerNotify(yes: boolean) {
+  notifyAsk.value = false
+  localStorage.setItem('km-notify-asked', '1')
+  if (yes) void toggleNotify()
+}
 async function toggleNotify() {
   if (notifyOn.value) { disableNotifications(); toast('🔕 Benachrichtigungen aus', '', 'info', 2500); return }
   const msg = await enableNotifications()
@@ -636,6 +663,8 @@ onBeforeUnmount(() => { stopAuth(); stopListeners(); unsubWeekly(); unsubHerd();
   <TitlesModal v-if="titlesOpen && questCtx" :ctx="questCtx" :current="player?.title" @close="titlesOpen = false" />
   <RankingModal v-if="ranking && user" :my-id="user.uid" :my-herd-id="myHerdId" @close="ranking = false" />
   <AdminModal v-if="adminOpen && isAdmin" @close="adminOpen = false" />
+  <NotifyAsk v-if="notifyAsk && !awayInfo" @yes="answerNotify(true)" @later="answerNotify(false)" />
+    <InstallAsk v-if="installAsk && installMode && !notifyAsk && !awayInfo" :mode="installMode" @install="answerInstall(true)" @later="answerInstall(false)" />
   <AwayModal v-if="awayInfo && live" :summary="awayInfo" :live="live" @close="awayInfo = null" @reports="awayInfo = null; openFromCity(null, 'berichte')" />
   <ProtectionModal v-if="protOpen && live && myColossus" :live="live" :colossus="myColossus" :now="now"
     :cooldown-until="player?.shieldCooldownUntil" :protected-until="player?.protectedUntil" @close="protOpen = false" />

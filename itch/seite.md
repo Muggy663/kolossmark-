@@ -1,4 +1,4 @@
-# itch.io-Seite (Stand v0.93)
+# itch.io-Seite (Stand v0.96)
 
 Werte am 25.12.: 475 Impressionen in 7 Tagen, CTR 1,26 %, 17 Aufrufe, 1 Browser-Play, keine Bewertungen.
 Üblich sind auf itch 2 bis 5 % CTR. Hebel: Titelbild, Kurzbeschreibung, Tags (Impressionen → Aufrufe) und der Launcher (Aufrufe → Spieler).
@@ -6,7 +6,8 @@ Werte am 25.12.: 475 Impressionen in 7 Tagen, CTR 1,26 %, 17 Aufrufe, 1 Browser-
 ## Edit game
 - **Title:** Kolossmark
 - **Short description (Englisch, das sieht man in den Listen):** Build a city on the back of a space whale. Free browser strategy, no pay-to-win.
-- **Cover image:** `itch/cover-neu.png` (Englisch, Blender-Key-Art). Nicht mehr `itch/cover.png` (alter Screenshot, deutscher Text).
+- **Cover image:** `itch/cover-animiert.gif` (drehende 3D-Stadt mit Titelband, 630 × 500, 2,7 MB). Bewegte Titelbilder fallen in den Listen stärker auf. Als ruhige Alternative: `itch/cover-neu.png`.
+- **Trailer:** itch nimmt nur YouTube- oder Vimeo-Links. `itch/kolossmark-trailer.mp4` (30 s, ohne Ton) dort hochladen und den Link unter „Gameplay video or trailer“ eintragen. Das Video eignet sich auch für Reddit (r/WebGames, r/incremental_games, r/playmygame).
 - **Uploads:** `itch/kolossmark-itch.zip` ersetzen (neuer Launcher, dreisprachig). „This file will be played in the browser“ anhaken.
 - **Embed options:** 960 × 600, „Mobile friendly“ an, „Fullscreen button“ aus (der Knopf öffnet ohnehin einen neuen Tab).
 - **Genre:** Strategy
@@ -14,7 +15,7 @@ Werte am 25.12.: 475 Impressionen in 7 Tagen, CTR 1,26 %, 17 Aufrufe, 1 Browser-
   Nicht mehr „german“: das Spiel ist dreisprachig, und der Tag spricht nur wenige an.
 - **Languages:** English, German, French
 - **Inputs:** Mouse, Touchscreen · **Accessibility:** Configurable controls weglassen
-- **Screenshots:** alle aus `public/shots`, Stadt zuerst. Dazu `itch/keyart.jpg`.
+- **Screenshots:** alle aus `public/shots`, Stadt zuerst. Dazu `itch/keyart.jpg` und als erstes Bild `itch/cover-animiert.gif`.
 
 ## Beschreibung (Englisch)
 > **Build a glowing city on the back of a giant space whale.**
@@ -24,6 +25,7 @@ Werte am 25.12.: 475 Impressionen in 7 Tagen, CTR 1,26 %, 17 Aufrufe, 1 Browser-
 > - Free, no ads, no pay-to-win. Chronit, the only premium currency, is earned in game.
 > - Runs in the browser, installable as an app on phones.
 > - Short sessions: queue builds, send a fleet, done. Progress continues while you're away.
+> - Rival colossi in the rankings, so you always have someone to overtake.
 > - English, German and French.
 >
 > **[Play now on kolossmark.de](https://kolossmark.de/?von=itch)**

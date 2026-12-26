@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, reactive, ref } from 'vue'
+import { computed, reactive, ref, watch } from 'vue'
 import { UNITS, SHIP_KEYS, DEFENSE_KEYS, MAX_ORDER, unitTime, CLASS_NAME, type UnitKey, type ShipKey, type UnitClass } from '../shared/units'
 import { tractorCargo, holoBreed, hangarUsed, hangarCapacity, shipSpace, RESOURCE_KEYS, WORLD_SPEED, speedCost, refundShare, type PlayerState } from '../shared/economy'
 import QueueActions from './QueueActions.vue'
@@ -20,6 +20,7 @@ import { herdBreedMult } from '../shared/herds'
 import { eventBreedMult } from '../shared/events'
 import { relicBreed, relicHull } from '../shared/relics'
 import { t } from '../i18n'
+import { tutFocus } from '../tutfocus'
 
 const props = defineProps<{ live: PlayerState; now: number }>()
 
@@ -65,6 +66,8 @@ const SHIP_CATS = [
 ]
 const scat = ref<'kampf' | 'zivil'>((localStorage.getItem('km-scat') as 'kampf' | 'zivil') || 'kampf')
 const setScat = (c: string) => { scat.value = c as 'kampf' | 'zivil'; localStorage.setItem('km-scat', c) }
+// Einweisung: zur gesuchten Einheit wechseln (Schiffe, passender Unterpunkt)
+watch(tutFocus, (f) => { const c = SHIP_CATS.find((x) => x.list.includes(f as ShipKey)); if (c) { view.value = 'ships'; scat.value = c.key as 'kampf' | 'zivil' } }, { immediate: true })
 const shownUnits = computed<UnitKey[]>(() => view.value === 'ships' ? SHIP_CATS.find((c) => c.key === scat.value)!.list.filter((k) => SHIP_KEYS.includes(k)) : DEFENSE_KEYS)
 const eq = (k: ModuleKey) => props.live.equipment?.[k] ?? 0
 async function upMod(k: ModuleKey) {
@@ -142,8 +145,9 @@ const hCap = computed(() => hangarCapacity(props.live.buildings.hangar))
     <div v-if="view === 'ships'" class="scats"><button v-for="c in SHIP_CATS" :key="c.key" :class="{ on: scat === c.key }" @click="setScat(c.key)">{{ $t(c.name) }}</button></div>
     <p class="lead">{{ view === 'ships' ? $t('Schiffe fliegen Angriffe, Expeditionen und Verstärkungen und verteidigen daheim mit.') : $t('Türme bleiben auf deinem Koloss. 70 % der zerstörten Türme wachsen nach einem Kampf nach.') }}</p>
     <ul class="ulist">
-      <li v-for="k in shownUnits" :key="k" :class="['withimg', { locked: !available(k), 'fx-on': on('u:' + k) }]" :style="{ '--acc': CLASS_COLOR[UNITS[k].cls] }">
+      <li v-for="k in shownUnits" :key="k" :data-u="k" :class="['withimg', { locked: !available(k), 'fx-on': on('u:' + k), 'tut-goal': tutFocus === k }]" :style="{ '--acc': CLASS_COLOR[UNITS[k].cls] }">
         <span v-if="on('u:' + k)" :key="fx!.id" class="fx-float">{{ fx!.text }}</span>
+        <span v-if="tutFocus === k" class="tut-tag">{{ $t('👉 Hier') }}</span>
         <img class="uimg" :src="`/img/u/${k}.webp`" :alt="$t(UNITS[k].name)" width="84" height="84" loading="lazy" decoding="async" />
         <div class="head">
           <strong>{{ $t(UNITS[k].name) }}</strong>
@@ -217,6 +221,9 @@ h4 { margin: 12px 0 6px; color: #9fb4ff; font-weight: 600; letter-spacing: 1px; 
 .ulist li.withimg:hover .uimg { transform: translateY(-2px) scale(1.05); }
 .ulist li.withimg > .head, .ulist li.withimg > .chips, .ulist li.withimg > .desc { padding-right: 86px; }
 .ulist li.withimg > .head .own { display: block; }
+/* Zeigepfeil unter das Bild rechts, damit er den Namen links nicht verdeckt */
+.ulist li > .tut-tag { left: auto; right: 6px; top: 86px; }
+@media (max-width: 760px) { .ulist li > .tut-tag { top: 68px; } }
 .ulist li.locked .uimg { filter: grayscale(0.8) drop-shadow(0 6px 14px rgba(0,0,0,0.5)); }
 @media (max-width: 760px) { .ulist li.withimg .uimg { width: 66px; height: 66px; } .ulist li.withimg > .head, .ulist li.withimg > .chips, .ulist li.withimg > .desc { padding-right: 68px; } }
 .head { display: flex; justify-content: space-between; }

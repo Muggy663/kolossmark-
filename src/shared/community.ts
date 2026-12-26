@@ -58,6 +58,15 @@ export interface ChangelogEntry { version: string; date: string; items: string[]
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.96.0', date: '2026-12-26',
+    items: [
+      '👉 Zeigepfeil in der Einweisung: Das gesuchte Gebäude bzw. die Schiffsart leuchtet golden mit „Hier“, und die Bauliste springt selbst zum richtigen Unterpunkt (z. B. Brutwerft unter „Flotte“)',
+      '🤖 Rivalen in der Rangliste: acht computergesteuerte Kolosse wachsen mit, werden wiedergeboren und zeigen dir, wen du als Nächstes überholen kannst. Sie zählen nicht für Belohnungen und lassen sich ausblenden',
+      '🔔 Nach dem ersten gewonnenen Raubzug fragt dein Koloss einmal, ob er dir Bescheid geben soll, wenn Bauten fertig sind, die Flotte zurück ist oder ein Angriff droht. Erst nach „Ja, gerne“ fragt der Browser. Abschalten geht jederzeit im Menü',
+      '📲 Auf dem Handy bietet Kolossmark einmal an, sich als App auf den Startbildschirm zu legen (auf dem iPhone mit kurzer Anleitung, dort klappen Benachrichtigungen nur so)',
+    ],
+  },
+  {
     version: '0.95.0', date: '2026-12-26',
     items: [
       '📱 Handy: Ist ein Schritt der Einweisung geschafft, klappt die Bauliste ein und die Missionskarte mit „Belohnung abholen“ erscheint. Vorher lag sie versteckt hinter der Liste',

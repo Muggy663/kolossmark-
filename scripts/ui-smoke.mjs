@@ -104,6 +104,10 @@ async function desktop() {
   await page.click('.mt .show')
   await page.waitForTimeout(400)
   await shot(page, 'desktop-m1-mission')
+  // Zeigepfeil der Einweisung: Die gesuchte Karte leuchtet in der Bauliste
+  const goalOk = await page.waitForSelector('.blist li.tut-goal[data-b=erzbohrer] .tut-tag', { timeout: 5000 }).then(() => true, () => false)
+  console.log(`[desktop] Zeigepfeil auf Erzbohrer: ${goalOk}`)
+  if (!goalOk) errors.push('[desktop] Zeigepfeil der Einweisung fehlt')
   // Ausbau mit Animation (erfüllt zugleich die Tutorial-Aufgabe)
   await page.click('aside.base .blist li[data-b=erzbohrer] button')
   await page.waitForSelector('.blist li.launch', { timeout: 60000 }).catch(async (e) => { console.log('[desktop] Baufehler:', await page.locator('aside.base .err').allTextContents()); await shot(page, 'desktop-buildfail'); throw e })
@@ -298,6 +302,12 @@ async function desktop() {
   await page.click('button[title="Ranglisten"]')
   await page.waitForSelector('text=Ranglisten · Seraph-7', { timeout: 5000 })
   await shot(page, 'desktop-14-ranking')
+  // Rivalen (KI) stehen in der Spielerliste, sobald es eine Wertung gibt
+  if (await page.locator('.modal.rank .plist').count()) {
+    const riv = await page.locator('.modal.rank .plist li.rival, .modal.rank .pod.rival').count()
+    console.log(`[desktop] Rivalen in der Rangliste: ${riv}`)
+    if (!riv) errors.push('[desktop] Rangliste zeigt keine Rivalen')
+  }
   await page.click('.modal .x')
 
   // Zweites Gerät mit demselben Konto: erstes Gerät wird gesperrt

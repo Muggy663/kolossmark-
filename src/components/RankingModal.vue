@@ -1,12 +1,13 @@
 ﻿<script setup lang="ts">
 import { intlLocale } from '../i18n'
-import { onBeforeUnmount, ref } from 'vue'
+import { computed, onBeforeUnmount, ref } from 'vue'
 import { doc, onSnapshot } from 'firebase/firestore'
-import { Trophy, X, Hammer, Dna, Rocket, Skull } from 'lucide-vue-next'
+import { Trophy, X, Hammer, Dna, Rocket, Skull, Bot } from 'lucide-vue-next'
 import { db } from '../firebase'
 import { WORLD_ID } from '../shared/world'
 import type { Rankings } from '../shared/ranking'
 import { fmt } from '../format'
+import { withRivals, nextRival, isRival } from '../shared/rivals'
 
 const props = defineProps<{ myId: string; myHerdId: string | null; demo?: Rankings }>()
 const emit = defineEmits<{ close: [] }>()
@@ -25,7 +26,13 @@ onBeforeUnmount(() => unsub())
 
 const time = (t: number) => new Date(t).toLocaleTimeString(intlLocale(), { hour: '2-digit', minute: '2-digit' })
 const towerList = () => (data.value?.players ?? []).filter((p) => (p.tower ?? 0) > 0).sort((a, b) => (b.tower ?? 0) - (a.tower ?? 0))
-const myRank = () => (data.value?.players.findIndex((p) => p.uid === props.myId) ?? -1) + 1
+// Rivalen (KI) mischen sich nur in die Spielerliste, Rekorde und Turm bleiben echt
+const showRivals = ref(localStorage.getItem('km-rivals') !== '0')
+function toggleRivals() { showRivals.value = !showRivals.value; localStorage.setItem('km-rivals', showRivals.value ? '1' : '0') }
+const players = computed(() => !data.value ? [] : showRivals.value && !props.demo ? withRivals(data.value.players, Date.now()) : data.value.players)
+const myScore = computed(() => data.value?.players.find((p) => p.uid === props.myId)?.score ?? null)
+const chase = computed(() => showRivals.value && !props.demo && myScore.value !== null ? nextRival(myScore.value, Date.now()) : null)
+const myRank = () => players.value.findIndex((p) => p.uid === props.myId) + 1
 </script>
 
 <template>
@@ -54,23 +61,25 @@ const myRank = () => (data.value?.players.findIndex((p) => p.uid === props.myId)
       <p v-else-if="!data" class="empty">{{ $t('Die erste Wertung wird gerade berechnet (alle 15 Minuten).') }}</p>
       <template v-else>
         <div class="strip">
-          <span v-if="tab === 'players' && myRank()" class="mine" v-html="$tr(`Dein Platz <b>${myRank()}</b> von ${data.players.length}`)" />
+          <span v-if="tab === 'players' && myRank()" class="mine" v-html="$tr(`Dein Platz <b>${myRank()}</b> von ${players.length}`)" />
+          <span v-if="tab === 'players' && chase" class="chase">{{ chase.score - (myScore ?? 0) === 1 ? $t(`Nächster Rivale: ${$t(chase.colossus)}, noch 1 Punkt`) : $t(`Nächster Rivale: ${$t(chase.colossus)}, noch ${fmt(chase.score - (myScore ?? 0))} Punkte`) }}</span>
+          <button v-if="tab === 'players' && !demo" :class="['rivbtn', { on: showRivals }]" :title="$t('Rivalen sind computergesteuerte Kolosse. Sie zählen nicht für Belohnungen.')" @click="toggleRivals"><Bot :size="13" /> {{ $t('Rivalen') }}</button>
           <span class="stand">{{ $t(`Stand ${time(data.updatedAt)} · Punkte = investierte Rohstoffe in Tausend`) }}</span>
         </div>
         <template v-if="tab === 'players'">
-          <div v-if="data.players.length >= 3" class="podium">
-            <div v-for="i in [1, 0, 2]" :key="i" :class="['pod', 'p' + (i + 1), { me: data.players[i].uid === myId }]">
+          <div v-if="players.length >= 3" class="podium">
+            <div v-for="i in [1, 0, 2]" :key="i" :class="['pod', 'p' + (i + 1), { me: players[i].uid === myId, rival: isRival(players[i].uid) }]">
               <span :class="['medal', 'm' + (i + 1)]">{{ i + 1 }}</span>
-              <b class="pn">{{ data.players[i].name }}</b>
-              <small v-if="data.players[i].herdTag" class="tag">[{{ data.players[i].herdTag }}]</small>
-              <small>{{ data.players[i].colossus }}</small>
-              <strong class="sc">{{ fmt(data.players[i].score) }}</strong>
+              <b class="pn"><Bot v-if="isRival(players[i].uid)" :size="12" class="bot" /> {{ players[i].name }}</b>
+              <small v-if="players[i].herdTag" class="tag">[{{ players[i].herdTag }}]</small>
+              <small>{{ isRival(players[i].uid) ? $t(`Rivale · ${$t(players[i].colossus)}`) : players[i].colossus }}</small>
+              <strong class="sc">{{ fmt(players[i].score) }}</strong>
             </div>
           </div>
           <ol class="plist">
-            <li v-for="(p, i) in data.players" v-show="data.players.length < 3 || i >= 3" :key="p.uid" :class="{ me: p.uid === myId }">
+            <li v-for="(p, i) in players" v-show="players.length < 3 || i >= 3" :key="p.uid" :class="{ me: p.uid === myId, rival: isRival(p.uid) }">
               <span :class="['medal', i < 3 ? 'm' + (i + 1) : '']">{{ i + 1 }}</span>
-              <span class="who"><span v-if="p.herdTag" class="tag">[{{ p.herdTag }}]</span> {{ p.name }}<small>{{ p.colossus }}</small></span>
+              <span class="who"><Bot v-if="isRival(p.uid)" :size="13" class="bot" /><span v-if="p.herdTag" class="tag">[{{ p.herdTag }}]</span> {{ p.name }}<small>{{ isRival(p.uid) ? $t(`Rivale · ${$t(p.colossus)}`) : p.colossus }}</small></span>
               <strong class="sc">{{ fmt(p.score) }}</strong>
               <span class="chips">
                 <span :title="$t('Bauwert')"><Hammer :size="12" />{{ fmt(p.build) }}</span>
@@ -143,6 +152,13 @@ tr.me td { background: rgba(125,255,176,0.12); }
 .stand { color: var(--muted); font-size: 11.5px; }
 .mine { padding: 3px 10px; border-radius: 999px; background: rgba(125,255,176,0.12); border: 1px solid rgba(125,255,176,0.35); color: var(--mint); font-size: 12px; white-space: nowrap; }
 .mine b { font-family: var(--display); }
+.chase { padding: 3px 10px; border-radius: 999px; background: rgba(127,227,255,0.08); border: 1px solid rgba(127,227,255,0.3); color: var(--cyan); font-size: 12px; }
+.rivbtn { display: inline-flex; align-items: center; gap: 5px; margin-left: auto; padding: 4px 10px !important; border-radius: 999px !important; font-size: 11.5px; opacity: 0.7; }
+.rivbtn.on { opacity: 1; border-color: rgba(127,227,255,0.5); color: var(--cyan); }
+.plist li.rival { background: rgba(127,227,255,0.035); border-style: dashed; }
+.plist li.rival .who { font-weight: 500; color: #c6d4f5; }
+.pod.rival { border-style: dashed; }
+.bot { color: var(--cyan); vertical-align: -2px; margin-right: 3px; }
 .podium { display: grid; grid-template-columns: 1fr 1.15fr 1fr; align-items: end; gap: 8px; margin-bottom: 10px; }
 .pod { display: grid; justify-items: center; gap: 3px; min-width: 0; padding: 12px 6px 10px; border-radius: 16px; text-align: center; background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.1); }
 .pod.p1 { padding-top: 18px; padding-bottom: 14px; background: linear-gradient(180deg, rgba(255,215,106,0.18), rgba(255,215,106,0.04)); border-color: rgba(255,215,106,0.5); box-shadow: 0 0 22px rgba(255,200,80,0.18); }

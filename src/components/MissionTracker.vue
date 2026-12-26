@@ -16,6 +16,7 @@ import { fmtDur } from '../format'
 import { t as tl, intlLocale } from '../i18n'
 import SternenrufCard from './SternenrufCard.vue'
 import { winterShown } from '../winterView'
+import { tutFocus } from '../tutfocus'
 import SeasonCard from './SeasonCard.vue'
 import { SEASON_MIN_HERZ, seasonId, seasonDef, seasonClaimable, type SeasonSnap, type SeasonGot } from '../shared/season'
 import { CAREERS, careerTier, careerProgress, careerReady, careerReward, careerRewardText } from '../shared/careers'
@@ -105,6 +106,8 @@ const readyCount = computed(() => tut.value
   : free.value.filter((q) => isDone(q, props.ctx)).length + dailyReady.value + weeklyReady.value + careerReadyCount.value + seasonReady.value + (story.value && isDone(story.value, props.ctx) ? 1 : 0))
 
 watchEffect(() => emit('state', { tut: !!tut.value, ready: readyCount.value }))
+// Zeigepfeil: solange der Einweisungsschritt offen ist, leuchtet das gesuchte Gebäude bzw. die Einheit
+watchEffect(() => { const q = tut.value; tutFocus.value = q?.focus && !isDone(q, props.ctx) ? q.focus(props.ctx) : null })
 /** Mission antippen: dorthin springen, wo man sie erledigt. */
 function go(nav: QuestNav | null) {
   if (!nav) return
@@ -161,6 +164,9 @@ function show(q: Quest) {
     el.classList.add('km-highlight')
     setTimeout(() => el.classList.remove('km-highlight'), 4000)
   }, 120)
+  // Danach zur leuchtenden Karte in der Bauliste oder Werft rollen
+  const f = q.focus?.(props.ctx)
+  if (f) setTimeout(() => document.querySelector(`.blist li[data-b="${f}"], .ulist li[data-u="${f}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 450)
 }
 
 // Aufgeklappte Karte (nicht als Popup): andere Ansichten können darauf reagieren (Galerie-Titel auf dem Handy, style.css)

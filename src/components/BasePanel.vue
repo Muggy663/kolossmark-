@@ -35,6 +35,7 @@ import { vaultSafe, speedCost, refundShare, isOverloaded, OVERLOAD_DECAY, hasSlo
 import TradeTab from './TradeTab.vue'
 import RebirthBox from './RebirthBox.vue'
 import { tabVisible, buildingVisible, newlyVisible, isExpert, TAB_INFO } from '../onboarding'
+import { tutFocus } from '../tutfocus'
 import { rebirthMult, evolutionOf, formLabel } from '../shared/evolution'
 import TipBox from './TipBox.vue'
 import { webglOk, notify3dFailed } from '../webgl'
@@ -126,6 +127,8 @@ watch(bcat, (c) => localStorage.setItem('km-bcat', c))
 const catOf = (b: BuildingKey) => B_CATS.find((c) => c.list.includes(b))?.key ?? 'kern'
 const visibleCats = computed(() => B_CATS.filter((c) => c.list.some((b) => shownBuildings.value.includes(b))))
 watch(visibleCats, (v) => { if (v.length && !v.some((c) => c.key === bcat.value)) bcat.value = v[0].key }, { immediate: true })
+// Einweisung: zum Unterpunkt des gesuchten Gebäudes springen (sonst sucht ein Neuling die Brutwerft unter „Rohstoffe“)
+watch(tutFocus, (f) => { if (f && f !== 'nervenzentrum' && f in BUILDINGS) bcat.value = catOf(f as BuildingKey) }, { immediate: true })
 /** Kolossherz immer oben, darunter der gewählte Unterpunkt. */
 // Einsteiger (Kolossherz 1): zuerst bezahlbare Gebäude wie der Erzbohrer, das Kolossherz ans Ende
 const catBuildings = computed(() => {
@@ -487,7 +490,8 @@ watch(() => UNIT_KEYS.map(unitCount), (now, old) => {
         <button v-for="c in visibleCats" :key="c.key" :class="{ on: bcat === c.key }" @click="bcat = c.key">{{ $t(c.name) }}<span v-if="catBusy(c.key)" class="busyico" :title="$t('Hier wird gerade gebaut')"><Hammer :size="10" :stroke-width="2.6" /></span></button>
       </div>
       <ul class="blist">
-        <li v-for="b in catBuildings" :key="b" :data-b="b" :style="{ '--acc': B_ACCENT[b] }" :class="{ launch: launching?.b === b, active: live.queue?.building === b || live.queue2?.building === b, heart: b === 'nervenzentrum', picked: pickedB === b, empty: !live.buildings[b] }">
+        <li v-for="b in catBuildings" :key="b" :data-b="b" :style="{ '--acc': B_ACCENT[b] }" :class="{ launch: launching?.b === b, active: live.queue?.building === b || live.queue2?.building === b, heart: b === 'nervenzentrum', picked: pickedB === b, empty: !live.buildings[b], 'tut-goal': tutFocus === b }">
+          <span v-if="tutFocus === b" class="tut-tag">{{ $t('👉 Hier') }}</span>
           <span v-if="launching?.b === b" :key="launching.id" class="float">{{ launching.text }}</span>
           <img class="bimg" :src="buildingImage(b, live.buildings[b])" :alt="$t(BUILDINGS[b].name)" width="76" height="76" loading="lazy" decoding="async" />
           <div class="head">

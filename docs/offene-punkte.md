@@ -5,6 +5,12 @@
 - Handy: Die große Bauliste verdeckte die Missionskarte samt Abholknopf. Jetzt klappt sie während der Einweisung ein, sobald ein Schritt erfüllt ist.
 - Sicherheitsprüfung der Functions (v0.94): Markt bei gelöschten Konten, Slot- und Kommandantenprüfung in der Transaktion, Wiedergeburt und Tarnnebel, Turmkampf bei Neuversuchen, Tagesmissionen beim Abbrechen, Admin-Erkennung nur mit bestätigter Adresse, Betriebsdaten in den Regeln gesperrt, Nomadenhandel ohne Gewinnschleife.
 - Bewusst offen gelassen: Die Minispiel-Bestenliste vertraut der Punktzahl des Browsers (Belohnung ist gedeckelt). Marktpreise erlauben Werttransfer zwischen eigenen Konten (5 % Gebühr). Feedback-Dokumente zeigen allen das Gerät des Absenders (z. B. „PC“).
+## 26.12. (v0.96)
+- Zeigepfeil der Einweisung (`src/tutfocus.ts`, Feld `focus` an den Missionen in `src/shared/quests.ts`): Bauliste und Werft springen zum richtigen Unterpunkt, die gesuchte Karte leuchtet mit „👉 Hier“.
+- Rivalen (`src/shared/rivals.ts`): acht KI-Kolosse, nur in der Ranglisten-Ansicht, reine Berechnung aus der Uhrzeit. Zählen nicht für Belohnungen, Stärkeschutz, Saison oder Wochenwal. Stellschrauben: `days`, `cap`, `phase` je Rivale. Beobachten, ob Einsteiger sie als Ziel annehmen; ggf. später auf der Karte als angreifbare Kolosse zeigen.
+- Installations-Hinweis auf dem Handy (`src/install.ts`, `InstallAsk.vue`) nach Einweisung e5. Auf dem iPhone die Voraussetzung für Benachrichtigungen.
+- Trailer: Aufnahme `test-output/trailer.mjs` (Emulator, Chrome-Screencast), Texteinblendungen `test-output/cards.mjs`, Schnitt in Blender (Szene „Trailer“, nicht gespeichert), GIF `test-output/mkgif.mjs`. Ergebnis: `itch/kolossmark-trailer.mp4` (nicht im Git) und `itch/cover-animiert.gif` (2,7 MB, itch erlaubt 3 MB).
+- Offen: Ladezeit auf dem Handy. Vor dem Login lädt schon das ganze Firebase-Paket (rund 540 KB roh). Firestore und Functions erst nach dem Login zu laden, würde den Start beschleunigen, ist aber ein größerer Umbau.
 ## Erledigt am 21.12.
 - v0.84 bis v0.86: Stärkeschutz (1/5 der Ranglistenpunkte, Ausnahmen Vergeltung 48 h und 7 Tage inaktiv), Bilder in Baumenü, Werft und Genlabor, eigene 3D-Schiffe; Englisch und Französisch (`src/i18n.ts`, Texte sammeln mit `node scripts/i18n-extract.mjs`); neues App-Icon; Roadmap aktualisiert; Kapitel 7 „Erbe der Uralten“ (s26 bis s31, Finale s25 Tiefe 10); Kolossgesang (`src/shared/song.ts`, `functions/src/song.ts`).
 - v0.78: Neue Schiffe, neuer Walkörper, Fasen an Gebäuden; Spähflüge ohne Flottenslot; Flottenzahl im eingeklappten Reiter.

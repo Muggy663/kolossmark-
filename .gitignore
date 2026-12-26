@@ -10,3 +10,6 @@ functions/node_modules
 .playwright-mcp
 semantic-review
 .kiro/settings/mcp.json
+
+# Trailer-Video (zu groß fürs Repo, liegt nur lokal)
+itch/*.mp4
