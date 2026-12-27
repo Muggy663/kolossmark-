@@ -58,6 +58,28 @@ export interface ChangelogEntry { version: string; date: string; items: string[]
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.101.0', date: '2026-12-28',
+    items: [
+      '📱 Handy: Fenster und Basis-Leiste scrollen ruhig, kein Flimmern mehr am oberen Rand, keine Sprünge beim Wechsel von Unterpunkten',
+      '🗣 Die Figuren sprechen jetzt zu jeder Story-Mission ab Kapitel 8, dazu Iria Calvanes Logbuch zu allen 30 Kapiteln',
+      '👥 Neuer Tagebuch-Reiter „Figuren“: 13 Figuren mit Lebensgeschichte und Nebengeschichten, die mit den Kapiteln freischalten',
+      '⚖ Deine Entscheidungen aus den Kapiteln 12, 15, 20 und 27 wirken in späteren Kapiteln deutlich nach. Die frühen Kapitel führen in den großen Bogen',
+      '🗼 Leerenturm: Nach Etage 100 dreimal so viele Texte, die Etagen 111 bis 160 erzählen die Hauptgeschichte weiter',
+      '🌊 Im Riss hat jeder Gegner seine Geschichte und jede Zone eine Einleitung. Jedes Lied hat eine zweite Strophe',
+      '🏗 Kosten zeigen einen Vorratsbalken und wann es reicht. Neuer Tipp „Als Nächstes ausbauen“, Voraussetzungen als gut lesbare Marken, Genom-Filter „nur erforschbare“',
+      '🚀 Angriff: Schnellwahl „Nur Kampfschiffe“ und „Wie zuletzt“, Warnung bei geringer Siegchance, bei altem Spionagebericht und zu kleinem Laderaum',
+      '🛰 Flottenliste mit Ankunfts-Uhrzeiten und richtiger Slotzahl, nächster Einschlag zuerst. Kampfwiederholung mit Pause und Tempo bis 4×',
+      '🗺 Karte: flüssigere Zwei-Finger-Bedienung, größere Tippflächen, sparsamer auf dem Handy und im Hintergrund',
+      '🐋 Herde: Kurzleiste mit Sprungmarken, einklappbare Bereiche, Mitglieder mit Kolossherz und Wochenpunkten. Chat mit Tagestrennern, „Neu“-Marke und @Erwähnungen',
+      '🏆 Rangliste: Herden nach Uralten-Stufen sortierbar, dein Platz bei Herden und im Turm. Ehrentitel aus der Geschichte stehen in der Titelliste',
+      '📜 Berichte lassen sich filtern und alle als gelesen markieren. Esc schließt Fenster',
+      '🎒 Neue Beute im Lager wird nach Turmkämpfen und Minispielen angezeigt. Das Lager zeigt, was zum Verstärken fehlt und was ein Stück beim Anlegen ändert',
+      '💹 Markt sortierbar mit Preisvergleich zum üblichen Wert. „Ich brauche …“ markiert die günstigste Wahl',
+      '🧩 Relikt-Fragmente fallen etwas öfter, Tausch kostet 4 statt 5 Doppelte. Bauvoraussetzungen bei Kolossherz 5 bis 8 etwas milder. Das Sonar reicht weiter',
+      '🔧 Fehler behoben: Sammelangriff aus dem Tarnnebel, Belohnungen an gelöschte Konten, Session-Prüfung bei Ausrüstung, Verstärkung für Außenposten der Herde',
+    ],
+  },
+  {
     version: '0.100.0', date: '2026-12-26',
     items: [
       '🔥 Eigene Stufenleiter der Uralten: Vhaal, der Sternfresser und der Torhüter haben je Herde eine eigene Stufe, die Brutmutter jeder Kommandant für sich. Ein starker Spieler treibt die Uralten nicht mehr für alle hoch, neue Spieler beginnen bei Stufe 1',

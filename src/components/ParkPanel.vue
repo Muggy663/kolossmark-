@@ -24,6 +24,8 @@ const pick = reactive<Ships>(emptyShips())
 const rows = SHIP_KEYS as ShipKey[]
 const sel = computed<Ships>(() => { const s = emptyShips(); for (const k of rows) s[k] = Math.max(0, Math.min(props.live.ships[k], Math.floor(pick[k] || 0))); return s })
 const total = computed(() => rows.reduce((a, k) => a + sel.value[k], 0))
+/** Fast die ganze Flotte weg: daheim bleibt der Koloss ungeschützt. */
+const allGone = computed(() => { const have = rows.reduce((a, k) => a + props.live.ships[k], 0); return have > 0 && total.value >= have * 0.9 })
 const sMult = computed(() => fleetSpeedMult(props.live.genes, false) * herdSpeedMult(herdProjects.value) * relicSpeed(props.live.relics) * equipSpeed(props.live.equipment) * warpSpeed(props.live.buildings.warpkern) * songSpeed(props.home, null, false, props.now))
 const plan = computed(() => {
   const speed = fleetSpeed(sel.value) * sMult.value
@@ -53,6 +55,7 @@ async function go() {
       <span class="avail">/ {{ live.ships[k] }}</span>
     </div>
     <div class="quick"><ShipPercent :all-label="$t('Alle')" @pick="share" /></div>
+    <p v-if="allGone" class="emptyhome">{{ $t('⚠ Du schickst fast alle Schiffe weg. Daheim fehlen sie bei einem Angriff.') }}</p>
     <p class="eta" v-if="plan && total">{{ $t(`Ankunft ${fmtClock(plan.arriveAt)} (${fmtDur(plan.arriveAt - now)})`) }}</p>
     <button class="go" :disabled="busy || !plan || !total" @click="go">{{ $t('⚓ Hier parken') }}</button>
     <p v-if="error" class="err">{{ error }}</p>
@@ -66,6 +69,7 @@ async function go() {
 .row small { opacity: 0.6; } .row input { background: #0d1430; color: #fff; border: 1px solid #3a4a8a; border-radius: 6px; padding: 3px 5px; min-width: 0; }
 .avail { opacity: 0.6; font-size: 11px; }
 .quick { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+.emptyhome { margin: 0; font-size: 12px; color: #ffd76a; padding: 6px 9px; border-radius: 10px; border: 1px solid rgba(255,215,106,0.35); background: rgba(60,50,20,0.25); }
 .eta { margin: 0; font-size: 12px; color: var(--mint); }
 .go { width: 100%; padding: 7px !important; }
 .err { color: #ff8a8a; margin: 0; font-size: 12px; }

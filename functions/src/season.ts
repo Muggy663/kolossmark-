@@ -9,7 +9,7 @@ import {
   seasonId, prevSeasonId, seasonDef, seasonClaimable, seasonReward, seasonAllGold, seasonTop, seasonPrize, SEASON_MIN_HERZ, SEASON_TIER_NAMES,
   type SeasonSnap, type SeasonGot, type SeasonDoc,
 } from '../../src/shared/season'
-import { db, worldRef, playerRef, requireAuth, stateFields, loadPlayer } from './common'
+import { db, worldRef, playerRef, requireAuth, stateFields, loadPlayer, existingPlayers } from './common'
 import { isAdmin } from './admin'
 
 export const seasonRef = (id: string) => worldRef.collection('season').doc(id)
@@ -57,11 +57,12 @@ export async function paySeason(id: string): Promise<number> {
     if (!d || d.paid) return 0
     const top = seasonTop(d, 3)
     let n = 0
+    const alive = await existingPlayers(tx, top.filter((t, i) => seasonPrize(i, t.points)).map((t) => t.uid))
     top.forEach((t, i) => {
       const c = seasonPrize(i, t.points)
-      if (!c) return
+      if (!c || !alive.has(t.uid)) return   // gelöschte Konten bekommen nichts
       n++
-      tx.set(playerRef(t.uid), { chronit: FieldValue.increment(c) }, { merge: true })
+      tx.update(playerRef(t.uid), { chronit: FieldValue.increment(c) })
     })
     tx.update(ref, { paid: true, paidAt: Date.now() })
     if (top[0]) tx.set(worldRef.collection('ticker').doc(), { text: `🏆 Die Saison „${seasonDef(id).name}“ ist vorbei. Saisonsieger: ${top[0].name} mit ${top[0].points} Punkten`, at: Date.now() })

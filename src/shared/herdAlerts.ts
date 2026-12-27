@@ -9,6 +9,8 @@ export interface HerdAlert {
   fleetId: string
   /** UID des Angegriffenen und Art des Ziels. */
   victim: string; victimName: string; kind: 'player' | 'outpost'
+  /** Ziel für die Verstärkung: Spieler-UID oder Außenposten-ID (fehlt bei alten Alarmen, dann gilt victim). */
+  target?: string
   attackerName: string
   /** Größenklasse 0 bis 3 (klein, mittel, groß, gewaltig). */
   size: number
@@ -36,6 +38,8 @@ export const INTERCEPT_STAT_MIN_UNITS = 5
 /** Mindestabstand zwischen zwei Herden-Pushes. */
 export const ALERT_PUSH_GAP_MS = 3 * 60_000
 
+/** Ziel für launchFleet(defend): Außenposten haben eine eigene ID, ältere Alarme nur die UID des Besitzers. */
+export const reinforceTarget = (a: Pick<HerdAlert, 'victim' | 'target'>): string => a.target || a.victim
 export const alertActive = (a: HerdAlert, now: number) => a.arriveAt > now
 
 /** Aktive Alarme, die nicht dich selbst betreffen, nach Einschlag sortiert. */

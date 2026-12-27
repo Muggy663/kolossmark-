@@ -4,21 +4,18 @@ import { FieldValue, type Transaction } from 'firebase-admin/firestore'
 import { onCall, HttpsError } from 'firebase-functions/v2/https'
 import * as logger from 'firebase-functions/logger'
 import { BOSSES, effectiveBoss, isBossAlive, bossKey, bossInstanceId, type BossId, type BossState } from '../../src/shared/boss'
-import { herdSpeedMult, motherBossMult, roleOf, goalAdd, goalOf, GOAL_POINTS, type Herd } from '../../src/shared/herds'
-import { RALLY_HOURS, RALLY_MAX_FLEETS, RALLY_BOSSES, RALLY_KEEP_MS, RALLY_MIN_SHIPS, rallyCounts, type Rally, type RallyContrib } from '../../src/shared/rally'
+import { baseFleetMults } from '../../src/shared/fleetMults'
+import { motherBossMult, roleOf, goalAdd, goalOf, GOAL_POINTS, type Herd } from '../../src/shared/herds'
+import { RALLY_HOURS, RALLY_MAX_FLEETS, RALLY_BOSSES, RALLY_KEEP_MS, RALLY_MIN_SHIPS, rallyCounts, liveContribs, type Rally, type RallyContrib } from '../../src/shared/rally'
 import { SHIP_KEYS, UNITS, countUnits, emptyShips, type Ships } from '../../src/shared/units'
-import { warpSpeed, tractorCargo, type PlayerState } from '../../src/shared/economy'
-import { fleetSpeedMult, hullMult, attackMult, shieldMult, cargoMult } from '../../src/shared/genome'
-import { relicSpeed, relicHull } from '../../src/shared/relics'
-import { equipSpeed, equipHull, equipAttack, equipCargo } from '../../src/shared/equipment'
-import { berufungAttack } from '../../src/shared/berufung'
+import { type PlayerState } from '../../src/shared/economy'
 import { wildMaxOf, wildUnlocked, wildBelow, wildRingOf, wildEff } from '../../src/shared/wild'
 import { wildLevel } from '../../src/shared/colonies'
 import { planFlight } from '../../src/shared/missions'
 import { maxFleets, usesSlot } from '../../src/shared/fleetslots'
 import { weekId } from '../../src/shared/sternenruf'
 import { colossusPos, type Colossus } from '../../src/shared/world'
-import { db, system, worldRef, colossusRef, playerRef, herdRef, requireAuth, stateFields, loadPlayer, type PlayerDoc } from './common'
+import { db, system, worldRef, colossusRef, playerRef, herdRef, requireAuth, stateFields, loadPlayer, checkSession, type PlayerDoc } from './common'
 import { sendPushes, type Push } from './push'
 import { getHerd, pushLog } from './herds'
 
@@ -44,13 +41,7 @@ function parseShips(raw: unknown): Partial<Ships> {
 /** Werte der Flotte beim Einzahlen (spiegeln die Rechnung in launchFleet, ohne Kommandant und Nachbrenner). */
 function mults(state: PlayerState, doc: PlayerDoc, herd: Herd | null, ships: Partial<Ships>): RallyContrib['mults'] {
   const droneOnly = SHIP_KEYS.every((k) => k === 'spaeher' || !ships[k])
-  return {
-    speed: fleetSpeedMult(state.genes, droneOnly) * herdSpeedMult(herd?.projects) * relicSpeed(state.relics) * equipSpeed(state.equipment) * warpSpeed(state.buildings.warpkern),
-    hull: hullMult(state.genes) * relicHull(state.relics) * equipHull(state.equipment),
-    attack: attackMult(state.genes) * equipAttack(state.equipment) * berufungAttack((doc as { berufung?: string }).berufung),
-    shield: shieldMult(state.genes),
-    cargo: cargoMult(state.genes) * equipCargo(state.equipment) * tractorCargo(state.buildings.traktor),
-  }
+  return baseFleetMults(state, { droneOnly, herdProjects: herd?.projects, berufung: (doc as { berufung?: string }).berufung })
 }
 
 const bossDocRef = (id: BossId, key: string) => worldRef.collection('boss').doc(bossInstanceId(id, key))
@@ -177,6 +168,7 @@ export const withdrawRally = onCall(async (req) => {
     const r = await loadRally(tx, id)
     const doc = (await tx.get(playerRef(uid))).data() as PlayerDoc | undefined
     if (!doc) throw new HttpsError('failed-precondition', 'Kein Spielstand vorhanden.')
+    checkSession(doc, req)
     if (r.status !== 'open') throw new HttpsError('failed-precondition', 'Der Sammelangriff ist schon gestartet.')
     const c = r.contrib[uid]
     if (!c) throw new HttpsError('failed-precondition', 'Du hast keine Schiffe im Sammelpunkt.')
@@ -197,7 +189,11 @@ export const cancelRally = onCall(async (req) => {
     if (!h.members.includes(uid)) throw new HttpsError('permission-denied', 'Das ist nicht deine Herde.')
     if (r.status !== 'open') throw new HttpsError('failed-precondition', 'Der Sammelangriff ist schon gestartet.')
     if (r.organizer !== uid && roleOf(h, uid) === 'member') throw new HttpsError('permission-denied', 'Nur der Organisator, Offiziere und der Anführer brechen ab.')
-    cancelTx(tx, r, h, now, 'abgebrochen')
+    // Gelöschte Konten überspringen: ein Update auf ein fehlendes Dokument ließe den Abbruch scheitern
+    const ids = Object.keys(r.contrib)
+    const snaps = ids.length ? await tx.getAll(...ids.map((u) => playerRef(u))) : []
+    const gone = new Set(snaps.filter((s) => !s.exists).map((s) => s.id))
+    cancelTx(tx, { ...r, contrib: liveContribs(r.contrib, gone) }, h, now, 'abgebrochen')
   })
   return { ok: true }
 })
@@ -234,6 +230,8 @@ async function launchTx(id: string, by: string | null, force: boolean): Promise<
     const everyone = Object.keys(r.contrib)
     const psnaps = everyone.length ? await tx.getAll(...everyone.map((u) => playerRef(u))) : []
     const gone = new Set(psnaps.filter((s) => !s.exists).map((s) => s.id))
+    // Wer inzwischen im Tarnnebel liegt, fliegt nicht mit (launchFleet verbietet Starts im Tarnnebel, der Sammelangriff darf das nicht umgehen)
+    const cloaked = new Set(psnaps.filter((s) => s.exists && (s.data() as { cloakedSince?: number | null }).cloakedSince).map((s) => s.id))
     const slotFull = new Set<string>()
     for (const s of psnaps) {
       if (!s.exists || !herd?.members.includes(s.id)) continue
@@ -241,8 +239,8 @@ async function launchTx(id: string, by: string | null, force: boolean): Promise<
       if (busy >= maxFleets((s.data() as { fleetSlots?: number[] }).fleetSlots, now)) slotFull.add(s.id)
     }
     // Wer nicht mehr in der Herde ist oder inzwischen keinen freien Flottenslot hat, bekommt die Schiffe zurück
-    const entries = Object.entries(r.contrib).filter(([u]) => herd?.members.includes(u) && !gone.has(u) && !slotFull.has(u))
-    for (const [u, c] of Object.entries(r.contrib)) if (!gone.has(u) && (!herd?.members.includes(u) || slotFull.has(u))) refund(tx, u, c.ships)
+    const entries = Object.entries(r.contrib).filter(([u]) => herd?.members.includes(u) && !gone.has(u) && !slotFull.has(u) && !cloaked.has(u))
+    for (const [u, c] of Object.entries(r.contrib)) if (!gone.has(u) && (!herd?.members.includes(u) || slotFull.has(u) || cloaked.has(u))) refund(tx, u, c.ships)
     const noSlot = Object.entries(r.contrib).filter(([u]) => slotFull.has(u) && !gone.has(u)).map(([, c]) => c.name)
     let blocked = ''
     if (!herd) blocked = 'abgebrochen, weil die Herde nicht mehr besteht'

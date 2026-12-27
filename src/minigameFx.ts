@@ -23,6 +23,15 @@ export const THEMES: Record<MinigameKey, Theme> = {
   sternbild: { a: '#060a28', b: '#0e1448', glow: 'rgba(150,170,255,0.30)', star: '225,230,255' },
 }
 
+/** Dieselbe Farbe, aber voll durchsichtig. Verläufe nach "transparent" (schwarz) lassen sonst dunkle Ränder und Punkte entstehen. */
+export function clearOf(col: string): string {
+  const m = /^rgba?\(([^)]+)\)$/.exec(col.trim())
+  if (m) { const p = m[1].split(',').map((x) => x.trim()); return `rgba(${p[0]},${p[1]},${p[2]},0)` }
+  const h = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(col.trim())
+  if (h) { const x = h[1].length === 3 ? h[1].split('').map((c) => c + c).join('') : h[1]; return `rgba(${parseInt(x.slice(0, 2), 16)},${parseInt(x.slice(2, 4), 16)},${parseInt(x.slice(4, 6), 16)},0)` }
+  return 'rgba(255,255,255,0)'
+}
+
 export interface Particle {
   x: number; y: number; vx: number; vy: number; life: number; max: number; size: number; color: string
   kind: 'spark' | 'ring' | 'confetti' | 'glow'; rot: number; vr: number; g: number
@@ -75,7 +84,7 @@ export class Fx {
       if (p.kind === 'spark') { ctx.globalAlpha = a; ctx.fillStyle = p.color; ctx.beginPath(); ctx.arc(p.x, p.y, p.size * (1 - k * 0.5), 0, Math.PI * 2); ctx.fill() }
       else if (p.kind === 'glow') {
         const r = p.size * (1 + k * 1.8), g = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, r)
-        g.addColorStop(0, p.color); g.addColorStop(1, 'transparent'); ctx.globalAlpha = a * 0.8; ctx.fillStyle = g; ctx.beginPath(); ctx.arc(p.x, p.y, r, 0, Math.PI * 2); ctx.fill()
+        g.addColorStop(0, p.color); g.addColorStop(1, clearOf(p.color)); ctx.globalAlpha = a * 0.8; ctx.fillStyle = g; ctx.beginPath(); ctx.arc(p.x, p.y, r, 0, Math.PI * 2); ctx.fill()
       } else if (p.kind === 'ring') { ctx.globalAlpha = a; ctx.strokeStyle = p.color; ctx.lineWidth = 3 * a + 0.5; ctx.beginPath(); ctx.arc(p.x, p.y, p.size * (0.3 + k * 1.1), 0, Math.PI * 2); ctx.stroke() }
     }
     ctx.globalCompositeOperation = 'source-over'
@@ -99,7 +108,7 @@ export function drawBackdrop(ctx: CanvasRenderingContext2D, W: number, H: number
   ctx.fillStyle = g; ctx.fillRect(0, 0, W, H)
   const cx = W * (0.5 + Math.sin(t / 6000) * 0.12), cy = H * (0.42 + Math.cos(t / 7000) * 0.06)
   const n = ctx.createRadialGradient(cx, cy, 0, cx, cy, Math.max(W, H) * (0.62 + pulse * 0.06))
-  n.addColorStop(0, theme.glow); n.addColorStop(1, 'transparent'); ctx.fillStyle = n; ctx.fillRect(0, 0, W, H)
+  n.addColorStop(0, theme.glow); n.addColorStop(1, clearOf(theme.glow)); ctx.fillStyle = n; ctx.fillRect(0, 0, W, H)
   for (const st of stars) {
     const prev = st.z
     st.z -= speed; if (st.z <= 0.02) { st.z = 1; st.x = Math.random() * 2 - 1; st.y = Math.random() * 2 - 1; continue }
@@ -112,7 +121,7 @@ export function drawBackdrop(ctx: CanvasRenderingContext2D, W: number, H: number
     ctx.fillStyle = `rgba(${theme.star},${a})`; ctx.beginPath(); ctx.arc(sx, sy, (1 - st.z) * 1.9 + 0.3, 0, Math.PI * 2); ctx.fill()
   }
   const v = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.35, W / 2, H / 2, Math.max(W, H) * 0.75)
-  v.addColorStop(0, 'transparent'); v.addColorStop(1, 'rgba(0,0,8,0.55)'); ctx.fillStyle = v; ctx.fillRect(0, 0, W, H)
+  v.addColorStop(0, 'rgba(0,0,8,0)'); v.addColorStop(1, 'rgba(0,0,8,0.55)'); ctx.fillStyle = v; ctx.fillRect(0, 0, W, H)
 }
 
 /** Dünne Zeitleiste am oberen Rand. In den letzten fünf Sekunden pulsiert sie rot. */

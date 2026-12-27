@@ -17,14 +17,33 @@ import { t } from '../i18n'
 const props = defineProps<{ reports: Report[]; myName: string }>()
 /** Bei Herdenangriffen zählt der eigene Anteil an der Beute. */
 const myLoot = (r: Report) => r.joint?.find((j) => j.name === props.myName)?.loot ?? r.loot
-defineEmits<{ open: [r: Report] }>()
+const emit = defineEmits<{ open: [r: Report] }>()
 
 const kind = (r: Report) => r.kind ?? 'battle'
 // Löschen (einzeln oder alle); ältere als 48 h ausblenden
 const hidden = ref(new Set<string>())
 const deleting = ref('')
 const confirmAll = ref(false)
-const visible = computed(() => props.reports.filter((r) => !hidden.value.has(r.id) && r.createdAt > gameNow() - 48 * 3_600_000))
+const allVisible = computed(() => props.reports.filter((r) => !hidden.value.has(r.id) && r.createdAt > gameNow() - 48 * 3_600_000))
+// Filter nach Art und "gelesen" (nur auf diesem Gerät gemerkt)
+type Filter = 'all' | 'battle' | 'scout' | 'other'
+const filter = ref<Filter>('all')
+const groupOf = (r: Report): Filter => { const k = kind(r); return k === 'battle' || k === 'blocked' ? 'battle' : k === 'scout' || k === 'scouted' ? 'scout' : 'other' }
+const FILTERS: { key: Filter; label: string }[] = [{ key: 'all', label: 'Alle' }, { key: 'battle', label: 'Kämpfe' }, { key: 'scout', label: 'Spionage' }, { key: 'other', label: 'Sonstiges' }]
+const SEEN_KEY = 'km-reports-seen'
+const loadSeen = (): Set<string> => { try { return new Set(JSON.parse(localStorage.getItem(SEEN_KEY) ?? '[]') as string[]) } catch { return new Set() } }
+const seen = ref(loadSeen())
+const saveSeen = () => { try { localStorage.setItem(SEEN_KEY, JSON.stringify([...seen.value].slice(-300))) } catch { /* Speicher voll */ } }
+const isNew = (r: Report) => !seen.value.has(r.id)
+const unreadCount = computed(() => allVisible.value.filter(isNew).length)
+function markSeen(ids: string[]) { seen.value = new Set([...seen.value, ...ids]); saveSeen() }
+const markAllRead = () => markSeen(allVisible.value.map((r) => r.id))
+const countOf = (f: Filter) => f === 'all' ? allVisible.value.length : allVisible.value.filter((r) => groupOf(r) === f).length
+const visible = computed(() => filter.value === 'all' ? allVisible.value : allVisible.value.filter((r) => groupOf(r) === filter.value))
+function openReport(r: Report) {
+  markSeen([r.id])
+  if (kind(r) === 'battle') emit('open', r)
+}
 async function del(r: Report) {
   deleting.value = r.id
   try { await api.deleteReports({ id: r.id }); hidden.value = new Set([...hidden.value, r.id]) } catch { /* bleibt sichtbar */ } finally { deleting.value = '' }
@@ -61,10 +80,15 @@ const levelHint = ['', 'Nur Rohstoffe sichtbar. Die Abwehr siehst du ab 3 Drohne
 
 <template>
   <div>
-    <div v-if="visible.length" class="rtools"><span>{{ $t(`📓 Logbuch · Sternzeit ${stardate(Date.now())}. Berichte werden nach 48 h automatisch gelöscht.`) }}</span><button class="delall" :disabled="!!deleting" @click="delAll">{{ confirmAll ? $t('Wirklich alle löschen?') : $t('Alle löschen') }}</button></div>
-    <p v-if="!visible.length" class="empty">{{ $t('Noch keine Berichte. Sie entstehen nach Kämpfen, Spionageflügen und Expeditionen.') }}</p>
+    <div v-if="allVisible.length" class="rtools"><span>{{ $t(`📓 Logbuch · Sternzeit ${stardate(Date.now())}. Berichte werden nach 48 h automatisch gelöscht.`) }}</span><button class="delall" :disabled="!!deleting" @click="delAll">{{ confirmAll ? $t('Wirklich alle löschen?') : $t('Alle löschen') }}</button></div>
+    <div v-if="allVisible.length" class="rfilter" role="group" :aria-label="$t('Berichte filtern')">
+      <button v-for="f in FILTERS" :key="f.key" :class="{ on: filter === f.key }" :aria-pressed="filter === f.key" @click="filter = f.key">{{ $t(f.label) }} <small>{{ countOf(f.key) }}</small></button>
+      <button v-if="unreadCount" class="readall" @click="markAllRead">{{ $t(`Alle als gelesen markieren (${unreadCount})`) }}</button>
+    </div>
+    <p v-if="!allVisible.length" class="empty">{{ $t('Noch keine Berichte. Sie entstehen nach Kämpfen, Spionageflügen und Expeditionen.') }}</p>
+    <p v-else-if="!visible.length" class="empty">{{ $t('In dieser Gruppe gibt es keine Berichte.') }}</p>
     <ul class="rlist">
-      <li v-for="r in visible" :key="r.id" :class="kind(r)" :tabindex="kind(r) === 'battle' ? 0 : undefined" :role="kind(r) === 'battle' ? 'button' : undefined" @click="kind(r) === 'battle' && $emit('open', r)" @keydown.enter.self="kind(r) === 'battle' && $emit('open', r)">
+      <li v-for="r in visible" :key="r.id" :class="[kind(r), { unread: isNew(r) }]" :tabindex="kind(r) === 'battle' ? 0 : undefined" :role="kind(r) === 'battle' ? 'button' : undefined" @click="openReport(r)" @keydown.enter.self="openReport(r)">
         <button class="del" :title="$t('Bericht löschen')" :aria-label="$t('Bericht löschen')" :disabled="deleting === r.id" @click.stop="del(r)">✕</button>
         <!-- Kampf -->
         <template v-if="kind(r) === 'battle'">
@@ -164,6 +188,13 @@ const levelHint = ['', 'Nur Rohstoffe sichtbar. Die Abwehr siehst du ab 3 Drohne
 
 <style scoped>
 .empty { opacity: 0.6; }
+.rfilter { display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 6px; }
+.rfilter button { padding: 3px 10px; border-radius: 999px; font-size: 11.5px; }
+.rfilter button.on { border-color: var(--cyan); color: var(--cyan); }
+.rfilter small { opacity: 0.7; margin-left: 2px; }
+.rfilter .readall { margin-left: auto; color: var(--mint); border-color: rgba(125,255,176,0.4); }
+.rlist li.unread::before { content: ''; position: absolute; left: -2px; top: 10px; width: 7px; height: 7px; border-radius: 50%; background: var(--cyan); box-shadow: 0 0 8px var(--cyan); }
+@media (max-height: 520px) { .rfilter { position: sticky; top: 0; z-index: 1; background: rgba(8,11,28,0.9); padding: 3px 0; } }
 .rlist { list-style: none; padding: 0; margin: 0; display: grid; gap: 6px; }
 .rtools { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 11px; color: var(--muted); margin-bottom: 6px; }
 .delall { border-radius: 9px; padding: 4px 9px; font-size: 11.5px; color: #ffb0b0; border-color: rgba(255,106,106,0.45); }

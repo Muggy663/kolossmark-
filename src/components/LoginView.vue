@@ -25,7 +25,10 @@ const inviter = invitedBy()
 import LegalLinks from './LegalLinks.vue'
 import { preloadGame } from '../preloadGame'
 
-const mode = ref<'login' | 'register'>('login')
+// Wer über einen Einladungslink kommt, ist neu: gleich mit Registrieren beginnen
+const mode = ref<'login' | 'register'>(invitedBy() ? 'register' : 'login')
+const capsOn = ref(false)
+const capsCheck = (e: KeyboardEvent) => { capsOn.value = !!e.getModifierState?.('CapsLock') }
 const email = ref('')
 const password = ref('')
 const showPw = ref(false)
@@ -40,8 +43,8 @@ async function run(fn: () => Promise<unknown>) {
   try { await fn() } catch (e) { error.value = errMsg(e) } finally { busy.value = false }
 }
 const submit = () => mode.value === 'register' && !agree.value ? (error.value = tl('Bitte bestätige zuerst die Nutzungsbedingungen und die Datenschutzerklärung.')) : run(() => mode.value === 'login'
-  ? signInWithEmailAndPassword(auth, email.value, password.value)
-  : createUserWithEmailAndPassword(auth, email.value, password.value).then((c) => sendEmailVerification(c.user).catch(() => {})))
+  ? signInWithEmailAndPassword(auth, email.value.trim(), password.value)
+  : createUserWithEmailAndPassword(auth, email.value.trim(), password.value).then((c) => sendEmailVerification(c.user).catch(() => {})))
 const google = () => mode.value === 'register' && !agree.value ? (error.value = tl('Bitte bestätige zuerst die Nutzungsbedingungen und die Datenschutzerklärung.')) : run(() => signInWithPopup(auth, new GoogleAuthProvider()))
 const reset = () => {
   if (!email.value) { error.value = tl('Gib zuerst deine E-Mail-Adresse ein.'); return }
@@ -172,15 +175,16 @@ const TICKER = ['⚔ Kämpfe in 3D', '🐋 20 Wal-Stufen', '🎖 Kommandanten', 
             <button type="button" role="tab" :aria-selected="mode === 'register'" :class="{ on: mode === 'register' }" @click="mode = 'register'">{{ $t('Registrieren') }}</button>
           </div>
           <h2>{{ mode === 'login' ? $t('Willkommen zurück, Kommandant') : $t('Dein Koloss wartet') }}</h2>
-          <label class="field"><Mail :size="16" /><input v-model="email" type="email" :placeholder="$t('E-Mail')" autocomplete="email" required /></label>
+          <label class="field"><Mail :size="16" /><input v-model="email" type="email" :placeholder="$t('E-Mail')" :aria-label="$t('E-Mail')" autocomplete="email" inputmode="email" autocapitalize="off" spellcheck="false" enterkeyhint="next" required /></label>
           <label class="field"><Lock :size="16" />
             <input v-model="password" :type="showPw ? 'text' : 'password'" :placeholder="$t('Passwort (mind. 6 Zeichen)')"
-              :autocomplete="mode === 'login' ? 'current-password' : 'new-password'" minlength="6" required />
-            <button type="button" class="eye" :title="showPw ? $t('Passwort verbergen') : $t('Passwort zeigen')" @click="showPw = !showPw"><EyeOff v-if="showPw" :size="16" /><Eye v-else :size="16" /></button>
+              :autocomplete="mode === 'login' ? 'current-password' : 'new-password'" minlength="6" required :aria-label="$t('Passwort')" enterkeyhint="go" @keydown="capsCheck" @keyup="capsCheck" @blur="capsOn = false" />
+            <button type="button" class="eye" :aria-pressed="showPw" :title="showPw ? $t('Passwort verbergen') : $t('Passwort zeigen')" @click="showPw = !showPw"><EyeOff v-if="showPw" :size="16" /><Eye v-else :size="16" /></button>
           </label>
           <label v-if="mode === 'register'" class="agree"><input v-model="agree" type="checkbox" data-testid="agree" /><span>{{ $t('Ich bin mindestens 16 Jahre alt und akzeptiere die') }} <a href="#nutzung" @click.prevent="openLegal('nutzung')">{{ $t('Nutzungsbedingungen') }}</a> {{ $t('und die') }} <a href="#datenschutz" @click.prevent="openLegal('datenschutz')">{{ $t('Datenschutzerklärung') }}</a>.</span></label>
+          <p v-if="capsOn" class="info" role="status">{{ $t('Die Feststelltaste ist an.') }}</p>
           <p v-if="error" class="err" role="alert">{{ error }}</p>
-          <p v-if="info" class="info">{{ info }}</p>
+          <p v-if="info" class="info" role="status">{{ info }}</p>
           <button type="submit" class="primary" :disabled="busy">{{ mode === 'login' ? $t('Anmelden') : $t('Konto erstellen und loslegen') }}</button>
           <div class="or"><span>{{ $t('oder') }}</span></div>
           <button type="button" class="google" :disabled="busy" @click="google">

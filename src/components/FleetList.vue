@@ -3,7 +3,7 @@ import ShipPercent from './ShipPercent.vue'
 import HeroPicker from './HeroPicker.vue'
 import { heroMult, type HeroKey } from '../shared/heroes'
 import { myHeroes, busyHeroes } from '../heroStore'
-import { computed, reactive, ref } from 'vue'
+import { computed, onBeforeUnmount, reactive, ref } from 'vue'
 import { emptyShips, SHIP_KEYS, UNITS, type Ships } from '../shared/units'
 import type { Fleet } from '../shared/types'
 import type { PlayerState } from '../shared/economy'
@@ -36,7 +36,8 @@ async function buySlot() {
 }
 const own = computed(() => props.fleets.filter((f) => f.owner === props.myId && !f.sonar).sort((a, b) => a.nextAt - b.nextAt))
 const toMe = computed(() => props.fleets.filter((f) => !f.sonar && f.target === props.myId && f.owner !== props.myId && f.status !== 'returning'))
-const incoming = computed(() => toMe.value.filter((f) => f.status === 'outbound' && f.mission !== 'defend'))
+// Der nächste Einschlag steht oben
+const incoming = computed(() => toMe.value.filter((f) => f.status === 'outbound' && f.mission !== 'defend').sort((a, b) => a.arriveAt - b.arriveAt))
 const contacts = computed(() => props.fleets.filter((f) => f.sonar))
 const helpers = computed(() => toMe.value.filter((f) => f.mission === 'defend'))
 
@@ -68,8 +69,19 @@ async function speed(f: Fleet) {
 }
 const recalling = ref('')
 const confirmId = ref('')
+let confirmTimer: ReturnType<typeof setTimeout> | null = null
+onBeforeUnmount(() => { if (confirmTimer) clearTimeout(confirmTimer) })
+/** Anzahl der Flotten, die einen Slot belegen (Spähflüge zählen nicht). */
+const slotUsed = computed(() => own.value.filter(usesSlot).length)
 async function recall(f: Fleet) {
-  if (f.status === 'outbound' && confirmId.value !== f.id) { confirmId.value = f.id; return }
+  if (f.status === 'outbound' && confirmId.value !== f.id) {
+    confirmId.value = f.id
+    // Die Rückfrage verfällt nach 5 Sekunden, damit ein späterer Tipp nicht versehentlich umkehren lässt
+    if (confirmTimer) clearTimeout(confirmTimer)
+    confirmTimer = setTimeout(() => { confirmId.value = '' }, 5000)
+    return
+  }
+  if (confirmTimer) clearTimeout(confirmTimer)
   confirmId.value = ''
   recalling.value = f.id; error.value = ''
   try { await api.recallFleet({ fleetId: f.id }); sfx('launch') } catch (e) { error.value = failMsg(e) } finally { recalling.value = '' }
@@ -129,7 +141,7 @@ async function launchExp() {
       <ul class="flist">
         <li v-for="f in incoming" :key="f.id" :class="['card', 'in', { pir: f.owner.startsWith('npc:') }]">
           <div class="top"><strong>{{ f.owner.startsWith('npc:') ? '☠ ' + $t(f.ownerName) : f.ownerName }}</strong><span class="tag">{{ f.mission === 'scout' ? $t('Spionage') : $t('Angriff') }}</span></div>
-          <div class="t">{{ $t(`Einschlag in ${fmtDur(f.arriveAt - now)}`) }}</div>
+          <div class="t">{{ $t(`Einschlag in ${fmtDur(f.arriveAt - now)}`) }} · {{ fmtClock(f.arriveAt) }}</div>
           <div class="bar"><i :style="{ width: progress(f) * 100 + '%' }" /></div>
           <div class="s">{{ shipsText(f) }}</div>
           <div class="tip">{{ $t('Abwehr: Stacheltürme züchten, Schiffe daheim behalten, Verbündete um 🛡 Verstärkung bitten oder eine Schildkuppel aktivieren.') }}</div>
@@ -183,7 +195,8 @@ async function launchExp() {
       <p v-if="info" class="ok">{{ info }}</p>
     </div>
 
-    <h4>{{ $t('Eigene Flotten') }} <span class="count">{{ own.length }}/5</span></h4>
+    <h4>{{ $t('Eigene Flotten') }} <span class="count">{{ slotUsed }}/{{ maxF }}</span></h4>
+    <p v-if="error" class="err" role="alert">{{ error }}</p>
     <p v-if="!own.length" class="empty">{{ $t('Keine Flotte unterwegs. Tippe auf der Karte einen Koloss an: fremde angreifen oder ausspionieren, Verbündete verstärken.') }}</p>
     <ul class="flist">
       <li v-for="f in own" :key="f.id" :class="['card', f.mission ?? 'attack', f.status]">
@@ -192,9 +205,9 @@ async function launchExp() {
           <strong>{{ f.status === 'returning' ? '←' : '→' }} {{ $t(f.targetName) }}</strong>
           <span class="tag">{{ missionLabel(f) }}</span>
         </div>
-        <div class="t">{{ timeText(f) }} {{ fmtDur(f.nextAt - now) }}</div>
+        <div class="t">{{ timeText(f) }} {{ fmtDur(f.nextAt - now) }} · {{ fmtClock(f.nextAt) }}<span v-if="f.status === 'returning'" class="home"> · {{ $t('kehrt zum eigenen Koloss zurück') }}</span></div>
         <div class="bar"><i :style="{ width: progress(f) * 100 + '%' }" /></div>
-        <div class="s">{{ shipsText(f) }}<template v-if="f.status !== 'stationed'"> · <span class="spd">➤ {{ Math.round(f.speed) }} E/h</span></template></div>
+        <div class="s">{{ shipsText(f) }}<template v-if="f.status !== 'stationed'"> · <span class="spd">➤ {{ fmt(Math.round(f.speed)) }} E/h</span></template></div>
         <div v-if="lootText(f)" class="l">{{ lootText(f) }}</div>
         <div v-if="f.mission === 'scout'" class="sc">{{ f.status === 'outbound'
           ? $t('Nach der Ankunft erscheint der Bericht unter „Berichte“. Nicht abgefangene Drohnen fliegen zurück.')
@@ -255,6 +268,8 @@ h4.sonar { color: #ffe39a; }
 .tip { color: #ffc4c4; }
 .sc { font-size: 11px; color: #9fe8ff; }
 .spd { color: #9fe8ff; }
+.home { color: var(--mint); font-size: 11px; }
+.recall, .fast { min-height: 36px; }
 .recall { margin-top: 6px; width: 100%; display: inline-flex; justify-content: center; gap: 6px; align-items: center; border-radius: 10px; padding: 6px !important; color: var(--mint) !important; border-color: rgba(125,255,176,0.45) !important; }
 .pirbtn { margin: 4px 0 0; width: 100%; border-radius: 10px; padding: 7px !important; font-weight: 700; color: #ffd0f4 !important; border-color: rgba(255,58,208,0.55) !important; background: linear-gradient(100deg, rgba(120,20,90,0.55), rgba(60,10,40,0.55)) !important; }
 .fast { margin-top: 6px; width: 100%; border-radius: 10px; padding: 6px !important; font-weight: 600; color: #c8f3ff !important; border-color: rgba(120,220,255,0.6) !important; background: linear-gradient(90deg, rgba(40,120,200,0.4), rgba(80,60,200,0.4)) !important; }

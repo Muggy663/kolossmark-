@@ -1,10 +1,11 @@
 import './options'
 import { FieldValue, type Transaction } from 'firebase-admin/firestore'
 import {
-  BOSSES, isBossId, type BossId, effectiveBoss, isBossAlive, armyValue, bossHealth, bossReward, bossKey, bossInstanceId, bossBonus,
+  BOSSES, isBossId, type BossId, effectiveBoss, isBossAlive, armyValue, bossHealth, liveDamagers, bossReward, bossKey, bossInstanceId, bossBonus,
   type BossState,
 } from '../../src/shared/boss'
 import { herdBreedMult, herdSpeedMult, motherBossMult } from '../../src/shared/herds'
+import { baseFleetMults } from '../../src/shared/fleetMults'
 import { relicSpeed, relicHull, rollFragment, FRAGMENT_CHANCE } from '../../src/shared/relics'
 import { HEROES, isHeroKey, heroMult, heroXpGain, type HeroKey, type Heroes } from '../../src/shared/heroes'
 import { gearDropWrite } from './heroes'
@@ -518,7 +519,8 @@ export const launchFleet = onCall(async (req) => {
     if (hero && !myHeroes[hero]) throw new HttpsError('failed-precondition', 'Diesen Kommandanten hast du noch nicht angeworben.')
     if (hero && myHeroes[hero]?.bench) throw new HttpsError('failed-precondition', 'Dieser Kommandant ist im Quartier. Setze ihn zuerst wieder ein.')
     const hxp = hero ? myHeroes[hero] : undefined
-    let sMult = fleetSpeedMult(state.genes, droneOnly) * herdSpeedMult(herd?.projects) * relicSpeed(state.relics) * equipSpeed(state.equipment) * warpSpeed(state.buildings.warpkern) * heroMult(hero, hxp, 'speed')
+    const baseM = baseFleetMults(state, { droneOnly, herdProjects: herd?.projects, berufung: (doc as { berufung?: string }).berufung })
+    let sMult = baseM.speed * heroMult(hero, hxp, 'speed')
     // Kolossgesang „Ruf“: eigene Flotten schneller, Verstärkung zu einem rufenden Verbündeten noch schneller
     // (Expeditionen haben eine feste Dauer mit Hin- und Rückweg, dort wirkt der Ruf nicht)
     const songMult = mission === 'expedition' ? 1 : songSpeed(colossus, targetCol?.data() as Colossus | undefined, mission === 'defend', now)
@@ -532,7 +534,7 @@ export const launchFleet = onCall(async (req) => {
     }
     const base = {
       owner: uid, ownerName: doc.name, ownerHerd: doc.herdId ?? null, ships, speedMult: sMult,
-      hullMult: hullMult(state.genes) * relicHull(state.relics) * equipHull(state.equipment) * heroMult(hero, hxp, 'hull'), attackMult: attackMult(state.genes) * equipAttack(state.equipment) * heroMult(hero, hxp, 'attack') * berufungAttack((doc as { berufung?: string }).berufung), shieldMult: shieldMult(state.genes), cargoMult: cargoMult(state.genes) * equipCargo(state.equipment) * tractorCargo(state.buildings.traktor) * heroMult(hero, hxp, 'cargo'), launchAt: now, status: 'outbound' as const,
+      hullMult: baseM.hull * heroMult(hero, hxp, 'hull'), attackMult: baseM.attack * heroMult(hero, hxp, 'attack'), shieldMult: baseM.shield, cargoMult: baseM.cargo * heroMult(hero, hxp, 'cargo'), launchAt: now, status: 'outbound' as const,
       returnAt: null, loot: null, reportId: null, mission, ...(hero ? { hero } : {}), ...(boost ? { boosted: true } : {}), ...(songMult !== 1 ? { songMult } : {}),
     }
     let fleet: FleetDoc
@@ -695,7 +697,7 @@ export const launchFleet = onCall(async (req) => {
         if (vCol?.herdId && vCol.herdId !== doc.herdId) {
           fleet.alertHerd = vCol.herdId
           tx.set(alertRef(vCol.herdId, fleetRef.id), {
-            fleetId: fleetRef.id, victim: vUid, victimName: vName, kind: opT ? 'outpost' : 'player', attackerName: doc.name,
+            fleetId: fleetRef.id, victim: vUid, victimName: vName, kind: opT ? 'outpost' : 'player', target: targetId, attackerName: doc.name,
             size: alertSize(countUnits(ships)), from: fleet.from ?? colossusPos(colossus, now), point: fleet.point,
             launchAt: now, arriveAt: fleet.arriveAt, joined: 0, intercepted: 0, interceptable: fleet.system !== 'vorrh', createdAt: now,
           })
@@ -1196,6 +1198,12 @@ let firstClear: { level: number; chronit: number; splitter: number; perlen: numb
       const bSnap = await tx.get(bossRefOf(bid, bKey))
       const boss = effectiveBoss(bSnap.data() as BossState | undefined, now, bid)
       const alive = isBossAlive(boss)
+      // Gelöschte Konten bekommen keine Beute (set+merge würde halbe Spielerdokumente anlegen). Nur kurz vor dem Fall prüfen, das spart Lesungen.
+      let goneIds = new Set<string>()
+      if (alive && bossHealth(boss) <= 0.6) {
+        const ids = Object.keys(boss.damage).filter((u) => !attackShares[u]).slice(0, 60)
+        if (ids.length) goneIds = new Set((await tx.getAll(...ids.map((u) => playerRef(u)))).filter((s) => !s.exists).map((s) => s.id))
+      }
       defenderArmy = alive ? { ...boss.defense } : {}
       defenderRes = { erz: 0, kristall: 0, plasma: 0 }
       defenderName = alive ? `${bdef.colossus.name} (Stufe ${boss.generation + 1})` : `${bdef.colossus.name} (ruht)`
@@ -1218,7 +1226,7 @@ let firstClear: { level: number; chronit: number; splitter: number; perlen: numb
           const pot = { erz: Math.round(base.erz * crowd), kristall: Math.round(base.kristall * crowd), plasma: Math.round(base.plasma * crowd) }
           const total = Object.values(damage).reduce((a, b) => a + b, 0) || 1
           const bonus = bossBonus(boss.generation, bid)
-          for (const [uid, dmg] of Object.entries(damage)) {
+          for (const [uid, dmg] of liveDamagers(damage, goneIds)) {
             const share = dmg / total
             tx.set(playerRef(uid), {
               res: {

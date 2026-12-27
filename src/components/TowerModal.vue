@@ -7,6 +7,7 @@ import { api, errMsg, failMsg } from '../firebase'
 import { toast } from '../toast'
 import { t as tl } from '../i18n'
 import { fmt } from '../format'
+import { lootSnap, announceLoot } from '../gearLoot'
 import { winChance, type BattleResult } from '../shared/combat'
 import { armyValue } from '../shared/boss'
 import { UNITS, type UnitKey } from '../shared/units'
@@ -81,10 +82,12 @@ const chanceText = computed(() => !Object.keys(army.value).length ? tl('keine Ka
 async function fight(count: number) {
   busy.value = true; error.value = ''
   try {
+    const snap = lootSnap()
     const r = (await api.towerFight({ count })).data
     last.value = { floor: r.floor, won: r.won, cleared: r.cleared, battle: r.battle, reward: r.reward }
     localBest.value = r.best
     resultKey.value++
+    if (r.cleared.length) announceLoot(snap, 'Leerenturm')
     if (!r.won) localLosses.value = t.value.losses + 1
     if (r.cleared.length) toast('🗼 Leerenturm', r.cleared.length > 1 ? `${r.cleared.length} Etagen bezwungen – jetzt auf Etage ${r.best}.` : `Etage ${r.best} bezwungen.`, 'success', 3500)
   } catch (e) { error.value = failMsg(e) } finally { busy.value = false }
@@ -120,7 +123,7 @@ function watchFight() {
         <h3><span class="cno">{{ $t(`Kapitel ${chapter.no}`) }}</span> {{ $t(chapter.title) }}</h3>
         <p class="story">{{ story(chapter.parts) }}</p>
         <ol class="track" :aria-label="$t('Fortschritt im Kapitel')">
-          <li v-for="p in pips" :key="p.floor" :class="{ done: p.done, next: p.next, guard: p.guard }" :title="$t(`Etage ${p.floor}`)"><span>{{ p.floor }}</span></li>
+          <li v-for="p in pips" :key="p.floor" :class="{ done: p.done, next: p.next, guard: p.guard }" :aria-current="p.next ? 'step' : undefined" :title="$t(`Etage ${p.floor}`)"><span>{{ p.floor }}</span></li>
         </ol>
         <p class="ahead">
           <span><Flag :size="12" /> {{ guardLine }}</span>
@@ -166,6 +169,7 @@ function watchFight() {
               ? `Belohnung: ${fmt(reward.res.erz)} Erz · ${fmt(reward.res.kristall)} Kristall · ${fmt(reward.res.plasma)} Plasma · ${reward.chronit} Chronit`
               : `Belohnung: ${fmt(reward.res.erz)} Erz · ${fmt(reward.res.kristall)} Kristall · ${fmt(reward.res.plasma)} Plasma`) }}</span>
           </div>
+          <p v-if="units(army).length && chance < 0.25" class="warnline">{{ $t('Die Siegchance ist gering. Eine Niederlage kostet einen Versuch.') }}</p>
           <div class="actions">
             <button class="primary" :disabled="busy || !tries || !units(army).length" @click="fight(1)"><Swords :size="15" /> {{ $t(`Etage ${next.floor} angreifen`) }}</button>
             <button :disabled="busy || !tries || !units(army).length" :title="$t('Kämpft Etage für Etage, bis zu 10, und stoppt bei der ersten Niederlage')" @click="fight(10)"><Play :size="15" /> {{ $t('Sturmlauf (bis 10)') }}</button>
@@ -173,7 +177,7 @@ function watchFight() {
         </section>
       </div>
 
-      <div v-if="last" :class="['result', last.won ? 'win' : 'loss']">
+      <div v-if="last" :class="['result', last.won ? 'win' : 'loss']" role="status" aria-live="polite">
         <p v-if="last.cleared.length"><b>{{ $t(last.cleared.length > 1 ? `Etagen ${last.cleared[0]}–${last.cleared[last.cleared.length - 1]} bezwungen` : `Etage ${last.cleared[0]} bezwungen`) }}.</b>
           {{ $t(last.reward.chronit
             ? `+${fmt(last.reward.erz)} Erz · +${fmt(last.reward.kristall)} Kristall · +${fmt(last.reward.plasma)} Plasma · +${last.reward.chronit} Chronit`
@@ -182,7 +186,10 @@ function watchFight() {
         <p v-if="lastChapter" class="newchap">{{ $t(`Neues Kapitel: ${lastChapter.title}`) }}</p>
         <p v-for="fr in lastFrags" :key="fr.floor" class="newfrag"><ScrollText :size="13" /> <span><b>{{ $t(`Fragment von Etage ${fr.floor}`) }}:</b> {{ story(fr.parts) }}</span></p>
         <p v-if="!last.won" class="muted">{{ tries ? $t(tries === 1 ? 'Noch 1 Versuch heute.' : `Noch ${tries} Versuche heute.`) : $t('Alle Versuche für heute sind verbraucht. Morgen öffnet sich der Turm wieder.') }}</p>
-        <button @click="watchFight">{{ $t('Letzten Kampf ansehen') }}</button>
+        <div class="rbtns">
+          <button v-if="tries && units(army).length" class="primary" :disabled="busy" @click="fight(1)">{{ last.won ? $t(`Weiter zu Etage ${next.floor}`) : $t(`Etage ${next.floor} noch einmal versuchen`) }}</button>
+          <button @click="watchFight">{{ $t('Letzten Kampf ansehen') }}</button>
+        </div>
       </div>
 
       <details v-if="fragments.length" class="log" @toggle="markSeen">
@@ -231,6 +238,8 @@ h4 { margin: 0 0 3px; font-size: 12px; color: var(--muted); font-weight: 600; }
 small, .muted { color: var(--muted); font-size: 11px; margin: 0; }
 .odds { display: grid; gap: 2px; margin: 8px 0; font-size: 12px; }
 .good { color: var(--mint); } .mid { color: var(--gold); } .bad { color: #ff9a9a; }
+.warnline { margin: 0 0 6px; font-size: 11.5px; color: #ffb36a; }
+.rbtns { display: flex; flex-wrap: wrap; gap: 6px; }
 .actions { display: flex; flex-wrap: wrap; gap: 6px; }
 .actions button { display: inline-flex; align-items: center; gap: 6px; }
 .result { margin-top: 10px; padding: 8px 12px; border-radius: 14px; font-size: 12.5px; display: grid; gap: 4px; justify-items: start; }

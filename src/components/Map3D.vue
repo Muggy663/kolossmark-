@@ -221,10 +221,11 @@ function makeRocks(inner: number, outer: number, tint: number) {
 
 /** Ein Bild zeichnen. Wird von der 2D-Karte jedes Frame aufgerufen. */
 function render(f: MapFrame) {
-  if (!renderer) return
-  const dpr = Math.min(window.devicePixelRatio || 1, 2)
+  if (!renderer || document.hidden) return
+  // Handys: höchstens 1,5-fache Pixeldichte (weniger Füllrate, weniger Akku)
+  const dpr = Math.min(window.devicePixelRatio || 1, f.w < 760 || f.h < 520 ? 1.5 : 2)
   const size = renderer.getSize(new THREE.Vector2())
-  if (size.x !== f.w || size.y !== f.h) { renderer.setPixelRatio(dpr); renderer.setSize(f.w, f.h, false) }
+  if (size.x !== f.w || size.y !== f.h || renderer.getPixelRatio() !== dpr) { renderer.setPixelRatio(dpr); renderer.setSize(f.w, f.h, false) }
   // Orthografische Kamera passend zur 2D-Karte (y nach unten → in 3D gespiegelt), schräg von oben geneigt:
   // ein Punkt der Ebene landet so genau dort, wo die 2D-Karte ihn mit gestauchter y-Achse zeichnet
   const hw = f.w / 2 / f.zoom, hh = f.h / 2 / f.zoom, tl = f.tilt ?? 0

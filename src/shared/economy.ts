@@ -493,7 +493,7 @@ export function replicate(s: PlayerState, from: ResourceKey, to: ResourceKey, am
 
 /** Anteil zerstörter Verteidigungsschiffe, den das Heilnest nach dem Kampf repariert. */
 /** Sonar-Reichweite in Karteneinheiten. */
-export const sonarRange = (lv: number) => lv > 0 ? 220 + lv * 110 : 0
+export const sonarRange = (lv: number) => lv > 0 ? 260 + lv * 130 : 0
 export const heilnestShare = (lv: number) => Math.min(0.6, 0.08 * (lv || 0))
 /** Reparierte Schiffe: Anteil der Verluste, abgerundet. */
 export function repairedShips(before: Partial<Ships>, after: Partial<Ships>, lv: number): Partial<Ships> {

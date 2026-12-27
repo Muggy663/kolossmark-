@@ -11,8 +11,8 @@ describe('Relikte: Seltenheit und Stufen', () => {
     expect(six / n).toBeGreaterThan(0.025)
     expect(six / n).toBeLessThan(0.08)
     for (const c of Object.values(FRAGMENT_CHANCE)) expect(c).toBeLessThanOrEqual(0.3)
-    expect(swapCost(1)).toBe(5)
-    expect(swapCost(6)).toBe(10)
+    expect(swapCost(1)).toBe(4)
+    expect(swapCost(6)).toBe(8)
   })
   it('erstes Fragment sicher nur ohne Fragmente, Relikte und Merker', () => {
     expect(firstFragmentSure({}, [], false)).toBe(true)
@@ -65,7 +65,7 @@ describe('Relikte: Seltenheit und Stufen', () => {
   it('Tausch: doppelte Teile eines Relikts mit Stufe bleiben tauschbar', () => {
     const r = swapFragment({ 'frag:urpanzer:1': 6 }, ['urpanzer', 'lv:urpanzer:2'], 'frag:gesang:1')
     if ('error' in r) throw new Error(r.error)
-    expect(r.fragments['frag:urpanzer:1']).toBe(1)
+    expect(r.fragments['frag:urpanzer:1']).toBe(6 - swapCost(1))
     expect(swapFragment({ 'frag:urpanzer:1': 3 }, ['urpanzer'], 'frag:gesang:1')).toEqual({ error: 'poor' })
   })
 })

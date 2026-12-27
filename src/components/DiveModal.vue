@@ -171,6 +171,7 @@ const overText = computed(() => ({ won: t('Geschafft! Du bist wieder aufgetaucht
       <h2><Waves :size="20" /> {{ $t('Tauchgänge') }} <button v-if="berufung && !showHelp" class="ghost helpbtn" :title="$t('Kurze Erklärung: Tiefen, Rollen, Belohnungen')" @click="openHelp"><HelpCircle :size="15" /> {{ $t('So funktioniert’s') }}</button></h2>
       <div class="rift" :class="['z-' + zone.key, { deep: running }]" :style="{ backgroundImage: `url(/img/dive/${zone.key}.webp)` }" aria-hidden="true"><i /><i /><i /></div>
       <div v-if="berufung" class="zone"><b>{{ $t(zone.name) }}</b><span>{{ $t(zone.lore) }}</span></div>
+      <p v-if="berufung" class="zintro">{{ $t(zone.intro) }}</p>
       <p v-if="!berufung" class="empty">{{ $t('Wähle zuerst im Genom-Tab eine Berufung für deinen Wal. Sie bestimmt deine Rolle im Riss.') }}</p>
       <template v-else>
         <!-- Rundgang / Hilfe -->
@@ -273,6 +274,7 @@ const overText = computed(() => ({ won: t('Geschafft! Du bist wieder aufgetaucht
               <img :src="`/img/dive/${d.f.img}.webp`" alt="" width="64" height="64" loading="lazy" decoding="async" />
               <b>{{ d.on ? $t(d.f.name) : '???' }}</b>
               <small>{{ d.on ? $t(d.f.tag) : $t(`Taucht ab Tiefe ${d.from ?? '?'} auf`) }}</small>
+              <template v-if="d.on"><small v-for="(l, i) in d.f.lore" :key="'dl' + i" class="flore">{{ $t(l) }}</small></template>
             </div>
           </div>
           <p v-if="left <= 0" class="hint">{{ $t('Für heute sind die Tauchgänge aufgebraucht.') }}</p>
@@ -312,6 +314,7 @@ const overText = computed(() => ({ won: t('Geschafft! Du bist wieder aufgetaucht
             <div>
               <p class="lore">{{ $t(act.lore) }}</p>
               <p class="tag">{{ $t(foeOf(act).tag) }}</p>
+              <p v-for="(l, i) in foeOf(act).lore" :key="'fl' + i" class="flore">{{ $t(l) }}</p>
               <ul class="intent"><li v-for="(l, i) in intent" :key="i">{{ $t(l) }}</li></ul>
             </div>
           </div>
@@ -460,6 +463,8 @@ h3 { margin: 12px 0 6px; font-family: var(--display); font-size: 14px; color: va
 .fx { margin-top: 8px; padding: 8px 10px; border-radius: 12px; background: rgba(125,255,176,0.05); border: 1px solid rgba(125,255,176,0.2); } .fx ul { list-style: none; margin: 4px 0 0; padding: 0; display: grid; gap: 2px; font-size: 12px; color: var(--muted); } .fx b { color: var(--mint); font-variant-numeric: tabular-nums; }
 .event { margin-bottom: 10px; padding: 10px 12px; border-radius: 14px; background: rgba(255,215,106,0.06); border: 1px solid rgba(255,215,106,0.35); } .event h3 { display: flex; align-items: center; gap: 6px; margin-top: 0; } .eo { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 6px; }
 .foe { display: grid; grid-template-columns: 112px minmax(0, 1fr); gap: 12px; align-items: start; margin: 6px 0; } .foe img { border-radius: 16px; border: 1px solid rgba(255,110,140,0.4); box-shadow: 0 0 20px rgba(255,110,140,0.2); width: 112px; height: 112px; object-fit: cover; }
+.flore { display: block; margin: 3px 0 0; font-size: 11.5px; line-height: 1.45; font-style: italic; color: #b7b0d8; }
+.zintro { margin: 4px 2px 8px; font-size: 12px; line-height: 1.5; font-style: italic; color: #c9c0ec; }
 .foe .lore { margin-top: 0; } .tag { margin: 2px 0 6px; color: var(--gold); font-size: 12px; }
 .intent { margin: 0; padding-left: 16px; display: grid; gap: 2px; font-size: 11.5px; color: var(--muted); }
 .mech li { display: grid; gap: 1px; padding: 5px 8px; border-radius: 10px; background: rgba(255,170,90,0.07); } .mech small { color: var(--muted); font-size: 11px; line-height: 1.35; } .mech small svg { vertical-align: -1px; color: var(--gold); }

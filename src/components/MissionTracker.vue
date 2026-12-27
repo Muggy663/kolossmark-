@@ -21,7 +21,7 @@ import SeasonCard from './SeasonCard.vue'
 import { SEASON_MIN_HERZ, seasonId, seasonDef, seasonClaimable, type SeasonSnap, type SeasonGot } from '../shared/season'
 import StoryCard from './StoryCard.vue'
 import StoryJournal from './StoryJournal.vue'
-import { currentChapter, chapterCounts, waitMs, isLastMission, chapterNoOf, CHAPTER_BY_NO, type ChapterDef } from '../shared/story'
+import { currentChapter, chapterCounts, waitMs, isLastMission, chapterNoOf, CHAPTER_BY_NO, missionTalk, type ChapterDef } from '../shared/story'
 import { CAREERS, careerTier, careerProgress, careerReady, careerReward, careerRewardText } from '../shared/careers'
 
 const props = defineProps<{ careers?: Record<string, number> | null; ctx: QuestContext; claimed: string[]; uid: string; daily: DailyState | null | undefined; streak?: LoginStreak | null; now: number; ruf?: Record<string, number>
@@ -55,6 +55,8 @@ const needChoice = computed(() => {
   return !!(ch?.choice && story.value && isLastMission(story.value) && !choicesAll.value[ch.no] && !chapWait.value)
 })
 const journalOpen = ref(false)
+// Zeile einer Figur zur laufenden Story-Mission (solange sie läuft, und wenn sie erfüllt ist)
+const talk = computed(() => story.value ? missionTalk(story.value.id, isDone(story.value, props.ctx)) : null)
 const card = ref<{ chapter: ChapterDef; mode: 'intro' | 'epilogue' } | null>(null)
 const SEEN = 'km-story-seen'
 const seenNo = () => { try { return Number(localStorage.getItem(SEEN) ?? 0) || 0 } catch { return 0 } }
@@ -267,6 +269,7 @@ watch(() => tut.value && isDone(tut.value, props.ctx), (d, old) => {
         <div class="lbl">📖 {{ $t(story.chapter) }} · {{ chapCnt[0] + 1 }}/{{ chapCnt[1] }} <button class="jbtn" @click.stop="journalOpen = true">{{ $t('Tagebuch') }}</button></div>
         <div class="row"><strong>{{ $t(story.title) }}</strong><span class="pg">{{ prog(story) }}</span></div>
         <p v-if="open && story.lore" class="lore">„{{ $t(story.lore) }}“</p>
+        <p v-if="talk" class="talk"><b>{{ talk.who }}:</b> „{{ $t(talk.line) }}“</p>
         <p class="desc">{{ $t(story.desc) }}</p>
         <div class="bar"><div :style="{ width: pct(story) + '%' }" /></div>
         <div class="row">
@@ -377,6 +380,7 @@ watch(() => tut.value && isDone(tut.value, props.ctx), (d, old) => {
 .cur strong, .story strong { font-size: 15px; margin: 2px 0; }
 .desc { margin: 0 0 6px; opacity: 0.85; font-size: 12px; }
 .lore { margin: 2px 0 4px; font-size: 12px; font-style: italic; color: #c9b6ff; }
+.talk { margin: 2px 0 4px; font-size: 12px; line-height: 1.4; color: #dcd6f5; } .talk b { color: #c9b6ff; font-weight: 600; }
 .story { margin-top: 8px; padding-top: 8px; border-top: 1px solid rgba(201,182,255,0.3); }
 .story .lbl { color: #c9b6ff; }
 .jbtn { margin-left: 6px; padding: 1px 8px !important; font-size: 10.5px; border-radius: 999px; }

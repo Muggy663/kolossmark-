@@ -10,7 +10,7 @@ import {
 } from '../../src/shared/tower'
 import { db, playerRef, requireAuth, stateFields, loadPlayer } from './common'
 import { fameFirst } from './fame'
-import { gearDropWrite } from './heroes'
+import { gearDropWrite, gearOutOf, type GearOut } from './heroes'
 
 /** Höchstens so viele Etagen in einem Sturmlauf. */
 const MAX_RUN = 10
@@ -23,13 +23,14 @@ export const towerFight = onCall(async (req) => {
   let best = 0
   let last: BattleResult | null = null
   let lastFloor = 0
+  let gearOut: GearOut = null
   const cleared: number[] = []
   const gain: Resources = { erz: 0, kristall: 0, plasma: 0 }
   let chronit = 0
   let written: ReturnType<typeof stateFields> | null = null
   await db.runTransaction(async (tx) => {
     // Bei einem Neuversuch der Transaktion von vorn zählen
-    cleared.length = 0; chronit = 0
+    cleared.length = 0; chronit = 0; gearOut = null
     for (const k of RESOURCE_KEYS) gain[k] = 0
     // Ganze Flotte: auch Schiffe, die gerade unterwegs sind (in der Transaktion, damit eine landende Flotte nicht doppelt zählt)
     const away = (await tx.get(db.collection('fleets').where('owner', '==', uid))).docs.map((d) => d.data() as { ships?: Record<string, number> })
@@ -53,7 +54,7 @@ export const towerFight = onCall(async (req) => {
       } else { t.losses++; lost = true }
     }
     best = t.best
-    if (cleared.length) gearDropWrite(tx, uid, doc, 'tower', { now, power: Math.min(1, t.best / 150), count: Math.min(3, Math.ceil(cleared.length / 2)) })
+    if (cleared.length) gearOut = gearOutOf(gearDropWrite(tx, uid, doc, 'tower', { now, power: Math.min(1, t.best / 150), count: Math.min(3, Math.ceil(cleared.length / 2)) }))
     const daily: DailyState | undefined = cleared.length ? bumpDaily(doc.daily, now, 'tower', cleared.length) : undefined
     tx.update(playerRef(uid), {
       ...(cleared.length ? (written = stateFields(state)) : {}),
@@ -63,7 +64,7 @@ export const towerFight = onCall(async (req) => {
     })
   })
   for (const fl of FAME_FLOORS) if (cleared.includes(fl)) await fameFirst(`tower-${fl}`, `🗼 Als Erste(r) auf Etage ${fl} des Leerenturms: ${name}`)
-  return { ok: true, cleared, floor: lastFloor, won: last!.winner === 'attacker', battle: last, best, reward: { ...gain, chronit }, state: written }
+  return { ok: true, cleared, floor: lastFloor, won: last!.winner === 'attacker', battle: last, best, reward: { ...gain, chronit }, gear: gearOut, state: written }
 })
 
 export const claimTowerSold = onCall(async (req) => {

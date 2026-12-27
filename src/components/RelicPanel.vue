@@ -16,6 +16,7 @@ const done = (r: RelicKey) => (props.live.relics ?? []).includes(r)
 const count = (r: RelicKey, n: number) => props.live.fragments?.[fragKey(r, n)] ?? 0
 const owned = (r: RelicKey) => Array.from({ length: RELIC_PIECES }, (_, i) => count(r, i + 1) > 0).filter(Boolean).length
 const celebrate = ref<RelicKey | null>(null)
+const lvUp = ref<{ r: RelicKey; lv: number } | null>(null)
 const level = (r: RelicKey) => relicLevel(props.live.relics, r)
 const cost = (r: RelicKey) => nextLevelCost(level(r))
 const have = (r: RelicKey) => relicSpares(props.live.fragments, r)
@@ -56,6 +57,7 @@ async function upgrade(r: RelicKey) {
     const res = await api.upgradeRelic({ relic: r })
     celebrate.value = r; setTimeout(() => { celebrate.value = null }, 2600)
     sfx('reward')
+    lvUp.value = { r, lv: res.data.level }; setTimeout(() => { if (lvUp.value?.r === r) lvUp.value = null }, 6000)
     toast(`${RELICS[r].icon} ${RELICS[r].name}: Stufe ${res.data.level}`, `${bonusAt(r, res.data.level)} ${t(unit(r))} (${res.data.paid} doppelte Fragmente)`, 'epic', 6000)
   } catch (e) { error.value = failMsg(e) } finally { busy.value = '' }
 }
@@ -113,6 +115,7 @@ async function complete(r: RelicKey) {
           </div>
         </div>
         <p v-if="!done(r)" class="lore">{{ $t(RELICS[r].lore) }}</p>
+        <p v-if="lvUp && lvUp.r === r" class="lvup" role="status">{{ $t(`Stufe ${lvUp.lv} erreicht: ${bonusAt(r, lvUp.lv)} ${$t(unit(r))}`) }}</p>
         <div v-if="!done(r) && missing(r).length && spare >= swapCost(1)" class="swap">
           <span class="lbl"><Repeat :size="13" /> {{ $t('Eintauschen') }}</span>
           <button v-for="n in missing(r)" :key="n" :class="['sw', { rare: n === RELIC_PIECES }]" :disabled="!!busy || spare < swapCost(n)"
@@ -123,7 +126,8 @@ async function complete(r: RelicKey) {
         <div v-if="done(r)" class="up">
           <template v-if="cost(r)">
             <div class="uprow"><span>{{ $t(`Nächste Stufe: ${bonusAt(r, level(r) + 1)} ${$t(unit(r))}`) }}</span><b>{{ have(r) }}/{{ cost(r) }}</b></div>
-            <div class="bar"><i :style="{ width: pct(r) + '%' }" /></div>
+            <div class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" :aria-valuenow="pct(r)"><i :style="{ width: pct(r) + '%' }" /></div>
+            <small v-if="have(r) < (cost(r) || 0)" class="need">{{ $t(`Es fehlen noch ${(cost(r) || 0) - have(r)} doppelte Fragmente`) }}</small>
             <button class="go" :disabled="!!busy || have(r) < (cost(r) || 0)" @click="upgrade(r)">{{ $t(`Auf Stufe ${level(r) + 1} verbessern (${cost(r)} doppelte Fragmente)`) }}</button>
           </template>
           <div v-else class="uprow max">{{ $t('Höchste Stufe erreicht') }}</div>
@@ -196,4 +200,8 @@ h4 { margin: 0; font-family: var(--display); color: #ffd76a; }
 .uprow b { color: var(--gold); font-variant-numeric: tabular-nums; }
 .uprow.max { color: var(--mint); justify-content: center; }
 .go:disabled { opacity: 0.45; }
+.lvup { margin: 0; padding: 5px 10px; border-radius: 10px; font-size: 12px; font-weight: 600; color: var(--mint); border: 1px solid rgba(125,255,176,0.45); background: rgba(125,255,176,0.12); animation: lvin .5s cubic-bezier(.2,.8,.3,1) both; }
+.need { font-size: 11px; color: var(--muted); }
+@keyframes lvin { from { opacity: 0; transform: translateY(-4px) scale(0.96); } }
+@media (prefers-reduced-motion: reduce) { .relic.spin, .relic.ready, .lvup { animation: none; } }
 </style>

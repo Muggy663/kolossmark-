@@ -6,8 +6,10 @@ import { Download, Trash2, X } from 'lucide-vue-next'
 import { api, auth, failMsg } from '../firebase'
 import LegalLinks from './LegalLinks.vue'
 import { t } from '../i18n'
+import { useEscClose } from '../escClose'
 
 const emit = defineEmits<{ close: [] }>()
+useEscClose(() => { if (!busy.value) emit('close') })
 const busy = ref(false)
 const error = ref('')
 const info = ref('')
@@ -40,7 +42,7 @@ async function remove() {
 <template>
   <div class="acc-back" @click.self="emit('close')">
     <div class="acc" role="dialog" aria-modal="true" :aria-label="$t('Konto')">
-      <button type="button" class="x" :title="$t('Schließen')" @click="emit('close')"><X :size="18" /></button>
+      <button type="button" class="x" :title="$t('Schließen')" :aria-label="$t('Schließen')" @click="emit('close')"><X :size="18" /></button>
       <h3>{{ $t('Konto und Datenschutz') }}</h3>
       <p class="mail">{{ $t(`Angemeldet als ${auth.currentUser?.email ?? $t('Google-Konto')}`) }}</p>
       <button type="button" class="act" :disabled="busy" @click="download"><Download :size="16" /> {{ $t('Meine Daten herunterladen') }}</button>
@@ -50,12 +52,12 @@ async function remove() {
       </template>
       <div v-else class="del">
         <p v-html="$tr('Dein Koloss, dein Spielstand und dein Name werden <b>endgültig</b> gelöscht. Das lässt sich nicht rückgängig machen. Tippe zur Bestätigung <b>LÖSCHEN</b>:')" />
-        <input v-model="confirmWord" type="text" placeholder="LÖSCHEN" autocomplete="off" />
+        <input v-model="confirmWord" type="text" placeholder="LÖSCHEN" autocomplete="off" autocapitalize="characters" spellcheck="false" :aria-label="$t('Zur Bestätigung LÖSCHEN eintippen')" @keydown.enter.prevent="!busy && confirmWord.trim().toUpperCase() === 'LÖSCHEN' && remove()" />
         <div class="row"><button type="button" :disabled="busy" @click="askDelete = false; confirmWord = ''">{{ $t('Abbrechen') }}</button>
           <button type="button" class="danger" :disabled="busy || confirmWord.trim().toUpperCase() !== 'LÖSCHEN'" @click="remove">{{ $t('Endgültig löschen') }}</button></div>
       </div>
-      <p v-if="info" class="ok">{{ info }}</p>
-      <p v-if="error" class="err">{{ error }}</p>
+      <p v-if="info" class="ok" role="status">{{ info }}</p>
+      <p v-if="error" class="err" role="alert">{{ error }}</p>
       <p class="links"><LegalLinks /></p>
     </div>
   </div>

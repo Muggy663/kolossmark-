@@ -8,12 +8,13 @@ import { fmt } from '../format'
 import { dayOf } from '../shared/daily'
 import { gameNow } from '../clock'
 import { MINIGAME_SECONDS, MINIGAME_PLAYS, MINIGAME_MAX_SCORE, MINIGAMES, gameOfDay, type MinigameDef } from '../shared/minigame'
-import { Fx, THEMES, drawBackdrop, drawTimer, drawCombo, facetShard, coin, drawPop, starsFor } from '../minigameFx'
+import { Fx, THEMES, drawBackdrop, drawTimer, drawCombo, facetShard, coin, drawPop, starsFor, clearOf } from '../minigameFx'
 import { X, Sparkles } from 'lucide-vue-next'
 import { fragName } from '../shared/relics'
 import { webglOk } from '../webgl'
 import type { Mg3D, Item3D } from '../mg3d'
 import { t as tl } from '../i18n'
+import { lootSnap, announceLoot } from '../gearLoot'
 
 const props = defineProps<{ playsLeft: number }>()
 const emit = defineEmits<{ close: [] }>()
@@ -50,6 +51,7 @@ const result = ref<{ res: { erz: number; kristall: number; plasma: number }; chr
 const error = ref('')
 const busy = ref(false)
 const foundFrag = ref<string | null>(null)
+const lootLine = ref('')
 const top = ref<{ uid: string; name: string; score: number }[]>([])
 const myUid = auth.currentUser?.uid ?? ''
 const myRank = computed(() => top.value.findIndex((e) => e.uid === myUid))
@@ -181,6 +183,14 @@ function start() {
   const tick = () => { count.value--; if (count.value <= 0) begin(); else { sfx('click'); cd = window.setTimeout(tick, 650) } }
   cd = window.setTimeout(tick, 650)
 }
+/** Noch eine Runde direkt aus dem Ergebnis, ohne das Fenster zu schließen. */
+function again() {
+  if (props.playsLeft <= 0 || busy.value) return
+  result.value = null; foundFrag.value = null; lootLine.value = ''; error.value = ''; phase.value = 'intro'
+}
+function onKey(e: KeyboardEvent) { if (e.key === 'Escape' && phase.value !== 'play' && phase.value !== 'ready') emit('close') }
+onMounted(() => window.addEventListener('keydown', onKey))
+onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
 function begin() {
   phase.value = 'play'
   startAt = performance.now(); lastSpawn = 0; last = startAt
@@ -281,7 +291,9 @@ function hit(e: PointerEvent) {
 async function finish() {
   phase.value = 'done'; busy.value = true; error.value = ''
   if (score.value > best.value) { newRecord.value = best.value > 0; best.value = score.value; try { localStorage.setItem(bestKey, String(score.value)) } catch { /* ohne Speicher */ } }
-  try { const r = (await api.claimMinigame({ score: score.value })).data; result.value = r.reward; foundFrag.value = r.fragment ?? null; sfx('reward') }
+  lootLine.value = ''
+  const snap = lootSnap()
+  try { const r = (await api.claimMinigame({ score: score.value })).data; result.value = r.reward; foundFrag.value = r.fragment ?? null; sfx('reward'); announceLoot(snap, 'Minispiel', (l) => { lootLine.value = l.join(', ') }) }
   catch (e) { error.value = failMsg(e) } finally { busy.value = false }
 }
 
@@ -322,7 +334,7 @@ function drawJelly(ctx: CanvasRenderingContext2D, o: Thing, t: number) {
 function drawStreak(ctx: CanvasRenderingContext2D, o: Thing) {
   const len = 40, n = Math.hypot(o.vx, o.vy) || 1
   const g = ctx.createLinearGradient(o.x, o.y, o.x - (o.vx / n) * len, o.y - (o.vy / n) * len)
-  g.addColorStop(0, '#fff8d0'); g.addColorStop(1, 'transparent')
+  g.addColorStop(0, '#fff8d0'); g.addColorStop(1, 'rgba(255,248,208,0)')
   ctx.strokeStyle = g; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(o.x, o.y); ctx.lineTo(o.x - (o.vx / n) * len, o.y - (o.vy / n) * len); ctx.stroke()
   ctx.fillStyle = '#fff'; ctx.shadowColor = '#ffe39a'; ctx.shadowBlur = 12; ctx.beginPath(); ctx.arc(o.x, o.y, 4, 0, Math.PI * 2); ctx.fill(); ctx.shadowBlur = 0
 }
@@ -335,7 +347,7 @@ function drawRock(ctx: CanvasRenderingContext2D, o: Thing) {
 }
 function orbGlow(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, col: string, a = 1) {
   const g = ctx.createRadialGradient(x, y, 0, x, y, r * 2)
-  g.addColorStop(0, `rgba(255,255,255,${a})`); g.addColorStop(0.3, col); g.addColorStop(1, 'transparent')
+  g.addColorStop(0, `rgba(255,255,255,${a})`); g.addColorStop(0.3, col); g.addColorStop(1, clearOf(col))
   ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, r * 2, 0, Math.PI * 2); ctx.fill()
 }
 
@@ -547,7 +559,7 @@ if (import.meta.env.DEV) {
 
 <template>
   <div class="mg-back" @click.self="phase !== 'play' && phase !== 'ready' && emit('close')">
-    <div class="mg">
+    <div class="mg" role="dialog" aria-modal="true" :aria-label="$t(game.name)">
       <header>
         <strong><Sparkles :size="16" /> {{ game.icon }} {{ $t(game.name) }}</strong>
         <span v-if="phase === 'play'" class="hud">⏱ {{ left }} s · ✦ {{ score }}<template v-if="combo >= 3"> · {{ $t(`Combo ${combo}`) }}</template><template v-if="hud"> · {{ hud }}</template></span>
@@ -570,7 +582,7 @@ if (import.meta.env.DEV) {
         <ol v-if="top.length" class="top" :data-title="$t('Bestenliste heute')"><li v-for="(e, i) in top.slice(0, 5)" :key="e.uid" :class="{ me: e.uid === myUid }"><span>{{ i + 1 }}. {{ e.name }}</span><b>{{ e.score }}</b></li><li v-if="myRank >= 5" class="me"><span>{{ myRank + 1 }}. {{ $t('Du') }}</span><b>{{ top[myRank].score }}</b></li></ol>
         <button class="go" :disabled="playsLeft <= 0" @click="start">{{ playsLeft > 0 ? $t('Los geht’s') : $t('Morgen wieder') }}</button>
       </div>
-      <div v-else-if="phase === 'done'" class="over">
+      <div v-else-if="phase === 'done'" class="over" aria-live="polite">
         <h3>✦ {{ $t(`${shownScore} Punkte`) }}</h3>
         <div class="starsrow" aria-hidden="true"><span v-for="i in 3" :key="i" :class="{ on: i <= starCount }" :style="{ animationDelay: i * 0.25 + 's' }">★</span></div>
         <p v-if="newRecord" class="champ">🏅 {{ $t('Neuer Bestwert!') }}</p>
@@ -578,8 +590,10 @@ if (import.meta.env.DEV) {
         <p v-if="busy">{{ $t('Wird gutgeschrieben …') }}</p>
         <p v-else-if="result">{{ $t(`+${fmt(result.res.erz)} Erz · +${fmt(result.res.kristall)} Kristall · +${fmt(result.res.plasma)} Plasma`) }}<template v-if="result.chronit"> · +{{ result.chronit }} ⧗</template></p>
         <p v-if="foundFrag" class="fragf">🧩 {{ $t(`Relikt-Fragment: ${fragName(foundFrag)}`) }}</p>
+        <p v-if="lootLine" class="fragf">{{ $t('Neue Beute im Lager') }}: {{ lootLine }}</p>
         <p v-if="error" class="err">{{ error }}</p>
         <ol v-if="top.length" class="top" :data-title="$t('Bestenliste heute')"><li v-for="(e, i) in top.slice(0, 5)" :key="e.uid" :class="{ me: e.uid === myUid }"><span>{{ i + 1 }}. {{ e.name }}</span><b>{{ e.score }}</b></li><li v-if="myRank >= 5" class="me"><span>{{ myRank + 1 }}. {{ $t('Du') }}</span><b>{{ top[myRank].score }}</b></li></ol>
+        <button v-if="!busy && playsLeft > 0" class="again" @click="again">{{ $t(`Noch eine Runde (${playsLeft} übrig)`) }}</button>
         <button class="go" @click="emit('close')">{{ $t('Weiter') }}</button>
       </div>
     </div>
@@ -623,5 +637,14 @@ canvas { touch-action: none; cursor: crosshair; }
 .top { list-style: none; margin: 0 auto; padding: 8px 12px; min-width: 220px; display: grid; gap: 3px; border-radius: 12px; background: rgba(8,12,30,0.7); border: 1px solid rgba(255,215,106,0.3); font-size: 13px; text-align: left; }
 .top li.me { color: var(--mint); font-weight: 600; }
 .top li { display: flex; justify-content: space-between; gap: 12px; } .top b { color: var(--gold); }
+.again { justify-self: center; padding: 8px 18px; border-radius: 12px; font-size: 13px; }
+@media (max-height: 520px) {
+  .mg { height: 96vh; }
+  .over { padding: 10px 16px; gap: 6px; }
+  .over h3 { font-size: 20px; }
+  .bigicon { display: none; }
+  .starsrow { font-size: 24px; }
+}
+@media (prefers-reduced-motion: reduce) { .bigicon, .go::after, .fragf, .starsrow span.on { animation: none; } }
 .top::before { content: attr(data-title); font-size: 10px; letter-spacing: 1px; text-transform: uppercase; color: var(--gold); }
 </style>

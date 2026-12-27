@@ -7,9 +7,11 @@ import {
 } from '../shared/community'
 import { APP_VERSION } from '../version'
 import { t, intlLocale } from '../i18n'
+import { useEscClose } from '../escClose'
 
 const props = defineProps<{ myId: string; initialTab?: Tab }>()
 const emit = defineEmits<{ close: [] }>()
+useEscClose(() => emit('close'))
 
 type Tab = 'ideen' | 'roadmap' | 'news' | 'about'
 const tab = ref<Tab>(props.initialTab ?? 'ideen')
@@ -31,7 +33,11 @@ watch(sort, (s) => {
 }, { immediate: true })
 onBeforeUnmount(() => unsub())
 
-const shown = computed(() => filter.value ? items.value.filter((i) => i.category === filter.value) : items.value)
+const onlyMine = ref(false)
+const shown = computed(() => items.value.filter((i) => (!filter.value || i.category === filter.value) && (!onlyMine.value || i.author === props.myId)))
+// Neuigkeiten: die letzten Versionen, ältere auf Wunsch
+const newsAll = ref(false)
+const newsShown = computed(() => newsAll.value ? CHANGELOG : CHANGELOG.slice(0, 6))
 const cat = (k: string) => FEEDBACK_CATEGORIES.find((c) => c.key === k) ?? FEEDBACK_CATEGORIES[4]
 const status = (k: string) => FEEDBACK_STATUS[k] ?? FEEDBACK_STATUS.neu
 
@@ -58,25 +64,26 @@ const roadmapLabel = { fertig: '✅ Fertig', arbeit: '🔨 In Arbeit', geplant: 
 
 <template>
   <div class="overlay" @click.self="emit('close')">
-    <div class="modal">
-      <button class="x" @click="emit('close')">×</button>
+    <div class="modal" role="dialog" aria-modal="true" aria-label="Kolossmark Community">
+      <button class="x" :title="$t('Schließen')" :aria-label="$t('Schließen')" @click="emit('close')">×</button>
       <h2>Kolossmark Community <span class="ver">{{ $t(`v${APP_VERSION} · Alpha`) }}</span></h2>
-      <nav class="tabs">
-        <button :class="{ on: tab === 'ideen' }" @click="tab = 'ideen'">{{ $t('💡 Ideen & Feedback') }}</button>
-        <button :class="{ on: tab === 'roadmap' }" @click="tab = 'roadmap'">{{ $t('🗺 Roadmap') }}</button>
-        <button :class="{ on: tab === 'news' }" @click="tab = 'news'">{{ $t('📜 Neuigkeiten') }}</button>
-        <button :class="{ on: tab === 'about' }" @click="tab = 'about'">{{ $t('ℹ Alpha') }}</button>
+      <nav class="tabs" role="tablist">
+        <button role="tab" :aria-selected="tab === 'ideen'" :class="{ on: tab === 'ideen' }" @click="tab = 'ideen'">{{ $t('💡 Ideen & Feedback') }}</button>
+        <button role="tab" :aria-selected="tab === 'roadmap'" :class="{ on: tab === 'roadmap' }" @click="tab = 'roadmap'">{{ $t('🗺 Roadmap') }}</button>
+        <button role="tab" :aria-selected="tab === 'news'" :class="{ on: tab === 'news' }" @click="tab = 'news'">{{ $t('📜 Neuigkeiten') }}</button>
+        <button role="tab" :aria-selected="tab === 'about'" :class="{ on: tab === 'about' }" @click="tab = 'about'">{{ $t('ℹ Alpha') }}</button>
       </nav>
 
       <section v-if="tab === 'ideen'">
         <p class="lead">{{ $t('Kolossmark entsteht gemeinsam mit euch. Reicht Ideen ein, meldet Fehler und stimmt ab – die beliebtesten Vorschläge wandern auf die Roadmap.') }}</p>
         <div class="bar">
           <button class="primary" @click="showForm = !showForm">{{ showForm ? $t('Abbrechen') : $t('＋ Neuer Beitrag') }}</button>
-          <select v-model="sort"><option value="votes">{{ $t('Beliebteste') }}</option><option value="createdAt">{{ $t('Neueste') }}</option></select>
-          <select v-model="filter">
+          <select v-model="sort" :aria-label="$t('Sortierung')"><option value="votes">{{ $t('Beliebteste') }}</option><option value="createdAt">{{ $t('Neueste') }}</option></select>
+          <select v-model="filter" :aria-label="$t('Kategorie')">
             <option value="">{{ $t('Alle Kategorien') }}</option>
             <option v-for="c in FEEDBACK_CATEGORIES" :key="c.key" :value="c.key">{{ $t(c.label) }}</option>
           </select>
+          <label class="mine"><input v-model="onlyMine" type="checkbox" /> {{ $t('Nur meine') }}</label>
         </div>
         <form v-if="showForm" class="form" @submit.prevent="submit">
           <div class="cats">
@@ -87,15 +94,16 @@ const roadmapLabel = { fertig: '✅ Fertig', arbeit: '🔨 In Arbeit', geplant: 
           <input v-model="form.title" :maxlength="FEEDBACK_TITLE_MAX" :placeholder="$t('Kurzer Titel')" required />
           <textarea v-model="form.text" :maxlength="FEEDBACK_TEXT_MAX" rows="5" required
             :placeholder="$t('Beschreibe deine Idee oder den Fehler. Bei Fehlern: Was hast du gemacht, was ist passiert?')" />
+          <small class="cnt">{{ form.text.length }} / {{ FEEDBACK_TEXT_MAX }}</small>
           <button class="primary" :disabled="busy">{{ $t('Absenden') }}</button>
         </form>
         <p v-if="error" class="err">{{ error }}</p>
         <p v-if="info" class="ok">{{ info }}</p>
         <p v-if="loadErr" class="err">{{ loadErr }}</p>
-        <p v-if="!shown.length" class="empty">{{ $t('Noch keine Beiträge – sei der Erste!') }}</p>
+        <p v-if="!shown.length" class="empty">{{ onlyMine || filter ? $t('Keine Beiträge in dieser Auswahl.') : $t('Noch keine Beiträge – sei der Erste!') }}</p>
         <ul class="list">
           <li v-for="i in shown" :key="i.id">
-            <button :class="['vote', { on: i.voters?.includes(myId) }]" :title="i.voters?.includes(myId) ? $t('Stimme zurückziehen') : $t('Dafür stimmen')" @click="vote(i)">
+            <button :class="['vote', { on: i.voters?.includes(myId) }]" :title="i.voters?.includes(myId) ? $t('Stimme zurückziehen') : $t('Dafür stimmen')" :aria-pressed="!!i.voters?.includes(myId)" :aria-label="$t('Dafür stimmen')" @click="vote(i)">
               ▲<strong>{{ i.votes }}</strong>
             </button>
             <div class="body">
@@ -123,10 +131,11 @@ const roadmapLabel = { fertig: '✅ Fertig', arbeit: '🔨 In Arbeit', geplant: 
       </section>
 
       <section v-else-if="tab === 'news'">
-        <div v-for="c in CHANGELOG" :key="c.version" class="cl">
+        <div v-for="c in newsShown" :key="c.version" class="cl">
           <h3>v{{ c.version }} <span>{{ c.date }}</span></h3>
           <ul><li v-for="it in c.items" :key="it">{{ it }}</li></ul>
         </div>
+        <button v-if="!newsAll && CHANGELOG.length > 6" class="primary" @click="newsAll = true">{{ $t('Ältere Versionen anzeigen') }}</button>
       </section>
 
       <section v-else class="about">
@@ -153,6 +162,8 @@ const roadmapLabel = { fertig: '✅ Fertig', arbeit: '🔨 In Arbeit', geplant: 
 .overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.7); z-index: 25; display: flex; align-items: center; justify-content: center; padding: 10px; }
 .modal { position: relative; width: min(760px, 100%); max-height: 100%; overflow-y: auto; background: #0a0f24; border: 1px solid rgba(120,160,255,0.35);
   border-radius: 12px; padding: 18px; color: #dfe7ff; font: 13px var(--font); box-shadow: 0 0 60px rgba(120,80,255,0.2); box-sizing: border-box; }
+.mine { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; color: var(--muted); }
+.cnt { justify-self: end; color: var(--muted); font-variant-numeric: tabular-nums; }
 .x { position: absolute; top: 10px; right: 12px; background: none; border: none; color: #dfe7ff; font-size: 22px; cursor: pointer; }
 h2 { margin: 0 0 12px; color: #ffd76a; letter-spacing: 1px; }
 .ver { font-size: 12px; color: #ff8ae0; letter-spacing: 0; font-weight: 400; margin-left: 6px; }

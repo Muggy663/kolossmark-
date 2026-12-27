@@ -33,6 +33,8 @@ const sel = computed<Ships>(() => {
   return s
 })
 const total = computed(() => rows.reduce((s, k) => s + sel.value[k], 0))
+/** Fast die ganze Flotte weg: daheim bleibt der Koloss ungeschützt. */
+const allGone = computed(() => { const have = rows.reduce((s, k) => s + props.live.ships[k], 0); return have > 0 && total.value >= have * 0.9 })
 const sMult = computed(() => fleetSpeedMult(props.live.genes, false) * herdSpeedMult(herdProjects.value) * relicSpeed(props.live.relics) * equipSpeed(props.live.equipment) * warpSpeed(props.live.buildings.warpkern) * songSpeed(props.home, props.target, true, props.now))
 const speed = computed(() => Math.round(fleetSpeed(sel.value) * sMult.value))
 const plan = computed(() => total.value ? planFlight(props.home, props.target, sel.value, props.now, sMult.value) : null)
@@ -64,6 +66,7 @@ async function send() {
       <span>{{ $t('Wachdauer') }}</span>
       <button v-for="h in DEFEND_HOURS" :key="h" :class="{ on: hours === h }" @click="hours = h">{{ h }} h</button>
     </div>
+    <p v-if="allGone" class="emptyhome">{{ $t('⚠ Du schickst fast alle Schiffe weg. Daheim fehlen sie bei einem Angriff.') }}</p>
     <p v-if="plan" class="eta">{{ $t(`➤ ${speed} E/h · Ankunft in ${fmtDur(plan.arriveAt - now)} (${fmtClock(plan.arriveAt)}) · Wache bis ${fmtClock(plan.arriveAt + hours * 3_600_000)}`) }}</p>
     <p v-else-if="total" class="err">{{ $t('Innerhalb von 48 h nicht erreichbar.') }}</p>
     <button class="go" :disabled="busy || !total || !plan" @click="send">{{ $t('🛡 Verstärkung schicken') }}</button>
@@ -83,6 +86,7 @@ async function send() {
 .mini { justify-self: start; font-size: 11px; padding: 3px 8px !important; }
 .hours { display: grid; grid-template-columns: auto repeat(3, 1fr); gap: 4px; align-items: center; font-size: 12px; color: var(--muted); }
 .hours button.on { border-color: var(--mint) !important; color: var(--mint) !important; box-shadow: 0 0 12px rgba(125,255,176,0.25); }
+.emptyhome { margin: 0; font-size: 12px; color: #ffd76a; padding: 6px 9px; border-radius: 10px; border: 1px solid rgba(255,215,106,0.35); background: rgba(60,50,20,0.25); }
 .eta { margin: 0; font-size: 12px; color: #9fe8ff; }
 .go { padding: 8px !important; font-weight: 700; color: #04140b !important; border-color: transparent !important;
   background: linear-gradient(100deg, #7dffb0, #7fe3ff) !important; box-shadow: 0 6px 20px rgba(125,255,176,0.25); }

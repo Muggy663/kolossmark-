@@ -39,7 +39,8 @@ async function cancel() {
       ⚡ {{ $t('Sofort fertig') }} · <b>{{ cost }} ⧗</b>
     </button>
     <button class="cx" :class="{ sure: confirm }" :disabled="busy" :title="$t('Auftrag abbrechen')" :aria-label="$t('Auftrag abbrechen')" @click="cancel">{{ confirm ? $t(`Abbrechen? +${Math.round((refund ?? 0) * 100)} % zurück`) : '✕' }}</button>
-    <span v-if="error" class="err">{{ error }}</span>
+    <span v-if="props.speed !== false && !free && cost && chronit < cost" class="need">{{ $t(`Dir fehlen ${cost - chronit} ⧗`) }}</span>
+    <span v-if="error" class="err" role="alert">{{ error }}</span>
   </div>
 </template>
 
@@ -57,5 +58,6 @@ async function cancel() {
 .cx { color: #ffb0b0 !important; border-color: rgba(255, 106, 106, 0.5) !important; }
 .cx.sure { background: rgba(140, 20, 30, 0.6) !important; }
 .err { font-size: 11px; color: #ff8a8a; }
+.need { flex-basis: 100%; font-size: 11px; color: var(--muted, #9aa6d4); }
 @media (pointer: coarse) { .qa button { min-height: 36px; } .cx { min-width: 40px; } }
 </style>

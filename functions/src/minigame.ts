@@ -8,7 +8,7 @@ import {
 } from '../../src/shared/minigame'
 import { rollFragment, firstFragmentSure, FRAGMENT_CHANCE } from '../../src/shared/relics'
 import { db, playerRef, requireAuth, stateFields, loadPlayer } from './common'
-import { gearDropWrite } from './heroes'
+import { gearDropWrite, gearOutOf, type GearOut } from './heroes'
 
 export const claimMinigame = onCall(async (req) => {
   const uid = requireAuth(req)
@@ -17,8 +17,10 @@ export const claimMinigame = onCall(async (req) => {
   let out: ReturnType<typeof minigameReward> | null = null
   let frag: string | null = null
   let firstSure = false
+  let gearOut: GearOut = null
   let written: ReturnType<typeof stateFields> | null = null
   await db.runTransaction(async (tx) => {
+    gearOut = null
     const now = Date.now()
     const today = dayOf(now)
     const topRef = db.doc(`minigameTop/${today}`)
@@ -42,7 +44,7 @@ export const claimMinigame = onCall(async (req) => {
       if (frag) state.fragments = { ...(state.fragments ?? {}), [frag]: ((state.fragments ?? {})[frag] ?? 0) + 1 }
     }
     written = stateFields(state)
-    if (score >= 20) gearDropWrite(tx, uid, doc, 'minigame', { now })
+    if (score >= 20) gearOut = gearOutOf(gearDropWrite(tx, uid, doc, 'minigame', { now }))
     tx.update(playerRef(uid), {
       ...written,
       ...(firstSure ? { fragFirst: true } : {}),
@@ -51,10 +53,13 @@ export const claimMinigame = onCall(async (req) => {
     // Tagesbestenliste (beste Runde je Kommandant, Top 10)
     // Die Bestenliste zählt die echte Punktzahl (die Belohnung ist bei MINIGAME_MAX_SCORE gedeckelt)
     const s = Math.floor(score)
-    const list = ((topSnap.data()?.list ?? []) as { uid: string; name: string; score: number }[]).filter((e) => e.uid !== uid || e.score > s)
+    const before = (topSnap.data()?.list ?? []) as { uid: string; name: string; score: number }[]
+    const list = before.filter((e) => e.uid !== uid || e.score > s)
     if (!list.some((e) => e.uid === uid)) list.push({ uid, name: doc.name, score: s })
     list.sort((a, b) => b.score - a.score)
-    tx.set(topRef, { day: today, list: list.slice(0, 10) })
+    const top = list.slice(0, 10)
+    // Nur schreiben, wenn sich die Bestenliste wirklich ändert (die meisten Runden schaffen es nicht in die Top 10)
+    if (!topSnap.exists || JSON.stringify(top) !== JSON.stringify(before)) tx.set(topRef, { day: today, list: top })
   })
-  return { ok: true, reward: out, fragment: frag, state: written }
+  return { ok: true, reward: out, fragment: frag, gear: gearOut, state: written }
 })

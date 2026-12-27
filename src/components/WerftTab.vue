@@ -23,6 +23,7 @@ import { eventBreedMult } from '../shared/events'
 import { relicBreed, relicHull } from '../shared/relics'
 import { t } from '../i18n'
 import { tutFocus } from '../tutfocus'
+import { keepAnchor } from '../subscroll'
 
 const props = defineProps<{ live: PlayerState; now: number }>()
 
@@ -58,7 +59,15 @@ function queueEta(i: number) {
   const o = props.live.unitQueue[i]
   return o.startAt + o.count * o.unitMs - props.now
 }
-const view = ref<'ships' | 'def' | 'equip' | 'heroes'>('ships')
+type WView = 'ships' | 'def' | 'equip' | 'heroes'
+// Letzte Ansicht pro Gerät merken (Kommandanten nicht: sie gibt es nicht immer)
+const savedView = localStorage.getItem('km-wview')
+const view = ref<WView>(savedView === 'def' || savedView === 'equip' ? savedView : 'ships')
+watch(view, (v) => { if (v !== 'heroes') localStorage.setItem('km-wview', v) })
+/** Ansicht wechseln, ohne dass die Liste unter dem Finger springt. */
+function pickView(e: Event, v: WView) { keepAnchor((e.currentTarget as HTMLElement).parentElement, () => { view.value = v }) }
+/** Anteil des Preises, der schon im Lager liegt (für den Vorratsbalken). */
+const pct = (k: (typeof RESOURCE_KEYS)[number], need: number) => need <= 0 ? 100 : Math.round(Math.min(1, props.live.res[k] / need) * 100)
 /** Kommandanten erst zeigen, wenn sie möglich sind. */
 const heroesShown = computed(() => props.live.buildings.nervenzentrum >= HERO_UNLOCK_HERZ || Object.keys(myHeroes.value).length > 0)
 // Schiffe in zwei Unterpunkte: Kampf und Fracht & Aufklärung
@@ -67,7 +76,7 @@ const SHIP_CATS = [
   { key: 'zivil', name: '📦 Fracht & Späher', list: ['frachter', 'spaeher', 'tragwal'] as ShipKey[] },
 ]
 const scat = ref<'kampf' | 'zivil'>((localStorage.getItem('km-scat') as 'kampf' | 'zivil') || 'kampf')
-const setScat = (c: string) => { scat.value = c as 'kampf' | 'zivil'; localStorage.setItem('km-scat', c) }
+const setScat = (e: Event, c: string) => keepAnchor((e.currentTarget as HTMLElement).parentElement, () => { scat.value = c as 'kampf' | 'zivil'; localStorage.setItem('km-scat', c) })
 // Einweisung: zur gesuchten Einheit wechseln (Schiffe, passender Unterpunkt)
 watch(tutFocus, (f) => { const c = SHIP_CATS.find((x) => x.list.includes(f as ShipKey)); if (c) { view.value = 'ships'; scat.value = c.key as 'kampf' | 'zivil' } }, { immediate: true })
 const shownUnits = computed<UnitKey[]>(() => view.value === 'ships' ? SHIP_CATS.find((c) => c.key === scat.value)!.list.filter((k) => SHIP_KEYS.includes(k)) : DEFENSE_KEYS)
@@ -105,16 +114,16 @@ const hCap = computed(() => hangarCapacity(props.live.buildings.hangar))
 
     <div v-if="live.unitQueue.length" class="queue">
       <div v-for="(o, i) in live.unitQueue" :key="i + ':' + o.startAt" class="qrow">
-        <span v-html="$tr(`${o.count}× ${UNITS[o.key].name} · fertig in <strong>${fmtDur(queueEta(i))}</strong>`)" />
+        <span>{{ $t(`${o.count}× ${UNITS[o.key].name} · fertig in`) }} <strong>{{ fmtDur(queueEta(i)) }}</strong></span>
         <QueueActions kind="units" :index="i" :speed="i === 0" :cost="i === 0 ? speedCost(live, 'units', now) : 0" :chronit="live.chronit" :refund="refundShare(live, 'units', i, now)" />
       </div>
     </div>
 
-    <div :class="['seg', { four: heroesShown }]">
-      <button :class="{ on: view === 'ships' }" @click="view = 'ships'"><Rocket :size="14" /> {{ $t('Schiffe') }}</button>
-      <button :class="{ on: view === 'def' }" @click="view = 'def'"><Shield :size="14" /> {{ $t('Verteidigung') }}</button>
-      <button :class="{ on: view === 'equip' }" @click="view = 'equip'"><Wrench :size="14" /> {{ $t('Ausrüstung') }}</button>
-      <button v-if="heroesShown" :class="{ on: view === 'heroes' }" data-view="heroes" @click="view = 'heroes'"><Medal :size="14" /> {{ $t('Kommandanten') }}</button>
+    <div :class="['seg', { four: heroesShown }]" role="group" :aria-label="$t('Werft-Bereiche')">
+      <button :class="{ on: view === 'ships' }" :aria-pressed="view === 'ships'" @click="pickView($event, 'ships')"><Rocket :size="14" /> {{ $t('Schiffe') }}</button>
+      <button :class="{ on: view === 'def' }" :aria-pressed="view === 'def'" @click="pickView($event, 'def')"><Shield :size="14" /> {{ $t('Verteidigung') }}</button>
+      <button :class="{ on: view === 'equip' }" :aria-pressed="view === 'equip'" @click="pickView($event, 'equip')"><Wrench :size="14" /> {{ $t('Ausrüstung') }}</button>
+      <button v-if="heroesShown" :class="{ on: view === 'heroes' }" :aria-pressed="view === 'heroes'" data-view="heroes" @click="pickView($event, 'heroes')"><Medal :size="14" /> {{ $t('Kommandanten') }}</button>
     </div>
     <HeroPanel v-if="view === 'heroes'" :live="live" />
     <template v-if="view === 'heroes'" />
@@ -128,7 +137,7 @@ const hCap = computed(() => hangarCapacity(props.live.buildings.hangar))
           <p class="vs">{{ $t('Jetzt:') }} {{ eq(k) ? $t(MODULES[k].effect(eq(k))) : $t('keine Wirkung') }}<template v-if="eq(k) < MODULE_MAX"> ➜ {{ $t(MODULES[k].effect(eq(k) + 1)) }}</template></p>
           <template v-if="eq(k) < MODULE_MAX">
             <div class="cost">
-              <span v-for="r in RESOURCE_KEYS" :key="r" :class="r" :style="{ opacity: live.res[r] >= moduleCost(eq(k) + 1).res[r] ? 1 : 0.45 }">{{ $t(RES_LABEL[r]) }} {{ fmt(moduleCost(eq(k) + 1).res[r]) }}</span>
+              <span v-for="r in RESOURCE_KEYS" :key="r" :class="[r, 'cs']" :style="{ opacity: live.res[r] >= moduleCost(eq(k) + 1).res[r] ? 1 : 0.6, '--p': pct(r, moduleCost(eq(k) + 1).res[r]) }">{{ $t(RES_LABEL[r]) }} {{ fmt(moduleCost(eq(k) + 1).res[r]) }}</span>
               <span :style="{ opacity: live.goods.splitter >= moduleCost(eq(k) + 1).splitter ? 1 : 0.45 }">✴ {{ moduleCost(eq(k) + 1).splitter }}</span>
               <span v-if="moduleCost(eq(k) + 1).perlen" :style="{ opacity: live.goods.perlen >= moduleCost(eq(k) + 1).perlen ? 1 : 0.45 }">🔮 {{ moduleCost(eq(k) + 1).perlen }}</span>
             </div>
@@ -145,7 +154,7 @@ const hCap = computed(() => hangarCapacity(props.live.buildings.hangar))
       <b>{{ $t(`${fmt(hUsed)} / ${fmt(hCap)} Plätze`) }}</b>
       <i><i :style="{ width: Math.min(100, hUsed / hCap * 100) + '%' }" /></i>
     </div>
-    <div v-if="view === 'ships'" class="scats"><button v-for="c in SHIP_CATS" :key="c.key" :class="{ on: scat === c.key }" @click="setScat(c.key)">{{ $t(c.name) }}</button></div>
+    <div v-if="view === 'ships'" class="scats" role="group" :aria-label="$t('Schiffsarten')"><button v-for="c in SHIP_CATS" :key="c.key" :class="{ on: scat === c.key }" :aria-pressed="scat === c.key" @click="setScat($event, c.key)">{{ $t(c.name) }}</button></div>
     <p class="lead">{{ view === 'ships' ? $t('Schiffe fliegen Angriffe, Expeditionen und Verstärkungen und verteidigen daheim mit.') : $t('Türme bleiben auf deinem Koloss. 70 % der zerstörten Türme wachsen nach einem Kampf nach.') }}</p>
     <ul class="ulist">
       <li v-for="k in shownUnits" :key="k" :data-u="k" :class="['withimg', { locked: !available(k), 'fx-on': on('u:' + k), 'tut-goal': tutFocus === k }]" :style="{ '--acc': CLASS_COLOR[UNITS[k].cls] }">
@@ -170,7 +179,7 @@ const hCap = computed(() => hangarCapacity(props.live.buildings.hangar))
         <p v-if="vsText(k)" class="vs">{{ vsText(k) }}</p>
         <div class="cost">
           <template v-for="r in RESOURCE_KEYS" :key="r">
-            <span v-if="UNITS[k].cost[r]" :class="r">{{ $t(RES_LABEL[r]) }} {{ fmt(UNITS[k].cost[r]) }}</span>
+            <span v-if="UNITS[k].cost[r]" :class="[r, 'cs']" :style="{ '--p': pct(r, UNITS[k].cost[r]) }">{{ $t(RES_LABEL[r]) }} {{ fmt(UNITS[k].cost[r]) }}</span>
           </template>
           <span>⏱ {{ fmtDur(unitTime(k, Math.max(1, live.buildings.werft), WORLD_SPEED) * breedMult(live.genes) * herdBreedMult(herdProjects) * eventBreedMult(now) * relicBreed(live.relics) * holoBreed(live.buildings.holokammer)) }}</span>
         </div>

@@ -361,20 +361,20 @@ export const DIVE_ASSIST_MAX = 2
 export const allyMarkenShare = (marken: number) => Math.max(1, Math.floor(marken / 2))
 
 // ── Gegner-Katalog, Zonen, Hinweise, Ereignisse ──
-export interface FoeInfo { key: string; name: string; tag: string; img: string }
+export interface FoeInfo { key: string; name: string; tag: string; img: string; /** Zwei bis drei Zeilen Hintergrund aus der Geschichte (Lexikon und Akt-Ansicht). */ lore: string[] }
 export const FOES: Record<string, FoeInfo> = {
-  'Wächter der Brut': { key: 'brutwaechter', name: 'Wächter der Brut', tag: 'Ein starker Einzelgänger. Gut zum Aufwärmen.', img: 'brutwaechter' },
-  'Der Panzerschwarm': { key: 'panzerschwarm', name: 'Der Panzerschwarm', tag: 'Gepanzert: Leichte Schiffe prallen ab.', img: 'panzerschwarm' },
-  'Die Nesselkönigin': { key: 'nesselkoenigin', name: 'Die Nesselkönigin', tag: 'Sie wächst nach, ruft Larven und bestraft Zögern.', img: 'nesselkoenigin' },
-  'Der Giftkessel': { key: 'giftkessel', name: 'Der Giftkessel', tag: 'Sein Nebel zehrt an allen, die Wut kommt früh.', img: 'giftkessel' },
-  'Der Tiefenschlund': { key: 'tiefenschlund', name: 'Der Tiefenschlund', tag: 'Panzer, Gift und Selbstheilung in einem.', img: 'tiefenschlund' },
-  'Die Brutwächterin': { key: 'brutwaechterin', name: 'Die Brutwächterin', tag: 'Larven, Gift, Wut: Der Kampf muss kurz bleiben.', img: 'brutwaechterin' },
-  'Die Brutmutter': { key: 'brutmutter', name: 'Die Brutmutter', tag: 'Die Uralte. Sie vereint alles, was du bisher sahst.', img: 'brutmutter' },
-  'Der Splitterschwarm': { key: 'splitterschwarm', name: 'Der Splitterschwarm', tag: 'Trifft zwei Plätze zugleich und streut Larven.', img: 'splitterschwarm' },
-  'Der Schattenjäger': { key: 'schattenjaeger', name: 'Der Schattenjäger', tag: 'Tobt früh und heilt sich langsam.', img: 'schattenjaeger' },
+  'Wächter der Brut': { key: 'brutwaechter', name: 'Wächter der Brut', tag: 'Ein starker Einzelgänger. Gut zum Aufwärmen.', img: 'brutwaechter', lore: ['Brutwächter sind die Torhüter der Uralten. Sie sind nicht böse, sie sind pflichtbewusst.', 'Saia Lume sagt: „Wer einen von ihnen schlägt, hat den Riss zum ersten Mal ernst genommen.“'] },
+  'Der Panzerschwarm': { key: 'panzerschwarm', name: 'Der Panzerschwarm', tag: 'Gepanzert: Leichte Schiffe prallen ab.', img: 'panzerschwarm', lore: ['Der Schwarm trägt Schalen aus den Wracks derer, die vor dir kamen. Auf einer steht noch ein Sternenfahrer-Zeichen.', 'Iria Calvane nannte ihn in ihrem Logbuch „das Mahnmal, das zurückschießt“.'] },
+  'Die Nesselkönigin': { key: 'nesselkoenigin', name: 'Die Nesselkönigin', tag: 'Sie wächst nach, ruft Larven und bestraft Zögern.', img: 'nesselkoenigin', lore: ['Sie ist die Amme der Larven. Was du ihr nimmst, wächst nach, weil der Riss ihr Gedächtnis füllt.', 'Tamsin Oru fand ihr Lied in den Aufnahmen: ein Wiegenlied, rückwärts gespielt.'] },
+  'Der Giftkessel': { key: 'giftkessel', name: 'Der Giftkessel', tag: 'Sein Nebel zehrt an allen, die Wut kommt früh.', img: 'giftkessel', lore: ['Der Kessel kocht, seit Hael Verran den Riss verschloss. Das Gift ist der Rest dessen, was damals nicht hinein passte.', 'Kira Vell hat dort eine Sonde verloren. Sie sagt, sie sei nicht zerstört worden, sondern aufgelöst, beinahe höflich.'] },
+  'Der Tiefenschlund': { key: 'tiefenschlund', name: 'Der Tiefenschlund', tag: 'Panzer, Gift und Selbstheilung in einem.', img: 'tiefenschlund', lore: ['Der Schlund frisst Licht, Schall und Reue. Wer ihn berührt, erinnert sich plötzlich an alles, was er vergessen wollte.', 'Ysra nennt ihn den Magen der Wiege. Er verdaut, was die Tiefe nicht behalten will.'] },
+  'Die Brutwächterin': { key: 'brutwaechterin', name: 'Die Brutwächterin', tag: 'Larven, Gift, Wut: Der Kampf muss kurz bleiben.', img: 'brutwaechterin', lore: ['Sie ist die Mutter der Wächter und die Tochter der Brutmutter. Sie führt jeden Kampf, als wäre es der erste.', 'Brak Dunn sagt, ihr Schreien klinge wie eine Werft bei Schichtwechsel, nur trauriger.'] },
+  'Die Brutmutter': { key: 'brutmutter', name: 'Die Brutmutter', tag: 'Die Uralte. Sie vereint alles, was du bisher sahst.', img: 'brutmutter', lore: ['Die Brutmutter ist die letzte Wächterin vor der Wiege. Sie ruft die Brut zurück, wenn ein Uralter erwacht.', 'Vhaal nennt sie „meine Zweite“. Ysra nennt sie „meine Schwester“. Beide sagen es leiser, als sie müssten.', 'Kor’thal hat sie nie angefasst. Er kennt ihren Hunger, weil es auch seiner ist.'] },
+  'Der Splitterschwarm': { key: 'splitterschwarm', name: 'Der Splitterschwarm', tag: 'Trifft zwei Plätze zugleich und streut Larven.', img: 'splitterschwarm', lore: ['Er war einmal ein Schiff der Zweiten Flotte, bevor der Riss ihn zerlegte. Die Splitter fliegen noch nach Plan.', 'Admiral Karn soll gesagt haben, er wolle ihn nie wiedersehen. Man hat ihm nicht geglaubt.'] },
+  'Der Schattenjäger': { key: 'schattenjaeger', name: 'Der Schattenjäger', tag: 'Tobt früh und heilt sich langsam.', img: 'schattenjaeger', lore: ['Er jagt allein und nur, wenn es dunkel ist. Er tobt früh, weil er weiß, dass er nicht lange aushält.', 'Zahns Mannschaft nennt ihn „den höflichen Tod“. Er grüßt, bevor er zuschlägt.'] },
 }
 export const FOE_ORDER = Object.keys(FOES)
-export const foeOf = (act: Pick<ActDef, 'name'>): FoeInfo => FOES[act.name] ?? { key: 'unbekannt', name: act.name, tag: '', img: 'brutwaechter' }
+export const foeOf = (act: Pick<ActDef, 'name'>): FoeInfo => FOES[act.name] ?? { key: 'unbekannt', name: act.name, tag: '', img: 'brutwaechter', lore: [] }
 /** Erste Tiefe, in der ein Gegner auftaucht (für das Lexikon). */
 export function foeFirstDepth(name: string): number | null {
   for (let d = 1; d <= 30; d++) if (diveDef(d, 1).acts.some((a) => a.name === name)) return d
@@ -383,12 +383,12 @@ export function foeFirstDepth(name: string): number | null {
 /** Gegner, denen man in den Tiefen 1 bis `best` begegnet ist. */
 export const foesSeen = (best: number): string[] => FOE_ORDER.filter((n) => { const f = foeFirstDepth(n); return f != null && f <= best })
 
-export interface Zone { key: 'zone1' | 'zone2' | 'zone3' | 'zone4'; name: string; lore: string; from: number }
+export interface Zone { key: 'zone1' | 'zone2' | 'zone3' | 'zone4'; name: string; lore: string; /** Einleitung beim Betreten der Zone (Geschichte). */ intro: string; from: number }
 export const ZONES: Zone[] = [
-  { key: 'zone1', name: 'Randzone', lore: 'Hell und noch ruhig. Hier lernst du den Riss kennen.', from: 1 },
-  { key: 'zone2', name: 'Brutkammern', lore: 'Das Licht wird grün. Die Brut nistet hier.', from: 3 },
-  { key: 'zone3', name: 'Der Schlund', lore: 'Strömungen und Stille. Alles schluckt Licht.', from: 6 },
-  { key: 'zone4', name: 'Der Abgrund', lore: 'Dort leuchtet nur noch die Brutmutter.', from: 10 },
+  { key: 'zone1', name: 'Randzone', lore: 'Hell und noch ruhig. Hier lernst du den Riss kennen.', intro: 'Saia Lume nennt die Randzone den Vorhof. Hier hat Hael Verran damals den Riss verschlossen, und die Narbe leuchtet noch. Die Brut kennt jeden, der hier eintritt, an seinem Takt.', from: 1 },
+  { key: 'zone2', name: 'Brutkammern', lore: 'Das Licht wird grün. Die Brut nistet hier.', intro: 'In den Brutkammern wachsen die Larven der Wächter. Iria Calvane schrieb: „Das Licht ist grün, weil die Wände atmen.“ Hier gibt es keinen Platz für Eile.', from: 3 },
+  { key: 'zone3', name: 'Der Schlund', lore: 'Strömungen und Stille. Alles schluckt Licht.', intro: 'Der Schlund beginnt dort, wo Kiras Sonden verstummten. Strömungen ziehen nach unten, und der Gesang der Wale wird leiser. Ysra sagt, hier hört man zum ersten Mal die Wiege.', from: 6 },
+  { key: 'zone4', name: 'Der Abgrund', lore: 'Dort leuchtet nur noch die Brutmutter.', intro: 'Der Abgrund gehört der Brutmutter. Unter ihm schläft Vhaal, und Kor’thal hält den Riss zu. Hier unten ist jeder Schritt eine Frage an die Uralten.', from: 10 },
 ]
 export const zoneOf = (depth: number): Zone => [...ZONES].reverse().find((z) => depth >= z.from) ?? ZONES[0]
 
@@ -440,13 +440,13 @@ export interface EventEffect { heal?: number; hullCost?: number; foeHp?: number;
 export interface EventOption { key: string; name: string; desc: string; fx: EventEffect }
 export interface RiftEvent { key: string; name: string; text: string; options: [EventOption, EventOption] }
 export const RIFT_EVENTS: RiftEvent[] = [
-  { key: 'wrack', name: 'Wrack im Strom', text: 'Ein altes Schiff treibt vorbei. Noch ist etwas daran zu holen.', options: [
+  { key: 'wrack', name: 'Wrack im Strom', text: 'Ein altes Schiff treibt vorbei, mit Sternenfahrer-Zeichen am Rumpf. Vielleicht war es einer von Iria Calvanes Begleitern. Noch ist etwas daran zu holen.', options: [
     { key: 'a', name: 'Ersatzteile bergen', desc: 'Alle +20 % Hülle.', fx: { heal: 0.2 } },
     { key: 'b', name: 'Waffen ausbauen', desc: 'Der nächste Gegner hat 10 % weniger Lebenskraft, alle verlieren 10 % Hülle.', fx: { foeHp: 0.9, hullCost: 0.1 } }] },
-  { key: 'stimme', name: 'Stimme im Rauschen', text: 'Ein Ruf aus der Tiefe. Er klingt vertraut und ist es nicht.', options: [
+  { key: 'stimme', name: 'Stimme im Rauschen', text: 'Ein Ruf aus der Tiefe. Drei Töne, dann Pause: das Rufzeichen von Vorrh-12. Er klingt vertraut und ist es nicht.', options: [
     { key: 'a', name: 'Ruhe bewahren', desc: 'Alle +15 % Hülle.', fx: { heal: 0.15 } },
     { key: 'b', name: 'Dem Ruf folgen', desc: 'Alle Fähigkeiten laden sich sofort auf, alle verlieren 15 % Hülle.', fx: { recharge: true, hullCost: 0.15 } }] },
-  { key: 'nest', name: 'Verlassenes Brutnest', text: 'Leere Kammern, noch warm. Etwas ist gerade erst fort.', options: [
+  { key: 'nest', name: 'Verlassenes Brutnest', text: 'Leere Kammern, noch warm. Die Brutwächter sind fort, als hätte Vhaal im Schlaf gerufen. Etwas ist gerade erst gegangen.', options: [
     { key: 'a', name: 'Vorsichtig umgehen', desc: 'Alle +10 % Hülle.', fx: { heal: 0.1 } },
     { key: 'b', name: 'Das Nest ausräuchern', desc: 'Der nächste Gegner hat 15 % weniger Lebenskraft, alle verlieren 10 % Hülle.', fx: { foeHp: 0.85, hullCost: 0.1 } }] },
 ]

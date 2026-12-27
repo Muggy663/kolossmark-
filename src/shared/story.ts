@@ -4,6 +4,8 @@ import { CHAPTERS, CHAPTER_BY_NO, chapterNoOf, chapterOpensAt, finaleIdOf, type 
 
 export { CHAPTERS, CHAPTER_BY_NO, CHAPTER_COUNT, STORY_TITLES, STORY_TITLE_BY_ID, introWithEchoes, chosenOption, chapterNoOf, chapterOfId, isFinaleId, chapterOpensAt, nextChapterStart, DAY_MS } from './storyChapters'
 export type { ChapterDef, ChoiceOption } from './storyChapters'
+export { missionTalk } from './storyTalk'
+export { LOGBOOK, CAST, castEntriesFor, castKnown } from './storyCast'
 
 export type ChapterState = 'done' | 'current' | 'waiting' | 'locked'
 const has = (claimed: string[], id: string) => claimed.includes(id)
@@ -41,4 +43,11 @@ export const isLastMission = (q: Quest | null) => !!q && (() => { const no = cha
 /** Übernahme eines alten Spielstands: Welche Kapitel zählen als abgeschlossen, wo geht es weiter? Die IDs der alten Missionen bleiben gültig. */
 export function migration(claimed: string[]): { done: number[]; current: number | null } {
   return { done: CHAPTERS.filter((c) => chapterDone(c, claimed)).map((c) => c.no), current: currentChapter(claimed)?.no ?? null }
+}
+
+/** Höchste Kapitelnummer, die der Spieler erreicht hat (laufend oder abgeschlossen). Schaltet Logbuch und Nebengeschichten frei. */
+export function reachedChapter(claimed: string[]): number {
+  const cur = currentChapter(claimed)
+  if (cur) return cur.no
+  return CHAPTERS.every((c) => chapterDone(c, claimed)) ? CHAPTERS.length : 1
 }

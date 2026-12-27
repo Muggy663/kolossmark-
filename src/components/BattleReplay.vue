@@ -4,7 +4,7 @@
 // Rein visuell, berechnet aus den Rundenständen des Berichts.
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { t as tl } from '../i18n'
-import { SkipForward, RotateCcw, X } from 'lucide-vue-next'
+import { SkipForward, RotateCcw, X, Play, Pause } from 'lucide-vue-next'
 import { rng } from '../shared/world'
 import { hashSeed, type Army } from '../shared/combat'
 import { UNITS, UNIT_KEYS, DEFENSE_KEYS, type UnitKey } from '../shared/units'
@@ -485,13 +485,22 @@ function healthBar(ctx: CanvasRenderingContext2D, x: number, y: number, name: st
   ctx.fillStyle = 'rgba(255,255,255,0.35)'; if (right) ctx.fillRect(x0 + w * (1 - shown), by, w * shown, 2); else ctx.fillRect(x0, by, w * shown, 2)
 }
 
+/** Abspieltempo (1×, 2×, 4×) und Pause. Das Tempo wird gemerkt. */
+const SPEEDS = [1, 2, 4]
+const speedIdx = ref(Math.max(0, SPEEDS.indexOf(Number(localStorage.getItem('km-replay-speed')) || 1)))
+const paused = ref(false)
+function cycleSpeed() { speedIdx.value = (speedIdx.value + 1) % SPEEDS.length; localStorage.setItem('km-replay-speed', String(SPEEDS[speedIdx.value])) }
+function onKey(e: KeyboardEvent) {
+  if (e.key === 'Escape') emit('close')
+  else if (e.key === ' ' && !finished.value) { e.preventDefault(); paused.value = !paused.value }
+}
 function frame(now: number) {
   raf = requestAnimationFrame(frame)
   const dtReal = last ? Math.min(50, now - last) : 16
   last = now
   if (document.hidden) return
-  const scaleT = now < freezeUntil ? 0 : now < slowUntil ? 0.3 : 1
-  step(dtReal * scaleT)
+  const scaleT = paused.value ? 0 : now < freezeUntil ? 0 : now < slowUntil ? 0.3 : 1
+  step(dtReal * scaleT * SPEEDS[speedIdx.value])
   shake *= Math.pow(0.86, dtReal / 16)
   const tgt = camTarget()
   const f = 1 - Math.pow(0.94, dtReal / 16)
@@ -543,8 +552,8 @@ function toggle3d() {
   localStorage.setItem('km-replay3d', mode3d.value ? '1' : '0')
   if (mode3d.value) void init3d()
 }
-onMounted(() => { raf = requestAnimationFrame(frame); if (mode3d.value) void init3d() })
-onBeforeUnmount(() => { cancelAnimationFrame(raf); b3?.dispose(); b3 = null })
+onMounted(() => { raf = requestAnimationFrame(frame); if (mode3d.value) void init3d(); window.addEventListener('keydown', onKey) })
+onBeforeUnmount(() => { cancelAnimationFrame(raf); window.removeEventListener('keydown', onKey); b3?.dispose(); b3 = null })
 
 /** Verlustaufstellung beider Seiten, die eigene zuerst. */
 const summary = computed(() => summarize(props.report, props.myName ?? ''))
@@ -572,6 +581,10 @@ const winnerText = computed(() => b.retreat === 'attacker' ? tl(`${props.report.
         <canvas ref="canvas" :class="{ over: mode3d && ready3d }" />
         <button class="mode" :title="mode3d ? $t('Zur 2D-Ansicht (spart Akku)') : $t('Zur 3D-Ansicht')" @click="toggle3d">{{ mode3d ? '2D' : '3D' }}</button>
         <div class="round">{{ round ? $t(`Runde ${round} / ${b.rounds.length}`) : $t('Anflug …') }}<span v-if="scale > 1"> · {{ $t(`1 Symbol = ${scale} Einheiten`) }}</span></div>
+        <div v-if="!finished" class="rctl">
+          <button type="button" :aria-label="paused ? $t('Fortsetzen') : $t('Pause')" :title="$t('Pause (Leertaste)')" @click="paused = !paused"><Play v-if="paused" :size="14" /><Pause v-else :size="14" /></button>
+          <button type="button" class="spd" :title="$t('Abspieltempo')" @click="cycleSpeed">{{ SPEEDS[speedIdx] }}×</button>
+        </div>
         <button v-if="!finished" class="skip" @click="skip"><SkipForward :size="14" /> {{ $t('Überspringen') }}</button>
       </div>
       <div class="acts">
@@ -623,6 +636,8 @@ canvas { width: 100%; aspect-ratio: 16 / 9; display: block; position: relative; 
 .c3d { position: absolute; inset: 0; height: 100%; }
 .mode { position: absolute; bottom: 6px; right: 132px; z-index: 2; font-size: 11px; font-weight: 700; padding: 3px 10px !important; border-radius: 9px; background: rgba(8,12,30,0.65) !important; border-color: rgba(170,200,255,0.45) !important; }
 .round { position: absolute; left: 12px; bottom: 10px; font-size: 11px; color: rgba(220,230,255,0.75); letter-spacing: 0.4px; }
+.rctl { position: absolute; left: 10px; bottom: 6px; display: inline-flex; gap: 6px; }
+.rctl button { padding: 4px 10px !important; font-size: 11px; min-height: 30px; display: inline-flex; align-items: center; justify-content: center; }
 .skip { position: absolute; right: 10px; bottom: 6px; display: inline-flex; align-items: center; gap: 5px; padding: 4px 10px !important; font-size: 11.5px; background: rgba(8,12,30,0.6) !important; }
 .acts { display: flex; align-items: center; gap: 12px; margin-top: 10px; min-height: 32px; }
 .acts button { display: inline-flex; align-items: center; gap: 6px; }

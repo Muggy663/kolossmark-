@@ -42,6 +42,8 @@ const plan = computed(() => {
   return p && p.arriveAt <= props.field.until ? p : null
 })
 const got = computed(() => harvest(props.field.res, cargo.value))
+/** Laderaum deutlich größer als das Feld: der Rest fliegt leer mit. */
+const oversized = computed(() => cargo.value > 0 && cargo.value > fieldValue(props.field.res) * 1.5)
 const busy = ref(false)
 const error = ref('')
 function share(p: number) { for (const k of rows) pick[k] = shareOfTotal(props.live.ships[k], k, p) }
@@ -86,6 +88,7 @@ async function go() {
     <HeroPicker v-model="hero" />
     <p class="eta" v-if="plan">{{ $t(`Laderaum ${fmt(cargo)} → bringt etwa ${fmt(fieldValue(got))} heim · Ankunft ${fmtClock(plan.arriveAt)} (${fmtDur(plan.arriveAt - now)})`) }}</p>
     <p v-else-if="cargo" class="miss">{{ $t('Mit diesem Tempo wäre das Feld weg, bevor du ankommst.') }}</p>
+    <p v-if="oversized" class="fitinfo">{{ $t('💡 Dein Laderaum ist viel größer als das Feld. Ein Teil der Schiffe kann daheim bleiben.') }}</p>
     <button class="go" :disabled="busy || !plan || !cargo" @click="go">{{ $t('♻ Einsammeln') }}</button>
     <p v-if="error" class="err">{{ error }}</p>
   </div>

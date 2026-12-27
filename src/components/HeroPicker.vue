@@ -13,8 +13,8 @@ const xp = (k: HeroKey) => myHeroes.value[k]?.xp ?? 0
 <template>
   <div v-if="HERO_KEYS.some((k) => isActiveHero(myHeroes[k]))" class="heropick">
     <span class="hl">{{ $t('Kommandant') }}</span>
-    <button type="button" :class="{ on: !model }" @click="model = ''">{{ $t('Ohne') }}</button>
-    <button v-for="k in HERO_KEYS.filter((x) => isActiveHero(myHeroes[x]))" :key="k" type="button" :class="{ on: model === k }" :style="{ '--hc': HEROES[k].color }"
+    <button type="button" :class="{ on: !model }" :aria-pressed="!model" @click="model = ''">{{ $t('Ohne') }}</button>
+    <button v-for="k in HERO_KEYS.filter((x) => isActiveHero(myHeroes[x]))" :key="k" type="button" :class="{ on: model === k }" :aria-pressed="model === k" :style="{ '--hc': HEROES[k].color }"
       :disabled="busyHeroes.includes(k)" :title="busyHeroes.includes(k) ? $t('Schon mit einer Flotte unterwegs') : $t(heroEffect(k, heroLevel(xp(k))))" @click="model = k">
       {{ HEROES[k].name.split(' ')[0] }} <small>{{ heroLevel(xp(k)) }}</small>
     </button>

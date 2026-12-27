@@ -51,3 +51,7 @@ export const rallyShipCount = (r: Pick<Rally, 'contrib'>) =>
 
 /** Darf der Sammelangriff jetzt starten (Frist abgelaufen)? */
 export const rallyDue = (r: Pick<Rally, 'status' | 'closesAt'>, now: number) => r.status === 'open' && r.closesAt <= now
+
+/** Einlagen ohne gelöschte Konten (deren Schiffe gibt es nicht zurück, ein Schreiben würde ein halbes Spielerdokument anlegen). */
+export const liveContribs = <T>(contrib: Record<string, T>, gone: ReadonlySet<string>): Record<string, T> => Object.fromEntries(Object.entries(contrib).filter(([u]) => !gone.has(u)))
+

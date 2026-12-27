@@ -12,6 +12,7 @@ import { RES_LABEL, fmt, fmtDur, lackOf } from '../format'
 import { useConfirmFx } from '../confirmFx'
 import { t } from '../i18n'
 import { toast } from '../toast'
+import { keepAnchor } from '../subscroll'
 import BerufungCard from './BerufungCard.vue'
 import SongCard from './SongCard.vue'
 import type { SongState } from '../shared/song'
@@ -28,6 +29,7 @@ const geneOpen = (g: GeneKey) => geneUnlocked(g, props.live.genes) && reqOf(g).o
 function jumpReq(q: ReqCheck) {
   if (q.kind !== 'gene') { toast(t(`Baue ${q.name} auf Stufe ${q.level} aus (Tab Bauen).`)); return }
   const b = BRANCHES.find((x) => (x.genes as string[]).includes(q.key))
+  onlyOpen.value = false
   if (b) branch.value = b.key
   setTimeout(() => document.querySelector(`.glist li[data-g="${q.key}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 60)
 }
@@ -44,6 +46,17 @@ async function go(g: GeneKey) {
 }
 const branch = ref<BranchKey>((localStorage.getItem('km-branch') as BranchKey) || 'bergbau')
 watch(branch, (b) => localStorage.setItem('km-branch', b))
+/** Zweig wählen, ohne dass die Liste unter dem Finger springt. */
+function pickBranch(e: Event, k: BranchKey) { keepAnchor((e.currentTarget as HTMLElement).parentElement, () => { branch.value = k }) }
+// Filter „nur erforschbar“ (pro Gerät gemerkt): blendet gesperrte und fertige Gene aus
+const onlyOpen = ref(localStorage.getItem('km-gopen') === '1')
+watch(onlyOpen, (v) => localStorage.setItem('km-gopen', v ? '1' : '0'))
+const branchGenes = computed(() => {
+  const l = BRANCHES.find((b) => b.key === branch.value)!.genes as GeneKey[]
+  return onlyOpen.value ? l.filter((g) => geneOpen(g) && props.live.genes[g] < GENES[g].maxLevel) : l
+})
+/** Anteil des Preises, der schon im Lager liegt (für den Vorratsbalken). */
+const pct = (k: (typeof RESOURCE_KEYS)[number], need: number) => need <= 0 ? 100 : Math.round(Math.min(1, props.live.res[k] / need) * 100)
 const lab2On = computed(() => hasLab2(props.live, props.now))
 const canResearch = (g: GeneKey) => {
   const s = props.live
@@ -72,7 +85,7 @@ const progress = computed(() => {
     <div v-if="live.research" class="queue">
       {{ GENES[live.research.gene].icon }} {{ $t(GENES[live.research.gene].name) }} → {{ $t(`Stufe ${live.research.level}`) }}
       <strong>{{ fmtDur(live.research.finishAt - now) }}</strong>
-      <div class="pbar"><div class="pfill" :style="{ width: progress * 100 + '%' }" /></div>
+      <div class="pbar" role="progressbar" :aria-label="$t('Forschungsfortschritt')" aria-valuemin="0" aria-valuemax="100" :aria-valuenow="Math.round(progress * 100)"><div class="pfill" :style="{ width: progress * 100 + '%' }" /></div>
       <QueueActions kind="research" :cost="speedCost(live, 'research', now)" :free="speedFree(live, 'research', now)" :chronit="live.chronit" :refund="refundShare(live, 'research', 0, now)" />
     </div>
     <div v-if="live.research2" class="queue q2">
@@ -85,14 +98,16 @@ const progress = computed(() => {
       <button :disabled="busy || live.chronit < LAB2_COST" @click="buyLab">{{ lab2On ? '+24 h' : $t('Freischalten') }} ({{ LAB2_COST }} ⧗)</button>
     </div>
 
-    <div class="branches">
-      <button v-for="b in BRANCHES" :key="b.key" :class="{ on: branch === b.key }" @click="branch = b.key">
+    <div class="branches" role="group" :aria-label="$t('Genzweige')">
+      <button v-for="b in BRANCHES" :key="b.key" :class="{ on: branch === b.key }" :aria-pressed="branch === b.key" @click="pickBranch($event, b.key)">
         <span class="bi">{{ b.icon }}</span>{{ $t(b.name) }}<small>{{ b.genes.reduce((a, g) => a + (live.genes[g] ?? 0), 0) }}</small>
       </button>
     </div>
     <p class="blead">{{ $t(BRANCHES.find((b) => b.key === branch)?.desc ?? '') }} {{ $t('Gene weiter unten im Zweig brauchen eine Vorstufe.') }}</p>
+    <button type="button" class="gfilter" :aria-pressed="onlyOpen" @click="onlyOpen = !onlyOpen">{{ onlyOpen ? '☑' : '☐' }} {{ $t('Nur erforschbare Gene zeigen') }}</button>
+    <p v-if="!branchGenes.length" class="gempty">{{ $t('Hier ist nichts erforschbar: Schalte den Filter aus, um alle Gene des Zweigs zu sehen.') }}</p>
     <ul class="glist tree">
-      <li v-for="(g, gi) in BRANCHES.find((b) => b.key === branch)!.genes" :key="g" :data-g="g"
+      <li v-for="(g, gi) in branchGenes" :key="g" :data-g="g"
         :class="{ active: live.research?.gene === g || live.research2?.gene === g, locked: !geneOpen(g), child: !!GENES[g].requires, root: gi === 0, 'fx-on': on('g:' + g) }">
         <span v-if="on('g:' + g)" :key="fx!.id" class="fx-float">{{ fx!.text }}</span>
         <ReqList v-if="live.genes[g] < GENES[g].maxLevel" :checks="reqOf(g).all" jumpable @jump="jumpReq" />
@@ -110,7 +125,7 @@ const progress = computed(() => {
         <div class="dna"><span v-for="i in GENES[g].maxLevel" :key="i" :class="{ on: i <= live.genes[g] }" /></div>
         <div class="cost">
           <template v-for="k in RESOURCE_KEYS" :key="k">
-            <span :class="k" :style="{ opacity: live.res[k] >= geneCost(g, live.genes[g] + 1)[k] ? 1 : 0.45 }">
+            <span :class="[k, 'cs']" :style="{ opacity: live.res[k] >= geneCost(g, live.genes[g] + 1)[k] ? 1 : 0.6, '--p': pct(k, geneCost(g, live.genes[g] + 1)[k]) }">
               {{ $t(RES_LABEL[k]) }} {{ fmt(geneCost(g, live.genes[g] + 1)[k]) }}
             </span>
           </template>
@@ -189,4 +204,7 @@ h4 { font-family: var(--display); }
 .tree li.locked .gimg { filter: grayscale(0.8) drop-shadow(0 6px 14px rgba(0,0,0,0.5)); }
 @media (max-width: 760px) { .gimg { width: 60px; height: 60px; } .glist li > .head, .glist li > .desc, .glist li > .eff, .glist li > .reqline { padding-right: 62px; } }
 .lack { margin: 0 0 6px; font-size: 11.5px; color: #ffb38a; }
+.gfilter { width: auto; margin: 0 0 8px; padding: 4px 10px; border-radius: 10px; font-size: 11.5px; background: rgba(20,26,60,0.5); }
+.gfilter[aria-pressed=true] { border-color: var(--mint); color: #fff; }
+.gempty { margin: 0 0 8px; padding: 8px 10px; border-radius: 12px; border: 1px dashed rgba(125,255,176,0.35); font-size: 12px; color: var(--muted); }
 </style>

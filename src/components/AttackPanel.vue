@@ -138,6 +138,15 @@ const chance = computed(() => {
   if (mode.value !== 'attack' || !total.value || !known.value) return null
   return estimateWin(sel.value, props.live.genes, known.value.army, known.value.genes, isWild.value ? { hull: wildRingMult(wLvl.value) * (elite.value?.hull ?? 1), attack: wildRingMult(wLvl.value) * (elite.value?.attack ?? 1), shield: elite.value?.shield ?? 1 } : isWeekly.value ? { hull: (wkDef.value.mods.defenderHull ?? 1) * (wkDef.value.mods.defenderTowerHull ?? 1), attack: wkDef.value.mods.defenderAttack ?? 1, shield: wkDef.value.mods.defenderShield ?? 1 } : 1)
 })
+/** Spionagebericht älter als 3 Stunden (nur bei Spielern). */
+const staleIntel = computed(() => !!props.intel && !isWild.value && !isBoss.value && !isSwarm.value && !isWeekly.value && props.now - props.intel.at > 3 * 3_600_000)
+/** Plünderbare Beute laut Bericht übersteigt den Laderaum der gewählten Flotte. */
+const lootShort = computed(() => {
+  const l = props.intel?.intel.loot
+  if (mode.value !== 'attack' || !l || !total.value || isWild.value) return null
+  const loot = l.erz + l.kristall + l.plasma, cap = fleetCargo(sel.value)
+  return loot > 0 && cap < loot * 0.9 ? { cap, loot } : null
+})
 const chanceColor = computed(() => chance.value === null ? '' : chance.value >= 0.75 ? '#7dffb0' : chance.value >= 0.4 ? '#ffd76a' : '#ff6a6a')
 
 const bossAlive = computed(() => !!props.boss && isBossAlive(props.boss))
@@ -171,6 +180,16 @@ async function tame() {
   } catch (e) { error.value = failMsg(e) } finally { taming.value = false }
 }
 
+/** Voreinstellungen: nur Kampfschiffe (ohne Frachter/Tragwale), zuletzt gesendete Flotte, leeren. */
+const LAST_KEY = 'km-last-fleet'
+const isFighter = (k: ShipKey) => UNITS[k].attack >= 5
+function pickFighters() { for (const k of rows.value) pick[k] = isFighter(k) ? props.live.ships[k] : 0 }
+function readLast(): Partial<Record<ShipKey, number>> | null {
+  try { const r = localStorage.getItem(LAST_KEY + '-' + mode.value); return r ? JSON.parse(r) : null } catch { return null }
+}
+const hasLast = () => { const l = readLast(); return !!l && rows.value.some((k) => (l[k] ?? 0) > 0) }
+function pickLast() { const l = readLast(); if (!l) return; for (const k of rows.value) pick[k] = Math.min(props.live.ships[k], Math.max(0, Math.floor(l[k] ?? 0))) }
+function pickNone() { for (const k of rows.value) pick[k] = 0 }
 /** Anteil der verfügbaren Schiffe übernehmen (0 … 1). */
 function share(p: number) { for (const k of rows.value) pick[k] = shareOfTotal(props.live.ships[k], k, p) }
 // Erster Raubzug: Wer noch keinen Wal besiegt hat, bekommt alle Schiffe vorgewählt (sonst steht alles auf 0 und der Startknopf ist gesperrt)
@@ -204,6 +223,7 @@ async function launch() {
   try {
     sfx('launch')
     await api.launchFleet({ target: props.target.id, ships: { ...sel.value }, mission: mode.value, ...(fromId.value && origin.value !== props.home ? { from: fromId.value } : {}), ...(joining.value ? { joinFleet: openRaid.value!.leaderId } : {}), ...(hero.value ? { hero: hero.value } : {}), ...(boost.value && !firstRaid.value ? { boost: true } : {}) })
+    try { localStorage.setItem(LAST_KEY + '-' + mode.value, JSON.stringify(sel.value)) } catch { /* Speicher voll: egal */ }
     toast(mode.value === 'scout' ? '🛰 Drohnen unterwegs' : isBoss.value ? `🔥 Auf zu ${props.target.name}!` : '⚔ Flotte gestartet', `Ziel: ${props.target.name} · Ankunft ${plan.value ? fmtClock(plan.value.arriveAt) : ''}`, 'success', 3500)
     for (const k of SHIP_KEYS) pick[k] = 0
     if (hero.value) busyHeroes.value = [...busyHeroes.value, hero.value]
@@ -291,6 +311,11 @@ async function launch() {
         <span class="avail">/ {{ live.ships[k] }} <small>{{ totalHint(live.ships[k], k) }}</small></span>
       </div>
       <ShipPercent :all-label="mode === 'scout' ? $t('Alle Drohnen') : $t('Alle Schiffe')" @pick="share" />
+      <div class="presets">
+        <button v-if="mode === 'attack'" type="button" :title="$t('Alle Kampfschiffe, ohne Frachter und Tragwale')" @click="pickFighters">{{ $t('Nur Kampfschiffe') }}</button>
+        <button v-if="hasLast()" type="button" :title="$t('Die Flotte, die du zuletzt losgeschickt hast')" @click="pickLast">{{ $t('Wie zuletzt') }}</button>
+        <button v-if="total" type="button" @click="pickNone">{{ $t('Leeren') }}</button>
+      </div>
       <label v-if="origins.length" class="origin">{{ $t('Start von') }}
         <select v-model="fromId">
           <option value="">{{ $t('Eigener Koloss') }}</option>
@@ -303,6 +328,9 @@ async function launch() {
         <span v-html="$tr(`Siegchance ≈ <strong>${Math.round(chance * 100)} %</strong>`)" />
         <div class="cbar"><div :style="{ width: chance * 100 + '%', background: chanceColor }" /></div>
       </div>
+      <p v-if="chance !== null && chance < 0.4" class="lowchance">{{ chance < 0.15 ? $t('⚠ Aussichtslos: Du verlierst fast sicher einen Großteil deiner Schiffe. Spioniere weiter oder schicke mehr.') : $t('⚠ Riskant: Gut möglich, dass du Schiffe verlierst. Mehr Schiffe oder ein Kommandant erhöhen die Chance.') }}</p>
+      <p v-if="staleIntel && mode === 'attack'" class="lowchance">{{ $t(`⏳ Der Spionagebericht ist ${fmtDur(now - (intel?.at ?? now))} alt. Die Abwehr kann sich seitdem geändert haben.`) }}</p>
+      <p v-if="lootShort" class="hint">{{ $t(`📦 Laderaum reicht für ${fmt(lootShort.cap)} von bis zu ${fmt(lootShort.loot)} Beute. Mehr Frachter oder Tragwale mitschicken.`) }}</p>
       <div v-if="openRaid" :class="['raid', { on: joining, late: joining && lateMin > 0 }]">
         <label><input v-model="joinRaid" type="checkbox" /> <span v-html="$tr(`⚔ Dem Herdenangriff von <b>${openRaid.ownerName}</b> anschließen`)" /></label>
         <small>{{ $t(`Gemeinsamer Einschlag um ${fmtClock(openRaid.arriveAt)}`) }}<template v-if="openRaid.members.length"> · {{ $t(`schon dabei: ${openRaid.members.join(', ')}`) }}</template>. {{ $t('Alle Schiffe kämpfen zusammen, Beute nach Laderaum, Bossschaden nach Flottenwert.') }}</small>
@@ -362,6 +390,9 @@ async function launch() {
 .row input:focus { outline: none; border-color: var(--cyan); box-shadow: 0 0 0 3px rgba(127,227,255,0.18); }
 .avail { opacity: 0.6; }
 .mini { font-size: 11px; justify-self: start; }
+.presets { display: flex; flex-wrap: wrap; gap: 4px; }
+.presets button { font-size: 11px; padding: 4px 9px !important; border-radius: 999px !important; min-height: 30px; }
+.lowchance { margin: 0; font-size: 12px; color: #ffb0a0; padding: 6px 9px; border-radius: 10px; border: 1px solid rgba(255,106,106,0.4); background: rgba(80,10,20,0.25); }
 .hint { margin: 0; font-size: 11px; opacity: 0.7; }
 .chance { border: 1px solid; border-radius: 6px; padding: 5px 8px; font-size: 12px; }
 .cbar { height: 5px; background: rgba(0,0,0,0.4); border-radius: 3px; overflow: hidden; margin-top: 4px; }

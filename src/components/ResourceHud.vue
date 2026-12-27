@@ -8,6 +8,7 @@ const state = (k: (typeof RESOURCE_KEYS)[number]) => {
   const cap = capacity(props.live.buildings.lager)
   return props.live.res[k] >= cap ? 'full' : props.live.res[k] >= cap * 0.9 ? 'near' : ''
 }
+const pctOf = (k: (typeof RESOURCE_KEYS)[number]) => Math.round(Math.min(1, props.live.res[k] / Math.max(1, capacity(props.live.buildings.lager))) * 100)
 const tip = (k: (typeof RESOURCE_KEYS)[number]) => {
   const cap = capacity(props.live.buildings.lager)
   const s = state(k)
@@ -17,7 +18,7 @@ const tip = (k: (typeof RESOURCE_KEYS)[number]) => {
 </script>
 <template>
   <div class="hudres" role="group" :aria-label="$t('Rohstoffe')">
-    <span v-for="k in RESOURCE_KEYS" :key="k" :class="['rp', k, state(k)]" :title="tip(k)" :aria-label="tip(k)" tabindex="0"><b>{{ fmt(live.res[k]) }}</b><small>{{ $t(RES_LABEL[k]) }}</small></span>
+    <span v-for="k in RESOURCE_KEYS" :key="k" :class="['rp', k, state(k)]" :title="tip(k)" :aria-label="tip(k)" :style="{ '--f': pctOf(k) + '%' }" tabindex="0"><b>{{ fmt(live.res[k]) }}</b><small>{{ $t(RES_LABEL[k]) }}</small></span>
     <span class="rp chronit" :title="$t('Chronit: Premium-Währung. Beschleunigt Aufträge und schaltet Plätze frei.')" tabindex="0"><b>⧗ {{ live.chronit }}</b><small>{{ $t('Chronit') }}</small></span>
   </div>
 </template>
@@ -25,6 +26,10 @@ const tip = (k: (typeof RESOURCE_KEYS)[number]) => {
 .hudres { position: absolute; top: 66px; left: 50%; transform: translateX(-50%); display: flex; gap: 6px; z-index: 2; pointer-events: none; }
 .rp { pointer-events: auto; display: grid; justify-items: center; line-height: 1.1; padding: 5px 11px; border-radius: 14px; min-width: 64px;
   background: linear-gradient(160deg, rgba(20,26,60,0.62), rgba(8,11,28,0.72)); border: 1px solid var(--line); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); }
+.rp { position: relative; overflow: hidden; }
+.rp.erz::after, .rp.kristall::after, .rp.plasma::after { content: ''; position: absolute; left: 0; bottom: 0; height: 2px; width: var(--f, 0%); background: currentColor; opacity: 0.7; transition: width .6s cubic-bezier(.2,.8,.3,1); }
+.rp.erz { color: #ffc58a; } .rp.kristall { color: #9fe8ff; } .rp.plasma { color: #ffa8e8; }
+.rp small { color: var(--muted); }
 .rp b { font-size: 13px; font-variant-numeric: tabular-nums; } .rp small { font-size: 9.5px; color: var(--muted); letter-spacing: 0.6px; text-transform: uppercase; }
 .rp.erz b { color: #ffc58a; } .rp.kristall b { color: #9fe8ff; } .rp.plasma b { color: #ffa8e8; } .rp.chronit b { color: #c9b6ff; }
 .rp.near { border-color: rgba(255,215,106,0.5); } .rp.near b { color: #ffd76a; }

@@ -180,15 +180,23 @@ div.overlay[class] > div.modal[class]:not(.tower), div.acc-back[class] > div.acc
   transform-origin: 50% 70%;
   animation: kmWinIn .38s cubic-bezier(.2,.8,.3,1) backwards;
 }
-div.overlay[class] > div.modal[class]:not(.tower):not(.dive) {
-  transform: perspective(1100px) rotateX(var(--ky, 0deg)) rotateY(var(--kx, 0deg));
-  transition: transform .3s cubic-bezier(.2,.8,.3,1);
+/* Neigung nur mit Maus: Eine dauerhafte 3D-Transformation am scrollenden Fenster ließ auf dem Handy
+   (iOS) das klebende X und die Glasflächen beim Scrollen am oberen Rand flimmern (v0.101) */
+@media (hover: hover) and (pointer: fine) {
+  div.overlay[class] > div.modal[class]:not(.tower):not(.dive) {
+    transform: perspective(1100px) rotateX(var(--ky, 0deg)) rotateY(var(--kx, 0deg));
+    transition: transform .3s cubic-bezier(.2,.8,.3,1);
+  }
 }
 /* Lichtkante: einmaliger Glanz beim Öffnen (nur opacity) */
 div.overlay[class] > div.modal[class]:not(.tower):not(.dive)::after, div.acc-back[class] > div.acc[class]::after {
   content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; z-index: 7;
   background: linear-gradient(118deg, rgba(255,255,255,0.14), rgba(255,255,255,0.03) 22%, transparent 42%);
   animation: kmGlint .9s ease-out both;
+}
+/* Glanz danach ganz weg: Eine unsichtbare Ebene über dem scrollenden Inhalt kostet auf dem Handy Bildrate */
+@media (pointer: coarse) {
+  div.overlay[class] > div.modal[class]:not(.tower):not(.dive)::after, div.acc-back[class] > div.acc[class]::after { content: none; animation: none; }
 }
 /* Inhalt rückt gestaffelt nach */
 div.overlay[class] > .modal > :nth-child(n+2), div.acc-back[class] > .acc > :nth-child(n+2) { animation: kmRise .42s cubic-bezier(.2,.8,.3,1) backwards; }
@@ -232,3 +240,32 @@ div.overlay[class] .modal button:not(:disabled):not(.x):not(.close):active, .acc
 @media (prefers-reduced-motion: reduce) {
   .tk-enter-active, .tk-leave-active, .tp-enter-active, .tp-leave-active { transition: none; }
 }
+
+/* ===== Basisfenster v0.101: ruhiges Scrollen auf dem Handy ===== */
+/* Das Fenster ist selbst der Scrollbereich: Schwung endet an seinem Rand (kein Mitziehen der Seite),
+   und der Browser verschiebt die Position nicht eigenmächtig, wenn sich Inhalte über dem Blick ändern. */
+aside.base[class] { overscroll-behavior: contain; overflow-anchor: none; -webkit-overflow-scrolling: touch; }
+@media (pointer: coarse) {
+  /* Glasunschärfe hinter einem scrollenden Bereich mit klebender Leiste ließ iOS am oberen Rand flimmern: auf dem Handy deckend */
+  aside.base[class] { backdrop-filter: none; -webkit-backdrop-filter: none; background: linear-gradient(160deg, rgba(16,21,50,0.97), rgba(7,10,26,0.98)); }
+  /* Endlos-Animationen im scrollenden Bereich kosten Bildrate */
+  aside.base .pfill::after, aside.base .tabs button.alarm, aside.base .busyico, aside.base .qa .sp.free { animation: none; }
+  aside.base .tabs button { min-height: 40px; }
+}
+/* Die Abdeckung über der klebenden Leiste ist immer da und blendet nur ein (kein Neuaufbau beim Scrollen) */
+aside.base .tabs::before { content: ''; position: absolute; left: -14px; right: -14px; top: -16px; height: 16px; background: rgba(9,12,30,0.97); pointer-events: none; opacity: 0; transition: opacity .15s linear; }
+aside.base .tabs.stuck::before { opacity: 1; }
+/* Kosten mit Vorratsbalken: wie viel vom Preis ist schon da */
+.cost .cs { position: relative; padding-bottom: 4px; font-variant-numeric: tabular-nums; }
+.cost .cs::before, .cost .cs::after { content: ''; position: absolute; left: 0; bottom: 0; height: 2px; border-radius: 1px; }
+.cost .cs::before { right: 0; background: rgba(255,255,255,0.1); }
+.cost .cs::after { width: calc(var(--p, 100) * 1%); background: currentColor; opacity: 0.8; transition: width .6s cubic-bezier(.2,.8,.3,1); }
+/* Handy quer: Karten nur so hoch wie ihr Inhalt */
+@media (max-height: 520px) {
+  aside.base .blist li, aside.base .ulist li { min-height: 0; }
+  aside.base .blist li > button { margin-top: 8px; }
+  aside.base .blist .desc { height: auto; }
+  aside.base .ulist li > .row, aside.base .ulist li > .full, aside.base .ulist li > .req { margin-top: 8px; }
+  aside.base .ulist li .desc { height: auto; }
+}
+@media (prefers-reduced-motion: reduce) { .cost .cs::after { transition: none; } aside.base .nexthint, aside.base .blist li.done { animation: none; } }

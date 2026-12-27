@@ -82,7 +82,7 @@ function onKey(e: KeyboardEvent) {
 export function initWindowFx() {
   if (typeof document === 'undefined') return
   document.addEventListener('keydown', onKey)
-  document.addEventListener('scroll', (e) => { const el = e.target as Element | null; if (el instanceof HTMLElement && el.scrollTop > 40) scrolled.add(el); queue() }, { capture: true, passive: true })
+  document.addEventListener('scroll', (e) => { const el = e.target as Element | null; if (el instanceof HTMLElement && el.scrollTop > 4) scrolled.add(el); queue() }, { capture: true, passive: true })
   window.addEventListener('resize', queue, { passive: true })
   window.addEventListener('orientationchange', queue, { passive: true })
   new MutationObserver(queue).observe(document.body, { childList: true, subtree: true })

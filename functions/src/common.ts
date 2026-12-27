@@ -125,3 +125,10 @@ export async function loadPlayer(tx: Transaction, uid: string, now: number, req?
   const { allies, herd } = await loadAllies(tx, uid, doc.herdId)
   return { doc, colossus, allies, herd, state: resolve(doc, colossus, belts, now, allies) }
 }
+
+/** Welche dieser Spieler-IDs haben noch ein Spielerdokument? Vor Belohnungen mit set+merge lesen, sonst entstehen halbe Dokumente gelöschter Konten. */
+export async function existingPlayers(tx: Transaction, uids: string[]): Promise<Set<string>> {
+  if (!uids.length) return new Set()
+  return new Set((await tx.getAll(...uids.map((u) => playerRef(u)))).filter((s) => s.exists).map((s) => s.id))
+}
+

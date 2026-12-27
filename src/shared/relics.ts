@@ -26,8 +26,8 @@ export function parseFrag(k: string): { relic: RelicKey; n: number } | null {
 }
 export const fragName = (k: string) => { const p = parseFrag(k); return p ? `${RELICS[p.relic].icon} ${RELICS[p.relic].pieces[p.n - 1]}` : k }
 
-/** Fragment-Chancen je Quelle. Ein vollständiger Satz aus fünf Relikten soll aktive Spieler rund drei bis vier Monate kosten (Simulation: test-output/relikte/sim.cjs). */
-export const FRAGMENT_CHANCE = { raid: 0.06, swarm: 0.25, expedition: 0.08, elite: 0.3, minigame: 0.06 } as const
+/** Fragment-Chancen je Quelle. Ein vollständiger Satz aus fünf Relikten soll aktive Spieler rund zweieinhalb Monate kosten (Gelegenheitsspieler etwa neun Monate; v0.101: Chancen +30 %, Tausch 4/8) (Simulation: test-output/relikte/sim.cjs). */
+export const FRAGMENT_CHANCE = { raid: 0.08, swarm: 0.25, expedition: 0.11, elite: 0.3, minigame: 0.08 } as const
 /** Das erste Fragment ist im Minispiel sicher (damit man das System früh kennenlernt). */
 export const firstFragmentSure = (fragments: Record<string, number> | undefined, relics: string[] | undefined, seen?: boolean) =>
   !seen && !(relics?.length) && !Object.values(fragments ?? {}).some((c) => c > 0)
@@ -44,7 +44,7 @@ export const hasAllPieces = (frags: Record<string, number> | undefined, r: Relic
 
 // ───── Tausch: doppelte Fragmente gegen ein fehlendes Teil ─────
 /** Preis in doppelten Fragmenten (das seltene 6. Teil kostet mehr). */
-export const swapCost = (n: number) => n === RELIC_PIECES ? 10 : 5
+export const swapCost = (n: number) => n === RELIC_PIECES ? 8 : 4
 /** Wie viele Stücke eines Fragments übrig sind: alles über dem ersten, bei vollendeten Relikten alles. */
 function spareOf(k: string, c: number, relics: string[] | undefined) {
   const p = parseFrag(k)

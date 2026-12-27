@@ -1,9 +1,11 @@
 <script setup lang="ts">
 // Liederbuch: Die Lieder des Kolossgesangs mit Geschichte, Strophe und Meisterschaft. Unbekannte Lieder zeigen nur einen Hinweis.
 import { ref } from 'vue'
-import { SONGS, SONG_KEYS, MASTERY_NAMES, MASTERY_AT, masteryNext, songEffectText, type SongKey } from '../shared/song'
+import { SONGS, SONG_KEYS, MASTERY_NAMES, MASTERY_AT, masteryNext, songEffectText, lastSungLine, type SongKey } from '../shared/song'
 export interface BookEntry { key: SongKey; learned: boolean; count: number; level: number }
-defineProps<{ entries: BookEntry[] }>()
+const props = defineProps<{ entries: BookEntry[]; chapter?: number }>()
+// Stand der Geschichte: übergeben oder, sonst, das zuletzt gezeigte Kapitel (vom Missions-Tracker gemerkt).
+const story = () => { if (props.chapter) return props.chapter; try { return Number(localStorage.getItem('km-story-seen') ?? 0) || 1 } catch { return 1 } }
 const open = ref<SongKey | null>(null)
 const toggle = (k: SongKey) => { open.value = open.value === k ? null : k }
 const byKey = (entries: BookEntry[], k: SongKey) => entries.find((e) => e.key === k)
@@ -24,6 +26,9 @@ const byKey = (entries: BookEntry[], k: SongKey) => entries.find((e) => e.key ==
             <p class="who">{{ $t('Zuerst gesungen von') }} {{ $t(SONGS[k].singer) }}</p>
             <p class="story">{{ $t(SONGS[k].story) }}</p>
             <blockquote><span v-for="(line, i) in SONGS[k].verse" :key="i">{{ $t(line) }}</span></blockquote>
+            <blockquote v-if="(byKey(entries, k)?.level ?? 1) >= 2" class="v2"><span v-for="(line, i) in SONGS[k].verse2" :key="'b' + i">{{ $t(line) }}</span></blockquote>
+            <p v-else class="next">{{ $t('Die zweite Strophe erfährst du bei der Meisterschaft „Geübt“.') }}</p>
+            <p class="last">{{ $t(lastSungLine(k, story())) }}</p>
             <p class="eff">{{ $t(songEffectText(k, byKey(entries, k)?.level ?? 1)) }}</p>
             <p v-if="masteryNext(byKey(entries, k)?.count)" class="next">{{ $t(`Meisterschaft: noch ${MASTERY_AT[(byKey(entries, k)?.level ?? 1)] - (byKey(entries, k)?.count ?? 0)} Mal singen bis „${MASTERY_NAMES[byKey(entries, k)?.level ?? 1]}“.`) }}</p>
             <p v-else class="next">{{ $t('Meisterstufe erreicht: stärkere Wirkung und eine Stunde länger.') }}</p>
@@ -51,6 +56,7 @@ li.off { opacity: 0.7; border-color: rgba(255,255,255,0.12); }
 .body p { margin: 4px 0; font-size: 12px; line-height: 1.5; color: var(--muted); }
 .body .who { color: var(--sc); font-weight: 600; }
 .body .eff { color: #dff6ff; }
+.body .last { font-size: 11.5px; font-style: italic; color: var(--sc); }
 .body .next { font-size: 11px; }
 blockquote { margin: 8px 0; padding: 6px 10px; border-left: 3px solid var(--sc); background: color-mix(in srgb, var(--sc) 8%, transparent); border-radius: 0 10px 10px 0; font-style: italic; font-size: 13px; color: #eef8ff; display: grid; gap: 2px; }
 </style>

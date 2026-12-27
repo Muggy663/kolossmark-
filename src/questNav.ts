@@ -36,7 +36,7 @@ export function navForQuest(q: { target?: string; hint?: string; desc?: string }
   if (q.target === '.wrap > canvas' && /wilde?n? Koloss|Wal der Stufe|Raubzug/.test(text)) return { view: 'system', wild: true }
   if (q.target === '.wrap > canvas' || /Karte|Koloss|Raubz|Spion|Uralt|Brutmutter|Pirat/.test(text)) return { view: 'system' }
   if (/Züchte|Werft|Schiffe|Drohne|Türme/.test(text)) return { tab: 'werft' }
-  if (/Gen|Mutation|erforsche/i.test(text)) return { tab: 'genom' }
+  if (/\bGene?\b|Genom|Genlabor|Mutation|erforsch/i.test(text)) return { tab: 'genom' }
   if (/Expedition|Flotte/.test(text)) return { tab: 'flotten' }
   if (/Handel|Nomaden|Basar/.test(text)) return { tab: 'handel' }
   if (/Herde/.test(text)) return { tab: 'herde' }

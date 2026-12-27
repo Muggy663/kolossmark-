@@ -2,13 +2,15 @@
 // Einmaliger Hinweis auf dem Handy: Kolossmark als App auf den Startbildschirm legen.
 // Android: echter Installieren-Knopf. iPhone: kurze Anleitung über „Teilen“ (dort klappen Benachrichtigungen nur in der App).
 import { Smartphone, Share, SquarePlus, Zap, Bell } from 'lucide-vue-next'
+import { useEscClose } from '../escClose'
 const props = defineProps<{ mode: 'prompt' | 'ios' }>()
 const emit = defineEmits<{ install: []; later: [] }>()
+useEscClose(() => emit('later'))
 </script>
 
 <template>
   <div class="overlay" @click.self="emit('later')">
-    <div class="modal ask install" role="dialog" aria-labelledby="inst-h">
+    <div class="modal ask install" role="dialog" aria-modal="true" aria-labelledby="inst-h">
       <div class="ico"><Smartphone :size="22" /></div>
       <h2 id="inst-h">{{ $t('Kolossmark als App') }}</h2>
       <p class="lead">{{ $t('Leg deinen Koloss auf den Startbildschirm. Dann ist er mit einem Tipp da, ohne Browserleiste.') }}</p>

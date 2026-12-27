@@ -47,6 +47,16 @@ const needGot = computed(() => needFor.value == null ? 0 : gotFor(from.value, to
 /** Was der gesamte Bestand des gewählten Rohstoffs höchstens bringt (nächstmögliche Menge). */
 const maxGot = computed(() => gotFor(from.value, to.value, Math.floor(have(from.value))))
 const options = computed(() => TRADE_KEYS.filter((k) => k !== to.value).map((k) => ({ k, cost: needCost(k) })))
+/** Günstigste Quelle nach Erz-Wert, nur unter den Rohstoffen, die du dafür auch hast. */
+const bestKey = computed(() => {
+  let best: TradeKey | '' = '', bv = Infinity
+  for (const o of options.value) {
+    if (o.cost == null || have(o.k) < o.cost) continue
+    const v = o.cost * tradeValue(stationId.value, o.k, day.value)
+    if (v < bv) { bv = v; best = o.k }
+  }
+  return best
+})
 const needOk = computed(() => needFor.value != null && have(from.value) >= needFor.value)
 const busy = ref(false)
 const error = ref('')
@@ -102,13 +112,14 @@ const trend = (k: TradeKey) => { const f = stationFactor(stationId.value, k, day
       </label>
       <div class="chips"><button v-for="n in QUICK" :key="n" type="button" :class="{ on: wantN === n }" @click="wantN = n">{{ fmt(n) }}</button></div>
       <ul class="opts">
-        <li v-for="o in options" :key="o.k" :class="{ pick: from === o.k, short: o.cost == null || have(o.k) < o.cost }" @click="from = o.k">
-          <span>{{ $t('Dafür gibst du') }}</span>
+        <li v-for="o in options" :key="o.k" :class="{ pick: from === o.k, short: o.cost == null || have(o.k) < o.cost }" role="button" tabindex="0" :aria-pressed="from === o.k" @click="from = o.k" @keydown.enter.prevent="from = o.k" @keydown.space.prevent="from = o.k">
+          <span>{{ $t('Dafür gibst du') }} <em v-if="bestKey === o.k" class="best">{{ $t('günstigste Wahl') }}</em></span>
           <b>{{ o.cost == null ? '–' : fmt(o.cost) }} {{ $t(LABEL[o.k]) }}</b>
           <small>{{ o.cost == null ? $t('nicht möglich') : have(o.k) >= o.cost ? $t(`du hast ${fmt(have(o.k))}`) : $t(`es fehlen ${fmt(o.cost - have(o.k))}`) }}</small>
         </li>
       </ul>
       <p v-if="needFor != null" class="sum">{{ $t(`Du gibst ${fmt(needFor)} ${LABEL[from]} und bekommst ${fmt(needGot)} ${LABEL[to]}`) }} · {{ atBazaar ? $t('ohne Gebühr') : $t(`inkl. ${TRADE_FEE * 100} % Gebühr`) }}</p>
+      <p v-if="needFor != null && needOk" class="after">{{ $t(`Danach bleiben dir ${fmt(have(from) - needFor)} ${LABEL[from]}.`) }}</p>
       <p v-if="needFor != null && !needOk && maxGot > 0" class="sum short">{{ $t(`Mit deinem Bestand bekommst du höchstens ${fmt(maxGot)} ${LABEL[to]}.`) }} <a href="#" @click.prevent="wantN = maxGot">{{ $t('Diese Menge nehmen') }}</a></p>
       <button class="go" :disabled="busy || !needOk" @click="doTrade">{{ $t('⚖ Handeln') }}</button>
     </div>
@@ -169,6 +180,9 @@ const trend = (k: TradeKey) => { const f = stationFactor(stationId.value, k, day
 .opts li { display: grid; grid-template-columns: 1fr auto; gap: 0 8px; padding: 6px 9px; border-radius: 10px; font-size: 12px; cursor: pointer; background: rgba(28,36,78,0.5); border: 1px solid rgba(120,160,255,0.2); transition: border-color .25s cubic-bezier(.2,.8,.3,1), transform .25s cubic-bezier(.2,.8,.3,1); }
 .opts li span { grid-column: 1 / 2; opacity: 0.7; font-size: 11px; } .opts li b { grid-row: 1 / 3; grid-column: 2; align-self: center; color: #7dffb0; }
 .opts li small { font-size: 10px; opacity: 0.65; }
+.best { font-style: normal; font-size: 10px; padding: 0 6px; margin-left: 4px; border-radius: 999px; color: var(--mint); border: 1px solid rgba(125,255,176,0.45); }
+.after { margin: 0; font-size: 11.5px; color: var(--muted); }
+.opts li:focus-visible { outline: 2px solid var(--cyan); outline-offset: 1px; }
 .opts li.short b { color: #ff9f7a; }
 .opts li.pick { border-color: #7dffb0; transform: translateX(2px); }
 .sum { margin: 0; font-size: 12px; color: #9fe8ff; } .sum.short { color: #ffb36a; } .sum a { color: #9fb4ff; }

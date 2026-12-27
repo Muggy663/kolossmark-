@@ -30,8 +30,18 @@ onBeforeUnmount(() => unsub())
 const filter = ref<'alle' | 'fragmente' | 'auktionen'>('alle')
 const open = computed(() => offers.value.filter((o) => o.expiresAt > props.now))
 const mine = computed(() => offers.value.filter((o) => o.seller === me.value))
-const others = computed(() => open.value.filter((o) => o.seller !== me.value)
-  .filter((o) => filter.value === 'alle' || (filter.value === 'fragmente' ? !!parseFrag(o.give.key) : !!o.auction)))
+const sortBy = ref<'neu' | 'ende' | 'preis'>('neu')
+const others = computed(() => {
+  const l = open.value.filter((o) => o.seller !== me.value)
+    .filter((o) => filter.value === 'alle' || (filter.value === 'fragmente' ? !!parseFrag(o.give.key) : !!o.auction))
+  if (sortBy.value === 'ende') return [...l].sort((a, b) => a.expiresAt - b.expiresAt)
+  if (sortBy.value === 'preis') return [...l].sort((a, b) => offerRatio(a.give, a.want) - offerRatio(b.give, b.want))
+  return l
+})
+/** Preis im Verhältnis zum üblichen Wert, in Prozent (niedrig = günstig für den Käufer). */
+const pricePct = (o: MarketOffer) => Math.round(offerRatio(o.give, o.want) * 100)
+const priceClass = (o: MarketOffer) => (pricePct(o) <= 95 ? 'cheap' : pricePct(o) >= 110 ? 'dear' : '')
+const missingFor = (o: MarketOffer) => Math.max(0, o.want.amount - (have(o.want.key) + (o.auction?.bid?.uid === me.value ? o.auction.bid.amount : 0)))
 
 // Neues Angebot
 const give = ref<string>('erz')
@@ -72,10 +82,12 @@ const cancel = (o: MarketOffer) => run(() => api.cancelOffer({ id: o.id }), 'Ang
     <p class="lead" v-html="$tr(`Handle direkt mit anderen Kommandanten – zum Festpreis oder als <b>Auktion mit Sofortkauf</b>. Deine Ware liegt treuhänderisch bei den Nomaden. Der Verkäufer zahlt ${MARKET_FEE * 100} % Gebühr. Am Ende rechnen die Nomaden automatisch ab. Besonders gefragt: 🧩 <b>Relikt-Fragmente</b>.`)" />
 
     <div class="seg">
-      <button :class="{ on: filter === 'alle' }" @click="filter = 'alle'">{{ $t('Alle') }}</button>
-      <button :class="{ on: filter === 'fragmente' }" @click="filter = 'fragmente'">{{ $t('🧩 Fragmente') }}</button>
-      <button :class="{ on: filter === 'auktionen' }" @click="filter = 'auktionen'"><Gavel :size="13" /> {{ $t('Auktionen') }}</button>
+      <button :class="{ on: filter === 'alle' }" :aria-pressed="filter === 'alle'" @click="filter = 'alle'">{{ $t('Alle') }}</button>
+      <button :class="{ on: filter === 'fragmente' }" :aria-pressed="filter === 'fragmente'" @click="filter = 'fragmente'">{{ $t('🧩 Fragmente') }}</button>
+      <button :class="{ on: filter === 'auktionen' }" :aria-pressed="filter === 'auktionen'" @click="filter = 'auktionen'"><Gavel :size="13" /> {{ $t('Auktionen') }}</button>
     </div>
+    <label class="sortrow">{{ $t('Sortieren') }}
+      <select v-model="sortBy"><option value="neu">{{ $t('Neueste zuerst') }}</option><option value="ende">{{ $t('Endet bald') }}</option><option value="preis">{{ $t('Günstigster Preis') }}</option></select></label>
     <ul class="olist">
       <li v-if="!others.length" class="empty">{{ $t('Gerade keine passenden Angebote. Stell doch selbst eins ein!') }}</li>
       <li v-for="o in others" :key="o.id" :class="{ auc: o.auction }">
@@ -88,8 +100,9 @@ const cancel = (o: MarketOffer) => run(() => api.cancelOffer({ id: o.id }), 'Ang
         </div>
         <div class="buyrow">
           <span>{{ o.auction ? $t('Sofortkauf') : $t('Preis') }}: <b>{{ fmt(o.want.amount) }} {{ $t(marketLabel(o.want.key)) }}</b></span>
-          <button class="buy" :disabled="busy || have(o.want.key) + (o.auction?.bid?.uid === me ? o.auction.bid.amount : 0) < o.want.amount" @click="buy(o)">{{ $t('Sofort kaufen') }}</button>
+          <button class="buy" :disabled="busy || missingFor(o) > 0" @click="buy(o)">{{ $t('Sofort kaufen') }}</button>
         </div>
+        <div class="pricerow"><span :class="['pp', priceClass(o)]">{{ $t(`${pricePct(o)} % des üblichen Werts`) }}</span><span v-if="missingFor(o) > 0" class="lack">{{ $t(`Dir fehlen ${fmt(missingFor(o))} ${marketLabel(o.want.key)}`) }}</span></div>
       </li>
     </ul>
 
@@ -122,7 +135,7 @@ const cancel = (o: MarketOffer) => run(() => api.cancelOffer({ id: o.id }), 'Ang
       <div class="helper">
         <button type="button" :disabled="give === want" @click="fairWant">{{ $t('💡 Fairer Preis für meine Menge') }}</button>
         <button type="button" :disabled="give === want" @click="fairGive">{{ $t('💡 Ich brauche die Menge – was muss ich bieten?') }}</button>
-        <small>{{ $t('Vorschlag') }}: {{ hint }}</small>
+        <small class="sug">{{ give === want ? $t('Wähle zwei verschiedene Waren.') : `${$t('Vorschlag')}: ${hint}` }}</small>
       </div>
       <p :class="['ratio', { bad: !valid }]">{{ $t(`Preis: ${(ratio * 100).toFixed(0)} % des üblichen Werts (erlaubt ${MARKET_RATIO_MIN * 100}–${MARKET_RATIO_MAX * 100} %) · du hast ${fmt(have(give))}`) }}</p>
       <button class="go" :disabled="busy || !valid || have(give) < giveN || mine.length >= MARKET_MAX_OPEN" @click="create">{{ isAuction ? $t('Auktion starten') : $t('Angebot einstellen') }}</button>
@@ -159,6 +172,10 @@ h5 { margin: 6px 0 0; font-size: 12px; color: #9fb4ff; }
 .form label.chk { display: flex; gap: 6px; }
 .form input, .form select { min-width: 0; background: #0d1430; color: #fff; border: 1px solid #3a4a8a; border-radius: 8px; padding: 5px; font: inherit; }
 .helper { display: grid; gap: 4px; } .helper button { border-radius: 9px; padding: 6px 8px; font-size: 11.5px; } .helper small { font-size: 10.5px; color: var(--muted); }
+.sortrow { display: flex; align-items: center; gap: 8px; font-size: 11.5px; color: var(--muted); } .sortrow select { background: #0d1430; color: #fff; border: 1px solid #3a4a8a; border-radius: 8px; padding: 3px 6px; font: inherit; }
+.pricerow { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 10px; font-size: 10.5px; color: var(--muted); }
+.pp.cheap { color: var(--mint); } .pp.dear { color: #ffb36a; } .lack { color: #ff9f7a; }
+.helper .sug { font-size: 11.5px; color: var(--cyan); }
 .ratio { margin: 0; font-size: 11px; color: #9fe8ff; } .ratio.bad { color: #ff8a8a; }
 .go { border-radius: 10px; padding: 7px; font-weight: 700; color: #1a1204; border: none; background: linear-gradient(100deg, #ffd76a, #ffb36a); }
 .go:disabled { color: var(--text); background: rgba(40,52,110,0.6); }

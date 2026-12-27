@@ -44,8 +44,8 @@ const myFleets = computed(() => props.fleets.filter((f) => (f as Fleet & { syste
 function resize() {
   const el = canvas.value
   if (!el) return
-  dpr = Math.min(2, window.devicePixelRatio || 1)
   W = el.clientWidth; H = el.clientHeight
+  dpr = Math.min(W < 760 || H < 520 ? 1.5 : 2, window.devicePixelRatio || 1)
   el.width = Math.round(W * dpr); el.height = Math.round(H * dpr)
 }
 
@@ -86,6 +86,7 @@ function drawWhale(ctx: CanvasRenderingContext2D, c: Colossus, t: number, sel: b
 function frame() {
   const el = canvas.value
   if (!el) return
+  if (document.hidden) { raf = requestAnimationFrame(frame); return }
   const ctx = el.getContext('2d')!
   const t = performance.now()
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
@@ -164,6 +165,8 @@ function frame() {
     ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke(); ctx.setLineDash([])
     ctx.fillStyle = f.status === 'returning' ? '#7dffb0' : '#ffb36a'; ctx.shadowColor = ctx.fillStyle; ctx.shadowBlur = 10
     ctx.beginPath(); ctx.arc(a.x, a.y, 4, 0, Math.PI * 2); ctx.fill(); ctx.shadowBlur = 0
+    ctx.font = '600 10.5px Inter, system-ui'; ctx.textAlign = 'center'
+    ctx.fillText(fmtDur(Math.max(0, f.nextAt - props.now)), a.x, a.y - 9)
   }
   for (const c of shownWhales()) drawWhale(ctx, c, t, selected.value?.id === c.id)
   // Uralte in Vorrh-12
@@ -220,12 +223,13 @@ function end(e: PointerEvent) {
   if (pointers.size === 1) { const [p] = [...pointers.values()]; drag = { x: p.x, y: p.y, moved: 99 } }
 }
 function up(e: PointerEvent) {
+  const touch = e.pointerType === 'touch'
   const wasClick = !!drag && drag.moved < 8 && pointers.size === 1 && !pinch
   end(e)
   if (pointers.size === 0) drag = null
   if (!wasClick || !canvas.value) return
   const r = canvas.value.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top
-  let best: Colossus | null = null, bd = 34
+  let best: Colossus | null = null, bd = touch ? 46 : 34
   for (const c of [...shownWhales(), ...VORRH_BOSS_IDS.map((id) => BOSSES[id].colossus)]) {
     const s = toScreen(colossusPos(c, props.now)), d = Math.hypot(s.x - x, s.y - y)
     if (d < bd) { bd = d; best = c }
@@ -233,10 +237,22 @@ function up(e: PointerEvent) {
   selected.value = best
 }
 function wheel(e: WheelEvent) { e.preventDefault(); zoomBy(e.deltaY < 0 ? 1.15 : 1 / 1.15) }
+function onKey(e: KeyboardEvent) {
+  const step = 60 / scale()
+  if (e.key === 'Escape') { if (selected.value) selected.value = null; else emit('close') }
+  else if (e.key === 'ArrowLeft') cam.x -= step
+  else if (e.key === 'ArrowRight') cam.x += step
+  else if (e.key === 'ArrowUp') cam.y -= step / tk()
+  else if (e.key === 'ArrowDown') cam.y += step / tk()
+  else if (e.key === '+' || e.key === '=') zoomBy(1.2)
+  else if (e.key === '-') zoomBy(1 / 1.2)
+  else return
+  e.preventDefault()
+}
 function zoomBy(f: number) { cam.zoom = Math.min(5, Math.max(0.6, cam.zoom * f)) }
 
-onMounted(() => { resize(); window.addEventListener('resize', resize); raf = requestAnimationFrame(frame) })
-onBeforeUnmount(() => { cancelAnimationFrame(raf); window.removeEventListener('resize', resize) })
+onMounted(() => { resize(); window.addEventListener('resize', resize); window.addEventListener('keydown', onKey); raf = requestAnimationFrame(frame) })
+onBeforeUnmount(() => { cancelAnimationFrame(raf); window.removeEventListener('resize', resize); window.removeEventListener('keydown', onKey) })
 const nextArrival = computed(() => myFleets.value.filter((f) => f.status === 'outbound').sort((a, b) => a.arriveAt - b.arriveAt)[0] ?? null)
 </script>
 
@@ -245,15 +261,15 @@ const nextArrival = computed(() => myFleets.value.filter((f) => f.status === 'ou
     <Map3D v-if="map3dOn" ref="map3d" system="vorrh" @failed="map3dOn = false" />
     <canvas ref="canvas" @pointerdown="down" @pointermove="move" @pointerup="up" @pointercancel="end" @wheel="wheel" />
     <header class="vbar">
-      <button class="back" @click="emit('close')"><ArrowLeft :size="16" /> Seraph-7</button>
+      <button class="back" :aria-label="$t('Zurück nach Seraph-7')" @click="emit('close')"><ArrowLeft :size="16" /> Seraph-7</button>
       <div class="title"><strong>🌀 {{ VORRH_NAME }}</strong><small>{{ $t('Hinter dem Sprungtor · nur Flotten reisen hierher') }}</small></div>
     </header>
     <p v-if="warpkern < GATE_WARPKERN" class="lock">{{ $t(`Für den Sprung brauchst du einen Warpkern der Stufe ${GATE_WARPKERN} (du: ${warpkern}). Spähen und Planen geht schon.`) }}</p>
     <p v-else-if="nextArrival" class="info">{{ $t(`Deine Flotte erreicht ${nextArrival.targetName} in ${fmtDur(nextArrival.arriveAt - now)}`) }}</p>
-    <div class="zoom"><button :title="$t('Näher')" @click="zoomBy(1.3)"><Plus :size="16" /></button><button :title="$t('Weiter weg')" @click="zoomBy(1 / 1.3)"><Minus :size="16" /></button>
+    <div class="zoom"><button :title="$t('Näher')" :aria-label="$t('Näher')" @click="zoomBy(1.3)"><Plus :size="16" /></button><button :title="$t('Weiter weg')" :aria-label="$t('Weiter weg')" @click="zoomBy(1 / 1.3)"><Minus :size="16" /></button>
       <button class="mode" :title="map3dOn ? $t('Karte in 2D (spart Akku)') : $t('Karte in 3D')" @click="toggle3d">{{ map3dOn ? '2D' : '3D' }}</button></div>
     <aside v-if="selected" class="vpanel">
-      <button class="close" :title="$t('Schließen')" @click="selected = null"><X :size="16" /></button>
+      <button class="close" :title="$t('Schließen')" :aria-label="$t('Schließen')" @click="selected = null"><X :size="16" /></button>
       <h3>{{ $t(selected.name) }}</h3>
       <p class="sub">{{ selected.id.startsWith('v-wild') ? $t(`Wilder Koloss · Stufe ${wildEff(wildLevel(selected), ring)}`) : $t('Uralter') }} · {{ VORRH_NAME }}</p>
       <slot name="target" :target="selected" />
@@ -274,7 +290,7 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: 
 .info { border-color: rgba(255,179,106,0.45); color: #ffd7a8; }
 .zoom { position: absolute; right: 14px; bottom: 18px; display: grid; gap: 6px; }
 .zoom .mode { font-weight: 700; font-size: 12px; }
-.zoom button { width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; padding: 0 !important; }
+.zoom button { width: 44px; height: 44px; border-radius: 12px; display: grid; place-items: center; padding: 0 !important; }
 .vpanel { position: absolute; top: 72px; right: 12px; width: 330px; max-height: calc(100% - 90px); overflow-y: auto; padding: 12px 14px; border-radius: 18px;
   background: linear-gradient(160deg, rgba(20,26,60,0.72), rgba(8,11,28,0.85)); backdrop-filter: blur(18px) saturate(1.5); -webkit-backdrop-filter: blur(18px) saturate(1.5);
   border: 1px solid rgba(127,227,255,0.3); box-shadow: 0 18px 50px rgba(0,0,0,0.45); }

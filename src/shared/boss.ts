@@ -141,3 +141,7 @@ export function bossHealth(s: BossState): number {
   const max = armyValue(s.maxDefense)
   return max ? armyValue(s.defense) / max : 0
 }
+
+/** Beteiligte, die noch ein Spielerdokument haben (gelöschte Konten bekommen keine Beute, sonst entstünden halbe Dokumente). */
+export const liveDamagers = (damage: Record<string, number>, gone: ReadonlySet<string>): [string, number][] => Object.entries(damage).filter(([u]) => !gone.has(u))
+

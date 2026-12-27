@@ -2,12 +2,13 @@
 // Kolossgesang: ab Kolossherz 5 einmal am Tag eines von drei Liedern anstimmen (Regeln in shared/song.ts).
 import { computed, ref, onMounted, onBeforeUnmount } from 'vue'
 import { Megaphone, Tornado, Music, Users } from 'lucide-vue-next'
-import { SONGS, SONG_KEYS, SONG_MIN_HERZ, MASTERY_NAMES, songCost, songActive, songReady, songEffectText, type SongKey, type SongState } from '../shared/song'
+import { SONGS, SONG_KEYS, SONG_MIN_HERZ, MASTERY_NAMES, songCost, songActive, songReady, songHours, songRufSpeed, songRufAllySpeed, songWirrMult, songLockMult, songHerdMult, type SongKey, type SongState } from '../shared/song'
 import SongBook, { type BookEntry } from './SongBook.vue'
 import { api, failMsg } from '../firebase'
 import { toast } from '../toast'
 import { fmt, fmtDur } from '../format'
 import { sfx } from '../sound'
+import { t } from '../i18n'
 
 const props = defineProps<{ herz: number; plasma: number; song?: SongState | null; now: number }>()
 const ICONS = { ruf: Megaphone, wirr: Tornado, lock: Music, herd: Users }
@@ -22,6 +23,15 @@ const book = ref<BookEntry[]>([])
 const showBook = ref(false)
 const stage = ref<{ key: SongKey; lines: string[] } | null>(null)
 let stageTimer: ReturnType<typeof setTimeout> | null = null
+const pc = (x: number) => Math.round(x * 100)
+/** Wirkung eines Liedes, übersetzbar mit Platzhaltern (gleiche Texte wie songEffectText). */
+function songEffect(k: SongKey, lvl: number): string {
+  const s = { lvl }, h = songHours(k, lvl)
+  if (k === 'ruf') return t(`Flotten +${pc(songRufSpeed(s) - 1)} % Tempo, Verstärkung zu dir +${pc(songRufAllySpeed(s) - 1)} % · ${h} h`)
+  if (k === 'wirr') return t(`Angreifer −${pc(1 - songWirrMult(s))} % Angriffskraft · ${h} h`)
+  if (k === 'lock') return t(`Wilde Kolosse +${pc(songLockMult(s) - 1)} % Beute · ${h} h`)
+  return t(`Verteidiger +${pc(songHerdMult(s) - 1)} % Angriffskraft · ${h} h`)
+}
 const BARS = Array.from({ length: 21 }, (_, i) => i)
 const entryOf = (k: SongKey) => book.value.find((e) => e.key === k)
 const learned = (k: SongKey) => entryOf(k)?.learned ?? k === 'ruf'
@@ -41,9 +51,9 @@ async function sing(k: SongKey) {
     stage.value = { key: k, lines: SONGS[k].verse }
     if (stageTimer) clearTimeout(stageTimer)
     stageTimer = setTimeout(() => { stage.value = null }, 5200)
-    toast(`🎵 ${SONGS[k].name}`, SONGS[k].desc, 'epic', 5000)
+    toast(SONGS[k].name, SONGS[k].desc, 'epic', 5000)
     await loadBook()
-    if (lvlOf(k) > before) toast(`🎶 ${SONGS[k].name}`, `Meisterschaft: ${MASTERY_NAMES[lvlOf(k) - 1]}`, 'epic', 5000)
+    if (lvlOf(k) > before) toast(SONGS[k].name, t(`Meisterschaft: ${t(MASTERY_NAMES[lvlOf(k) - 1])}`), 'epic', 5000)
   } catch (e) { error.value = failMsg(e) } finally { busy.value = false }
 }
 </script>
@@ -64,7 +74,7 @@ async function sing(k: SongKey) {
       <button v-for="k in known" :key="k" type="button" :class="['opt', k]" :style="{ '--sc': SONGS[k].color }" :disabled="busy || plasma < cost" @click="sing(k)">
         <span class="ic"><component :is="ICONS[k]" :size="18" /></span>
         <b>{{ $t(SONGS[k].name) }}</b>
-        <small>{{ $t(songEffectText(k, lvlOf(k))) }}</small>
+        <small>{{ songEffect(k, lvlOf(k)) }}</small>
         <em>{{ $t(MASTERY_NAMES[lvlOf(k) - 1]) }} · {{ $t(`${fmt(cost)} Plasma`) }}</em>
       </button>
     </div>

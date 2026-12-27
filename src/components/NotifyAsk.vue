@@ -2,12 +2,17 @@
 // Einmalige Frage nach dem ersten gewonnenen Raubzug: Soll der Koloss Bescheid geben (fertige Bauten, heimkehrende Flotten, Angriffe)?
 // Erst nach „Ja“ fragt der Browser selbst nach. Wer „Später“ wählt, findet den Schalter im Menü.
 import { Bell, Hammer, Rocket, Siren } from 'lucide-vue-next'
+import { onMounted, ref } from 'vue'
+import { useEscClose } from '../escClose'
 const emit = defineEmits<{ yes: []; later: [] }>()
+useEscClose(() => emit('later'))
+const yesBtn = ref<HTMLButtonElement | null>(null)
+onMounted(() => yesBtn.value?.focus({ preventScroll: true }))
 </script>
 
 <template>
   <div class="overlay" @click.self="emit('later')">
-    <div class="modal ask" role="dialog" aria-labelledby="ask-h">
+    <div class="modal ask" role="dialog" aria-modal="true" aria-labelledby="ask-h">
       <div class="bell"><Bell :size="22" /></div>
       <h2 id="ask-h">{{ $t('Soll dein Koloss dich rufen?') }}</h2>
       <p class="lead">{{ $t('Kolossmark läuft weiter, während du weg bist. Wir sagen dir Bescheid, wenn es sich lohnt reinzuschauen:') }}</p>
@@ -19,7 +24,7 @@ const emit = defineEmits<{ yes: []; later: [] }>()
       <p class="small">{{ $t('Keine Werbung. Abschalten kannst du es jederzeit im Menü.') }}</p>
       <div class="acts">
         <button @click="emit('later')">{{ $t('Später') }}</button>
-        <button class="primary" @click="emit('yes')">{{ $t('Ja, gerne') }}</button>
+        <button ref="yesBtn" class="primary" @click="emit('yes')">{{ $t('Ja, gerne') }}</button>
       </div>
     </div>
   </div>

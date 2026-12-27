@@ -2,10 +2,11 @@
 // Kapitelkarte: ruhiger Vollbild-Moment beim Beginn eines Kapitels (intro) oder an seinem Ende (epilogue).
 import { computed, onBeforeUnmount, onMounted } from 'vue'
 import { BookOpen } from 'lucide-vue-next'
-import { introWithEchoes, chosenOption, type ChapterDef } from '../shared/story'
+import { introWithEchoes, chosenOption, LOGBOOK, type ChapterDef } from '../shared/story'
 const props = defineProps<{ chapter: ChapterDef; mode: 'intro' | 'epilogue'; choices?: Record<string, string> | null }>()
 const emit = defineEmits<{ close: [] }>()
-const paras = computed(() => props.mode === 'intro' ? introWithEchoes(props.chapter, props.choices) : [props.chapter.epilogue])
+const paras = computed(() => props.mode === 'intro' ? introWithEchoes(props.chapter, props.choices) : [props.chapter.epilogue, ...(props.chapter.epilogueExtra ? [props.chapter.epilogueExtra] : [])])
+const log = computed(() => props.mode === 'intro' ? LOGBOOK[props.chapter.no] ?? null : null)
 const chosen = computed(() => props.mode === 'epilogue' ? chosenOption(props.chapter, props.choices) : null)
 const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' || e.key === 'Enter') emit('close') }
 onMounted(() => window.addEventListener('keydown', onKey))
@@ -18,6 +19,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
         <div class="sc-no"><BookOpen :size="14" /> {{ $t(`Kapitel ${chapter.no}`) }}<template v-if="mode === 'epilogue'"> · {{ $t('Ende') }}</template></div>
         <h2>{{ $t(chapter.title) }}</h2>
         <p v-for="(p, i) in paras" :key="i" class="sc-p" :style="{ animationDelay: 0.25 + i * 0.35 + 's' }">{{ $t(p) }}</p>
+        <p v-if="log" class="sc-log"><b>{{ $t('Logbuch Iria Calvane') }} · {{ $t(`Tag ${log.day}`) }}</b>{{ $t(log.text) }}</p>
         <p v-if="chosen" class="sc-choice"><b>{{ $t(chosen.label) }}.</b> {{ $t(chosen.text) }}</p>
         <p v-if="mode === 'epilogue' && chapter.honor" class="sc-honor">{{ $t(`Ehrentitel freigeschaltet: ${chapter.honor}. Du findest ihn im Tagebuch.`) }}</p>
         <button class="sc-go" @click="emit('close')">{{ mode === 'intro' ? $t('Die Geschichte beginnt') : $t('Weiter') }}</button>
@@ -34,6 +36,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
 h2 { margin: 6px 0 12px; font-family: var(--display); font-size: 26px; font-weight: 600; color: var(--text, #eef); }
 .sc-p { margin: 0 0 10px; font-size: 14px; line-height: 1.6; color: #dcd6f5; opacity: 0; animation: scFade .8s cubic-bezier(.2,.8,.3,1) forwards; }
 .sc-choice { margin: 4px 0 10px; padding: 8px 10px; border-radius: 12px; font-size: 12.5px; line-height: 1.5; color: #e4dcff; background: rgba(160,130,255,0.1); border: 1px solid rgba(201,182,255,0.25); }
+.sc-log { margin: 4px 0 10px; padding: 8px 10px; border-radius: 12px; font-size: 12px; line-height: 1.5; text-align: left; color: #c8e8f5; background: rgba(127,227,255,0.07); border: 1px solid rgba(127,227,255,0.22); }
+.sc-log b { display: block; margin-bottom: 2px; font-size: 10.5px; letter-spacing: .1em; text-transform: uppercase; color: var(--cyan, #7fe3ff); }
 .sc-honor { margin: 4px 0 10px; font-size: 12.5px; color: var(--gold, #ffd76a); }
 .sc-go { margin-top: 6px; padding: 9px 22px; }
 @keyframes scIn { from { opacity: 0 } to { opacity: 1 } }

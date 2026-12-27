@@ -30,12 +30,13 @@ import { herzMarken } from '../shared/herzgate'
 import QueueActions from './QueueActions.vue'
 import { buildingImage } from '../buildingImages'
 import { t as tl } from '../i18n'
-import { Shield, CloudFog, Hammer, Dna, Rocket, Navigation, ScrollText, Scale, Users, Pickaxe, Gem, Droplets, Warehouse, Heart, FlaskConical, HeartPulse, Egg, Container, Radar, ChevronUp, ChevronDown, Satellite, Boxes, Magnet, Atom, RadioTower, ShieldHalf, Grid3x3, Vault, Lock } from 'lucide-vue-next'
+import { Shield, CloudFog, Hammer, Dna, Rocket, Navigation, ScrollText, Scale, Users, Pickaxe, Gem, Droplets, Warehouse, Heart, FlaskConical, HeartPulse, Egg, Container, Radar, ChevronUp, ChevronDown, Satellite, Boxes, Magnet, Atom, RadioTower, ShieldHalf, Grid3x3, Vault, Lock, Lightbulb } from 'lucide-vue-next'
 import { vaultSafe, speedCost, speedFree, refundShare, isOverloaded, OVERLOAD_DECAY, hasSlot2, SLOT2_COST, SLOT2_HOURS, BUILD_QUEUE_MAX, plannedLevel, queuedCost, buildingRequirements, missingRequirement } from '../shared/economy'
 import TradeTab from './TradeTab.vue'
 import RebirthBox from './RebirthBox.vue'
 import { tabVisible, buildingVisible, newlyVisible, isExpert, TAB_INFO } from '../onboarding'
 import { tutFocus } from '../tutfocus'
+import { keepAnchor } from '../subscroll'
 import { rebirthMult, evolutionOf, formLabel } from '../shared/evolution'
 import TipBox from './TipBox.vue'
 import ReqList from './ReqList.vue'
@@ -170,9 +171,12 @@ function pickTab(t: Tab) {
     const r = rootEl.value, n = tabsEl.value
     if (!r || !n) return
     const top = n.offsetTop - 6
-    if (r.scrollTop < top) r.scrollTo({ top, behavior: 'smooth' })
+    // sofort statt weich: weiches Scrollen kämpft auf dem Handy mit dem Schwung des Fingers und lässt die Leiste zucken
+    if (r.scrollTop < top) r.scrollTop = top
   })
 }
+/** Unterpunkt der Bauliste wählen, ohne dass die Liste unter dem Finger springt. */
+function pickCat(e: Event, c: BCat) { keepAnchor((e.currentTarget as HTMLElement).parentElement, () => { bcat.value = c }) }
 const error = ref('')
 const busy = ref(false)
 
@@ -310,6 +314,31 @@ async function unqueue(i: number) {
   try { await api.unqueueBuild({ index: i }) } catch (e) { error.value = failMsg(e) } finally { busy.value = false }
 }
 const fillOf = (k: (typeof RESOURCE_KEYS)[number]) => Math.min(1, props.live.res[k] / Math.max(1, cap.value))
+/** Wie viel vom Preis schon im Lager liegt (0 bis 100), für den Balken unter der Kostenzahl. */
+const costPct = (k: (typeof RESOURCE_KEYS)[number], need: number) => need <= 0 ? 100 : Math.round(Math.min(1, props.live.res[k] / need) * 100)
+/** Wann ein Preis bei der heutigen Förderung bezahlbar ist (leer, wenn nichts fehlt oder die Förderung 0 ist). */
+function waitText(c: Record<(typeof RESOURCE_KEYS)[number], number>) {
+  let ms = 0
+  for (const k of RESOURCE_KEYS) {
+    if (c[k] > cap.value) return tl('Das Lager ist zu klein: baue zuerst das Lager aus.')
+    const miss = c[k] - props.live.res[k]
+    if (miss <= 0) continue
+    if (prod.value[k] <= 0) return ''
+    ms = Math.max(ms, (miss / prod.value[k]) * 3600000)
+  }
+  return ms > 0 ? tl(`reicht in etwa ${fmtDur(ms)}`) : ''
+}
+/** Was als Nächstes lohnt: das niedrigste bezahlbare Gebäude (bei vollem Lager zuerst das Lager). Nur, solange ein Bauplatz frei ist. */
+const nextHint = computed<BuildingKey | null>(() => {
+  if (isExpert(props.live)) return null
+  const l = props.live
+  const ok = shownBuildings.value.filter((b) => !lockedBy(b) && l.buildings[b] < capOf(b) && canStart(b) && !missingRequirement(l, b, l.buildings[b] + 1) && affordable(b))
+  if (!ok.length) return null
+  if (overloaded.value && ok.includes('lager')) return 'lager'
+  return [...ok].sort((a, b) => l.buildings[a] - l.buildings[b])[0]
+})
+/** Gebäude, dessen Ausbau gerade fertig wurde (kurzes Leuchten in der Liste). */
+const doneB = ref<BuildingKey | null>(null)
 
 /** "1.200 Erz · 300 Plasma" – was zum Bezahlen noch fehlt. */
 function lackText(c: Record<(typeof RESOURCE_KEYS)[number], number>) {
@@ -358,6 +387,8 @@ watch(() => BUILDING_KEYS.map((k) => props.live.buildings[k]), (lv, old) => {
   BUILDING_KEYS.forEach((k, i) => {
     if (lv[i] > old[i]) {
       view.value?.celebrate(k)
+      doneB.value = k
+      setTimeout(() => { if (doneB.value === k) doneB.value = null }, 2200)
       toast(`✨ ${BUILDINGS[k].name} Stufe ${lv[i]}`, 'Ausbau abgeschlossen!', 'epic')
     }
   })
@@ -457,23 +488,23 @@ watch(() => UNIT_KEYS.map(unitCount), (now, old) => {
       </div>
     </div>
 
-    <nav v-show="shownTabs.length > 1" ref="tabsEl" :class="['tabs', { stuck }]" :style="{ gridTemplateColumns: `repeat(${shownTabs.length}, 1fr)` }">
-      <button v-if="tv('bau')" data-tab="bau" :class="{ on: tab === 'bau' }" @click="pickTab('bau')"><i><Hammer :size="16" /></i>{{ $t('Bauen') }}</button>
-      <button v-if="tv('genom')" data-tab="genom" :class="{ on: tab === 'genom', glow: !!live.research }" @click="pickTab('genom')"><i><Dna :size="16" /></i>{{ $t('Genom') }}</button>
-      <button v-if="tv('werft')" data-tab="werft" :class="{ on: tab === 'werft' }" @click="pickTab('werft')"><i><Rocket :size="16" /></i>{{ $t('Werft') }}</button>
-      <button v-if="tv('flotten')" data-tab="flotten" :class="{ on: tab === 'flotten', alarm: incomingCount }" @click="pickTab('flotten')">
+    <nav v-show="shownTabs.length > 1" ref="tabsEl" :aria-label="$t('Bereiche des Basisfensters')" :class="['tabs', { stuck }]" :style="{ gridTemplateColumns: `repeat(${shownTabs.length}, 1fr)` }">
+      <button v-if="tv('bau')" data-tab="bau" :aria-pressed="tab === 'bau'" :class="{ on: tab === 'bau' }" @click="pickTab('bau')"><i><Hammer :size="16" /></i>{{ $t('Bauen') }}</button>
+      <button v-if="tv('genom')" data-tab="genom" :aria-pressed="tab === 'genom'" :class="{ on: tab === 'genom', glow: !!live.research }" @click="pickTab('genom')"><i><Dna :size="16" /></i>{{ $t('Genom') }}</button>
+      <button v-if="tv('werft')" data-tab="werft" :aria-pressed="tab === 'werft'" :class="{ on: tab === 'werft' }" @click="pickTab('werft')"><i><Rocket :size="16" /></i>{{ $t('Werft') }}</button>
+      <button v-if="tv('flotten')" data-tab="flotten" :aria-pressed="tab === 'flotten'" :class="{ on: tab === 'flotten', alarm: incomingCount }" @click="pickTab('flotten')">
         <i><Navigation :size="16" /></i>{{ $t('Flotten') }}<span v-if="ownCount || incomingCount" class="badge">{{ incomingCount ? '⚠' + incomingCount : ownCount }}</span>
       </button>
-      <button v-if="tv('berichte')" data-tab="berichte" :class="{ on: tab === 'berichte' }" @click="pickTab('berichte')"><i><ScrollText :size="16" /></i>{{ $t('Berichte') }}<span v-if="unreadReports && tab !== 'berichte'" class="badge new" :title="$t(`${unreadReports} neue Berichte`)">{{ unreadReports > 9 ? '9+' : unreadReports }}</span></button>
-      <button v-if="tv('handel')" data-tab="handel" :class="{ on: tab === 'handel' }" @click="pickTab('handel')"><i><Scale :size="16" /></i>{{ $t('Handel') }}</button>
-      <button v-if="tv('herde')" data-tab="herde" :class="{ on: tab === 'herde' }" @click="pickTab('herde')"><i><Users :size="16" /></i>{{ $t('Herde') }}</button>
+      <button v-if="tv('berichte')" data-tab="berichte" :aria-pressed="tab === 'berichte'" :class="{ on: tab === 'berichte' }" @click="pickTab('berichte')"><i><ScrollText :size="16" /></i>{{ $t('Berichte') }}<span v-if="unreadReports && tab !== 'berichte'" class="badge new" :title="$t(`${unreadReports} neue Berichte`)">{{ unreadReports > 9 ? '9+' : unreadReports }}</span></button>
+      <button v-if="tv('handel')" data-tab="handel" :aria-pressed="tab === 'handel'" :class="{ on: tab === 'handel' }" @click="pickTab('handel')"><i><Scale :size="16" /></i>{{ $t('Handel') }}</button>
+      <button v-if="tv('herde')" data-tab="herde" :aria-pressed="tab === 'herde'" :class="{ on: tab === 'herde' }" @click="pickTab('herde')"><i><Users :size="16" /></i>{{ $t('Herde') }}</button>
     </nav>
 
     <template v-if="tab === 'bau'">
       <div v-if="live.queue" class="queue">
-        🏗 {{ $t(`${BUILDINGS[live.queue.building].name} → Stufe ${live.queue.level}`) }}
+        <span v-if="slot2On" class="slot">{{ $t('1. Bauplatz') }}</span> 🏗 {{ $t(`${BUILDINGS[live.queue.building].name} → Stufe ${live.queue.level}`) }}
         <strong>{{ fmtDur(live.queue.finishAt - now) }}</strong>
-        <div class="pbar"><div class="pfill" :style="{ width: queueProgress * 100 + '%' }" /></div>
+        <div class="pbar" role="progressbar" :aria-label="$t('Baufortschritt')" aria-valuemin="0" aria-valuemax="100" :aria-valuenow="Math.round(queueProgress * 100)"><div class="pfill" :style="{ width: queueProgress * 100 + '%' }" /></div>
         <QueueActions kind="build" :cost="speedCost(live, 'build', now)" :free="speedFree(live, 'build', now)" :chronit="live.chronit" :refund="refundShare(live, 'build', 0, now)" />
       </div>
       <div v-if="live.queue2" class="queue q2">
@@ -499,11 +530,16 @@ watch(() => UNIT_KEYS.map(unitCount), (now, old) => {
           <button class="ext" :disabled="busy || live.chronit < SLOT2_COST" @click="buySlot">{{ $t(`Freischalten (${SLOT2_COST} ⧗)`) }}</button>
         </template>
       </div>
-      <div v-if="visibleCats.length > 1" class="bcats">
-        <button v-for="c in visibleCats" :key="c.key" :class="{ on: bcat === c.key }" @click="bcat = c.key">{{ $t(c.name) }}<span v-if="catBusy(c.key)" class="busyico" :title="$t('Hier wird gerade gebaut')"><Hammer :size="10" :stroke-width="2.6" /></span></button>
+      <button v-if="nextHint" type="button" class="nexthint" @click="onPick(nextHint)">
+        <Lightbulb :size="15" />
+        <span>{{ $t(`Tipp: ${BUILDINGS[nextHint].name} auf Stufe ${live.buildings[nextHint] + 1} ausbauen`) }}<small>{{ $t('Bezahlbar und gerade am niedrigsten.') }}</small></span>
+      </button>
+      <p v-else-if="!live.queue && queueUi && tab === 'bau'" class="colhint idle">{{ $t('🏗 Bauplatz frei: Wähle unten ein Gebäude zum Ausbauen.') }}</p>
+      <div v-if="visibleCats.length > 1" class="bcats" role="group" :aria-label="$t('Bereich der Bauliste')">
+        <button v-for="c in visibleCats" :key="c.key" :class="{ on: bcat === c.key }" :aria-pressed="bcat === c.key" @click="pickCat($event, c.key)">{{ $t(c.name) }}<span v-if="catBusy(c.key)" class="busyico" :title="$t('Hier wird gerade gebaut')"><Hammer :size="10" :stroke-width="2.6" /></span></button>
       </div>
       <ul class="blist">
-        <li v-for="b in catBuildings" :key="b" :data-b="b" :style="{ '--acc': B_ACCENT[b] }" :class="{ launch: launching?.b === b, active: live.queue?.building === b || live.queue2?.building === b, heart: b === 'nervenzentrum', picked: pickedB === b, empty: !live.buildings[b], 'tut-goal': tutFocus === b }">
+        <li v-for="b in catBuildings" :key="b" :data-b="b" :style="{ '--acc': B_ACCENT[b] }" :class="{ launch: launching?.b === b, active: live.queue?.building === b || live.queue2?.building === b, heart: b === 'nervenzentrum', picked: pickedB === b, empty: !live.buildings[b], 'tut-goal': tutFocus === b, done: doneB === b }">
           <span v-if="tutFocus === b" class="tut-tag">{{ $t('👉 Hier') }}</span>
           <span v-if="launching?.b === b" :key="launching.id" class="float">{{ launching.text }}</span>
           <img class="bimg" :src="buildingImage(b, live.buildings[b])" :alt="$t(BUILDINGS[b].name)" width="76" height="76" loading="lazy" decoding="async" />
@@ -519,8 +555,8 @@ watch(() => UNIT_KEYS.map(unitCount), (now, old) => {
           </p>
           <div class="cost">
             <template v-for="k in RESOURCE_KEYS" :key="k">
-              <span v-if="cost(b, live.buildings[b] + 1)[k]" :class="k"
-                :style="{ opacity: live.res[k] >= cost(b, live.buildings[b] + 1)[k] ? 1 : 0.45 }">
+              <span v-if="cost(b, live.buildings[b] + 1)[k]" :class="[k, 'cs']"
+                :style="{ opacity: live.res[k] >= cost(b, live.buildings[b] + 1)[k] ? 1 : 0.6, '--p': costPct(k, cost(b, live.buildings[b] + 1)[k]) }">
                 {{ $t(labels[k]) }} {{ fmt(cost(b, live.buildings[b] + 1)[k]) }}
               </span>
             </template>
@@ -528,7 +564,7 @@ watch(() => UNIT_KEYS.map(unitCount), (now, old) => {
             <span class="time">⏱ {{ fmtDur(buildTime(b, live.buildings[b] + 1, live.buildings.nervenzentrum, live.genes) * relicBuild(live.relics)) }}</span>
           </div>
           <ReqList :checks="reqOf(b).all" jumpable @jump="jumpReq" />
-          <p v-if="!lockedBy(b) && live.buildings[b] < capOf(b) && canStart(b) && !affordable(b)" class="lack">{{ $t(`Es fehlen: ${lackText(cost(b, live.buildings[b] + 1))}`) }}</p>
+          <p v-if="!lockedBy(b) && live.buildings[b] < capOf(b) && canStart(b) && !affordable(b)" class="lack">{{ $t(`Es fehlen: ${lackText(cost(b, live.buildings[b] + 1))}`) }}<template v-if="waitText(cost(b, live.buildings[b] + 1))"> · {{ waitText(cost(b, live.buildings[b] + 1)) }}</template></p>
           <button v-if="lockedBy(b)" disabled>{{ $t(`🔒 Benötigt Kolossherz ${lockedBy(b)}`) }}</button>
           <button v-else-if="missingRequirement(live, b, live.buildings[b] + 1) && !(live.queue?.building === b)" disabled>{{ $t(`🔒 Erst ${missingRequirement(live, b, live.buildings[b] + 1)!.name} Stufe ${missingRequirement(live, b, live.buildings[b] + 1)!.level}`) }}</button>
           <button v-else-if="live.buildings[b] >= capOf(b)" disabled>{{ $t(`🔒 Kolossherz ausbauen (Grenze ${capOf(b)})`) }}</button>
@@ -859,6 +895,17 @@ h2 { font-family: var(--display); font-weight: 700; background: linear-gradient(
 /* Handy: eine Spalte, Karten nur so hoch wie ihr Inhalt */
 @media (max-width: 760px) { .blist li { min-height: 0; } .blist li > button { margin-top: 8px; } .blist .desc { height: auto; } }
 .cost .marken { color: #9fe6ff; font-weight: 600; }
+/* Tipp „als Nächstes“ und leerer Bauplatz */
+.nexthint { display: flex; align-items: center; gap: 9px; width: 100%; text-align: left; margin: 0 0 10px; padding: 8px 10px !important; border-radius: 13px !important; font-size: 12.5px; color: #e9fff3;
+  background: linear-gradient(120deg, rgba(125,255,176,0.16), rgba(127,227,255,0.1)) !important; border: 1px solid rgba(125,255,176,0.45) !important; animation: nhIn .5s cubic-bezier(.2,.8,.3,1) backwards; }
+.nexthint svg { flex: none; color: var(--mint); }
+.nexthint small { display: block; margin-top: 1px; font-size: 11px; color: var(--muted); }
+@keyframes nhIn { from { opacity: 0; transform: translateY(-6px); } }
+.colhint.idle { margin: 0 0 10px; padding: 7px 10px; border-radius: 12px; border: 1px dashed rgba(127,227,255,0.3); }
+/* Ausbau fertig: grünes Aufleuchten der Karte */
+.blist li.done { animation: doneGlow 1.8s ease-out; }
+@keyframes doneGlow { 0% { box-shadow: 0 0 0 0 rgba(125,255,176,0.85); border-color: var(--mint); } 100% { box-shadow: 0 0 0 18px rgba(125,255,176,0); } }
+.queue .slot { white-space: nowrap; }
 </style>
 <style>
 /* Größen-Griff (per Teleport im body) unter dem geöffneten Hauptmenü ausblenden */

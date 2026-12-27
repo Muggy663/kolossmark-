@@ -21,6 +21,10 @@ export interface SongDef {
   story: string
   /** Zeilen des Liedes selbst. */
   verse: string[]
+  /** Zweite Strophe, im Liederbuch ab Meisterschaft „Geübt“ zu lesen. */
+  verse2: string[]
+  /** Wer das Lied zuletzt sang, je nach Stand der Geschichte (der letzte Eintrag, dessen Kapitel erreicht ist, gilt). */
+  lastSung: { from: number; text: string }[]
   /** Kurzer Hinweis, wie man das Lied lernt. */
   learn: string
   /** Geheimnisvolle Andeutung, solange das Lied unbekannt ist. */
@@ -32,25 +36,66 @@ export const SONGS: Record<SongKey, SongDef> = {
     singer: 'Älteste Maren Tauk',
     story: 'In der Nacht nach dem Riss waren die Herden verstreut und jeder Koloss allein. Älteste Maren Tauk stimmte ein einziges Lied an, tief genug, dass es durch den Nebel getragen wurde. Am Morgen standen vierzig Kolosse um sie herum. Seitdem lernt jeder Koloss dieses Lied als erstes.',
     verse: ['Wer allein fliegt, fliegt nur halb.', 'Ruf mich, und ich bin schon da.'],
+    verse2: ['Der Nebel trägt, was die Stimme gibt.', 'Hör mich, und ich höre dich.'],
+    lastSung: [
+      { from: 1, text: 'Zuletzt gesungen von Maren Tauk, in der Nacht nach dem Riss, vor vierzig Kolossen.' },
+      { from: 8, text: 'Zuletzt gesungen im Kreis der Herden, als Maren Tauk dich zum ersten Mal in den Rat rief.' },
+      { from: 16, text: 'Zuletzt gesungen am Eisrand von Ysmere. Das Eis hat die Strophe aufbewahrt.' },
+      { from: 23, text: 'Zuletzt gesungen vor Nachtsaum, von allen Herden gleichzeitig. Karns Funker zählten die Stimmen und verloren die Übersicht.' },
+      { from: 30, text: 'Zuletzt gesungen von dir, im Ton eines Uralten. Er trägt bis über den Rand des Systems.' },
+    ],
     learn: 'Das kennt jeder Koloss ab Kolossherz 5.', teaser: 'Das erste Lied, das Maren Tauk lehrt.' },
   wirr: { key: 'wirr', name: 'Lied der Verwirrung', icon: '🌀', color: '#a99bff', hours: 6,
     desc: 'Angreifer, die in dieser Zeit bei deinem Koloss einschlagen, kämpfen mit 15 % weniger Angriffskraft.',
     singer: 'Hael Verran',
     story: 'Als Hael Verran gemeinsam mit Kor’thal den Riss verschloss, sang er dieses Lied, damit der Sternfresser den Weg zurück vergaß. Die Verwirrung wirkt bis heute: Wer dem Sänger nahe kommt, verliert für einen Augenblick die Richtung. Im Leerenturm hallt es als Echo in den Nebeln des Chors.',
     verse: ['Wo der Weg war, ist nun Nebel.', 'Wer mich sucht, hat sich vergessen.'],
+    verse2: ['Ich war hier. Ich bin hier nicht mehr.', 'Wer mir folgt, folgt seinem eigenen Atem.'],
+    lastSung: [
+      { from: 1, text: 'Zuletzt gesungen von Hael Verran, am Riss, bevor er für lange Zeit schwieg.' },
+      { from: 13, text: 'Zuletzt gesungen in einer Nacht, in der die Herden angegriffen wurden. Niemand weiß, wer es anstimmte.' },
+      { from: 19, text: 'Zuletzt gesungen von Hael Verran, leise, in den Frachtbuchten. Niemand hat ihn dabei gestört.' },
+      { from: 20, text: 'Zuletzt gesungen vor dem Gericht der Herden, von einem einzigen Mund, mit gesenktem Kopf.' },
+      { from: 27, text: 'Zuletzt gesungen in der Wiege. Kor’thal hat zugehört und den Takt gehalten.' },
+      { from: 30, text: 'Zuletzt gesungen im letzten Chor, von allen, die den Riss je gesehen haben.' },
+    ],
     learn: 'Greife die Uralten 10-mal an, steige im Leerenturm bis Etage 20 oder gewinne 3 Tauchgänge.', teaser: 'Ein Lied von Hael Verran, gesungen am Riss.' },
   lock: { key: 'lock', name: 'Lied der Lockung', icon: '🎶', color: '#ffd76a', hours: 3,
     desc: 'Siege über wilde Kolosse bringen 25 % mehr Beute.',
     singer: 'Kapitänin Rhosa Zahn',
     story: 'Die Piraten von Rhosa Zahn fanden heraus, dass wilde Kolosse dieser Melodie folgen wie Fische dem Licht. Zahn nannte es ihren besten Trick und Maren Tauk ihren schlimmsten. Seit dem Handel mit Zahn singen auch die Herden das Lied, aber nur, um die Beute zu holen, die ohnehin in den Wilden schlummert.',
     verse: ['Komm näher, großer Schläfer,', 'dein Hunger ist mein Hunger.'],
+    verse2: ['Beute fliegt nicht, Beute folgt.', 'Wer das Lied kennt, kennt den Preis.'],
+    lastSung: [
+      { from: 1, text: 'Zuletzt gesungen auf Zahns Mutterschiff, kurz vor dem ersten Zoll.' },
+      { from: 11, text: 'Zuletzt gesungen von Rhosa Zahn selbst, laut und falsch, als du ihr Mutterschiff zum ersten Mal schlugst.' },
+      { from: 17, text: 'Zuletzt gesungen in Kaldrun, über dem Hämmern der Schmiede. Die Wale in der Nähe wurden unruhig.' },
+      { from: 25, text: 'Zuletzt gesungen von Rhosa Zahn und zweihundert Piraten, als Schwur. Es klang wie ein Gewitter.' },
+      { from: 30, text: 'Zuletzt gesungen von Zahn allein, auf der Brücke, nachdem alle gegangen waren. Sie hat es niemandem erzählt.' },
+    ],
     learn: 'Gewinne 10 Raubzüge oder stimme 5 Lieder an.', teaser: 'Ein Piratenlied von Kapitänin Zahn.' },
   herd: { key: 'herd', name: 'Lied der Herde', icon: '🐋', color: '#8affc1', hours: 4,
     desc: 'Deine Verteidiger, auch stationierte Verstärkung der Herde, kämpfen mit 10 % mehr Angriffskraft.',
     singer: 'Vhaal, Ysra und Kor’thal',
     story: 'Das Lied der Herde ist ein Splitter vom Gesang der Uralten, den die Zweite Flotte der Sternenfahrer ernten will. Es lässt sich nicht stehlen, solange viele es singen: Wer mitsingt, trägt die Strophe der anderen. Maren Tauk sagt: „Ein Lied, das viele singen, kann niemand stehlen.“ Verteidiger, die es hören, kämpfen, als stünde die ganze Herde hinter ihnen.',
     verse: ['Einer singt, und viele schweigen.', 'Viele singen, und das All hört zu.'],
+    verse2: ['Der Chor ist keine Mauer, der Chor ist ein Dach.', 'Wer darunter steht, wird nicht nass.'],
+    lastSung: [
+      { from: 1, text: 'Zuletzt gesungen von den Uralten, vor Jahrhunderten. Seitdem nur noch als Echo.' },
+      { from: 12, text: 'Zuletzt gesungen im Kreis der Herden, als der Chor zum ersten Mal wieder wuchs.' },
+      { from: 15, text: 'Zuletzt gesungen von allen Herden gemeinsam, zum ersten Mal seit dem Riss.' },
+      { from: 24, text: 'Zuletzt gesungen auf dem Rücken deines Kolosses in der Eisenzeit, von Maren Tauk, ohne Gesangbuch.' },
+      { from: 29, text: 'Zuletzt gesungen vor der Zweiten Flotte, von jedem, der noch Stimme hatte. Auch von Vhaal.' },
+      { from: 30, text: 'Zuletzt gesungen von dir, mit allen drei Uralten im Rücken.' },
+    ],
     learn: 'Besitze das Relikt „Gesang der Ahnen“ oder schicke 10-mal Verstärkung zu Verbündeten.', teaser: 'Ein Splitter vom Gesang der Uralten.' },
+}
+/** Wer ein Lied zuletzt gesungen hat, passend zum erreichten Kapitel der Geschichte. */
+export const lastSungLine = (key: SongKey, chapter: number): string => {
+  const list = SONGS[key].lastSung
+  let out = list[0].text
+  for (const e of list) if (e.from <= chapter) out = e.text
+  return out
 }
 export const SONG_RUF_SPEED = 1.2
 export const SONG_RUF_ALLY_SPEED = 1.5
@@ -88,16 +133,22 @@ export const songWirrMult = (s?: { lvl?: number } | null) => 1 - (1 - SONG_WIRR_
 export const songLockMult = (s?: { lvl?: number } | null) => 1 + (SONG_LOCK_LOOT - 1) * boost(s)
 export const songHerdMult = (s?: { lvl?: number } | null) => 1 + (SONG_HERD_ATTACK - 1) * boost(s)
 /** Kurzbeschreibung der Wirkung auf einer Meisterstufe (für die Anzeige). */
-export function songEffectText(key: SongKey, lvl: number): string {
+/** Wirkung eines Liedes als Muster mit Platzhaltern {0}, {1} … (übersetzbar mit tr(tpl, ...params)). */
+export function songEffectParts(key: SongKey, lvl: number): { tpl: string; params: number[] } {
   const s = { lvl }
   const pct = (x: number) => Math.round(x * 100)
   const h = songHours(key, lvl)
   switch (key) {
-    case 'ruf': return `Flotten +${pct(songRufSpeed(s) - 1)} % Tempo, Verstärkung zu dir +${pct(songRufAllySpeed(s) - 1)} % · ${h} h`
-    case 'wirr': return `Angreifer −${pct(1 - songWirrMult(s))} % Angriffskraft · ${h} h`
-    case 'lock': return `Wilde Kolosse +${pct(songLockMult(s) - 1)} % Beute · ${h} h`
-    case 'herd': return `Verteidiger +${pct(songHerdMult(s) - 1)} % Angriffskraft · ${h} h`
+    case 'ruf': return { tpl: 'Flotten +{0} % Tempo, Verstärkung zu dir +{1} % · {2} h', params: [pct(songRufSpeed(s) - 1), pct(songRufAllySpeed(s) - 1), h] }
+    case 'wirr': return { tpl: 'Angreifer −{0} % Angriffskraft · {1} h', params: [pct(1 - songWirrMult(s)), h] }
+    case 'lock': return { tpl: 'Wilde Kolosse +{0} % Beute · {1} h', params: [pct(songLockMult(s) - 1), h] }
+    case 'herd': return { tpl: 'Verteidiger +{0} % Angriffskraft · {1} h', params: [pct(songHerdMult(s) - 1), h] }
   }
+}
+/** Deutscher Text der Wirkung (alte Schnittstelle, bleibt für bestehende Aufrufer). */
+export function songEffectText(key: SongKey, lvl: number): string {
+  const { tpl, params } = songEffectParts(key, lvl)
+  return tpl.replace(/\{(\d+)\}/g, (_m, i: string) => String(params[Number(i)]))
 }
 
 // ---- Lernen ----

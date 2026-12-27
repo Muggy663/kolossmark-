@@ -27,7 +27,7 @@ function hide() {
   <div v-if="show" class="wipe-banner" role="status">
     <p><b>{{ $t('Ein neues Zeitalter naht') }}</b> · {{ $tr(left) }}<br />
       {{ $t('Am 31.12. um 23:59 Uhr beginnt ein neues Zeitalter: Alle starten neu. Als Dank bekommst du den Titel Pionier.') }}</p>
-    <button class="x" :title="$t('Schließen')" @click="hide"><X :size="14" /></button>
+    <button class="x" :title="$t('Schließen')" :aria-label="$t('Schließen')" @click="hide"><X :size="14" /></button>
     <span hidden>{{ WIPE_TITLE }}</span>
   </div>
 </template>

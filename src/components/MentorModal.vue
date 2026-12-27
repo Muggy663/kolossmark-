@@ -7,12 +7,14 @@ import { fmt, fmtDur } from '../format'
 import { GraduationCap, X, UserPlus, Share2, Copy } from 'lucide-vue-next'
 import { inviteLink } from '../invite'
 import { t } from '../i18n'
+import { useEscClose } from '../escClose'
 
 const props = defineProps<{
   myName: string; herz: number; now: number
   joinedAt?: number; mentorName?: string | null; mentees?: Record<string, MenteeInfo>
 }>()
 const emit = defineEmits<{ close: [] }>()
+useEscClose(() => emit('close'))
 const name = ref('')
 const busy = ref(false)
 const error = ref('')
@@ -46,8 +48,8 @@ async function claim() {
 
 <template>
   <div class="overlay" @click.self="emit('close')">
-    <div class="modal">
-      <button class="close" :title="$t('Schließen')" @click="emit('close')"><X :size="18" /></button>
+    <div class="modal" role="dialog" aria-modal="true" :aria-label="$t('Freunde einladen')">
+      <button class="close" :title="$t('Schließen')" :aria-label="$t('Schließen')" @click="emit('close')"><X :size="18" /></button>
       <h2><UserPlus :size="18" /> {{ $t('Freunde einladen') }}</h2>
       <section class="invite">
         <template v-if="herz >= MENTOR_MIN_HERZ">
@@ -56,7 +58,7 @@ async function claim() {
           <div class="row"><input :value="link" readonly @focus="selectAll" /></div>
           <div class="acts">
             <button v-if="canShare" class="go" @click="share"><Share2 :size="15" /> {{ $t('Teilen') }}</button>
-            <button :class="canShare ? 'ghost' : 'go'" @click="copy"><Copy :size="15" /> {{ copied ? $t('Kopiert ✓') : $t('Text und Link kopieren') }}</button>
+            <button :class="canShare ? 'ghost' : 'go'" aria-live="polite" @click="copy"><Copy :size="15" /> {{ copied ? $t('Kopiert ✓') : $t('Text und Link kopieren') }}</button>
           </div>
           <p class="small" v-html="$tr(`Höchstens ${MENTOR_MAX} Schützlinge. Neue Spieler können deinen Namen <b>${myName}</b> auch beim Start von Hand eintragen.`)" />
         </template>
@@ -68,7 +70,7 @@ async function claim() {
         <p v-if="chosen" v-html="$tr(`🎓 <b>${chosen}</b> begleitet dich.`)" />
         <template v-else-if="canChoose">
           <p class="small">{{ windowLeft > 86400000 ? $t(`Noch ${Math.floor(windowLeft / 86400000)} Tage Zeit. Gib den Spielernamen ein (Mentor braucht Kolossherz ${MENTOR_MIN_HERZ}). Du bekommst sofort +${MENTEE_GIFT.chronit} Chronit und Rohstoffe.`) : $t(`Noch ${fmtDur(windowLeft)} Zeit. Gib den Spielernamen ein (Mentor braucht Kolossherz ${MENTOR_MIN_HERZ}). Du bekommst sofort +${MENTEE_GIFT.chronit} Chronit und Rohstoffe.`) }}</p>
-          <div class="row"><input v-model.trim="name" maxlength="20" :placeholder="$t('Spielername')" /><button :disabled="busy || name.length < 3" @click="choose">{{ $t('Wählen') }}</button></div>
+          <div class="row"><input v-model.trim="name" maxlength="20" :placeholder="$t('Spielername')" :aria-label="$t('Spielername')" autocomplete="off" @keydown.enter.prevent="name.length >= 3 && !busy && choose()" /><button :disabled="busy || name.length < 3" @click="choose">{{ $t('Wählen') }}</button></div>
         </template>
         <p v-else class="small">{{ $t('Einen Mentor wählt man in den ersten 7 Tagen nach dem Start.') }}</p>
       </section>

@@ -170,7 +170,7 @@ let focused = false
 // Kamera
 const cam = { x: 0, y: 0, zoom: 0.55 }
 let drag: { x: number; y: number; moved: boolean } | null = null
-let pinch: { d: number; zoom: number } | null = null
+let pinch: { d: number; zoom: number; mx: number; my: number } | null = null
 const pointers = new Map<number, { x: number; y: number }>()
 
 // Hintergrundsterne (fest, deterministisch)
@@ -852,7 +852,7 @@ let lastIntercept = 0
 function frame(now: number) {
   const el = canvas.value
   if (!el) return
-  if (props.paused || props.offmap) { lastFrame = now; raf = requestAnimationFrame(frame); return }
+  if (props.paused || props.offmap || document.hidden) { lastFrame = now; raf = requestAnimationFrame(frame); return }
   const dt = now - lastFrame
   lastFrame = now
   previewOffset += dt * (timeScale.value - 1)
@@ -867,8 +867,8 @@ function frame(now: number) {
   }
 
   // Bei krummen Skalierungen (z. B. 125 % unter Windows) nicht in jedem Bild neu anlegen – das ließ die Karte weiß aufblitzen
-  const dpr = Math.min(window.devicePixelRatio || 1, 2)
   const w = el.clientWidth, h = el.clientHeight
+  const dpr = Math.min(window.devicePixelRatio || 1, w < 760 || h < 520 ? 1.5 : 2)
   const pw = Math.round(w * dpr), ph = Math.round(h * dpr)
   if (el.width !== pw || el.height !== ph) { el.width = pw; el.height = ph }
   const ctx = el.getContext('2d')!
@@ -1260,7 +1260,7 @@ function onDown(e: PointerEvent) {
   ;(e.target as HTMLElement).setPointerCapture(e.pointerId)
   if (pointers.size === 2) {
     const [a, b] = [...pointers.values()]
-    pinch = { d: Math.hypot(a.x - b.x, a.y - b.y), zoom: cam.zoom }
+    pinch = { d: Math.hypot(a.x - b.x, a.y - b.y) || 1, zoom: cam.zoom, mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2 }
     drag = null
   } else {
     drag = { x: e.clientX, y: e.clientY, moved: false }
@@ -1271,7 +1271,10 @@ function onMove(e: PointerEvent) {
   pointers.set(e.pointerId, { x: e.clientX, y: e.clientY })
   if (pinch && pointers.size === 2) {
     const [a, b] = [...pointers.values()]
-    cam.zoom = clampZoom(pinch.zoom * (Math.hypot(a.x - b.x, a.y - b.y) / pinch.d))
+    cam.zoom = clampZoom(pinch.zoom * ((Math.hypot(a.x - b.x, a.y - b.y) || 1) / pinch.d))
+    const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2
+    cam.x -= (mx - pinch.mx) / cam.zoom; cam.y -= (my - pinch.my) / (cam.zoom * tk())
+    pinch.mx = mx; pinch.my = my
     return
   }
   if (!drag) return
@@ -1280,9 +1283,19 @@ function onMove(e: PointerEvent) {
   cam.x -= dx / cam.zoom; cam.y -= dy / (cam.zoom * tk())
   drag.x = e.clientX; drag.y = e.clientY
 }
-function onUp(e: PointerEvent) {
+function onCancel(e: PointerEvent) {
   pointers.delete(e.pointerId)
   if (pointers.size < 2) pinch = null
+  drag = null
+}
+function onUp(e: PointerEvent) {
+  const wasPinch = !!pinch
+  pointers.delete(e.pointerId)
+  if (pointers.size < 2) pinch = null
+  if (wasPinch) {
+    if (pointers.size === 1) { const [p] = [...pointers.values()]; drag = { x: p.x, y: p.y, moved: true } } else drag = null
+    return
+  }
   if (drag && !drag.moved && canvas.value) {
     const r = canvas.value.getBoundingClientRect()
     const wp = toWorld(e.clientX - r.left, e.clientY - r.top, r.width, r.height)
@@ -1290,7 +1303,7 @@ function onUp(e: PointerEvent) {
     // Flotten antippen (kleine Schiffe, deshalb mit großzügigem Radius)
     {
       const cx = e.clientX - r.left, cy = e.clientY - r.top
-      let hit: string | null = null, hd = 22
+      let hit: string | null = null, hd = e.pointerType === 'touch' ? 30 : 22
       for (const f of props.fleets ?? []) {
         if (f.status === 'stationed' && f.targetKind !== 'point') continue
         const hm = allColossi.value.find((c) => c.id === f.owner) ?? null
@@ -1313,7 +1326,7 @@ function onUp(e: PointerEvent) {
     if (props.rift) { const rs = riftScreen(r.width, r.height); if (Math.hypot(rs.x - (e.clientX - r.left), rs.y - (e.clientY - r.top)) < 30) { drag = null; selected.value = null; emit('rift'); return } }
     // Tr?mmer und Beute liegen oft direkt neben oder unter einem Koloss: das kleine Feld hat Vorrang vor dem gro?en K?rper
     {
-      let bf0: MapField | null = null, bfd0 = 26 / cam.zoom
+      let bf0: MapField | null = null, bfd0 = (e.pointerType === 'touch' ? 36 : 26) / cam.zoom
       for (const fl of mapFields.value) { const d = Math.hypot(fl.pos.x - wp.x, fl.pos.y - wp.y); if (d < bfd0) { bf0 = fl; bfd0 = d } }
       if (bf0) { drag = null; selected.value = null; selOutpost.value = null; selPlanet.value = null; selField.value = bf0; return }
     }
@@ -1360,6 +1373,18 @@ function onUp(e: PointerEvent) {
     selInfo.value = !best && !selPlanet.value ? infoAt(wp) : null
   }
   drag = null
+}
+function onKey(e: KeyboardEvent) {
+  const step = 60 / cam.zoom
+  if (e.key === 'ArrowLeft') cam.x -= step
+  else if (e.key === 'ArrowRight') cam.x += step
+  else if (e.key === 'ArrowUp') cam.y -= step / tk()
+  else if (e.key === 'ArrowDown') cam.y += step / tk()
+  else if (e.key === '+' || e.key === '=') cam.zoom = clampZoom(cam.zoom * 1.2)
+  else if (e.key === '-') cam.zoom = clampZoom(cam.zoom / 1.2)
+  else if (e.key === 'Home') focusMe()
+  else return
+  e.preventDefault()
 }
 /** Kleinster Zoom: Das ganze System (Durchmesser 4000) passt auch auf ein schmales Handy (390 px). */
 const MIN_ZOOM = 0.07
@@ -1444,8 +1469,8 @@ const fmtTime = (t: number) => new Date(t).toLocaleString(intlLocale(), { weekda
   <div :class="['wrap', { picking: !!selected || !!selField || !!selOutpost || !!selPlanet || !!selFleet, offmap }]">
     <Map3D v-if="map3dOn && !offmap" ref="map3d" @failed="map3dOn = false; notify3dFailed()" />
     <canvas
-      ref="canvas"
-      @pointerdown="onDown" @pointermove="onMove" @pointerup="onUp" @pointercancel="onUp"
+      ref="canvas" tabindex="0" role="application" :aria-label="$t('Sternenkarte. Pfeiltasten verschieben, Plus und Minus zoomen, Pos1 springt zum eigenen Koloss.')"
+      @pointerdown="onDown" @pointermove="onMove" @pointerup="onUp" @pointercancel="onCancel" @keydown="onKey"
       @wheel="onWheel"
     />
     <header class="hud top">

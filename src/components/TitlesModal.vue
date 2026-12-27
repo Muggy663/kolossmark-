@@ -1,13 +1,17 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { ref, computed, onMounted } from 'vue'
+import { doc, getDoc } from 'firebase/firestore'
 import { TITLES, titleEarned } from '../shared/titles'
 import type { QuestContext } from '../shared/quests'
-import { api, errMsg, failMsg } from '../firebase'
+import { api, auth, db, failMsg } from '../firebase'
+import { STORY_TITLES } from '../shared/storyChapters'
 import { toast } from '../toast'
 import { Award, X } from 'lucide-vue-next'
+import { useEscClose } from '../escClose'
 
 const props = defineProps<{ ctx: QuestContext; current?: string | null }>()
 const emit = defineEmits<{ close: [] }>()
+useEscClose(() => emit('close'))
 const busy = ref('')
 const error = ref('')
 const worn = ref<string | null>(props.current ?? null)
@@ -19,16 +23,38 @@ async function wear(id: string, name: string | null) {
     toast('🏅 Ehrentitel', name ? `Du trägst jetzt „${name}“.` : 'Kein Titel mehr sichtbar.', 'success', 3000)
   } catch (e) { error.value = failMsg(e) } finally { busy.value = '' }
 }
+const claimed = ref<string[] | null>(null)
+onMounted(async () => {
+  try {
+    const uid = auth.currentUser?.uid
+    if (!uid) return
+    const snap = await getDoc(doc(db, 'players', uid))
+    claimed.value = ((snap.data() as { quests?: string[] } | undefined)?.quests ?? [])
+  } catch { claimed.value = null }
+})
+const storyRows = computed(() => STORY_TITLES.map((t) => ({ id: t.id, name: t.name, chapter: t.chapter, earned: !!claimed.value?.includes(t.finale) })))
+const earnedCount = computed(() => TITLES.filter((t) => titleEarned(t, props.ctx)).length + storyRows.value.filter((r) => r.earned).length)
 const pct = (p: [number, number]) => Math.min(100, (p[0] / p[1]) * 100)
 </script>
 
 <template>
   <div class="overlay" @click.self="emit('close')">
-    <div class="modal">
+    <div class="modal" role="dialog" aria-modal="true" :aria-label="$t('Ehrentitel')">
       <button class="close" :title="$t('Schließen')" @click="emit('close')"><X :size="18" /></button>
       <h2><Award :size="18" /> {{ $t('Ehrentitel') }}</h2>
       <p class="lead">{{ $t('Rein kosmetisch: Ein verdienter Titel steht für alle sichtbar neben deinem Namen auf der Karte.') }}
         <template v-if="worn"> <span v-html="$tr(`Du trägst <b>„${worn}“</b>.`)" /> <a href="#" @click.prevent="wear('', null)">{{ $t('ablegen') }}</a></template></p>
+      <p class="count">{{ $t(`${earnedCount} von ${TITLES.length + storyRows.length} Titeln verdient`) }}</p>
+      <h3 v-if="storyRows.length">{{ $t('Titel der Geschichte') }}</h3>
+      <ul v-if="storyRows.length" class="story">
+        <li v-for="r in storyRows" :key="r.id" :class="{ earned: r.earned, on: worn === r.name }">
+          <div class="row"><strong>{{ r.name }}</strong><span>{{ $t(`Kapitel ${r.chapter}`) }}</span></div>
+          <small>{{ $t(`Mit dem Finale von Kapitel ${r.chapter} abgeholt`) }}</small>
+          <button v-if="r.earned && worn !== r.name" :disabled="!!busy" @click="wear(r.id, r.name)">{{ $t('Tragen') }}</button>
+          <span v-else-if="worn === r.name" class="worn">{{ $t('✓ getragen') }}</span>
+        </li>
+      </ul>
+      <h3 v-if="storyRows.length">{{ $t('Taten') }}</h3>
       <ul>
         <li v-for="t in TITLES" :key="t.id" :class="{ earned: titleEarned(t, props.ctx), on: worn === t.name }">
           <div class="row"><strong>{{ $t(t.name) }}</strong><span>{{ t.progress(props.ctx)[0] }} / {{ t.progress(props.ctx)[1] }}</span></div>
@@ -61,5 +87,8 @@ small { color: var(--muted); font-size: 11px; }
 .bar i { display: block; height: 100%; background: linear-gradient(90deg, var(--gold), #ffb36a); transition: width .3s cubic-bezier(.2,.8,.3,1); }
 li button { padding: 5px !important; font-size: 12px; }
 .worn { color: var(--gold); font-size: 12px; }
+.count { margin: 0 0 8px; font-size: 12px; color: var(--mint); }
+h3 { margin: 10px 0 6px; font-size: 12px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+ul.story { margin-bottom: 4px; }
 .err { color: #ff8a8a; margin: 8px 0 0; font-size: 12px; }
 </style>

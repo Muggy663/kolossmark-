@@ -8,9 +8,11 @@ import { WORLD_ID } from '../shared/world'
 import type { Rankings } from '../shared/ranking'
 import { fmt } from '../format'
 import { withRivals, nextRival, isRival } from '../shared/rivals'
+import { useEscClose } from '../escClose'
 
 const props = defineProps<{ myId: string; myHerdId: string | null; demo?: Rankings }>()
 const emit = defineEmits<{ close: [] }>()
+useEscClose(() => emit('close'))
 
 const tab = ref<'players' | 'herds' | 'tower' | 'fame'>('players')
 // Ruhmeshalle: Erstleistungen
@@ -33,18 +35,24 @@ const players = computed(() => !data.value ? [] : showRivals.value && !props.dem
 const myScore = computed(() => data.value?.players.find((p) => p.uid === props.myId)?.score ?? null)
 const chase = computed(() => showRivals.value && !props.demo && myScore.value !== null ? nextRival(myScore.value, Date.now()) : null)
 const myRank = () => players.value.findIndex((p) => p.uid === props.myId) + 1
+// Herdenwertung: Uralten-Stufen (bossTier) zählen wie in der Punkteformel, ältere Herden nutzen die Erlegungen
+const herdSort = ref<'score' | 'boss'>('score')
+const bossOf = (h: { bossKills: number; bossTier?: number }) => Math.max(h.bossKills, h.bossTier ?? 0)
+const herdRows = computed(() => (data.value?.herds ?? []).slice().sort((a, b) => herdSort.value === 'boss' ? bossOf(b) - bossOf(a) || b.score - a.score : b.score - a.score))
+const myHerdRank = computed(() => props.myHerdId ? herdRows.value.findIndex((h) => h.id === props.myHerdId) + 1 : 0)
+const myTowerRank = computed(() => towerList().findIndex((p) => p.uid === props.myId) + 1)
 </script>
 
 <template>
   <div class="overlay" @click.self="emit('close')">
-    <div class="modal rank">
+    <div class="modal rank" role="dialog" aria-modal="true" :aria-label="$t('Ranglisten')">
       <button class="x" :title="$t('Schließen')" @click="emit('close')"><X :size="18" /></button>
       <h2><Trophy :size="19" /> {{ $t('Ranglisten · Seraph-7') }}</h2>
-      <nav class="tabs">
-        <button :class="{ on: tab === 'players' }" @click="tab = 'players'">{{ $t('Spieler') }}</button>
-        <button :class="{ on: tab === 'herds' }" @click="tab = 'herds'">{{ $t('Herden') }}</button>
-        <button :class="{ on: tab === 'tower' }" data-tab="tower" @click="tab = 'tower'">{{ $t('Leerenturm') }}</button>
-        <button :class="{ on: tab === 'fame' }" @click="tab = 'fame'">{{ $t('Ruhmeshalle') }}</button>
+      <nav class="tabs" role="tablist">
+        <button role="tab" :aria-selected="tab === 'players'" :class="{ on: tab === 'players' }" @click="tab = 'players'">{{ $t('Spieler') }}</button>
+        <button role="tab" :aria-selected="tab === 'herds'" :class="{ on: tab === 'herds' }" @click="tab = 'herds'">{{ $t('Herden') }}</button>
+        <button role="tab" :aria-selected="tab === 'tower'" :class="{ on: tab === 'tower' }" data-tab="tower" @click="tab = 'tower'">{{ $t('Leerenturm') }}</button>
+        <button role="tab" :aria-selected="tab === 'fame'" :class="{ on: tab === 'fame' }" @click="tab = 'fame'">{{ $t('Ruhmeshalle') }}</button>
       </nav>
       <section v-if="tab === 'fame'" class="fame">
         <h3>{{ $t('Rekorde') }}</h3>
@@ -63,6 +71,12 @@ const myRank = () => players.value.findIndex((p) => p.uid === props.myId) + 1
         <div class="strip">
           <span v-if="tab === 'players' && myRank()" class="mine" v-html="$tr(`Dein Platz <b>${myRank()}</b> von ${players.length}`)" />
           <span v-if="tab === 'players' && chase" class="chase">{{ chase.score - (myScore ?? 0) === 1 ? $t(`Nächster Rivale: ${$t(chase.colossus)}, noch 1 Punkt`) : $t(`Nächster Rivale: ${$t(chase.colossus)}, noch ${fmt(chase.score - (myScore ?? 0))} Punkte`) }}</span>
+          <span v-if="tab === 'herds' && myHerdRank" class="mine" v-html="$tr(`Deine Herde: Platz <b>${myHerdRank}</b> von ${herdRows.length}`)" />
+          <span v-if="tab === 'tower' && myTowerRank" class="mine" v-html="$tr(`Dein Platz <b>${myTowerRank}</b> von ${towerList().length}`)" />
+          <span v-if="tab === 'herds'" class="sortseg" role="group" :aria-label="$t('Sortierung')">
+            <button :class="{ on: herdSort === 'score' }" :aria-pressed="herdSort === 'score'" @click="herdSort = 'score'">{{ $t('Nach Punkten') }}</button>
+            <button :class="{ on: herdSort === 'boss' }" :aria-pressed="herdSort === 'boss'" @click="herdSort = 'boss'">{{ $t('Nach Uralten') }}</button>
+          </span>
           <button v-if="tab === 'players' && !demo" :class="['rivbtn', { on: showRivals }]" :title="$t('Rivalen sind computergesteuerte Kolosse. Sie zählen nicht für Belohnungen.')" @click="toggleRivals"><Bot :size="13" /> {{ $t('Rivalen') }}</button>
           <span class="stand">{{ $t(`Stand ${time(data.updatedAt)} · Punkte = investierte Rohstoffe in Tausend`) }}</span>
         </div>
@@ -101,12 +115,12 @@ const myRank = () => players.value.findIndex((p) => p.uid === props.myId) + 1
           </tbody>
         </table>
         <table v-else-if="tab === 'herds'">
-          <thead><tr><th class="no">#</th><th>{{ $t('Herde') }}</th><th class="num">{{ $t('Mitglieder') }}</th><th class="num">{{ $t('Urkoloss') }}</th><th class="num">{{ $t('Punkte') }}</th></tr></thead>
+          <thead><tr><th class="no">#</th><th>{{ $t('Herde') }}</th><th class="num">{{ $t('Mitglieder') }}</th><th class="num" :title="$t('Bezwungene Stufen auf der Leiter der Uralten, alle Mitglieder zusammen')">{{ $t('Uralte (Stufen)') }}</th><th class="num">{{ $t('Punkte') }}</th></tr></thead>
           <tbody>
-            <tr v-for="(h, i) in data.herds" :key="h.id" :class="{ me: h.id === myHerdId, top: i < 3 }">
+            <tr v-for="(h, i) in herdRows" :key="h.id" :class="{ me: h.id === myHerdId, top: i < 3 }">
               <td class="no"><span :class="['medal', i < 3 ? 'm' + (i + 1) : '']">{{ i + 1 }}</span></td>
               <td class="who"><span class="tag">[{{ h.tag }}]</span> {{ h.name }}</td>
-              <td class="num">{{ h.members }}</td><td class="num">{{ h.bossKills }}</td><td class="num sc">{{ fmt(h.score) }}</td>
+              <td class="num">{{ h.members }}</td><td class="num" :title="$t(`${h.bossKills} Erlegungen, ${h.bossTier ?? 0} bezwungene Stufen`)">{{ bossOf(h) }}</td><td class="num sc">{{ fmt(h.score) }}</td>
             </tr>
           </tbody>
         </table>
@@ -153,6 +167,9 @@ tr.me td { background: rgba(125,255,176,0.12); }
 .mine { padding: 3px 10px; border-radius: 999px; background: rgba(125,255,176,0.12); border: 1px solid rgba(125,255,176,0.35); color: var(--mint); font-size: 12px; white-space: nowrap; }
 .mine b { font-family: var(--display); }
 .chase { padding: 3px 10px; border-radius: 999px; background: rgba(127,227,255,0.08); border: 1px solid rgba(127,227,255,0.3); color: var(--cyan); font-size: 12px; }
+.sortseg { display: inline-flex; gap: 4px; margin-left: auto; }
+.sortseg button { padding: 3px 10px; border-radius: 999px; font-size: 11.5px; }
+.sortseg button.on { border-color: var(--gold); color: var(--gold); }
 .rivbtn { display: inline-flex; align-items: center; gap: 5px; margin-left: auto; padding: 4px 10px !important; border-radius: 999px !important; font-size: 11.5px; opacity: 0.7; }
 .rivbtn.on { opacity: 1; border-color: rgba(127,227,255,0.5); color: var(--cyan); }
 .plist li.rival { background: rgba(127,227,255,0.035); border-style: dashed; }

@@ -16,7 +16,7 @@ import { fmt } from '../format'
 import { useConfirmFx } from '../confirmFx'
 import HerdChat from './HerdChat.vue'
 import type { HerdRaid } from '../shared/raids'
-import { activeAlerts, interceptPlan, canInterceptInTime, canReinforceInTime, pickFastest, slackMs, SIZE_LABEL, type HerdAlert } from '../shared/herdAlerts'
+import { activeAlerts, interceptPlan, canInterceptInTime, canReinforceInTime, pickFastest, slackMs, SIZE_LABEL, reinforceTarget, type HerdAlert } from '../shared/herdAlerts'
 import { herdAlerts } from '../herdAlertStore'
 import { herdProjects } from '../away'
 import { t } from '../i18n'
@@ -77,7 +77,7 @@ const sizeText = (n: number) => t(SIZE_LABEL[Math.max(0, Math.min(3, n))])
 const slackText = (at: number | null, impact: number) => at === null ? t('Zu spät: Keine deiner Schiffe schafft es rechtzeitig.') : t(`Ankunft in ${fmtDur(at - props.now)}, ${fmtDur(slackMs({ arriveAt: impact }, at))} vor dem Einschlag`)
 async function sendReinforce(v: { a: HerdAlert; rShips: Ships }) {
   alertBusy.value = v.a.fleetId + 'r'
-  await run(() => api.launchFleet({ target: v.a.victim, ships: { ...v.rShips }, mission: 'defend', hours: DEFEND_HOURS[0] }), t('Verstärkung unterwegs'))
+  await run(() => api.launchFleet({ target: reinforceTarget(v.a), ships: { ...v.rShips }, mission: 'defend', hours: DEFEND_HOURS[0] }), t('Verstärkung unterwegs'))
   alertBusy.value = ''
 }
 async function sendIntercept(v: { a: HerdAlert; cShips: Ships }) {
@@ -212,11 +212,24 @@ const members = computed(() => {
   const h = props.herd
   if (!h) return []
   const order: Record<HerdRole, number> = { leader: 0, officer: 1, member: 2 }
-  return h.members.map((uid) => ({
-    uid, name: h.memberNames[uid] ?? '?', role: roleOf(h, uid),
-    near: nearby.value.some((c) => c.id === uid),
-  })).sort((a, b) => order[a.role] - order[b.role] || a.name.localeCompare(b.name))
+  return h.members.map((uid) => {
+    const col = props.allColossi.find((c) => c.id === uid)
+    return {
+      uid, name: h.memberNames[uid] ?? '?', role: roleOf(h, uid),
+      near: nearby.value.some((c) => c.id === uid),
+      herz: col?.herz ?? 0, pts: goal.value.by[uid] ?? 0, diving: (col?.divingUntil ?? 0) > props.now,
+    }
+  }).sort((a, b) => order[a.role] - order[b.role] || a.name.localeCompare(b.name))
 })
+// Kurzleiste und Sprungmarken: der Herdenreiter ist lang geworden
+const root = ref<HTMLElement | null>(null)
+function jump(key: string) {
+  const el = root.value?.querySelector<HTMLElement>('[data-sec="' + key + '"]')
+  if (!el) return
+  if (el instanceof HTMLDetailsElement) el.open = true
+  el.scrollIntoView({ behavior: 'smooth', block: 'start' })
+}
+const goalPct = computed(() => Math.min(100, Math.round((goal.value.pts / Math.max(1, goalMax.value)) * 100)))
 const roleLabel: Record<HerdRole, string> = { leader: '👑 Anführer', officer: '★ Offizier', member: 'Mitglied' }
 const desc = ref('')
 watch(() => props.herd?.description, (d) => { desc.value = d ?? '' }, { immediate: true })
@@ -265,7 +278,7 @@ function doGrant() {
 </script>
 
 <template>
-  <div class="herd">
+  <div ref="root" class="herd">
     <!-- Ohne Herde -->
     <template v-if="!herd">
       <p class="intro">{{ $t(`Herden sind Bündnisse von Kolossen. Schwimmen Verbündete in deiner Nähe (≤ ${RESONANCE_RANGE} Einheiten), steigt deine Produktion um ${RESONANCE_PER_ALLY * 100} % pro Koloss (max. +${RESONANCE_PER_ALLY * RESONANCE_MAX_ALLIES * 100} %). Herdenmitglieder können sich nicht angreifen.`) }}</p>
@@ -322,8 +335,17 @@ function doGrant() {
         <span>{{ $t(`${nearby.length} Verbündete in Reichweite`) }}</span>
       </div>
 
+      <nav class="sum" :aria-label="$t('Herde auf einen Blick')">
+        <button type="button" @click="jump('members')">{{ $t('👥 Mitglieder') }} <b>{{ herd.memberCount }}/{{ HERD_MAX_MEMBERS }}</b></button>
+        <button v-if="alertViews.length" type="button" class="alarm" @click="jump('alerts')">{{ $t('⚠ Angriffe') }} <b>{{ alertViews.length }}</b></button>
+        <button type="button" :class="{ done: goalReached }" @click="jump('goal')">{{ $t('🎯 Wochenziel') }} <b>{{ goalPct }} %</b></button>
+        <button type="button" @click="jump('treasury')">{{ $t('Schatz') }}</button>
+        <button type="button" @click="jump('rally')">{{ $t('🚀 Sammelangriff') }}<b v-if="openRally"> ●</b></button>
+        <button type="button" @click="jump('chat')">{{ $t('💬 Chat') }}</button>
+      </nav>
+
       <template v-if="alertViews.length">
-        <h4 class="warn">{{ $t('Angriffe auf deine Herde') }} <small>{{ alertViews.length }}</small></h4>
+        <h4 class="warn" data-sec="alerts">{{ $t('Angriffe auf deine Herde') }} <small>{{ alertViews.length }}</small></h4>
         <ul class="alerts">
           <li v-for="v in alertViews" :key="v.a.fleetId">
             <b>{{ v.a.attackerName }}</b> → {{ v.a.kind === 'outpost' ? $t(`Außenposten von ${v.a.victimName}`) : v.a.victimName }}
@@ -343,11 +365,16 @@ function doGrant() {
         </ul>
       </template>
 
-      <h4>{{ $t(`Mitglieder (${herd.memberCount}/${HERD_MAX_MEMBERS})`) }}</h4>
+      <h4 data-sec="members">{{ $t(`Mitglieder (${herd.memberCount}/${HERD_MAX_MEMBERS})`) }}</h4>
       <ul class="mlist">
         <li v-for="m in members" :key="m.uid">
           <span class="dot" :class="{ near: m.near }" :title="m.near ? $t('in Resonanzreichweite') : ''" />
           <span class="mn">{{ m.name }}<template v-if="m.uid === myId"> {{ $t('(du)') }}</template></span>
+          <span class="mmeta">
+            <span v-if="m.diving" :title="$t('Taucht gerade im Riss')">🌀</span>
+            <span v-if="m.herz" :title="$t('Kolossherz')">❤ {{ m.herz }}</span>
+            <span v-if="m.pts" :title="$t('Punkte im Wochenziel')">🎯 {{ m.pts }}</span>
+          </span>
           <span class="role">{{ $t(roleLabel[m.role]) }}</span>
           <span v-if="m.uid !== myId && myRole === 'leader'" class="acts">
             <button v-if="m.role === 'member'" :title="$t('Zum Offizier ernennen')" @click="run(() => api.setHerdRole({ uid: m.uid, role: 'officer' }))">★</button>
@@ -359,7 +386,7 @@ function doGrant() {
         </li>
       </ul>
 
-      <h4>{{ $t('🎯 Wochenziel der Herde') }}</h4>
+      <h4 data-sec="goal">{{ $t('🎯 Wochenziel der Herde') }}</h4>
       <div class="goal">
         <div class="bar"><i :style="{ width: Math.min(100, (goal.pts / goalMax) * 100) + '%' }" /></div>
         <div class="gl"><b>{{ goal.pts }} / {{ goalMax }}</b> <span>{{ $t(`Deine Punkte: ${myGoalPts} / ${GOAL_MEMBER_CAP}`) }}</span></div>
@@ -372,7 +399,7 @@ function doGrant() {
       <p class="d">{{ $t(`Verkürzt die laufenden Bau- und Forschungsaufträge deiner Herdenmitglieder um ein paar Minuten (je Auftrag helfen höchstens ${HELP_MAX_PER_JOB} Mitglieder, du kannst ${HELP_DAILY_MAX} Aufträge am Tag verkürzen).`) }}</p>
       <button :disabled="busy || herd.memberCount < 2" @click="doHelp">{{ $t('Allen helfen') }}</button>
 
-      <h4>{{ $t('Herdenschatz') }}</h4>
+      <h4 data-sec="treasury">{{ $t('Herdenschatz') }}</h4>
       <div class="treasury">
         <span v-for="r in RESOURCE_KEYS" :key="r"><b>{{ fmt(treasury[r]) }}</b> {{ $t(RES_NAME[r]) }}</span>
       </div>
@@ -430,12 +457,12 @@ function doGrant() {
         </div>
       </details>
 
-      <template v-if="herd.log?.length">
-        <h4>{{ $t('Herdenchronik') }}</h4>
+      <details v-if="herd.log?.length" class="sec" data-sec="log">
+        <summary>{{ $t('Herdenchronik') }} <small>{{ herd.log.length }}</small></summary>
         <ul class="hlog">
           <li v-for="(e, i) in herd.log" :key="i"><span class="time">{{ fmtClock(e.at) }}</span> {{ $t(e.text) }}</li>
         </ul>
-      </template>
+      </details>
 
       <template v-if="canManage && requests.length">
         <h4 class="warn">{{ $t('Aufnahmeanfragen') }}</h4>
@@ -453,7 +480,8 @@ function doGrant() {
         <button :disabled="busy || inviteName.length < 3">{{ $t('✉ Einladen') }}</button>
       </form>
 
-      <h4>{{ $t('🚀 Sammelangriff') }}</h4>
+      <details class="sec" data-sec="rally" :open="!!openRally || flyingRallies.length > 0">
+      <summary>{{ $t('🚀 Sammelangriff') }} <small v-if="openRally">{{ $t('läuft') }}</small></summary>
       <template v-if="openRally">
         <div class="rally">
           <div class="head"><strong>{{ openRally.targetName }}</strong><span>{{ $t(`Start in ${fmtDur(Math.max(0, openRally.closesAt - now))}`) }}</span></div>
@@ -494,8 +522,10 @@ function doGrant() {
           <b>{{ r.targetName }}</b> <span>{{ $t(`${Object.keys(r.contrib).length} Flotten unterwegs, Einschlag ${fmtClock(r.arriveAt!)} · noch ${fmtDur(r.arriveAt! - now)}`) }}</span>
         </li>
       </ul>
+      </details>
 
-      <h4>{{ $t('⚔ Herdenangriffe') }} <small>{{ openRaids.length }}</small></h4>
+      <details class="sec" data-sec="raids" :open="openRaids.length > 0">
+      <summary>{{ $t('⚔ Herdenangriffe') }} <small>{{ openRaids.length }}</small></summary>
       <p v-if="!openRaids.length" class="hint">{{ $t('Wer aus der Herde angreift, kündigt das hier automatisch an. Andere tippen dasselbe Ziel an und schließen sich mit einem Haken an – alle Flotten schlagen gemeinsam ein.') }}</p>
       <ul v-else class="raids">
         <li v-for="r in openRaids" :key="r.leaderId" :class="{ mine: r.owner === myId }">
@@ -505,8 +535,9 @@ function doGrant() {
           <small v-else-if="r.owner !== myId">{{ r.system === 'vorrh' ? $t('Ziel in Vorrh-12 antippen → „anschließen“') : $t('Ziel auf der Karte antippen → „anschließen“') }}</small>
         </li>
       </ul>
+      </details>
 
-      <h4>{{ $t('Herdenchat') }}</h4>
+      <h4 data-sec="chat">{{ $t('Herdenchat') }}</h4>
       <HerdChat :herd-id="herd.id" :my-id="myId" :my-name="myName" />
 
       <details v-if="myRole === 'leader'" class="settings">
@@ -527,6 +558,20 @@ function doGrant() {
 
 <style scoped>
 .herd { display: grid; gap: 6px; }
+.sum { position: sticky; top: 0; z-index: 3; display: flex; gap: 5px; overflow-x: auto; padding: 5px 4px; margin: 0 -4px; border-radius: 12px; scrollbar-width: none;
+  background: linear-gradient(160deg, rgba(14,18,44,0.94), rgba(8,11,28,0.94)); border-bottom: 1px solid var(--line, rgba(150,180,255,0.2)); }
+.sum::-webkit-scrollbar { display: none; }
+.sum button { flex: none; padding: 4px 10px; border-radius: 999px; font-size: 11.5px; white-space: nowrap; }
+.sum button b { margin-left: 3px; color: var(--gold, #ffd76a); }
+.sum button.alarm { border-color: rgba(255,107,107,0.6); color: #ff9a9a; }
+.sum button.done { border-color: rgba(125,255,176,0.6); color: var(--mint, #7dffb0); }
+.sec { border-radius: 12px; border: 1px solid var(--line, rgba(150,180,255,0.18)); background: rgba(20,26,60,0.3); padding: 0 8px 8px; font-size: 12.5px; }
+.sec > summary { cursor: pointer; padding: 8px 2px; margin: 0 0 4px; color: #9fb4ff; font-weight: 700; font-size: 14px; }
+.sec > summary small { color: var(--muted); font-weight: 500; margin-left: 4px; }
+.sec[open] > summary { border-bottom: 1px solid rgba(150,180,255,0.12); }
+.mmeta { display: flex; gap: 8px; font-size: 11px; color: var(--muted); white-space: nowrap; }
+.mlist li { flex-wrap: wrap; }
+[data-sec] { scroll-margin-top: 48px; }
 h3 { margin: 0; color: #7dffb0; }
 h4 { margin: 8px 0 2px; color: #9fb4ff; }
 h4.warn { color: #ffb36a; }

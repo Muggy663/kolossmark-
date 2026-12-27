@@ -12,7 +12,7 @@ import {
   type GearDrop, type GearItem, type GearMats, type GearSource, type GearState, type GearCost,
 } from '../../src/shared/gear'
 import { dayOf } from '../../src/shared/daily'
-import { db, playerRef, requireAuth, stateFields, loadPlayer } from './common'
+import { db, playerRef, requireAuth, stateFields, loadPlayer, checkSession, type PlayerDoc } from './common'
 
 type HeroDoc = { heroes?: Heroes; gear?: GearState; heroSwapAt?: number }
 const heroesOf = (doc: unknown) => ((doc as HeroDoc | undefined)?.heroes ?? {}) as Heroes
@@ -106,6 +106,7 @@ export const choosePerk = onCall(async (req) => {
   if (![0, 1, 2].includes(tier) || ![0, 1].includes(pick)) throw new HttpsError('invalid-argument', 'Ungültige Auswahl.')
   await db.runTransaction(async (tx) => {
     const snap = await tx.get(playerRef(uid))
+    if (snap.data()) checkSession(snap.data() as unknown as PlayerDoc, req)
     const h = ((snap.data() as { heroes?: Heroes } | undefined)?.heroes ?? {})[key]
     if (!h) throw new HttpsError('failed-precondition', 'Diesen Kommandanten hast du noch nicht angeworben.')
     if (heroLevel(h.xp) < PERK_LEVELS[tier]) throw new HttpsError('failed-precondition', `Diese Fähigkeit gibt es ab Stufe ${PERK_LEVELS[tier]}.`)
@@ -125,6 +126,9 @@ const newMats = (g: GearState | undefined): GearMats => ({ ...emptyMats(), ...(g
  * Beute für eine Quelle würfeln und in derselben Transaktion gutschreiben (Material je Feld erhöhen, Stücke ins Lager).
  * doc ist das schon gelesene Spielerdokument (für Lagerplatz und Tagesabschlag). Ein volles Lager wird zu Schrott zerlegt.
  */
+/** Beute für die Antwort an den Client (leer = null, damit alte Clients nichts Neues sehen). */
+export type GearOut = { mats: Partial<GearMats>; pieces: { slot: string; tier: number }[] } | null
+export const gearOutOf = (d: GearDrop): GearOut => (d.pieces.length || Object.keys(d.mats).length ? { mats: d.mats, pieces: d.pieces } : null)
 export function gearDropWrite(tx: Transaction, uid: string, doc: unknown, source: GearSource, opt: { now: number; power?: number; count?: number }): GearDrop {
   const g = (doc as HeroDoc | undefined)?.gear
   const day = dayOf(opt.now), n = dayCount(g, day)
@@ -136,6 +140,8 @@ export function gearDropWrite(tx: Transaction, uid: string, doc: unknown, source
   const items: GearItem[] = keep.map((p, i) => ({ id: `g${seq + i + 1}`, slot: p.slot, tier: p.tier, lv: 0 }))
   const mats: Record<string, unknown> = {}
   for (const k of GEAR_MATS) if (drop.mats[k]) mats[k] = FieldValue.increment(drop.mats[k]!)
+  // Nichts gefallen und kein Tageszähler: keine Schreibung (spart Firestore-Kosten)
+  if (!items.length && !Object.keys(mats).length && !COUNTS_TO_DAY[source]) { drop.pieces = keep; return drop }
   tx.set(playerRef(uid), {
     gear: {
       mats,
@@ -168,6 +174,7 @@ export const equipGear = onCall(async (req) => {
   await db.runTransaction(async (tx) => {
     const snap = await tx.get(playerRef(uid))
     const doc = snap.data() as HeroDoc | undefined
+    if (doc) checkSession(doc as unknown as PlayerDoc, req)   // gesperrtes Zweitgerät darf nichts verändern
     const h = heroesOf(doc)
     if (!h[key]) throw new HttpsError('failed-precondition', 'Diesen Kommandanten hast du noch nicht angeworben.')
     const g = doc?.gear ?? {}
@@ -199,6 +206,7 @@ export const enhanceGear = onCall(async (req) => {
   let out = { lv: 0, tier: 0, done: 0 }
   await db.runTransaction(async (tx) => {
     const doc = (await tx.get(playerRef(uid))).data() as HeroDoc | undefined
+    if (doc) checkSession(doc as unknown as PlayerDoc, req)
     const g = doc?.gear ?? {}
     const f = findItem(heroesOf(doc), g, req.data ?? {})
     const mats = newMats(g), it = { ...f.item }
@@ -223,6 +231,7 @@ export const forgeGear = onCall(async (req) => {
   let out = { tier: 0, name: '' }
   await db.runTransaction(async (tx) => {
     const doc = (await tx.get(playerRef(uid))).data() as HeroDoc | undefined
+    if (doc) checkSession(doc as unknown as PlayerDoc, req)
     const g = doc?.gear ?? {}
     const f = findItem(heroesOf(doc), g, req.data ?? {})
     const c = forgeCost(f.item)
@@ -247,6 +256,7 @@ export const salvageGear = onCall(async (req) => {
   let got: GearMats = emptyMats()
   await db.runTransaction(async (tx) => {
     const doc = (await tx.get(playerRef(uid))).data() as HeroDoc | undefined
+    if (doc) checkSession(doc as unknown as PlayerDoc, req)
     const g = doc?.gear ?? {}
     const mats = newMats(g)
     got = emptyMats()

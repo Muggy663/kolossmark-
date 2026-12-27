@@ -33,6 +33,11 @@ export const startCloak = onCall(async (req) => {
     if (!(await tx.get(db.collection('fleets').where('owner', '==', uid).limit(1))).empty) throw new HttpsError('failed-precondition', 'Hole erst alle Flotten heim.')
     const { doc, state } = await loadPlayer(tx, uid, now, req)
     if (state.cloakedSince) throw new HttpsError('failed-precondition', 'Der Tarnnebel ist bereits aktiv.')
+    // Schiffe im Sammelpunkt der Herde zählen wie Flotten unterwegs (sonst startet der Sammelangriff aus dem Tarnnebel)
+    if (doc.herdId) {
+      const open = await tx.get(db.collection('rallies').where('herdId', '==', doc.herdId))
+      if (open.docs.some((d) => d.data().status === 'open' && d.data().contrib?.[uid])) throw new HttpsError('failed-precondition', 'Deine Schiffe liegen im Sammelpunkt der Herde. Hole sie erst zurück.')
+    }
     { const dv = (doc as { dive?: { over: unknown; until: number } }).dive; if (dv && dv.over == null && dv.until > now) throw new HttpsError('failed-precondition', 'Dein Wal ist im Riss. Der Tarnnebel geht erst danach.') }
     state.cloakedSince = now
     tx.update(playerRef(uid), stateFields(state))

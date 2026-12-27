@@ -13,7 +13,7 @@ import { DIVE_PUBLIC } from '../../src/shared/herzgate'
 import { rollZeichen, zeichenBetter, zeichenName, ZEICHEN_SCRAP, type ZeichenSet } from '../../src/shared/walzeichen'
 import { isAdmin } from './admin'
 import { loadPlayer, playerRef, colossusRef, requireAuth, stateFields, usageDay, herdRef } from './common'
-import { gearDropWrite } from './heroes'
+import { gearDropWrite, gearOutOf, type GearOut } from './heroes'
 import { sendPushes, type Push } from './push'
 import type { Herd } from '../../src/shared/herds'
 
@@ -90,9 +90,10 @@ function cleanOrders(role: Role, raw: unknown): Orders | null {
 export const diveAct = onCall(async (req) => {
   const uid = requireAuth(req)
   let out: { won: boolean; over: DiveState['over'] } = { won: false, over: null }
+  let gearOut: GearOut = null
   let allyPush: Push | null = null
   await getFirestore().runTransaction(async (tx) => {
-    allyPush = null
+    allyPush = null; gearOut = null
     const now = Date.now()
     const { doc, state } = await loadPlayer(tx, uid, now, req)
     const d = doc as typeof doc & DiveDoc
@@ -117,6 +118,8 @@ export const diveAct = onCall(async (req) => {
     const act = def.acts[dive.act]
     const mine = dive.slots.find((s) => s.id === uid)
     if (!act || !mine) throw new HttpsError('failed-precondition', 'Der Tauchgang ist beschädigt.')
+    // Mittaucher nur beim letzten Akt prüfen (gelöschte Konten bekommen nichts, set+merge würde ein halbes Dokument anlegen)
+    const allySnap = dive.ally && dive.act + 1 >= def.acts.length ? await tx.get(playerRef(dive.ally.uid)) : null
     const orders: OrdersById = {}
     for (const s of dive.slots) orders[s.id] = autopilot(s.role, act, dive.act)
     const own = req.data?.auto === true ? null : cleanOrders(mine.role, req.data?.orders)
@@ -162,15 +165,15 @@ export const diveAct = onCall(async (req) => {
       } else reward.zeichen = null
       upd.zeichenPity = found ? 0 : pity + 1
       // Mitgetauchtes Herdenmitglied bekommt einen Anteil der Marken
-      if (dive.ally) {
+      if (dive.ally && allySnap?.exists) {
         const share = allyMarkenShare(reward.marken)
         reward.allyMarken = share
-        tx.set(playerRef(dive.ally.uid), { marken: FieldValue.increment(share), stats: { diveAssists: FieldValue.increment(1) } }, { merge: true })
+        tx.update(playerRef(dive.ally.uid), { marken: FieldValue.increment(share), 'stats.diveAssists': FieldValue.increment(1) })
         allyPush = { uid: dive.ally.uid, title: '🌊 Dein Echo hat mitgekämpft', body: `${doc.name ?? 'Ein Herdenmitglied'} hat Tiefe ${dive.depth} geschafft. Du bekommst ${share} Tiefenmarken.`, tag: 'dive' }
       }
       dive.reward = reward
       state.chronit += reward.chronit
-      gearDropWrite(tx, uid, d, 'dive', { now, power: Math.min(1, dive.depth / 20) })
+      gearOut = gearOutOf(gearDropWrite(tx, uid, d, 'dive', { now, power: Math.min(1, dive.depth / 20) }))
       Object.assign(upd, stateFields(state), { marken: FieldValue.increment(reward.marken + scrap), 'stats.divesWon': FieldValue.increment(1), ...(reward.best ? { diveBest: dive.depth, 'stats.diveBest': dive.depth } : {}) })
       if (found) logger.info(`Walzeichen für ${uid}: ${zeichenName(found)} (${reward.zeichen?.equipped ? 'angelegt' : 'eingeschmolzen'})`)
     }
@@ -180,7 +183,7 @@ export const diveAct = onCall(async (req) => {
   })
   const p = allyPush as Push | null   // im Callback gesetzt
   if (p) await sendPushes([p]).catch(() => {})
-  return { ok: true, ...out }
+  return { ok: true, ...out, gear: gearOut }
 })
 
 /** Herdenmitglieder, deren Echo mittauchen kann (mit Grund, falls nicht). Liest die Spielstände serverseitig. */

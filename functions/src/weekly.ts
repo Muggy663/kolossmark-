@@ -3,7 +3,7 @@ import { onCall, HttpsError } from 'firebase-functions/v2/https'
 import { onSchedule } from 'firebase-functions/v2/scheduler'
 import { logger } from 'firebase-functions'
 import { FieldValue } from 'firebase-admin/firestore'
-import { db, worldRef, playerRef, requireAuth } from './common'
+import { db, worldRef, playerRef, requireAuth, existingPlayers } from './common'
 import { isAdmin } from './admin'
 import { weekId } from '../../src/shared/sternenruf'
 import { weeklyDefOf, weeklyPrize, weeklyTop, type WeeklyDoc } from '../../src/shared/weekly'
@@ -17,11 +17,12 @@ export async function payWeekly(week: string): Promise<number> {
     if (!d || d.paid) return 0
     const top = weeklyTop(d, 1000)
     let n = 0
+    const alive = await existingPlayers(tx, top.filter((t, i) => weeklyPrize(i, t.points)).map((t) => t.uid))
     top.forEach((t, i) => {
       const c = weeklyPrize(i, t.points)
-      if (!c) return
+      if (!c || !alive.has(t.uid)) return   // gelöschte Konten bekommen nichts
       n++
-      tx.set(playerRef(t.uid), { chronit: FieldValue.increment(c) }, { merge: true })
+      tx.update(playerRef(t.uid), { chronit: FieldValue.increment(c) })
     })
     tx.update(ref, { paid: true, paidAt: Date.now() })
     if (top[0]) tx.set(worldRef.collection('ticker').doc(), { text: `🐋 ${weeklyDefOf(d.key).name} ist weitergezogen. Wochensieger: ${top[0].name} mit ${top[0].points} Punkten`, at: Date.now() })

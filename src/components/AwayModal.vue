@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // Rückkehr-Bericht nach mindestens sechs Stunden Pause: Kämpfe, Ernten, Spionage, Expeditionen und ein Hinweis auf volle Lager.
-import { computed } from 'vue'
+import { computed, onMounted, ref } from 'vue'
+import { useEscClose } from '../escClose'
 import { X, Swords, Shield, Wheat, Eye, Compass, Moon, Warehouse } from 'lucide-vue-next'
 import { awayEventful, type AwaySummary } from '../shared/away'
 import { isOverloaded, type PlayerState } from '../shared/economy'
@@ -8,6 +9,9 @@ import { fmt, fmtDur } from '../format'
 import { t } from '../i18n'
 const props = defineProps<{ summary: AwaySummary; live: PlayerState }>()
 const emit = defineEmits<{ close: []; reports: [] }>()
+useEscClose(() => emit('close'))
+const okBtn = ref<HTMLButtonElement | null>(null)
+onMounted(() => okBtn.value?.focus({ preventScroll: true }))
 
 const resLine = (r: { erz: number; kristall: number; plasma: number }, sign: string) =>
   ([['erz', 'Erz'], ['kristall', 'Kristall'], ['plasma', 'Plasma']] as const).filter(([k]) => r[k] > 0).map(([k, n]) => `${sign}${fmt(r[k])} ${t(n)}`).join(' · ')
@@ -27,9 +31,9 @@ const full = computed(() => isOverloaded(props.live))
 
 <template>
   <div class="overlay" @click.self="emit('close')">
-    <div class="modal away" role="dialog">
-      <button class="x" :title="$t('Schließen')" @click="emit('close')"><X :size="18" /></button>
-      <h2>{{ $t('Während du weg warst') }} <small>{{ fmtDur(s.ms) }}</small></h2>
+    <div class="modal away" role="dialog" aria-modal="true" aria-labelledby="away-h">
+      <button class="x" :title="$t('Schließen')" :aria-label="$t('Schließen')" @click="emit('close')"><X :size="18" /></button>
+      <h2 id="away-h">{{ $t('Während du weg warst') }} <small>{{ $t(`seit ${fmtDur(s.ms)}`) }}</small></h2>
       <ul v-if="!quiet" class="rows">
         <li v-for="(r, i) in rows" :key="i" :class="r.cls"><component :is="r.icon" :size="17" /><div><b>{{ r.text }}</b><span v-if="r.sub">{{ r.sub }}</span></div></li>
       </ul>
@@ -37,7 +41,7 @@ const full = computed(() => isOverloaded(props.live))
       <p v-if="full" class="full"><Warehouse :size="16" /> {{ $t('Dein Lager ist voll. Der Überschuss verdunstet: ausgeben, handeln oder Frachtgewölbe ausbauen.') }}</p>
       <div class="acts">
         <button v-if="!quiet" @click="emit('reports')">{{ $t('Berichte ansehen') }}</button>
-        <button class="primary" @click="emit('close')">{{ $t('Weiter') }}</button>
+        <button ref="okBtn" class="primary" @click="emit('close')">{{ $t('Weiter') }}</button>
       </div>
     </div>
   </div>

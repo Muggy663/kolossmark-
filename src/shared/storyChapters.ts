@@ -6,6 +6,7 @@ import type { BuildingKey, Resources } from './economy'
 import type { ShipKey } from './units'
 import { repLevel, type FactionKey } from './factions'
 import { relicLevel, RELIC_KEYS } from './relics'
+import { LEGACY_FRAME, EXTRA_ECHOES } from './storyCast'
 
 export const DAY_MS = 86_400_000
 export const CHAPTER_COUNT = 30
@@ -20,6 +21,9 @@ export interface ChapterDef {
   days: number
   intro: string
   epilogue: string
+  /** Zusatzabsatz nach Anfang bzw. Ende (verbindet die alten Kapitel mit dem großen Bogen). */
+  introExtra?: string
+  epilogueExtra?: string
   /** Quest-IDs in Reihenfolge; die letzte ist das Finale. */
   ids: string[]
   choice?: ChapterChoice
@@ -404,10 +408,16 @@ const LEGACY: ChapterDef[] = [
     ids: ['s26', 's27', 's28', 's29', 's30', 's31', 's25'], honor: 'Erbe von Seraph' },
 ]
 
-export const CHAPTERS: ChapterDef[] = [
+const BASE: ChapterDef[] = [
   ...LEGACY,
   ...NEW.map(({ missions, ...ch }, i): ChapterDef => ({ ...ch, ids: missions.map((_, j) => idOf(NEW[i].no, j)) })),
 ]
+/** Kapitel mit Rahmentexten (1–7) und den zusätzlichen Echos früherer Entscheidungen. */
+export const CHAPTERS: ChapterDef[] = BASE.map((c) => {
+  const fr = LEGACY_FRAME[c.no]
+  const extra = EXTRA_ECHOES.filter((e) => e.chapter === c.no).map((e): ChapterEcho => ({ from: e.from, key: e.key, text: e.text }))
+  return { ...c, ...(fr ? { introExtra: fr.intro, epilogueExtra: fr.epilogue } : {}), ...(extra.length ? { echoes: [...(c.echoes ?? []), ...extra] } : {}) }
+})
 export const CHAPTER_BY_NO = new Map(CHAPTERS.map((c) => [c.no, c]))
 const NO_OF_ID = new Map<string, number>(CHAPTERS.flatMap((c) => c.ids.map((id) => [id, c.no] as [string, number])))
 export const chapterNoOf = (id: string): number | null => NO_OF_ID.get(id) ?? null
@@ -431,7 +441,7 @@ export function nextChapterStart(no: number, storyStart: Record<string, number> 
 }
 /** Text des Kapitelanfangs samt den Sätzen, die von früheren Entscheidungen abhängen. */
 export function introWithEchoes(ch: ChapterDef, choices: Record<string, string> | null | undefined): string[] {
-  return [ch.intro, ...(ch.echoes ?? []).filter((e) => choices?.[e.from] === e.key).map((e) => e.text)]
+  return [ch.intro, ...(ch.introExtra ? [ch.introExtra] : []), ...(ch.echoes ?? []).filter((e) => choices?.[e.from] === e.key).map((e) => e.text)]
 }
 /** Text der gewählten Option eines Kapitels (oder null). */
 export function chosenOption(ch: ChapterDef, choices: Record<string, string> | null | undefined): ChoiceOption | null {
