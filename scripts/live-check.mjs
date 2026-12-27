@@ -61,6 +61,9 @@ try {
   await page.click('button[type=submit]')
   await page.waitForSelector('aside.base', { timeout: 30000 })
   await page.waitForSelector('.lockcard.alpha .go', { timeout: 10000 })
+  // Seit v0.103: beim ersten Start erscheint die Karte zu Kapitel 1
+  await page.waitForTimeout(800)
+  if (await page.locator('.sc-card .sc-go').count()) { await page.click('.sc-card .sc-go'); console.log('Kapitelkarte beim Start geschlossen'); await page.waitForTimeout(500) }
   await page.click('.lockcard.alpha .go')
   for (let i = 0; i < 20 && await page.locator('.tut .card').count(); i++) { await page.click('.tut .next, .tut .pass'); await page.waitForTimeout(200) }
   await page.waitForTimeout(1500)
