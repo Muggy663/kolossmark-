@@ -58,6 +58,15 @@ export interface ChangelogEntry { version: string; date: string; items: string[]
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.100.0', date: '2026-12-26',
+    items: [
+      '🔥 Eigene Stufenleiter der Uralten: Vhaal, der Sternfresser und der Torhüter haben je Herde eine eigene Stufe, die Brutmutter jeder Kommandant für sich. Ein starker Spieler treibt die Uralten nicht mehr für alle hoch, neue Spieler beginnen bei Stufe 1',
+      '📈 Jede Stufe ist 45 % stärker als die vorige, ohne Obergrenze (bisher +50 % der Grundstärke je Stufe). Beute, Chronit und Urkerne wachsen mit: Chronit +25 % je Stufe, alle vier Stufen ein Urkern mehr',
+      '🏆 „Erstbezwinger“ gilt weiter weltweit je Stufe: Wer als Erster Vhaal auf Stufe 10 erlegt, steht im Ruhm',
+      '♻️ Bisherige Stufen wurden auf die neue Leiter umgerechnet, bei gleicher Stärke',
+    ],
+  },
+  {
     version: '0.99.0', date: '2026-12-26',
     items: [
       '🚀 Die Startseite ist schneller: Das Titelbild erscheint rund 1,5 Sekunden früher, die Bilder weiter unten laden erst danach und sind nur noch halb so groß',

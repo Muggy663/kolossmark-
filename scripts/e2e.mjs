@@ -337,6 +337,11 @@ await rejects(withSession('launchFleet', 'geraet-bbbbbbbb', { target: 'urkoloss'
 await asA()
 await adb.doc(`players/${uidA}`).update({ ships: { jaeger: 0, frachter: 0, lanze: 500 }, lastUpdate: Date.now() })
 const bf = await call('launchFleet', { target: 'urkoloss', ships: { lanze: 250 } })
+// Eigene Leiter je Herde (v0.100): Die Flotte merkt sich, welche Leiter sie angreift
+const herdA = (await getDoc(doc(db, 'players', uidA))).data().herdId
+const vhaalKey = (await adb.doc(`fleets/${bf.data.fleetId}`).get()).data().bossKey
+ok(vhaalKey === `h-${herdA}`, `Angriff auf die Leiter der eigenen Herde (${vhaalKey})`)
+const vhaalPath = `world/seraph7/boss/urkoloss__${vhaalKey}`
 await adb.doc(`fleets/${bf.data.fleetId}`).update({ arriveAt: Date.now() - 1000, nextAt: Date.now() - 1000 })
 await call('sync')
 const bossReps = (await getDocs(query(collection(db, 'reports'), where('participants', 'array-contains', uidA))))
@@ -344,17 +349,17 @@ const bossReps = (await getDocs(query(collection(db, 'reports'), where('particip
 const bossRep = bossReps[0]
 ok(!!bossRep, `Kampfbericht vom Urkoloss vorhanden (überlebende Lanzen: ${bossRep?.battle.attackerEnd.lanze ?? 0}/250)`)
 ok(bossRep.targetKind === 'boss' && bossRep.boss.damage > 0, `Angriff auf den Urkoloss: ${bossRep.boss.damage} Schaden, Lebenskraft ${(bossRep.boss.healthAfter * 100).toFixed(1)} %`)
-const bossDoc = (await getDoc(doc(db, 'world', 'seraph7', 'boss', 'state'))).data()
+const bossDoc = (await getDoc(doc(db, vhaalPath))).data()
 ok(bossDoc.damage[uidA] === bossRep.boss.damage && !bossDoc.killedAt, 'Schaden im Boss-Zustand gespeichert, Spieler können ihn lesen')
 ok(Object.keys(bossRep.battle.defenderRebuilt).length === 0, 'Urkoloss regeneriert keine Verteidigung')
 
 // Fast erlegt → letzter Schlag
-await adb.doc('world/seraph7/boss/state').update({ defense: { stachel: 3 } })
+await adb.doc(vhaalPath).update({ defense: { stachel: 3 } })
 const erzBeforeKill = (await getDoc(doc(db, 'players', uidA))).data().res.erz
 const kf = await call('launchFleet', { target: 'urkoloss', ships: { lanze: 100 } })
 await adb.doc(`fleets/${kf.data.fleetId}`).update({ arriveAt: Date.now() - 1000, nextAt: Date.now() - 1000 })
 await call('sync')
-const killed = (await getDoc(doc(db, 'world', 'seraph7', 'boss', 'state'))).data()
+const killed = (await getDoc(doc(db, vhaalPath))).data()
 ok(killed.killedAt && killed.respawnAt > Date.now() && killed.lastKiller === `Nova${rnd}`, 'Urkoloss erlegt, Wiedererwachen geplant')
 const erzAfterKill = (await getDoc(doc(db, 'players', uidA))).data().res.erz
 ok(erzAfterKill - erzBeforeKill > 30000, `Beute nach Schadensanteil ausgezahlt (+${Math.round(erzAfterKill - erzBeforeKill)} Erz)`)
@@ -372,9 +377,9 @@ const bmf = await withSession('launchFleet', 'geraet-bbbbbbbb', { target: 'brutm
 ok(!!bmf.data.fleetId, 'Brutmutter ohne Herde angreifbar')
 await adb.doc(`fleets/${bmf.data.fleetId}`).update({ arriveAt: Date.now() - 1000, nextAt: Date.now() - 1000 })
 await withSession('sync', 'geraet-bbbbbbbb')
-const bmDoc = (await getDoc(doc(db, 'world', 'seraph7', 'boss', 'brutmutter'))).data()
+const bmDoc = (await getDoc(doc(db, `world/seraph7/boss/brutmutter__p-${uidB}`))).data()
 ok(bmDoc && bmDoc.damage[uidB] > 0, `Brutmutter eigenes Dokument, Schaden ${bmDoc?.damage[uidB]}`)
-const vhaalDoc = (await getDoc(doc(db, 'world', 'seraph7', 'boss', 'state'))).data()
+const vhaalDoc = (await getDoc(doc(db, vhaalPath))).data()
 ok(!vhaalDoc.damage[uidB], 'Schaden an der Brutmutter zählt nicht für Vhaal')
 await adb.doc(`fleets/${bmf.data.fleetId}`).delete()
 await adb.doc(`players/${uidB}`).update({ 'buildings.nervenzentrum': bBefore.buildings.nervenzentrum, ships: bBefore.ships, lastUpdate: Date.now() })

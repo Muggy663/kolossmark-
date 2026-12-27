@@ -198,7 +198,8 @@ for (const t of ['bau', 'genom', 'werft', 'flotten', 'handel', 'herde']) {
 await page.click('.viewswitch [data-view=stadt]').catch(() => {})
 // Die Stadtansicht wird nachgeladen (v0.98): erst warten, dann auf 3D schalten
 await page.waitForSelector('.cityview .cam .dim', { timeout: 15000 }).catch(() => {})
-await page.click('.cityview .cam .dim').catch(() => {})
+// Nur umschalten, wenn 2D läuft (der Knopf zeigt dann „3D“). Sonst schaltet der Klick die nachladende 3D-Stadt wieder aus.
+if (/3D/.test(await page.$eval('.cityview .cam .dim', (el) => el.textContent || '').catch(() => ''))) await page.click('.cityview .cam .dim').catch(() => {})
 await page.waitForSelector('.cityview .tag', { timeout: 25000 }).catch(() => problems.push('[pc] Stadt ohne Namensschilder'))
 await page.waitForTimeout(1500)
 await shot(page, 'pc-city')

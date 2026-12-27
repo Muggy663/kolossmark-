@@ -1,6 +1,6 @@
 import { FieldValue, type Transaction } from 'firebase-admin/firestore'
 import {
-  BOSSES, isBossId, bossDocId, type BossId, effectiveBoss, isBossAlive, armyValue, bossHealth, bossReward,
+  BOSSES, isBossId, type BossId, effectiveBoss, isBossAlive, armyValue, bossHealth, bossReward, bossKey, bossInstanceId, bossBonus,
   type BossState,
 } from '../../src/shared/boss'
 import { herdBreedMult, herdSpeedMult, motherBossMult } from '../../src/shared/herds'
@@ -101,7 +101,8 @@ const fieldRef = (id: string) => worldRef.collection('fields').doc(id)
 const tickerAdd = (tx: Transaction, text: string, at: number) => tx.set(worldRef.collection('ticker').doc(), { text, at })
 const wildById = new Map([...system.colossi, ...VORRH_COLOSSI].map((c) => [c.id, c]))
 const wildRef = (id: string) => worldRef.collection('wild').doc(id)
-const bossRefOf = (id: BossId) => worldRef.collection('boss').doc(bossDocId(id))
+/** Leiter eines Uralten: je Herde (Herden-Uralte) bzw. je Spieler (Brutmutter), siehe bossKey. */
+const bossRefOf = (id: BossId, key: string) => worldRef.collection('boss').doc(bossInstanceId(id, key))
 const fleets = db.collection('fleets')
 const reports = db.collection('reports')
 
@@ -110,6 +111,8 @@ interface FleetDoc {
   owner: string
   ownerName: string
   ownerHerd?: string | null
+  /** Leiter des angegriffenen Uralten (bossKey), beim Start festgelegt. */
+  bossKey?: string
   target: string               // Spieler-UID, Wild-ID oder 'urkoloss'
   targetKind: 'player' | 'wild' | 'boss' | 'void' | 'swarm' | 'field' | 'outpost' | 'fleet' | 'point' | 'weekly'
   wkHerz?: number              // Wochenwal: Kolossherz beim Start (bestimmt die Abwehr)
@@ -460,9 +463,11 @@ export const launchFleet = onCall(async (req) => {
     const tgtPlayerSnap = isPlayer && mission === 'attack' ? await tx.get(playerRef(targetId)) : null
     const opOwnerSnap = opT ? await tx.get(playerRef(opT.uid)) : null
     const opColSnap = opT ? await tx.get(colossusRef(opT.uid)) : null
-    const bossSnap = isBoss ? await tx.get(bossRefOf(targetId as BossId)) : null
     const leaderSnap = joinId ? await tx.get(fleets.doc(joinId)) : null
     const { doc, colossus, state, herd } = await loadPlayer(tx, uid, now, req)
+    // Eigene Leiter: beim Anschluss an einen Herdenangriff die der Anführer-Flotte
+    const bossK = isBoss ? ((leaderSnap?.data() as FleetDoc | undefined)?.bossKey ?? bossKey(targetId as BossId, doc.herdId ?? null, uid)) : null
+    const bossSnap = isBoss ? await tx.get(bossRefOf(targetId as BossId, bossK!)) : null
     // Stärkeschutz: vor dem Abzug der Schiffe rechnen, damit die eigene Stärke vollständig zählt
     const myFoes = (doc as { foes?: Record<string, number> }).foes
     const strengthCheck = (victim: string, vdoc: PlayerDoc | undefined) => {
@@ -661,6 +666,7 @@ export const launchFleet = onCall(async (req) => {
 
     // Herden-Mutterschiff stärkt Angriffe auf den Urkoloss
     if (isBoss && herd?.mothership?.level) fleet.attackMult = (fleet.attackMult ?? 1) * motherBossMult(herd.mothership.level)
+    if (isBoss && bossK) fleet.bossKey = bossK
     for (const k of SHIP_KEYS) state.ships[k] -= ships[k]
     tx.set(fleetRef, fleet)
     // Herdenangriff ankündigen bzw. Beitritt eintragen (für die Herde sichtbar)
@@ -804,7 +810,8 @@ async function resolveScout(tx: Transaction, ref: FirebaseFirestore.DocumentRefe
     const sRing = wildRingOf(wildMaxOf((me.doc as { wildWins?: Record<string, number> }).wildWins))
     army = wildDefense(w, sRing); res = boostWild(wildResources(w, last, f.arriveAt, sRing), f.arriveAt)
   } else if (f.targetKind === 'boss') {
-    army = effectiveBoss((await tx.get(bossRefOf(f.target as BossId))).data() as BossState | undefined, now, f.target as BossId).defense
+    const sk = f.bossKey ?? bossKey(f.target as BossId, (me.doc as { herdId?: string | null }).herdId ?? null, f.owner)
+    army = effectiveBoss((await tx.get(bossRefOf(f.target as BossId, sk))).data() as BossState | undefined, now, f.target as BossId).defense
   } else if (f.targetKind === 'fleet') {
     const tf = (await tx.get(fleets.doc(f.target.slice(3)))).data() as FleetDoc | undefined
     if (!tf || (tf.status !== 'outbound' && tf.status !== 'returning')) {
@@ -1130,7 +1137,8 @@ let firstClear: { level: number; chronit: number; splitter: number; perlen: numb
     if (f.targetKind === 'boss') {
       const bid = (isBossId(f.target) ? f.target : 'urkoloss') as BossId
       const bdef = BOSSES[bid]
-      const bSnap = await tx.get(bossRefOf(bid))
+      const bKey = f.bossKey ?? bossKey(bid, f.ownerHerd ?? null, f.owner)
+      const bSnap = await tx.get(bossRefOf(bid, bKey))
       const boss = effectiveBoss(bSnap.data() as BossState | undefined, now, bid)
       const alive = isBossAlive(boss)
       defenderArmy = alive ? { ...boss.defense } : {}
@@ -1154,6 +1162,7 @@ let firstClear: { level: number; chronit: number; splitter: number; perlen: numb
           const crowd = 1 + Math.min(1, 0.1 * Math.max(0, Object.keys(damage).length - 1))
           const pot = { erz: Math.round(base.erz * crowd), kristall: Math.round(base.kristall * crowd), plasma: Math.round(base.plasma * crowd) }
           const total = Object.values(damage).reduce((a, b) => a + b, 0) || 1
+          const bonus = bossBonus(boss.generation, bid)
           for (const [uid, dmg] of Object.entries(damage)) {
             const share = dmg / total
             tx.set(playerRef(uid), {
@@ -1162,15 +1171,16 @@ let firstClear: { level: number; chronit: number; splitter: number; perlen: numb
                 kristall: FieldValue.increment(Math.floor(pot.kristall * share)),
                 plasma: FieldValue.increment(Math.floor(pot.plasma * share)),
               },
-              ...(share >= 0.05 ? { ...(bdef.bonus.urkern ? { goods: { urkern: FieldValue.increment(bdef.bonus.urkern) } } : {}), chronit: FieldValue.increment(bdef.bonus.chronit) } : {}),
+              ...(share >= 0.05 ? { ...(bonus.urkern ? { goods: { urkern: FieldValue.increment(bonus.urkern) } } : {}), chronit: FieldValue.increment(bonus.chronit) } : {}),
             }, { merge: true })
           }
           if (f.ownerHerd) tx.update(herdRef(f.ownerHerd), { bossKills: FieldValue.increment(1) })
-          tickerAdd(tx, `🔥 ${bdef.colossus.name} ist gefallen! Letzter Schlag: ${f.ownerName}`, f.arriveAt)
-          fameEvents.push({ key: `boss-${bid}-g${boss.generation}`, text: `🔥 Erstbezwinger von ${bdef.colossus.name} (Stufe ${boss.generation + 1}): ${Object.keys(damage).map((u) => names[u]).join(', ')}` })
-          bossNote = { ...bossNote, killed: true, reward: pot, share: (damage[f.owner] ?? 0) / total }
+          tickerAdd(tx, `🔥 ${bdef.colossus.name} (Stufe ${boss.generation + 1}) ist gefallen! Letzter Schlag: ${f.ownerName}`, f.arriveAt)
+          // Neue Leiter (v0.100): eigene Ruhmesschlüssel, die alten Stufen waren schwächer
+          fameEvents.push({ key: `boss2-${bid}-g${boss.generation}`, text: `🔥 Erstbezwinger von ${bdef.colossus.name} (Stufe ${boss.generation + 1}): ${Object.keys(damage).map((u) => names[u]).join(', ')}` })
+          bossNote = { ...bossNote, killed: true, reward: pot, share: (damage[f.owner] ?? 0) / total, bonus }
         }
-        tx.set(bossRefOf(bid), next)
+        tx.set(bossRefOf(bid, bKey), next)
       }
     } else if (f.targetKind === 'weekly') {
       // Wochenwal: Abwehr nach dem Kolossherz beim Start, Wertung in Prozent zerstörter Abwehr

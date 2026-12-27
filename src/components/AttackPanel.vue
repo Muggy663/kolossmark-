@@ -8,7 +8,7 @@ import { planFlight, planFirstRaid, isFastStartRaid, wildDefense } from '../shar
 import { generateSystem, WORLD_SEED, type Colossus } from '../shared/world'
 import { warpSpeed, type PlayerState } from '../shared/economy'
 import { fleetSpeedMult } from '../shared/genome'
-import { BOSSES, isBossId, bossHealth, bossReward, isBossAlive, type BossState, type BossId } from '../shared/boss'
+import { BOSSES, isBossId, bossHealth, bossReward, bossBonus, isBossAlive, type BossState, type BossId } from '../shared/boss'
 import { estimateWin, type ScoutIntel } from '../shared/frontier'
 import type { Army } from '../shared/combat'
 import { api, errMsg, failMsg } from '../firebase'
@@ -223,10 +223,12 @@ async function launch() {
     </div>
     <!-- Urkoloss -->
     <div v-if="isBoss" class="boss">
-      <p class="lore">{{ $t(bossDef.lore) }} {{ $t('Die Panzer der Uralten wachsen nicht nach. Wer ihn erlegt, teilt die Beute nach Schadensanteil, und wer mindestens 5 % beiträgt, erhält einen 🔥 Urkern.') }}</p>
+      <p class="lore">{{ $t(bossDef.lore) }} {{ $t('Die Panzer der Uralten wachsen nicht nach. Die Beute wird nach Schadensanteil geteilt. Wer mindestens 5 % beiträgt, erhält dazu Chronit und ab bestimmten Stufen 🔥 Urkerne.') }}</p>
       <template v-if="boss && bossAlive">
         <div class="hpbar"><div class="hp" :style="{ width: hp * 100 + '%' }" /><span>{{ (hp * 100).toFixed(1) }} %</span></div>
-        <p class="gen" v-html="$tr(`<b>Stufe ${boss.generation + 1}</b> – nach jedem Fall kehrt der Uralte 50 % stärker zurück. Mehr Angreifer = mehr Beute (+10 % je Kommandant, bis +100 %). Grundbeute: ${fmt(bossReward(boss.generation, bossId).erz)} Erz, ${fmt(bossReward(boss.generation, bossId).kristall)} Kristall, ${fmt(bossReward(boss.generation, bossId).plasma)} Plasma`)" />
+        <p v-if="bossDef.herdOnly" class="gen" v-html="$tr(`<b>Stufe ${boss.generation + 1}</b> eurer Herde. Nach jedem Fall kehrt der Uralte 45 % stärker zurück, ohne Obergrenze. Mehr Angreifer = mehr Beute (+10 % je Kommandant, bis +100 %). Grundbeute: ${fmt(bossReward(boss.generation, bossId).erz)} Erz, ${fmt(bossReward(boss.generation, bossId).kristall)} Kristall, ${fmt(bossReward(boss.generation, bossId).plasma)} Plasma`)" />
+        <p v-else class="gen" v-html="$tr(`<b>Stufe ${boss.generation + 1}</b> deiner eigenen Brutmutter. Nach jedem Fall kehrt sie 45 % stärker zurück, ohne Obergrenze. Grundbeute: ${fmt(bossReward(boss.generation, bossId).erz)} Erz, ${fmt(bossReward(boss.generation, bossId).kristall)} Kristall, ${fmt(bossReward(boss.generation, bossId).plasma)} Plasma`)" />
+        <p class="gen">{{ bossBonus(boss.generation, bossId).urkern ? $t(`Bonus ab 5 % Schaden: ${bossBonus(boss.generation, bossId).chronit} Chronit und ${bossBonus(boss.generation, bossId).urkern} 🔥 Urkern`) : $t(`Bonus ab 5 % Schaden: ${bossBonus(boss.generation, bossId).chronit} Chronit`) }}</p>
         <ol v-if="topDamage.length" class="top">
           <li v-for="t in topDamage" :key="t.uid" :class="{ me: t.uid === myId }">{{ t.name }} <span>{{ t.pct.toFixed(1) }} %</span></li>
         </ol>

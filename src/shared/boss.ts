@@ -1,5 +1,7 @@
-// Urkolosse: Weltbosse in drei Größen. Ihre Verteidigung regeneriert nicht – jeder Angriff zählt.
-// Belohnung nach Schadensanteil. Nach dem Fall kehren sie stärker zurück (Stufen).
+// Uralte: Bosse in vier Größen. Ihre Verteidigung regeneriert nicht – jeder Angriff zählt.
+// Belohnung nach Schadensanteil. Nach dem Fall kehren sie stärker zurück (Stufen, ohne Obergrenze).
+// Stufenleiter je Herde (v0.100): Die Brutmutter gehört jedem Spieler selbst, die Herden-Uralten je einer Herde.
+// So setzt ein starker Spieler nicht die Stufe für alle, und jede Herde hat immer ein nächstes Ziel.
 import { HOUR, type Colossus } from './world'
 import { UNITS, type UnitKey } from './units'
 import type { Army } from './combat'
@@ -24,7 +26,7 @@ export const BOSSES: Record<BossId, BossDef> = {
   brutmutter: {
     id: 'brutmutter',
     colossus: { id: 'brutmutter', name: 'Brutmutter Ysra', owner: '', baseRadius: 380, wobble: 60, wobblePeriodH: 14, periodH: -140, phase: 4.6, size: 22, hue: 300 },
-    lore: 'Die kleinste der Uralten – sie brütet Schwärme aus. Auch allein zu bezwingen, ideal für junge Kolosse und kleine Herden.',
+    lore: 'Die kleinste der Uralten – sie brütet Schwärme aus. Jeder Kommandant jagt seine eigene, Stufe für Stufe. Ideal für junge Kolosse.',
     army: { stachel: 220, nessel: 90, plasmawerfer: 25, membran: 10 },
     reward: { erz: 9000, kristall: 6000, plasma: 2500 }, herdOnly: false, minHerz: 2, respawnMs: 6 * HOUR, color: 0xff6ad5, bonus: { chronit: 4, urkern: 0 },
   },
@@ -65,15 +67,34 @@ export const BOSS_ID: BossId = 'urkoloss'
 export const BOSS_COLOSSUS = BOSSES.urkoloss.colossus
 export const BOSS_RESPAWN_MS = BOSSES.urkoloss.respawnMs
 
+/** Jede Stufe ist so viel stärker als die vorige. Gegen eine wachsende Flotte bleibt die Leiter so auf Dauer eine Herausforderung. */
+export const BOSS_GROWTH = 1.45
+/** Beute wächst fast so schnell wie die Stärke: Der Kampf lohnt sich auf jeder Stufe ähnlich, die Verluste steigen mit. */
+export const BOSS_REWARD_GROWTH = 1.4
+/** Bis v0.99 wuchsen die Uralten linear um 50 % je Stufe. Alte Stufe → Stufe gleicher Stärke auf der neuen Leiter. */
+export const migrateBossGeneration = (old: number) => Math.max(0, Math.round(Math.log(1 + 0.5 * old) / Math.log(BOSS_GROWTH)))
+
+/** Eigene Leiter: Herden-Uralte je Herde („h-…“), die Brutmutter je Spieler („p-…“). */
+export function bossKey(id: BossId, herdId: string | null | undefined, uid: string): string {
+  return BOSSES[id].herdOnly && herdId ? `h-${herdId}` : `p-${uid}`
+}
+/** Firestore-Dokument einer Leiter in world/{w}/boss. */
+export const bossInstanceId = (id: BossId, key: string) => `${id}__${key}`
+/** Bonus für jeden mit mindestens 5 % Schaden: Chronit +25 % je Stufe, alle vier Stufen ein Urkern mehr. */
+export function bossBonus(generation: number, id: BossId = 'urkoloss') {
+  const b = BOSSES[id].bonus
+  return { chronit: Math.round(b.chronit * (1 + 0.25 * generation)), urkern: b.urkern + Math.floor(generation / 4) }
+}
+
 export function bossArmy(generation: number, id: BossId = 'urkoloss'): Army {
-  const f = 1 + generation * 0.5
+  const f = Math.pow(BOSS_GROWTH, generation)
   const a: Army = {}
   for (const [k, n] of Object.entries(BOSSES[id].army)) a[k as UnitKey] = Math.round((n ?? 0) * f)
   return a
 }
 /** Belohnungstopf, der beim Erlegen nach Schadensanteil verteilt wird. */
 export function bossReward(generation: number, id: BossId = 'urkoloss') {
-  const f = 1 + generation * 0.6, r = BOSSES[id].reward
+  const f = Math.pow(BOSS_REWARD_GROWTH, generation), r = BOSSES[id].reward
   return { erz: Math.round(r.erz * f), kristall: Math.round(r.kristall * f), plasma: Math.round(r.plasma * f) }
 }
 

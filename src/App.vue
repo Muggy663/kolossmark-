@@ -45,7 +45,7 @@ import { winterPreviewLights } from './winterView'
 import type { SeasonSnap, SeasonGot } from './shared/season'
 import type { ZeichenSet } from './shared/walzeichen'
 import { tutorial, startTutorial } from './tutorial'
-import { effectiveBoss, BOSS_IDS, BOSSES, bossDocId, type BossState, type BossId } from './shared/boss'
+import { effectiveBoss, BOSS_IDS, BOSSES, bossKey, bossInstanceId, type BossState, type BossId } from './shared/boss'
 import { generateSystem, WORLD_ID, WORLD_SEED, type Colossus } from './shared/world'
 import { resolve, type PlayerState } from './shared/economy'
 import type { Fleet, Report } from './shared/types'
@@ -404,15 +404,6 @@ function subscribe(u: User) {
   unsubs.push(onSnapshot(collection(db, 'world', WORLD_ID, 'fields'), (s) => { fields.value = s.docs.map((d) => ({ ...(d.data() as Omit<MapField, 'id'>), id: d.id })) }, () => {}))
   // Ereignis-Ticker
   unsubs.push(onSnapshot(query(collection(db, 'world', WORLD_ID, 'ticker'), orderBy('at', 'desc'), limit(8)), (s) => { ticker.value = s.docs.map((d) => d.data() as { text: string; at: number }) }, () => {}))
-  unsubs.push(onSnapshot(collection(db, 'world', WORLD_ID, 'boss'), (s) => {
-    const prev = bossRaw.value
-    const next: Partial<Record<BossId, BossState>> = {}
-    for (const id of BOSS_IDS) { const d = s.docs.find((x) => x.id === bossDocId(id)); if (d) next[id] = d.data() as BossState }
-    bossRaw.value = next
-    for (const id of BOSS_IDS) if (prev[id] && !prev[id]!.killedAt && next[id]?.killedAt) {
-      toast(`🔥 ${BOSSES[id].colossus.name} ist gefallen!`, `Erlegt von ${next[id]!.lastKiller ?? 'einer Herde'}. Die Beute wurde verteilt.`, 'epic', 8000)
-    }
-  }, () => { /* noch kein Boss-Dokument */ }))
   const asFleets = (s: { docs: { id: string; data: () => unknown }[] }) =>
     s.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<Fleet, 'id'>) }))
   unsubs.push(onSnapshot(query(collection(db, 'fleets'), where('owner', '==', u.uid)), (s) => { ownFleets.value = asFleets(s); setAwayFrom(ownFleets.value) }, onErr))
@@ -439,6 +430,20 @@ const fleets = computed(() => [...ownFleets.value, ...incomingFleets.value.filte
   ...sonarFleets.value.filter((s) => !ownFleets.value.some((f) => f.id === s.id) && !incomingFleets.value.some((f) => f.id === s.id))])
 const myColossus = computed(() => colossi.value.find((c) => c.id === user.value?.uid) ?? null)
 const myHerdId = computed(() => player.value?.herdId ?? null)
+// Uralte: nur die eigene Leiter (Herden-Uralte der Herde, Brutmutter des Spielers). Neu abonnieren, wenn die Herde wechselt.
+let unsubBoss: Unsubscribe[] = []
+const stopBoss = () => { unsubBoss.forEach((u) => u()); unsubBoss = [] }
+watch(() => [user.value?.uid ?? null, myHerdId.value] as const, ([uid, herd]) => {
+  stopBoss(); bossRaw.value = {}
+  if (!uid) return
+  for (const id of BOSS_IDS) {
+    unsubBoss.push(onSnapshot(doc(db, 'world', WORLD_ID, 'boss', bossInstanceId(id, bossKey(id, herd, uid))), (d) => {
+      const prev = bossRaw.value[id], next = d.exists() ? d.data() as BossState : undefined
+      bossRaw.value = { ...bossRaw.value, [id]: next }
+      if (prev && !prev.killedAt && next?.killedAt) toast(`🔥 ${BOSSES[id].colossus.name} ist gefallen!`, `Erlegt von ${next.lastKiller ?? 'einer Herde'}. Die Beute wurde verteilt.`, 'epic', 8000)
+    }, () => { /* noch keine Leiter */ }))
+  }
+}, { immediate: true })
 // Verbündete = Kolosse der übrigen Herdenmitglieder
 const allies = computed(() => myHerdId.value
   ? colossi.value.filter((c) => (c as Colossus & { herdId?: string }).herdId === myHerdId.value && c.id !== user.value?.uid)
@@ -591,7 +596,7 @@ const timer = window.setInterval(async () => {
   try { await api.sync(); syncError.value = '' } catch (e) { syncError.value = errMsg(e) } finally { syncing = false }
 }, 1000)
 
-onBeforeUnmount(() => { stopAuth(); stopListeners(); unsubWeekly(); unsubHerd(); unsubRaids(); clearInterval(timer); document.removeEventListener('visibilitychange', onVisibility); window.removeEventListener('pageshow', onPageShow); window.removeEventListener('online', onOnline) })
+onBeforeUnmount(() => { stopAuth(); stopListeners(); stopBoss(); unsubWeekly(); unsubHerd(); unsubRaids(); clearInterval(timer); document.removeEventListener('visibilitychange', onVisibility); window.removeEventListener('pageshow', onPageShow); window.removeEventListener('online', onOnline) })
 </script>
 
 <template>
