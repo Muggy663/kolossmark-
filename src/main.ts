@@ -18,6 +18,8 @@ import { initWindowFx } from './windowfx'
 }
 import { initPwa } from './pwa'
 initPwa()
+import { initPowerSaver } from './powerSaver'
+initPowerSaver()
 import { captureInvite } from './invite'
 captureInvite()
 // iPhone ignoriert user-scalable=no: Pinch-Gesten der Seite selbst abfangen. Karten und Stadt bekommen

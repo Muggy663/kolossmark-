@@ -21,6 +21,7 @@ import { sfx } from '../sound'
 import { fmt, fmtDur } from '../format'
 import { totalHint } from '../away'
 import TipBox from './TipBox.vue'
+import FleetStats from './FleetStats.vue'
 import { activeSlots, usesSlot, BASE_FLEETS, FLEET_SLOT_COST, FLEET_SLOT_MAX, FLEET_SLOT_HOURS } from '../shared/fleetslots'
 import { Swords, Radar, Orbit, ShieldPlus, Undo2, Siren } from 'lucide-vue-next'
 import { t } from '../i18n'
@@ -35,6 +36,13 @@ async function buySlot() {
   try { await api.buyFleetSlot(); sfx('done'); info.value = t('+1 Flottenslot für 24 Stunden.') } catch (e) { error.value = failMsg(e) } finally { slotBusy.value = false }
 }
 const own = computed(() => props.fleets.filter((f) => f.owner === props.myId && !f.sonar).sort((a, b) => a.nextAt - b.nextAt))
+/** Kurzbilanz der eigenen Flotten: Schiffe unterwegs und nächste Ankunft. */
+const ownSum = computed(() => {
+  const away = own.value.filter((f) => f.status !== 'stationed')
+  const ships = own.value.reduce((a, f) => a + SHIP_KEYS.reduce((b, k) => b + (f.ships?.[k] ?? 0), 0), 0)
+  const next = away.length ? Math.min(...away.map((f) => f.nextAt)) : 0
+  return { ships, next, parked: own.value.length - away.length }
+})
 const toMe = computed(() => props.fleets.filter((f) => !f.sonar && f.target === props.myId && f.owner !== props.myId && f.status !== 'returning'))
 // Der nächste Einschlag steht oben
 const incoming = computed(() => toMe.value.filter((f) => f.status === 'outbound' && f.mission !== 'defend').sort((a, b) => a.arriveAt - b.arriveAt))
@@ -145,6 +153,7 @@ async function launchExp() {
           <div class="t">{{ f.mission === 'scout' ? $t(`Spähflug erreicht dich in ${fmtDur(f.arriveAt - now)}`) : $t(`Einschlag in ${fmtDur(f.arriveAt - now)}`) }} · {{ fmtClock(f.arriveAt) }}</div>
           <div class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" :aria-valuenow="Math.round(progress(f) * 100)" :aria-label="$t('Anflug')"><i :style="{ width: progress(f) * 100 + '%' }" /></div>
           <div class="s">{{ $t(`${fmt(shipCount(f))} Schiffe`) }}: {{ shipsText(f) }}</div>
+          <FleetStats :ships="f.ships" />
           <div class="tip">{{ $t('Abwehr: Stacheltürme züchten, Schiffe daheim behalten, Verbündete um 🛡 Verstärkung bitten oder eine Schildkuppel aktivieren.') }}</div>
         </li>
       </ul>
@@ -182,6 +191,7 @@ async function launchExp() {
           <span class="avail">/ {{ live.ships[k] }} <small>{{ totalHint(live.ships[k], k) }}</small></span>
         </div>
         <ShipPercent :all-label="$t('Alle Schiffe')" @pick="(p) => { for (const k of SHIP_KEYS) pick[k] = shareOfTotal(live.ships[k], k, p) }" />
+        <FleetStats :ships="expShips" />
         <HeroPicker v-model="expHero" />
         <div class="hours">
           <button v-for="h in EXPEDITION_HOURS" :key="h" :class="{ on: hours === h }" :aria-pressed="hours === h" @click="hours = h">{{ h }} h</button>
@@ -198,8 +208,9 @@ async function launchExp() {
 
     <h4>{{ $t('Eigene Flotten') }} <span class="count">{{ slotUsed }}/{{ maxF }}</span></h4>
     <p v-if="error" class="err" role="alert">{{ error }}</p>
+    <p v-if="own.length" class="sum" role="status">{{ $t(`${fmt(ownSum.ships)} Schiffe unterwegs`) }}<template v-if="ownSum.next"> · {{ $t(`nächste Ankunft in ${fmtDur(ownSum.next - now)} (${fmtClock(ownSum.next)})`) }}</template><template v-if="ownSum.parked"> · {{ $t(`${ownSum.parked} stationiert`) }}</template></p>
     <p v-if="!own.length" class="empty">{{ $t('Keine Flotte unterwegs. Tippe auf der Karte einen Koloss an: fremde angreifen oder ausspionieren, Verbündete verstärken.') }}</p>
-    <ul class="flist">
+    <ul class="flist" :aria-label="$t('Eigene Flotten')">
       <li v-for="f in own" :key="f.id" :class="['card', f.mission ?? 'attack', f.status]">
         <div class="top">
           <span class="ico"><component :is="icon(f)" :size="14" /></span>
@@ -246,6 +257,7 @@ h4 { margin: 8px 0 4px; color: #9fb4ff; font-family: var(--display); display: fl
 h4.warn { color: #ff7a7a; } h4.mint { color: var(--mint); }
 .count { margin-left: auto; font-size: 11px; color: var(--muted); font-family: var(--font); }
 .empty { opacity: 0.65; font-size: 12px; margin: 0; }
+.sum { margin: 0; font-size: 12px; color: var(--muted); }
 .flist { list-style: none; padding: 0; margin: 0; display: grid; gap: 7px; }
 .card { --c: #ffb36a; position: relative; border-radius: 14px; padding: 9px 10px 10px 12px; overflow: hidden;
   background: linear-gradient(160deg, rgba(28,36,78,0.55), rgba(10,14,34,0.55)); border: 1px solid rgba(150,180,255,0.12); }

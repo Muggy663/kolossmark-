@@ -24,6 +24,8 @@ import { fmt, fmtDur, fmtClock } from '../format'
 import { sfx } from '../sound'
 import { toast } from '../toast'
 import { t as tl } from '../i18n'
+import FleetStats from './FleetStats.vue'
+import { statsOf } from '../fleetStats'
 const props = defineProps<{ fleet: Fleet; home: Colossus; live: PlayerState; now: number; myId: string; colossi: Colossus[] }>()
 const emit = defineEmits<{ done: [] }>()
 const mine = computed(() => props.fleet.owner === props.myId)
@@ -99,6 +101,8 @@ const icPlan = computed(() => {
   const f = props.fleet
   return planToField(colossusPos(props.home, props.now), props.now, fleetSpeed(sel.value) * sMult, (t) => fleetPos(f, ownerHome.value, t).pos)
 })
+/** Kräfteverhältnis beim Abfangen: eigene Auswahl gegen die bekannte Angreiferflotte. */
+const icCompare = computed(() => { if (!selTotal.value || props.fleet.sonar) return null; const me = statsOf(sel.value), foe = statsOf(props.fleet.ships); return foe.attack > 0 ? { me, foe } : null })
 const icReach = computed(() => !!icPlan.value && icPlan.value.arriveAt <= props.fleet.nextAt - 20_000)
 const icChance = computed(() => (!selTotal.value || props.fleet.sonar ? null : estimateWin(sel.value, props.live.genes, { ...props.fleet.ships })))
 async function intercept() {
@@ -135,6 +139,7 @@ async function spy() {
     <template v-if="!fleet.sonar && shipsList.length">
       <h4>{{ $t('Schiffe') }}</h4>
       <ul class="ships"><li v-for="s in shipsList" :key="s">{{ s }}</li></ul>
+      <FleetStats :ships="fleet.ships" />
     </template>
     <p v-else-if="fleet.sonar" class="muted" v-html="$tr(`Das Sonar zeigt nur etwa <b>${fmt(fleet.size ?? 0)}</b> Schiffe. Mit Späherdrohnen erfährst du die genaue Flotte.`)" />
     <p v-if="lootText" class="loot">📦 {{ lootText }}</p>
@@ -150,6 +155,8 @@ async function spy() {
       <template v-else>
         <div v-for="k in ROWS" v-show="live.ships[k]" :key="k" class="row"><label>{{ $t(UNITS[k].name) }}</label><input v-model.number="pick[k]" type="number" min="0" :max="live.ships[k]" inputmode="numeric" :aria-label="$t(UNITS[k].name)" /><span class="avail">/ {{ fmt(live.ships[k]) }}</span></div>
         <button class="mini" @click="pickAll">{{ $t('Alle Kampfschiffe') }}</button>
+        <FleetStats :ships="sel" />
+        <p v-if="icCompare" class="muted">{{ $t(`Angriff ${fmt(icCompare.me.attack)} gegen ${fmt(icCompare.foe.attack)} · Hülle ${fmt(icCompare.me.hull)} gegen ${fmt(icCompare.foe.hull)}`) }}</p>
         <label v-if="selTotal" :class="['burn', { on: boost, off: !boostOk }]"><input v-model="boost" type="checkbox" :disabled="!boostOk || busy" /> <Flame :size="14" /> {{ $t(`Nachbrenner +${Math.round((AFTERBURNER_MULT - 1) * 100)} % · ${fmt(boostCost)} Plasma`) }}</label>
         <p v-if="icChance !== null" class="eta" v-html="$tr(`Siegchance ≈ <b>${Math.round(icChance * 100)} %</b>`)" />
         <p v-else-if="selTotal && fleet.sonar" class="muted">{{ $t('Die genaue Flotte kennst du erst nach einem Spähflug.') }}</p>

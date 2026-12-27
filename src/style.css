@@ -285,3 +285,59 @@ aside.base { scroll-padding-top: 64px; }
 aside.base > :last-child { margin-bottom: env(safe-area-inset-bottom, 0px); }
 @media (max-height: 520px) { aside.base { padding-left: max(10px, env(safe-area-inset-left)); } }
 .cityview .card { max-height: calc(100dvh - 96px); overflow-y: auto; overscroll-behavior: contain; }
+
+/* ───────── Reiterleiste der Basis (v0.103): klebt bündig, ohne Lücke und ohne Farbstreifen darüber ─────────
+   Chrome/Safari kleben relativ zum Inhaltsbereich: Abstand zur Oberkante = padding-top + top.
+   Handy hoch: padding-top 24 px (Platz für den Griff), Leiste klebt 18 px unter der Kante (direkt unter dem Griff).
+   Über der Leiste deckt ein Streifen in der Farbe der Leiste die volle Breite ab, darunter blendet der Inhalt weich aus. */
+aside.base[class] { --tab-gap: 0px; --tab-side: 12px; --tab-bg: rgb(9,13,32); }
+aside.base .tabs[class] { top: calc(var(--tab-gap) - 12px); }
+aside.base .tabs.stuck[class] { box-shadow: none; }
+aside.base .tabs[class]::before { content: ''; position: absolute; left: calc(-1 * var(--tab-side)); right: calc(-1 * var(--tab-side)); top: calc(-1 * var(--tab-gap) - 1px); height: calc(var(--tab-gap) + 100% + 1px); z-index: -1;
+  background: var(--tab-bg); pointer-events: none; opacity: 0; transition: none; border-radius: 0; }
+aside.base .tabs[class]::after { content: ''; position: absolute; left: calc(-1 * var(--tab-side)); right: calc(-1 * var(--tab-side)); top: calc(100% - 12px); height: 26px; z-index: -1;
+  background: linear-gradient(var(--tab-bg) 46%, rgba(9,13,32,0)); pointer-events: none; opacity: 0; }
+aside.base .tabs.stuck[class]::before, aside.base .tabs.stuck[class]::after { opacity: 1; }
+@media (max-width: 760px) {
+  aside.base[class] { --tab-gap: 18px; --tab-side: 10px; --tab-bg: rgb(9,13,32); }
+  aside.base .tabs[class] { top: calc(var(--tab-gap) - 24px); }
+  aside.base.compact[class] .tabs[class] { top: calc(var(--tab-gap) - 22px); }
+}
+@media (max-height: 520px) {
+  aside.base[class] { --tab-gap: 0px; --tab-side: 10px; --tab-bg: rgb(9,13,32); }
+  aside.base .tabs[class] { top: -10px; }
+}
+
+/* Basis: Aufträge, Förderung, Sortierung (v0.103, q1) */
+.km-sr { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap; border: 0; }
+aside.base .alljobs { list-style: none; margin: 0 0 8px; padding: 0; display: grid; gap: 4px; }
+aside.base .alljobs button { width: 100%; display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 6px 10px; border-radius: 11px; font-size: 12px; text-align: left; background: rgba(20,26,60,0.5); border: 1px solid rgba(127,227,255,0.3); }
+aside.base .alljobs b { font-family: var(--display); font-variant-numeric: tabular-nums; color: #bdf4ff; }
+aside.base .fullsoon { margin: 6px 0 0; padding: 5px 9px; border-radius: 10px; font-size: 11.5px; line-height: 1.4; color: #ffe39a; border: 1px solid rgba(255,215,106,0.4); background: rgba(255,215,106,0.08); }
+aside.base .prodtoggle { width: 100%; margin: 6px 0 0; padding: 5px 9px; border-radius: 10px; font-size: 11.5px; text-align: left; background: rgba(20,26,60,0.45); }
+aside.base .prodtab { width: 100%; margin: 6px 0 0; border-collapse: collapse; font-size: 11px; font-variant-numeric: tabular-nums; }
+aside.base .prodtab th, aside.base .prodtab td { padding: 3px 4px; text-align: right; border-bottom: 1px solid rgba(150,180,255,0.1); }
+aside.base .prodtab th[scope=row] { text-align: left; font-weight: 500; color: var(--muted, #9aa6d4); }
+aside.base .prodtab thead th { font-size: 10px; text-transform: uppercase; letter-spacing: 0.4px; }
+aside.base .prodtab th.erz { color: #ffc58a; } aside.base .prodtab th.kristall { color: #9fe8ff; } aside.base .prodtab th.plasma { color: #ffa8e8; }
+aside.base .prodtab tr.sum td, aside.base .prodtab tr.sum th { color: var(--mint, #7dffb0); font-weight: 600; }
+aside.base .bsort { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; font-size: 11.5px; color: var(--muted, #9aa6d4); }
+aside.base .bsort select { flex: 1; min-width: 0; font: inherit; padding: 5px 8px; border-radius: 10px; color: #dfe7ff; background: rgba(20,26,60,0.6); border: 1px solid var(--line); }
+aside.base .opstock em { font-style: normal; }
+aside.base .opstock.full > span { color: #ffb38a; }
+aside.base .minirow .mq.units { color: #ffe39a; }
+@media (pointer: coarse) { aside.base .alljobs button, aside.base .prodtoggle { min-height: 40px; } aside.base .bsort select { min-height: 40px; } }
+@media (max-height: 520px) { aside.base .prodtab { font-size: 10.5px; } }
+/* ===== Akku (v0.103) ===== */
+/* Handy/Touch: kein Weichzeichner hinter Flaechen (teuer fuer die Grafikeinheit). Dunkle Untergrundfarbe haelt die Lesbarkeit. */
+html.akku-lite *, html.akku-lite *::before, html.akku-lite *::after,
+html.akku-spar *, html.akku-spar *::before, html.akku-spar *::after { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+html.akku-lite .base, html.akku-spar .base { background-color: rgba(10,14,34,0.7); }
+/* Sparmodus: Zier-Animationen laufen nur einmal, Weichzeichner-Blasen fallen weg */
+html.akku-spar *, html.akku-spar *::before, html.akku-spar *::after { animation-iteration-count: 1 !important; }
+html.akku-spar .orb, html.akku-spar .b1, html.akku-spar .b2, html.akku-spar .b3, html.akku-spar .s1, html.akku-spar .s2 { display: none !important; }
+/* Seite im Hintergrund oder 3 Minuten ohne Eingabe: Zierbewegung anhalten */
+html.akku-away *, html.akku-away *::before, html.akku-away *::after,
+html.akku-idle *, html.akku-idle *::before, html.akku-idle *::after { animation-play-state: paused !important; }
+.akku-leaf { color: #7dffb0 !important; padding: 4px 7px !important; min-width: 0 !important; }
+/* ===== Ende Akku ===== */

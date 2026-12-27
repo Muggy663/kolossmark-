@@ -6,7 +6,7 @@
 import { hashSeed } from './combat'
 import type { PlayerState, Resources } from './economy'
 
-export type DailyKey = 'builds' | 'units' | 'research' | 'raids' | 'battles' | 'boss' | 'expeditions' | 'scouts' | 'trades' | 'tower'
+export type DailyKey = 'builds' | 'units' | 'research' | 'raids' | 'battles' | 'boss' | 'expeditions' | 'scouts' | 'trades' | 'tower' | 'dives'
 export type DailyCounts = Partial<Record<DailyKey, number>>
 export interface DailyState { day: string; counts: DailyCounts; claimed: string[]; rerolls?: number; week?: string; wcounts?: DailyCounts; wclaimed?: string[] }
 
@@ -24,6 +24,7 @@ const POOL: DailyTemplate[] = [
   { key: 'boss', min: 1, max: 2, step: 1, weight: 0.4, title: ['Gigantenjagd', 'Herzschlag der Uralten'], desc: (n) => `Greife ${n}× einen Uralten an (Brutmutter geht auch allein).` },
   { key: 'expeditions', min: 1, max: 3, step: 1, weight: 0.9, title: ['Ins Unbekannte', 'Leerengänger', 'Sternenpfad'], desc: (n) => n > 1 ? `Schicke ${n} Expeditionen in die Leere.` : `Schicke ${n} Expedition in die Leere.` },
   { key: 'scouts', min: 1, max: 3, step: 1, weight: 0.8, title: ['Augen im Dunkel', 'Stille Späher'], desc: (n) => n > 1 ? `Führe ${n} Spionageflüge durch.` : `Führe ${n} Spionageflug durch.` },
+  { key: 'dives', min: 1, max: 3, step: 1, weight: 0.5, title: ['Tiefgang', 'Rissläufer', 'Tauchfieber'], desc: (n) => n > 1 ? `Gewinne ${n} Tauchgänge im Riss.` : `Gewinne ${n} Tauchgang im Riss.` },
   { key: 'tower', min: 1, max: 3, step: 1, weight: 0.8, title: ['Turmgänger', 'Echojagd', 'Leerenstufen'], desc: (n) => n > 1 ? `Bezwinge ${n} Etagen im Leerenturm.` : `Bezwinge ${n} Etage im Leerenturm.` },
   { key: 'trades', min: 1, max: 3, step: 1, weight: 0.8, title: ['Basartag', 'Feilschen'], desc: (n) => `Handle ${n}× mit den Nomaden.` },
 ]
@@ -118,6 +119,7 @@ const WEEK_POOL: { key: DailyKey; min: number; max: number; step: number; title:
   { key: 'battles', min: 8, max: 20, step: 2, title: 'Kriegswoche', desc: (n) => `Bestreite diese Woche ${n} Kämpfe.` },
   { key: 'expeditions', min: 5, max: 12, step: 1, title: 'Entdeckerwoche', desc: (n) => `Schicke diese Woche ${n} Expeditionen los.` },
   { key: 'scouts', min: 4, max: 10, step: 2, title: 'Spähwoche', desc: (n) => `Führe diese Woche ${n} Spionageflüge durch.` },
+  { key: 'dives', min: 3, max: 8, step: 1, title: 'Tauchwoche', desc: (n) => `Gewinne diese Woche ${n} Tauchgänge im Riss.` },
   { key: 'tower', min: 6, max: 15, step: 3, title: 'Turmwoche', desc: (n) => `Bezwinge diese Woche ${n} Etagen im Leerenturm.` },
   { key: 'trades', min: 5, max: 12, step: 1, title: 'Handelswoche', desc: (n) => `Handle diese Woche ${n}× mit den Nomaden.` },
 ]

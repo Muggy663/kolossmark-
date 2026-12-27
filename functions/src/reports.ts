@@ -4,6 +4,7 @@ import { onCall, HttpsError } from 'firebase-functions/v2/https'
 import { onSchedule } from 'firebase-functions/v2/scheduler'
 import * as logger from 'firebase-functions/logger'
 import { worldRef, db, requireAuth, docIdOf } from './common'
+import { chunk, drainQuery } from '../../src/shared/harden103'
 
 export const REPORT_TTL_MS = 48 * 3_600_000
 const reports = db.collection('reports')
@@ -24,7 +25,8 @@ export const deleteReports = onCall(async (req) => {
   const uid = requireAuth(req)
   if (req.data?.all === true) {
     const snap = await reports.where('participants', 'array-contains', uid).limit(200).get()
-    for (const d of snap.docs) await leave(d.ref, uid).catch(() => {})
+    // Je 20 gleichzeitig (eine Transaktion je Bericht): schneller als nacheinander und ohne Lawine
+    for (const part of chunk(snap.docs, 20)) await Promise.all(part.map((d) => leave(d.ref, uid).catch(() => {})))
     return { ok: true, removed: snap.size }
   }
   const id = docIdOf(req.data?.id, 'Der Bericht')
@@ -37,12 +39,14 @@ export const deleteReports = onCall(async (req) => {
 export const reportsCleanup = onSchedule({ schedule: 'every 60 minutes', region: 'europe-west3' }, async () => {
   // Verglühte Trümmerfelder und alte Ticker-Meldungen
   const now = Date.now()
-  for (const d of (await worldRef.collection('fields').where('until', '<', now).limit(200).get()).docs) await d.ref.delete()
-  for (const d of (await worldRef.collection('ticker').where('at', '<', now - 48 * 3_600_000).limit(200).get()).docs) await d.ref.delete()
-  const old = await reports.where('createdAt', '<', Date.now() - REPORT_TTL_MS).limit(450).get()
-  if (old.empty) return
-  const batch = db.batch()
-  for (const d of old.docs) batch.delete(d.ref)
-  await batch.commit()
-  logger.info(`reportsCleanup: ${old.size} alte Berichte gelöscht`)
+  // Gestapelt und in Runden: Bei einem Rückstau (mehr als 450 alte Berichte) räumt ein Lauf bis zu 2250 weg statt nur 450
+  const sweep = (q: FirebaseFirestore.Query, size: number, rounds: number) => drainQuery(async () => (await q.limit(size).get()).docs, async (docs) => {
+    const batch = db.batch()
+    for (const d of docs) batch.delete(d.ref)
+    await batch.commit()
+  }, size, rounds)
+  await sweep(worldRef.collection('fields').where('until', '<', now), 200, 2)
+  await sweep(worldRef.collection('ticker').where('at', '<', now - 48 * 3_600_000), 200, 2)
+  const n = await sweep(reports.where('createdAt', '<', Date.now() - REPORT_TTL_MS), 450, 5)
+  if (n) logger.info(`reportsCleanup: ${n} alte Berichte gelöscht`)
 })

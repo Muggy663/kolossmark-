@@ -11,6 +11,8 @@ import {
 } from '../../src/shared/dungeon'
 import { DIVE_PUBLIC } from '../../src/shared/herzgate'
 import { rollZeichen, zeichenBetter, zeichenName, ZEICHEN_SCRAP, type ZeichenSet } from '../../src/shared/walzeichen'
+import { bumpDaily } from '../../src/shared/daily'
+import { zeichenLogKey } from '../../src/shared/content103q7'
 import { isAdmin } from './admin'
 import { loadPlayer, playerRef, colossusRef, requireAuth, stateFields, usageDay, herdRef } from './common'
 import { gearDropWrite, gearOutOf, type GearOut } from './heroes'
@@ -173,7 +175,7 @@ export const diveAct = onCall(async (req) => {
       dive.reward = reward
       state.chronit += reward.chronit
       gearOut = gearOutOf(gearDropWrite(tx, uid, d, 'dive', { now, power: Math.min(1, dive.depth / 20) }))
-      Object.assign(upd, stateFields(state), { marken: FieldValue.increment(reward.marken + scrap), 'stats.divesWon': FieldValue.increment(1), ...(reward.best ? { diveBest: dive.depth, 'stats.diveBest': dive.depth } : {}) })
+      Object.assign(upd, stateFields(state), { marken: FieldValue.increment(reward.marken + scrap), 'stats.divesWon': FieldValue.increment(1), daily: bumpDaily(d.daily, now, 'dives'), ...(found ? { [`zeichenLog.${zeichenLogKey(found.slot, found.rarity)}`]: FieldValue.increment(1) } : {}), ...(reward.best ? { diveBest: dive.depth, 'stats.diveBest': dive.depth } : {}) })
       if (found) logger.info(`Walzeichen für ${uid}: ${zeichenName(found)} (${reward.zeichen?.equipped ? 'angelegt' : 'eingeschmolzen'})`)
     }
     tx.update(playerRef(uid), upd as never)

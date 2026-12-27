@@ -19,5 +19,18 @@ export const invitedBy = () => { try { return localStorage.getItem(MENTOR_KEY) ?
 export const inviteSource = () => { try { return localStorage.getItem(SOURCE_KEY) ?? '' } catch { return '' } }
 /** Nach dem Beitritt: Einladung ist verbraucht. */
 export const clearInvite = () => { try { localStorage.removeItem(MENTOR_KEY) } catch { /* egal */ } }
+/** Teilen über das Teilen-Menü des Geräts, sonst in die Zwischenablage kopieren. */
+export async function shareOrCopy(title: string, text: string, url = ''): Promise<'shared' | 'copied' | 'failed'> {
+  try {
+    if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+      await navigator.share({ title, text, ...(url ? { url } : {}) })
+      return 'shared'
+    }
+  } catch (e) {
+    // Abbruch durch den Nutzer ist kein Fehler, dann nicht zusätzlich kopieren
+    if ((e as { name?: string })?.name === 'AbortError') return 'shared'
+  }
+  try { await navigator.clipboard.writeText(url ? `${text} ${url}` : text); return 'copied' } catch { return 'failed' }
+}
 /** Einladungslink eines Spielers. */
 export const inviteLink = (name: string) => `https://kolossmark.de/?mentor=${encodeURIComponent(name)}`

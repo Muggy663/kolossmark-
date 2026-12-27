@@ -24,6 +24,8 @@ import { BUILDINGS } from './shared/economy'
 import { GENES } from './shared/genome'
 import { UNITS, emptyShips } from './shared/units'
 import { soundOn, ambientOn, toggleSound, setAmbient } from './sound'
+import { saver, setSaver } from './powerSaver'
+import { Leaf } from 'lucide-vue-next'
 import TutorialOverlay from './components/TutorialOverlay.vue'
 const MissionTracker = defineAsyncComponent(() => import('./components/MissionTracker.vue'))
 const RankingModal = defineAsyncComponent(() => import('./components/RankingModal.vue'))
@@ -603,11 +605,14 @@ watch(() => incomingFleets.value.filter(hostile).map((f) => f.id).join(), (ids, 
 let syncing = false
 let lastSync = 0
 let lastTick = Date.now()
+let tickSkip = false
 const timer = window.setInterval(async () => {
   // Takt setzte länger aus (Seite war eingefroren, ohne dass ein Ereignis kam): wie eine Rückkehr behandeln
   const gap = Date.now() - lastTick; lastTick = Date.now()
   // Seite im Hintergrund: nichts neu berechnen (spart Akku). Bei der Rueckkehr stellt onVisibility Uhr und Abos wieder her.
   if (document.hidden) return
+  // Sparmodus: Uhr nur jede zweite Sekunde stellen (halb so viele Neuberechnungen der ganzen Oberflaeche)
+  if (saver.value && (tickSkip = !tickSkip)) return
   if (gap > 90_000) void resume(gap)
   now.value = gameNow()
   if (Date.now() - lastSonar > 60_000 && live.value?.buildings.sonar) void scanSonar()
@@ -643,6 +648,7 @@ onBeforeUnmount(() => { stopAuth(); stopListeners(); stopBoss(); unsubWeekly(); 
       <span class="grow" />
       <button class="tb deskonly" :title="$t('Ranglisten')" @click="ranking = true"><Trophy :size="16" /></button>
       <button class="tb community deskonly" :title="$t('Feedback & Ideen')" @click="community = true"><MessageSquareHeart :size="16" /><span class="lbl wide">{{ $t('Feedback') }}</span></button>
+      <button v-if="saver" class="tb akku-leaf" :title="$t('Akku-Sparmodus ist an. Tippen zum Ausschalten.')" @click="setSaver(false)"><Leaf :size="14" /></button>
       <button :class="['tb', 'morebtn', { on: moreOpen }]" :title="$t('Menü')" :aria-expanded="moreOpen" @click="moreOpen = !moreOpen"><span class="avatar">{{ player.name.slice(0, 1).toUpperCase() }}</span><Menu :size="17" /></button>
       <div :class="['tbmore', { open: moreOpen }]" role="menu" @click="moreOpen = false">
         <div class="who"><span class="avatar">{{ player.name.slice(0, 1).toUpperCase() }}</span><span class="wn"><b>{{ player.name }}</b><small>{{ myColossus?.name }}</small></span><span class="badge" :title="$t('Alpha-Version')" @click="community = true">α {{ APP_VERSION }}</span></div>
@@ -658,7 +664,8 @@ onBeforeUnmount(() => { stopAuth(); stopListeners(); stopBoss(); unsubWeekly(); 
         <button :class="['tb', { on: notifyOn }]" @click="toggleNotify"><Bell v-if="notifyOn" :size="16" /><BellOff v-else :size="16" /><span class="mlbl">{{ notifyOn ? $t('Benachrichtigungen an') : $t('Benachrichtigungen aus') }}</span></button>
         <button class="tb" @click="toggleSound"><Volume2 v-if="soundOn" :size="16" /><VolumeX v-else :size="16" /><span class="mlbl">{{ soundOn ? $t('Ton an') : $t('Ton aus') }}</span></button>
         <button v-if="soundOn" :class="['tb', { amb: ambientOn }]" :title="$t('Klangteppich: Gesang der Kolosse')" @click="setAmbient(!ambientOn)"><Music :size="16" /><span class="mlbl">{{ ambientOn ? $t('Musik an') : $t('Musik aus') }}</span></button>
-        <LangPicker class="menulang" />
+        <button :class="['tb', { on: saver }]" :title="$t('Spart Akku: weniger Bilder pro Sekunde, 2D-Ansichten, keine Zierbewegung')" @click="setSaver(!saver)"><Leaf :size="16" /><span class="mlbl">{{ saver ? $t('Akku-Sparmodus an') : $t('Akku-Sparmodus aus') }}</span></button>
+      <LangPicker class="menulang" />
         <button v-if="!installed && (canInstall || isIos)" class="tb" @click="doInstall"><Download :size="16" /><span class="mlbl">{{ $t('Als App installieren') }}</span></button>
         <hr />
         <button v-if="isAdmin" class="tb adminbtn" @click="adminOpen = true"><ShieldCheck :size="16" /><span class="mlbl">{{ $t('Admin') }}</span></button>

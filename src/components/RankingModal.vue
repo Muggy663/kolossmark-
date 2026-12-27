@@ -1,5 +1,7 @@
 ﻿<script setup lang="ts">
-import { intlLocale } from '../i18n'
+import { intlLocale, t } from '../i18n'
+import { shareOrCopy } from '../invite'
+import { toast } from '../toast'
 import { computed, nextTick, onBeforeUnmount, ref } from 'vue'
 import { doc, onSnapshot } from 'firebase/firestore'
 import { Trophy, X, Hammer, Dna, Rocket, Skull, Bot } from 'lucide-vue-next'
@@ -49,6 +51,22 @@ const playerRows = computed(() => players.value.map((p, i) => ({ p, i })).filter
 const herdShown = computed(() => herdRows.value.map((h, i) => ({ h, i })).filter((r) => hit(r.h.name, r.h.tag)))
 const towerShown = computed(() => towerList().map((p, i) => ({ p, i })).filter((r) => hit(r.p.name, r.p.herdTag)))
 const hasMine = computed(() => tab.value === 'players' ? myRank() > 0 : tab.value === 'herds' ? myHerdRank.value > 0 : tab.value === 'tower' ? myTowerRank.value > 0 : false)
+// Pfeiltasten wechseln den Reiter (Tastatur und Hardware-Tastatur am Tablet)
+const TABS = ['players', 'herds', 'tower', 'fame'] as const
+function onTabKey(e: KeyboardEvent) {
+  const i = TABS.indexOf(tab.value)
+  const n = e.key === 'ArrowRight' ? i + 1 : e.key === 'ArrowLeft' ? i - 1 : e.key === 'Home' ? 0 : e.key === 'End' ? TABS.length - 1 : -1
+  if (n < 0) return
+  e.preventDefault()
+  tab.value = TABS[(n + TABS.length) % TABS.length]
+  void nextTick(() => (document.querySelector('.rank .tabs [aria-selected=true]') as HTMLElement | null)?.focus())
+}
+async function shareRank() {
+  const text = t('Ich bin in Kolossmark auf Platz {0} von {1}. Schaffst du das auch?').replace('{0}', () => String(myRank())).replace('{1}', () => String(players.value.length))
+  const r = await shareOrCopy('Kolossmark', text, 'https://kolossmark.de/')
+  if (r === 'copied') toast('Text und Link kopiert', 'Jetzt in einen Chat einfügen.', 'success', 3000)
+  else if (r === 'failed') toast('Kopieren nicht möglich', 'Dein Browser erlaubt den Zugriff auf die Zwischenablage nicht.', 'warn', 4000)
+}
 function jumpMine() {
   q.value = ''
   void nextTick(() => document.querySelector('.rank li.me, .rank tr.me, .rank .pod.me')?.scrollIntoView({ block: 'center', behavior: 'smooth' }))
@@ -60,7 +78,7 @@ function jumpMine() {
     <div class="modal rank" role="dialog" aria-modal="true" :aria-label="$t('Ranglisten')">
       <button class="x" :title="$t('Schließen')" :aria-label="$t('Schließen')" @click="emit('close')"><X :size="18" /></button>
       <h2><Trophy :size="19" /> {{ $t('Ranglisten · Seraph-7') }}</h2>
-      <nav class="tabs" role="tablist">
+      <nav class="tabs" role="tablist" :aria-label="$t('Ranglisten')" @keydown="onTabKey">
         <button role="tab" :aria-selected="tab === 'players'" :class="{ on: tab === 'players' }" @click="tab = 'players'">{{ $t('Spieler') }}</button>
         <button role="tab" :aria-selected="tab === 'herds'" :class="{ on: tab === 'herds' }" @click="tab = 'herds'">{{ $t('Herden') }}</button>
         <button role="tab" :aria-selected="tab === 'tower'" :class="{ on: tab === 'tower' }" data-tab="tower" @click="tab = 'tower'">{{ $t('Leerenturm') }}</button>
@@ -82,6 +100,7 @@ function jumpMine() {
       <template v-else>
         <div class="strip">
           <span v-if="tab === 'players' && myRank()" class="mine" v-html="$tr(`Dein Platz <b>${myRank()}</b> von ${players.length}`)" />
+          <button v-if="tab === 'players' && myRank() && !demo" type="button" class="mineBtn" @click="shareRank">{{ $t('Platz teilen') }}</button>
           <span v-if="tab === 'players' && chase" class="chase">{{ chase.score - (myScore ?? 0) === 1 ? $t(`Nächster Rivale: ${$t(chase.colossus)}, noch 1 Punkt`) : $t(`Nächster Rivale: ${$t(chase.colossus)}, noch ${fmt(chase.score - (myScore ?? 0))} Punkte`) }}</span>
           <span v-if="tab === 'herds' && myHerdRank" class="mine" v-html="$tr(`Deine Herde: Platz <b>${myHerdRank}</b> von ${herdRows.length}`)" />
           <span v-if="tab === 'tower' && myTowerRank" class="mine" v-html="$tr(`Dein Platz <b>${myTowerRank}</b> von ${towerList().length}`)" />

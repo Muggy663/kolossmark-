@@ -18,6 +18,7 @@ import { toast } from '../toast'
 import { sfx } from '../sound'
 import { herdProjects, shareOfTotal } from '../away'
 import ShipPercent from './ShipPercent.vue'
+import FleetStats from './FleetStats.vue'
 import HeroPicker from './HeroPicker.vue'
 import { heroMult, type HeroKey } from '../shared/heroes'
 import { myHeroes, busyHeroes } from '../heroStore'
@@ -89,6 +90,7 @@ const size = (f: Fleet) => countUnits(f.ships)
       <span class="avail">/ {{ live.ships[k] }}</span>
     </div>
     <div class="quick"><ShipPercent :all-label="$t('Alle')" @pick="share" /></div>
+    <FleetStats :ships="sel" :mult="sMult" />
     <HeroPicker v-if="!friendly" v-model="hero" />
     <p v-if="plan" class="eta">{{ friendly ? $t(`Ankunft ${fmtClock(plan.arriveAt)} (${fmtDur(plan.arriveAt - now)})`) : $t(`Einschlag ${fmtClock(plan.arriveAt)} (${fmtDur(plan.arriveAt - now)})`) }}<template v-if="!friendly"> · {{ $t(`Laderaum ${fmt(cargo)}`) }}</template></p>
     <p v-else-if="countUnits(sel)" class="err">{{ $t('Innerhalb von 48 h nicht erreichbar.') }}</p>

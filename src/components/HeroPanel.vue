@@ -10,6 +10,7 @@ import { RESOURCE_KEYS, type PlayerState } from '../shared/economy'
 import { HEROES, HERO_KEYS, HERO_MAX, HERO_UNLOCK_HERZ, HERO_XP, PERKS, PERK_LEVELS, LOGBOOK, heroLevel, heroProgress, heroSlots, recruitCost, canPay, heroEffect, openPerk, perkText, isActiveHero, activeCount, recruitedCount, respecCost, HERO_SWAP_COOLDOWN_MS, RESPEC_COOLDOWN_MS, type HeroKey } from '../shared/heroes'
 import { myHeroes, busyHeroes, gearState, heroSwapAt } from '../heroStore'
 import type { GearState } from '../shared/gear'
+import PortraitImg from './PortraitImg.vue'
 import GearLager from './GearLager.vue'
 import HeroGear from './HeroGear.vue'
 import { useConfirmFx } from '../confirmFx'
@@ -97,7 +98,7 @@ async function recruit(k: HeroKey) {
     <ul class="hlist">
       <li v-for="k in HERO_KEYS" :key="k" :class="{ own: !!myHeroes[k], bench: !!myHeroes[k] && benched(k), 'fx-on': on('h:' + k) }" :style="{ '--hc': HEROES[k].color }">
         <span v-if="on('h:' + k)" :key="fx!.id" class="fx-float">{{ fx!.text }}</span>
-        <div class="por"><component :is="ICON[k]" :size="22" /><span v-if="myHeroes[k]" class="lv">{{ heroLevel(xp(k)) }}</span></div>
+        <div class="por"><component :is="ICON[k]" :size="22" /><PortraitImg class="pimg" :src="`/img/heroes/${k}.webp`" :name="HEROES[k].name" :size="52" /><span v-if="myHeroes[k]" class="lv">{{ heroLevel(xp(k)) }}</span></div>
         <div class="body">
           <div class="top"><strong>{{ $t(HEROES[k].name) }}</strong><span class="role">{{ $t(HEROES[k].role) }}</span></div>
           <p class="lore">{{ $t(HEROES[k].lore) }}</p>
@@ -163,6 +164,8 @@ async function recruit(k: HeroKey) {
 .por { position: relative; width: 52px; height: 52px; border-radius: 16px; display: grid; place-items: center; color: var(--hc);
   background: radial-gradient(circle at 35% 30%, color-mix(in srgb, var(--hc) 40%, transparent), rgba(8,11,28,0.9) 70%); border: 1px solid color-mix(in srgb, var(--hc) 55%, transparent); }
 li:not(.own) .por { filter: grayscale(0.6); opacity: 0.7; }
+.por .pimg { position: absolute; inset: 0; border-radius: 16px; }
+.hlist > li:not(.own) .pimg { filter: grayscale(0.7) brightness(0.7); }
 .lv { position: absolute; right: -5px; bottom: -5px; min-width: 20px; height: 20px; border-radius: 10px; display: grid; place-items: center; font-size: 11px; font-weight: 800; color: #0a0a18; background: var(--hc); box-shadow: 0 0 10px var(--hc); }
 .body { min-width: 0; display: grid; gap: 3px; }
 .top { display: flex; align-items: baseline; gap: 7px; flex-wrap: wrap; }

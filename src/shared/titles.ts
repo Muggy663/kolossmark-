@@ -3,6 +3,7 @@ import type { QuestContext } from './quests'
 import { TECH_BUILDINGS } from './economy'
 import { WINTER_YEAR, WINTER_STAT, WINTER_GOALS } from './winter'
 import { WIPE_TITLE_STAT } from './wipe'
+import { TITLES_Q7 } from './content103q7'
 
 export interface TitleDef { id: string; name: string; desc: string; progress: (c: QuestContext) => [number, number] }
 const n = (v: number | undefined, goal: number): [number, number] => [Math.min(v ?? 0, goal), goal]
@@ -36,5 +37,6 @@ export const TITLES: TitleDef[] = [
   { id: 'tiefengefaehrte', name: 'Tiefengefährte', desc: '10-mal als Echo im Tauchgang der Herde mitgekämpft', progress: (c) => n(c.stats.diveAssists, 10) },
 ]
 TITLES.push({ id: 'pionier', name: 'Pionier', desc: 'Beim Wipe zum neuen Zeitalter dabei (31.12.2026)', progress: (c) => n(c.stats[WIPE_TITLE_STAT], 1) })
+TITLES.push(...TITLES_Q7)
 export const TITLE_BY_ID = new Map(TITLES.map((t) => [t.id, t]))
 export const titleEarned = (t: TitleDef, c: QuestContext) => { const [a, b] = t.progress(c); return a >= b }

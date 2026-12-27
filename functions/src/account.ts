@@ -7,17 +7,24 @@ import { db, worldRef, playerRef, colossusRef, herdRef, requireAuth } from './co
 import { getHerd, removeMember } from './herds'
 import { outpostRef } from './outposts'
 import { outpostId, type Outpost } from '../../src/shared/outposts'
+import { chunk, drainQuery } from '../../src/shared/harden103'
 
 type AnyDoc = Record<string, unknown> & { name?: string; herdId?: string | null; colonies?: { id: string }[]; archivedColonies?: { id: string }[]; outposts?: Outpost[]; archivedOutposts?: Outpost[] }
 
+const BATCH = 400
+/** Dokumente in Stapeln löschen (Firestore erlaubt höchstens 500 Schreibvorgänge je Stapel). */
+async function dropDocs(refs: FirebaseFirestore.DocumentReference[]) {
+  for (const part of chunk(refs, BATCH)) { const b = db.batch(); for (const r of part) b.delete(r); await b.commit() }
+}
 /** Löscht alle Daten eines Spielers (Spielstand, Koloss, Name, Außenposten, Flotten, Berichte-Zuordnung, Feedback, Marktangebote) und das Anmeldekonto. */
 export async function deleteAccountData(uid: string): Promise<void> {
   const d = (await playerRef(uid).get()).data() as AnyDoc | undefined
   const colossusExists = (await colossusRef(uid).get()).exists
   // Herde verlassen (Anführung geht weiter, eine leere Herde löst sich auf); eigene Chatnachrichten entfernen
   if (d?.herdId && colossusExists) {
-    const msgs = await herdRef(d.herdId).collection('messages').where('uid', '==', uid).limit(500).get()
-    await Promise.all(msgs.docs.map((m) => m.ref.delete()))
+    // In Runden bis nichts mehr übrig ist (früher blieben bei mehr als 500 Nachrichten Reste in der Herde)
+    const mq = herdRef(d.herdId).collection('messages').where('uid', '==', uid).limit(BATCH)
+    await drainQuery(async () => (await mq.get()).docs, (docs) => dropDocs(docs.map((m) => m.ref)), BATCH)
     await db.runTransaction(async (tx) => {
       const herd = await getHerd(tx, d.herdId as string).catch(() => null)
       if (herd) removeMember(tx, herd, uid)
@@ -28,15 +35,20 @@ export async function deleteAccountData(uid: string): Promise<void> {
     await worldRef.collection('wild').doc(c.id).set({ tamedBy: FieldValue.delete(), tamedName: FieldValue.delete(), tamedAt: FieldValue.delete() }, { merge: true }).catch(() => {})
   }
   // Flotten: eigene löschen, Besatzungen anderer an den eigenen Außenposten heimschicken
-  for (const f of (await db.collection('fleets').where('owner', '==', uid).get()).docs) await f.ref.delete()
+  const fq = db.collection('fleets').where('owner', '==', uid).limit(BATCH)
+  await drainQuery(async () => (await fq.get()).docs, (docs) => dropDocs(docs.map((f) => f.ref)), BATCH)
   const guards = await db.collection('fleets').where('target', '>=', `op:${uid}:`).where('target', '<', `op:${uid};`).get()
   for (const f of guards.docs.filter((x) => x.data().status === 'stationed')) await f.ref.update({ nextAt: Date.now() }).catch(() => {})
   // Berichte: nur noch für die übrigen Beteiligten sichtbar, reine Eigenberichte werden gelöscht
-  const reps = await db.collection('reports').where('participants', 'array-contains', uid).limit(500).get()
-  for (const r of reps.docs) {
-    const rest = ((r.data().participants ?? []) as string[]).filter((p) => p !== uid)
-    if (rest.length) await r.ref.update({ participants: rest }); else await r.ref.delete()
-  }
+  const rq = db.collection('reports').where('participants', 'array-contains', uid).limit(BATCH)
+  await drainQuery(async () => (await rq.get()).docs, async (docs) => {
+    const b = db.batch()
+    for (const r of docs) {
+      const rest = ((r.data().participants ?? []) as string[]).filter((p) => p !== uid)
+      if (rest.length) b.update(r.ref, { participants: rest }); else b.delete(r.ref)
+    }
+    await b.commit()
+  }, BATCH)
   for (const f of (await db.collection('feedback').where('author', '==', uid).get()).docs) await db.recursiveDelete(f.ref)
   // Eigene Angebote: Höchstgebote anderer Spieler zurückgeben, dann löschen
   for (const o of (await db.collection('market').where('seller', '==', uid).get()).docs) {
@@ -86,5 +98,7 @@ export const exportMyData = onCall(async (req) => {
     koloss: c.data() ?? null,
     berichte: reps.docs.map((r) => ({ id: r.id, ...r.data() })),
     feedback: fb.docs.map((r) => ({ id: r.id, ...r.data() })),
+    // Auskunft ehrlich kennzeichnen, wenn die Obergrenze erreicht wurde (weitere Einträge auf Anfrage)
+    gekuerzt: { berichte: reps.size >= 200, feedback: fb.size >= 200 },
   }
 })

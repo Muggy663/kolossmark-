@@ -25,8 +25,8 @@ const tip = (k: (typeof RESOURCE_KEYS)[number]) => {
 </script>
 <template>
   <div class="hudres" role="group" :aria-label="$t('Rohstoffe')">
-    <span v-for="k in RESOURCE_KEYS" :key="k" :class="['rp', k, state(k)]" :title="tip(k)" :aria-label="tip(k)" :style="{ '--f': pctOf(k) + '%' }" :role="state(k) ? 'button' : undefined" tabindex="0" @click="toStorage(k)" @keydown.enter="toStorage(k)"><b>{{ fmt(live.res[k]) }}</b><small>{{ $t(RES_LABEL[k]) }}</small></span>
-    <span class="rp chronit" :title="$t('Chronit: Premium-Währung. Beschleunigt Aufträge und schaltet Plätze frei.')" tabindex="0"><b>⧗ {{ live.chronit }}</b><small>{{ $t('Chronit') }}</small></span>
+    <span v-for="k in RESOURCE_KEYS" :key="k" :class="['rp', k, state(k)]" :title="tip(k)" :aria-label="tip(k)" :style="{ '--f': pctOf(k) + '%' }" :role="state(k) ? 'button' : undefined" tabindex="0" @click="toStorage(k)" @keydown.enter="toStorage(k)" @keydown.space.prevent="toStorage(k)"><b>{{ fmt(live.res[k]) }}</b><small>{{ $t(RES_LABEL[k]) }}</small></span>
+    <span class="rp chronit" :title="$t('Chronit: Premium-Währung. Beschleunigt Aufträge und schaltet Plätze frei.')" tabindex="0"><b>⧗ {{ fmt(live.chronit) }}</b><small>{{ $t('Chronit') }}</small></span>
   </div>
 </template>
 <style scoped>

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { generateSystem, WORLD_SEED, colossusPos, dist, type Colossus } from '../shared/world'
 import {
   GOODS, GOOD_KEYS, TRADE_KEYS, BAZAAR_RANGE, TRADE_FEE, tradeQuote, tradeValue, stationFactor, tradeNeed,
@@ -62,6 +62,24 @@ const busy = ref(false)
 const error = ref('')
 const { fx, fire, on } = useConfirmFx()
 
+// Fast den ganzen Bestand eines Sonderguts abgeben: erst nach zweitem Tipp
+const armedTrade = ref(false)
+let tradeTimer: ReturnType<typeof setTimeout> | null = null
+onBeforeUnmount(() => { if (tradeTimer) clearTimeout(tradeTimer) })
+watch([from, to, amount, wantN, mode], () => { armedTrade.value = false })
+const spendNow = computed(() => mode.value === 'need' ? (needFor.value ?? 0) : Math.floor(amount.value || 0))
+const bigGood = computed(() => GOOD_KEYS.includes(from.value as GoodKey) && spendNow.value > 0 && spendNow.value >= have(from.value) * 0.9)
+const tradeLabel = computed(() => armedTrade.value ? t('Wirklich? Fast alles abgeben – noch einmal tippen') : t('⚖ Handeln'))
+function askTrade() {
+  if (bigGood.value && !armedTrade.value) {
+    armedTrade.value = true
+    if (tradeTimer) clearTimeout(tradeTimer)
+    tradeTimer = setTimeout(() => { armedTrade.value = false }, 6000)
+    return
+  }
+  armedTrade.value = false
+  void doTrade()
+}
 async function doTrade() {
   busy.value = true; error.value = ''
   try {
@@ -100,9 +118,9 @@ const trend = (k: TradeKey) => { const f = stationFactor(stationId.value, k, day
       </tr>
     </table>
 
-    <div class="seg" role="tablist">
-      <button :class="{ on: mode === 'give' }" @click="mode = 'give'">{{ $t('Ich gebe …') }}</button>
-      <button :class="{ on: mode === 'need' }" data-need @click="mode = 'need'">{{ $t('Ich brauche …') }}</button>
+    <div class="seg" role="group" :aria-label="$t('Handelsart')">
+      <button :class="{ on: mode === 'give' }" :aria-pressed="mode === 'give'" @click="mode = 'give'">{{ $t('Ich gebe …') }}</button>
+      <button :class="{ on: mode === 'need' }" :aria-pressed="mode === 'need'" data-need @click="mode = 'need'">{{ $t('Ich brauche …') }}</button>
     </div>
     <div v-if="mode === 'need'" :class="['need', { 'fx-on': on('trade') }]">
       <span v-if="on('trade')" :key="fx!.id" class="fx-float">{{ fx!.text }}</span>
@@ -118,20 +136,22 @@ const trend = (k: TradeKey) => { const f = stationFactor(stationId.value, k, day
           <small>{{ o.cost == null ? $t('nicht möglich') : have(o.k) >= o.cost ? $t(`du hast ${fmt(have(o.k))}`) : $t(`es fehlen ${fmt(o.cost - have(o.k))}`) }}</small>
         </li>
       </ul>
-      <p v-if="needFor != null" class="sum">{{ $t(`Du gibst ${fmt(needFor)} ${LABEL[from]} und bekommst ${fmt(needGot)} ${LABEL[to]}`) }} · {{ atBazaar ? $t('ohne Gebühr') : $t(`inkl. ${TRADE_FEE * 100} % Gebühr`) }}</p>
-      <p v-if="needFor != null && needOk" class="after">{{ $t(`Danach bleiben dir ${fmt(have(from) - needFor)} ${LABEL[from]}.`) }}</p>
-      <p v-if="needFor != null && !needOk && maxGot > 0" class="sum short">{{ $t(`Mit deinem Bestand bekommst du höchstens ${fmt(maxGot)} ${LABEL[to]}.`) }} <a href="#" @click.prevent="wantN = maxGot">{{ $t('Diese Menge nehmen') }}</a></p>
-      <button class="go" :disabled="busy || !needOk" @click="doTrade">{{ $t('⚖ Handeln') }}</button>
+      <p v-if="needFor != null" class="sum">{{ $t(`Du gibst ${fmt(needFor)} ${$t(LABEL[from])} und bekommst ${fmt(needGot)} ${$t(LABEL[to])}`) }} · {{ atBazaar ? $t('ohne Gebühr') : $t(`inkl. ${TRADE_FEE * 100} % Gebühr`) }}</p>
+      <p v-if="needFor != null && needOk" class="after">{{ $t(`Danach bleiben dir ${fmt(have(from) - needFor)} ${$t(LABEL[from])}.`) }}</p>
+      <p v-if="needFor != null && !needOk && maxGot > 0" class="sum short">{{ $t(`Mit deinem Bestand bekommst du höchstens ${fmt(maxGot)} ${$t(LABEL[to])}.`) }} <a href="#" @click.prevent="wantN = maxGot">{{ $t('Diese Menge nehmen') }}</a></p>
+      <button :class="['go', { danger: armedTrade }]" :disabled="busy || !needOk" @click="askTrade">{{ tradeLabel }}</button>
     </div>
     <div v-if="mode === 'give'" :class="['form', { 'fx-on': on('trade') }]">
       <span v-if="on('trade')" :key="fx!.id" class="fx-float">{{ fx!.text }}</span>
       <div class="side">
         <label>{{ $t('Gib') }}</label>
-        <select v-model="from"><option v-for="k in TRADE_KEYS" :key="k" :value="k">{{ $t(LABEL[k]) }}</option></select>
-        <input v-model.number="amount" type="number" min="1" />
+        <select v-model="from" :aria-label="$t('Gib')"><option v-for="k in TRADE_KEYS" :key="k" :value="k">{{ $t(LABEL[k]) }}</option></select>
+        <input v-model.number="amount" type="number" min="1" inputmode="numeric" :aria-label="$t('Menge')" />
         <small>{{ $t(`vorhanden: ${fmt(have(from))} ·`) }} <a href="#" @click.prevent="amount = Math.floor(have(from))">{{ $t('alles') }}</a></small>
+        <small v-if="amount > 0 && have(from) >= amount">{{ $t(`danach bleiben ${fmt(have(from) - Math.floor(amount))}`) }}</small>
+        <small v-else-if="amount > have(from)">{{ $t(`Dir fehlen ${fmt(Math.ceil(amount - have(from)))}`) }}</small>
       </div>
-      <button class="swap" :title="$t('Tauschen')" @click="swap">⇄</button>
+      <button class="swap" :title="$t('Tauschen')" :aria-label="$t('Tauschen')" @click="swap">⇄</button>
       <div class="side">
         <label>{{ $t('Erhalte') }}</label>
         <select v-model="to"><option v-for="k in TRADE_KEYS" :key="k" :value="k">{{ $t(LABEL[k]) }}</option></select>
@@ -139,7 +159,7 @@ const trend = (k: TradeKey) => { const f = stationFactor(stationId.value, k, day
         <small>{{ atBazaar ? $t('ohne Gebühr') : $t(`inkl. ${TRADE_FEE * 100} % Gebühr`) }}</small>
       </div>
     </div>
-    <button v-if="mode === 'give'" class="go" :disabled="busy || quote < 1 || from === to || have(from) < amount" @click="doTrade">{{ $t('⚖ Handeln') }}</button>
+    <button v-if="mode === 'give'" :class="['go', { danger: armedTrade }]" :disabled="busy || quote < 1 || from === to || have(from) < amount" @click="askTrade">{{ tradeLabel }}</button>
     <FactionsPanel :live="live" />
     <ReplicatorPanel :live="live" />
     <RelicPanel :live="live" />

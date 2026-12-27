@@ -4,6 +4,7 @@ import { dailyReward } from './daily'
 import { armyValue } from './boss'
 import type { PlayerState, Resources } from './economy'
 import type { QuestContext } from './quests'
+import { CAREERS_Q7 } from './content103q7'
 export interface Career {
   id: string; name: string; icon: string; unit: string; desc: string
   /** Ziel der Stufe `tier` (0 = erste Stufe). */
@@ -34,6 +35,7 @@ export const CAREERS: Career[] = [
   { id: 'donate', name: 'Herdenschatz', icon: '🤝', unit: 'Rohstoffe', desc: 'Spende an den Schatz deiner Herde.', target: geo(20000, 3), value: (c) => c.stats.donated },
   { id: 'rebirth', name: 'Wiedergeburt', icon: '🔥', unit: 'Mal', desc: 'Lass deinen Koloss wiedergeboren werden.', target: (t) => t + 1, value: (c) => c.stats.rebirths ?? 0, marken: true },
 ]
+CAREERS.push(...CAREERS_Q7)
 export const CAREER_BY_ID = new Map(CAREERS.map((c) => [c.id, c]))
 export type CareerTiers = Record<string, number>
 export const careerTier = (done: CareerTiers | null | undefined, id: string) => Math.max(0, Math.floor(done?.[id] ?? 0))

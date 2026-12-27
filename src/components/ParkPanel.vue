@@ -17,6 +17,7 @@ import { toast } from '../toast'
 import { sfx } from '../sound'
 import { herdProjects, shareOfTotal } from '../away'
 import ShipPercent from './ShipPercent.vue'
+import FleetStats from './FleetStats.vue'
 
 const props = defineProps<{ spot: Vec; home: Colossus; live: PlayerState; now: number }>()
 const emit = defineEmits<{ launched: [] }>()
@@ -55,6 +56,7 @@ async function go() {
       <span class="avail">/ {{ live.ships[k] }}</span>
     </div>
     <div class="quick"><ShipPercent :all-label="$t('Alle')" @pick="share" /></div>
+    <FleetStats :ships="sel" :mult="sMult" />
     <p v-if="allGone" class="emptyhome">{{ $t('⚠ Du schickst fast alle Schiffe weg. Daheim fehlen sie bei einem Angriff.') }}</p>
     <p class="eta" v-if="plan && total">{{ $t(`Ankunft ${fmtClock(plan.arriveAt)} (${fmtDur(plan.arriveAt - now)})`) }} · {{ $t(`Rückruf spätestens ${fmtClock(plan.arriveAt + 24 * 3_600_000)}`) }}</p>
     <p v-else-if="total" class="err">{{ $t('Innerhalb von 48 h nicht erreichbar.') }}</p>

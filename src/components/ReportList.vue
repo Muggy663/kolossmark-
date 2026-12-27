@@ -13,6 +13,8 @@ import { fmt, fmtClock, stardate } from '../format'
 import { summarize } from '../shared/battleSummary'
 import { ELITE, type EliteId } from '../shared/elite'
 import { t } from '../i18n'
+import { shareOrCopy } from '../invite'
+import { toast } from '../toast'
 
 const props = defineProps<{ reports: Report[]; myName: string }>()
 /** Bei Herdenangriffen zählt der eigene Anteil an der Beute. */
@@ -20,6 +22,21 @@ const myLoot = (r: Report) => r.joint?.find((j) => j.name === props.myName)?.loo
 const emit = defineEmits<{ open: [r: Report] }>()
 
 const kind = (r: Report) => r.kind ?? 'battle'
+const fill = (s: string, ...v: string[]) => v.reduce((a, x, i) => a.replace('{' + i + '}', () => x), s)
+const foeName = (r: Report) => r.targetKind === 'player' ? r.defenderName : t(r.defenderName)
+/** Vorlesetext für Hilfstechnik: Ergebnis, Gegner und Verluste in einem Satz. */
+function battleLabel(r: Report) {
+  if (kind(r) !== 'battle') return undefined
+  const l = summarize(r, props.myName)
+  return fill(t('{0}: {1} gegen {2}. Verluste {3} zu {4}. Öffnen zeigt den Kampf.'), outcome(r).text, t(r.attackerName), foeName(r), fmt(l.me.lost), fmt(l.foe.lost))
+}
+async function shareRep(r: Report) {
+  const l = summarize(r, props.myName)
+  const text = fill(t('Kolossmark-Kampfbericht: {0} gegen {1}, {2}. Verluste: {3} zu {4}.'), t(r.attackerName), foeName(r), outcome(r).text, fmt(l.me.lost), fmt(l.foe.lost))
+  const res = await shareOrCopy('Kolossmark', text, 'https://kolossmark.de/')
+  if (res === 'copied') toast('Bericht kopiert', 'Jetzt in einen Chat einfügen.', 'success', 3000)
+  else if (res === 'failed') toast('Kopieren nicht möglich', 'Dein Browser erlaubt den Zugriff auf die Zwischenablage nicht.', 'warn', 4000)
+}
 // Löschen (einzeln oder alle); ältere als 48 h ausblenden
 const hidden = ref(new Set<string>())
 const deleting = ref('')
@@ -110,7 +127,8 @@ const levelHint = ['', 'Nur Rohstoffe sichtbar. Die Abwehr siehst du ab 3 Drohne
     <p v-if="!allVisible.length" class="empty">{{ $t('Noch keine Berichte. Sie entstehen nach Kämpfen, Spionageflügen und Expeditionen.') }}</p>
     <p v-else-if="!visible.length" class="empty">{{ $t('In dieser Gruppe gibt es keine Berichte.') }}</p>
     <ul class="rlist">
-      <li v-for="r in visible" :key="r.id" :class="[kind(r), { unread: isNew(r) }]" :tabindex="kind(r) === 'battle' ? 0 : undefined" :role="kind(r) === 'battle' ? 'button' : undefined" @click="openReport(r)" @keydown.enter.self="openReport(r)">
+      <li v-for="r in visible" :key="r.id" :class="[kind(r), { unread: isNew(r) }]" :tabindex="kind(r) === 'battle' ? 0 : undefined" :role="kind(r) === 'battle' ? 'button' : undefined" :aria-label="battleLabel(r)" @click="openReport(r)" @keydown.enter.self="openReport(r)" @keydown.space.self.prevent="openReport(r)">
+        <button v-if="kind(r) === 'battle'" class="shr" :title="$t('Bericht teilen')" :aria-label="$t('Bericht teilen')" @click.stop="shareRep(r)">⇪</button>
         <button class="del" :title="$t('Bericht löschen')" :aria-label="$t('Bericht löschen')" :disabled="deleting === r.id" @click.stop="del(r)">✕</button>
         <!-- Kampf -->
         <template v-if="kind(r) === 'battle'">
@@ -225,6 +243,9 @@ const levelHint = ['', 'Nur Rohstoffe sichtbar. Die Abwehr siehst du ab 3 Drohne
 .rtools { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 11px; color: var(--muted); margin-bottom: 6px; }
 .delall { border-radius: 9px; padding: 4px 9px; font-size: 11.5px; color: #ffb0b0; border-color: rgba(255,106,106,0.45); }
 .del { position: absolute; top: 6px; right: 6px; padding: 1px 6px !important; font-size: 11px; border-radius: 7px; opacity: 0.55; background: transparent; border-color: rgba(255,255,255,0.15); }
+.shr { position: absolute; top: 6px; right: 34px; padding: 1px 6px !important; font-size: 11px; border-radius: 7px; opacity: 0.55; background: transparent; border-color: rgba(255,255,255,0.15); }
+.shr:hover { opacity: 1; color: #9fb4ff; }
+.rlist li.battle { padding-right: 56px !important; }
 .del:hover { opacity: 1; color: #ffb0b0; }
 .rlist li { position: relative; padding-right: 28px !important; }
 .rlist li { background: rgba(30,40,80,0.45); border-radius: 8px; padding: 8px; font-size: 12.5px; border-left: 3px solid #3a4a8a; }

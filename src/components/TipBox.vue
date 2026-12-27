@@ -18,7 +18,7 @@ watch(isOpen, (v) => { try { localStorage.setItem(key, v ? '1' : '0') } catch { 
       <span class="ttl">{{ $t(title) }}</span>
       <span class="chev">{{ isOpen ? '▾' : '▸' }}</span>
     </button>
-    <ul v-if="isOpen" :id="key" class="body"><slot /></ul>
+    <ul v-if="isOpen" :id="key" class="body" role="region" :aria-label="$t(title)"><slot /></ul>
   </div>
 </template>
 

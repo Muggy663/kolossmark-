@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // Berufung des Wals: vier Rollen mit kleinen Vorteilen. Erste Wahl frei, Wechsel nach einer Woche frei, früher gegen Chronit.
-import { computed, ref } from 'vue'
+import { computed, onBeforeUnmount, ref } from 'vue'
 import { Shield, HeartPulse, Swords, Eye } from 'lucide-vue-next'
 import { BERUFUNGEN, BERUFUNG_KEYS, BERUFUNG_MIN_HERZ, berufungBlock, berufungWechselKosten, berufungWartezeit, type BerufungKey } from '../shared/berufung'
 import { api, failMsg } from '../firebase'
@@ -17,6 +17,8 @@ const armed = ref<BerufungKey | null>(null)
 let armTimer: ReturnType<typeof setTimeout> | null = null
 const unlocked = computed(() => props.herz >= BERUFUNG_MIN_HERZ)
 const cur = computed(() => (props.current ? BERUFUNGEN[props.current] : null))
+onBeforeUnmount(() => { if (armTimer) clearTimeout(armTimer) })
+function toggle() { open.value = !open.value; armed.value = null }
 // Ein Wechsel gegen Chronit braucht einen zweiten Tipp, die kostenlose Wahl nicht
 function ask(k: BerufungKey) {
   if (kosten.value > 0 && props.current !== k && armed.value !== k) {
@@ -44,7 +46,7 @@ async function pick(k: BerufungKey) {
       <b>{{ $t('Berufung') }}</b>
       <span v-if="!unlocked" class="lock">{{ $t(`ab Kolossherz ${BERUFUNG_MIN_HERZ}`) }}</span>
       <span v-else-if="cur" class="now"><component :is="ICONS[cur.key]" :size="14" /> {{ $t(cur.name) }} · {{ $t(cur.role) }}</span>
-      <button v-if="unlocked" type="button" class="chg" @click="open = !open">{{ open ? $t('Schließen') : cur ? $t('Wechseln') : $t('Wählen') }}</button>
+      <button v-if="unlocked" type="button" class="chg" :aria-expanded="open" @click="toggle">{{ open ? $t('Schließen') : cur ? $t('Wechseln') : $t('Wählen') }}</button>
     </header>
     <p v-if="!unlocked" class="hint">{{ $t('Mit der Berufung bekommt dein Wal eine Rolle (Wächter, Heiler, Schaden oder Seher) und kleine Vorteile. Später braucht man sie für Gruppeninhalte.') }}</p>
     <p v-else-if="cur" class="hint">{{ $t(cur.plus) }}</p>

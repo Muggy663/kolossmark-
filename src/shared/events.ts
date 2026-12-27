@@ -11,6 +11,7 @@ export const EVENTS: Record<EventKey, GameEventDef> = {
   piratenschwarm: { key: 'piratenschwarm', name: 'Piratenschwarm', icon: '☠', desc: 'Ein Piraten-Mutterschiff kreuzt durchs System. Greife es freiwillig an: Jede besiegte Welle bringt Rohstoffe, Leerenperlen und Chronit – die nächste Welle ist stärker.' },
 }
 
+import { extraBreedMult, extraSplitterMult, extraCargoMult } from './content103q7'
 const DAY = 86_400_000
 /** Ereignis je Wochentag (UTC, 0 = Sonntag). */
 const BY_WEEKDAY: (EventKey | null)[] = ['beutezug', 'piratenschwarm', 'brutzeit', null, 'splitterregen', null, 'beutezug']
@@ -44,6 +45,6 @@ export function nextEvent(t: number): ActiveEvent | null {
   return null
 }
 
-export const eventBreedMult = (t: number) => eventAt(t)?.key === 'brutzeit' ? 0.75 : 1
-export const eventSplitterMult = (t: number) => eventAt(t)?.key === 'splitterregen' ? 2 : 1
-export const eventRaidCargoMult = (t: number) => eventAt(t)?.key === 'beutezug' ? 1.5 : 1
+export const eventBreedMult = (t: number) => (eventAt(t)?.key === 'brutzeit' ? 0.75 : 1) * extraBreedMult(t)
+export const eventSplitterMult = (t: number) => (eventAt(t)?.key === 'splitterregen' ? 2 : 1) * extraSplitterMult(t)
+export const eventRaidCargoMult = (t: number) => (eventAt(t)?.key === 'beutezug' ? 1.5 : 1) * extraCargoMult(t)

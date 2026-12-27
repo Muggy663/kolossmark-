@@ -1,7 +1,9 @@
 <script setup lang="ts">
 // Vorrh-12: das System hinter dem Sprungtor. Eigene, schlanke Karte (nur Flotten reisen hierher).
-import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { webglOk } from '../webgl'
+import { makeGate, saver } from '../powerSaver'
+const gate = makeGate()
 import type { MapFrame } from './Map3D.vue'
 const Map3D = defineAsyncComponent(() => import('./Map3D.vue'))
 import { colossusPos, planetPos, type Colossus } from '../shared/world'
@@ -29,8 +31,9 @@ defineExpose({ clearSelection: () => { selected.value = null } })
 
 const cam = { x: 0, y: 0, zoom: 1 }
 /** 3D wie in Seraph-7: gleiche Einstellung, schräg von oben. */
-const map3dOn = ref(localStorage.getItem('km-3dmap') !== '0' && webglOk())
+const map3dOn = ref(localStorage.getItem('km-3dmap') !== '0' && webglOk() && !saver.value)
 const map3d = ref<{ render: (f: MapFrame) => void } | null>(null)
+watch(saver, (v) => { if (v) map3dOn.value = false })
 const TILT = 0.8
 const tk = () => (map3dOn.value ? Math.cos(TILT) : 1)
 function toggle3d() { map3dOn.value = !map3dOn.value && webglOk(); localStorage.setItem('km-3dmap', map3dOn.value ? '1' : '0') }
@@ -96,7 +99,7 @@ function drawWhale(ctx: CanvasRenderingContext2D, c: Colossus, t: number, sel: b
 function frame() {
   const el = canvas.value
   if (!el) return
-  if (document.hidden) { raf = requestAnimationFrame(frame); return }
+  if (!gate(performance.now())) { raf = requestAnimationFrame(frame); return }
   const ctx = el.getContext('2d')!
   const t = performance.now()
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
@@ -259,10 +262,26 @@ function onKey(e: KeyboardEvent) {
   else if (e.key === 'ArrowUp') cam.y -= step / tk()
   else if (e.key === 'ArrowDown') cam.y += step / tk()
   else if (e.key === '0') cam.zoom = 1
+  else if (e.key === 'Home') { cam.x = 0; cam.y = 0; cam.zoom = 1 }
+  else if (e.key === 'g' || e.key === 'G') { cam.x = GATE_VORRH.x; cam.y = GATE_VORRH.y }
   else if (e.key === '+' || e.key === '=') zoomBy(1.2)
   else if (e.key === '-') zoomBy(1 / 1.2)
   else return
   e.preventDefault()
+}
+/** Sprungmenü: Kamera auf Sprungtor, Sonne oder einen Koloss setzen (Wale und Uralte). */
+const jumpId = ref('')
+const jumpList = computed(() => [...shownList.value, ...VORRH_BOSS_IDS.map((id) => BOSSES[id].colossus)])
+function jump() {
+  const id = jumpId.value
+  jumpId.value = ''
+  if (id === '@gate') { cam.x = GATE_VORRH.x; cam.y = GATE_VORRH.y; return }
+  if (id === '@sun') { cam.x = 0; cam.y = 0; return }
+  const c = jumpList.value.find((x) => x.id === id)
+  if (!c) return
+  const p = colossusPos(c, props.now)
+  cam.x = p.x; cam.y = p.y
+  selected.value = c
 }
 function zoomBy(f: number) { cam.zoom = Math.min(5, Math.max(0.6, cam.zoom * f)) }
 
@@ -278,6 +297,12 @@ const nextArrival = computed(() => myFleets.value.filter((f) => f.status === 'ou
     <header class="vbar">
       <button class="back" :aria-label="$t('Zurück nach Seraph-7')" @click="emit('close')"><ArrowLeft :size="16" /> Seraph-7</button>
       <div class="title"><strong>🌀 {{ VORRH_NAME }}</strong><small>{{ $t('Hinter dem Sprungtor · nur Flotten reisen hierher') }}</small></div>
+      <label class="vjump"><select v-model="jumpId" :aria-label="$t('Springen zu')" @change="jump">
+        <option value="">{{ $t('Springen zu …') }}</option>
+        <option value="@gate">{{ $t('Sprungtor') }}</option>
+        <option value="@sun">{{ $t('Doppelsonne') }}</option>
+        <option v-for="c in jumpList" :key="c.id" :value="c.id">{{ $t(c.name) }}</option>
+      </select></label>
     </header>
     <p v-if="warpkern < GATE_WARPKERN" class="lock" role="status">{{ $t(`Für den Sprung brauchst du einen Warpkern der Stufe ${GATE_WARPKERN} (du: ${warpkern}). Spähen und Planen geht schon.`) }}</p>
     <p v-else-if="nextArrival" class="info" role="status">{{ $t(`Deine Flotte erreicht ${nextArrival.targetName} in ${fmtDur(nextArrival.arriveAt - now)} (${fmtClock(nextArrival.arriveAt)})`) }}</p>
@@ -303,6 +328,8 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: 
 .lock, .info { position: absolute; top: 70px; left: 50%; transform: translateX(-50%); margin: 0; padding: 6px 12px; border-radius: 12px; font-size: 12px; max-width: calc(100% - 24px); text-align: center;
   background: rgba(8,12,30,0.85); border: 1px solid rgba(255,138,138,0.45); color: #ffc2c2; }
 .info { border-color: rgba(255,179,106,0.45); color: #ffd7a8; }
+.vjump { margin-left: auto; min-width: 0; } .vjump select { max-width: 190px; font-size: 12px; padding: 5px 8px; border-radius: 10px; background: #0d1430; color: var(--text); border: 1px solid var(--line-strong); }
+@media (max-width: 760px) { .vjump select { max-width: 120px; } }
 .zoom { position: absolute; right: 14px; bottom: 18px; display: grid; gap: 6px; }
 .zoom .mode { font-weight: 700; font-size: 12px; }
 .zoom button { width: 44px; height: 44px; border-radius: 12px; display: grid; place-items: center; padding: 0 !important; }

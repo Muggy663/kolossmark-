@@ -5,6 +5,8 @@ import { SHIP_KEYS as SHIP_ORDER, countUnits, type ShipKey } from '../shared/uni
 import { onMounted, onBeforeUnmount, ref, computed, watch, defineAsyncComponent } from 'vue'
 import type { MapFrame } from './Map3D.vue'
 import { webglOk, notify3dFailed } from '../webgl'
+import { makeGate, saver } from '../powerSaver'
+const gate = makeGate()
 import { gameNow } from '../clock'
 import { GATE_SERAPH, SYSTEM_INNER, SYSTEM_RADIUS, zoneOfRadius, type Zone,
   generateSystem, planetPos, colossusPos, intercept, rng, dist, HOUR, WORLD_SEED,
@@ -37,6 +39,7 @@ import { PARK_RADIUS } from '../shared/parking'
 import { WEEKLY_ID, weeklyColossusW } from '../shared/weekly'
 import { weekIndex } from '../shared/sternenruf'
 import type { Fleet } from '../shared/types'
+import { favTargets, recentTargets, isFav, toggleFav, pushRecent } from '../targetMemory'
 
 const props = defineProps<{
   players: Colossus[]; myId: string; fleets?: Fleet[]; myHerdId?: string | null; boss?: BossState | null; panelOpen?: boolean
@@ -151,8 +154,9 @@ const mapFields = computed<MapField[]>(() => {
 watch(selected, (s) => { if (s) { selField.value = null; selOutpost.value = null; selFleetId.value = null } })
 // 3D-Ebene unter der Karte (abschaltbar)
 const Map3D = defineAsyncComponent(() => import('./Map3D.vue'))
-const map3dOn = ref(localStorage.getItem('km-3dmap') !== '0' && webglOk())
+const map3dOn = ref(localStorage.getItem('km-3dmap') !== '0' && webglOk() && !saver.value)
 const map3d = ref<{ render: (f: MapFrame) => void } | null>(null)
+watch(saver, (v) => { if (v) map3dOn.value = false })
 let threeOn = false
 let frameBodies: MapFrame['bodies'] = []
 let framePlanets: MapFrame['planets'] = []
@@ -872,7 +876,7 @@ let lastIntercept = 0
 function frame(now: number) {
   const el = canvas.value
   if (!el) return
-  if (props.paused || props.offmap || document.hidden) { lastFrame = now; raf = requestAnimationFrame(frame); return }
+  if (props.paused || props.offmap || !gate(now)) { if (props.paused || props.offmap || document.hidden) lastFrame = now; raf = requestAnimationFrame(frame); return }
   const dt = now - lastFrame
   lastFrame = now
   previewOffset += dt * (timeScale.value - 1)
@@ -1418,6 +1422,8 @@ function onKey(e: KeyboardEvent) {
   else if (e.key === '+' || e.key === '=') cam.zoom = clampZoom(cam.zoom * 1.2)
   else if (e.key === '-') cam.zoom = clampZoom(cam.zoom / 1.2)
   else if (e.key === 'Home') focusMe()
+  else if (e.key === 'f' || e.key === 'F') { if (!toggleStarSel()) return }
+  else if (e.key === 'h' || e.key === 'H') { if (!nextMate()) return }
   else return
   e.preventDefault()
 }
@@ -1484,6 +1490,71 @@ function runSearch() {
   selected.value = c
   huntOpen.value = false
 }
+/** Kamera auf einen Koloss setzen und ihn auswählen (Merkliste, Zuletzt, Herde, Suchtreffer). */
+function flyTo(c: Colossus) {
+  const p = colossusPos(c, simTime), el = canvas.value
+  const w = el?.clientWidth ?? 1000, h = el?.clientHeight ?? 800
+  cam.zoom = w < 760 || h < 520 ? 1.0 : 1.2
+  let sx = 0, sy = 0
+  if (h <= 520) sx = w * 0.24
+  else if (w < 760) sy = -h * 0.2
+  else if (props.panelOpen) sx = 160
+  cam.x = p.x - sx / cam.zoom
+  cam.y = p.y - sy / (cam.zoom * tk())
+  selInfo.value = null; parkSpot.value = null; selField.value = null; selOutpost.value = null; selFleetId.value = null; selPlanet.value = null
+  selected.value = c
+  huntOpen.value = false
+}
+/** Merkliste und Zuletzt: Ziel per Kennung finden, sonst Hinweis (z. B. wenn der Wal gerade ausgeblendet ist). */
+function flyToId(id: string) {
+  const c = allColossi.value.find((x) => x.id === id) ?? props.players.find((x) => x.id === id)
+  if (c) flyTo(c)
+  else toast(tl('Ziel gerade nicht sichtbar'), tl('Der Wal ist ausgeblendet. Stelle unter „Jagd“ „Alle freigeschalteten“ ein.'), 'info', 3000)
+}
+/** Suchtreffer während des Tippens (höchstens 5), Spieler zuerst. */
+const searchHits = computed(() => {
+  const q = searchText.value.trim().toLowerCase()
+  if (q.length < 2) return []
+  return allColossi.value.filter((c) => c.id !== props.myId && (c.name.toLowerCase().includes(q) || (c.owner ?? '').toLowerCase().includes(q))).sort((a, b) => Number(!!b.owner) - Number(!!a.owner)).slice(0, 5)
+})
+/** Herdenmitglieder zum Anspringen (ohne dich selbst). */
+const herdMates = computed(() => props.players.filter(isAlly).sort((a, b) => a.name.localeCompare(b.name)).slice(0, 8))
+let mateIdx = 0
+function nextMate() { const l = herdMates.value; if (!l.length) return false; flyTo(l[mateIdx++ % l.length]); return true }
+/** Zonensprung: Innenreich, Außenreich oder Sonne. Die Kamera sitzt auf dem Strahl durch deinen Koloss. */
+function flyZone(z: 'inner' | 'outer' | 'sun') {
+  const p = colossusPos(meRef.value, simTime), a = Math.atan2(p.y, p.x)
+  const r = z === 'sun' ? 0 : z === 'inner' ? SYSTEM_INNER * 0.6 : (SYSTEM_INNER + SYSTEM_RADIUS) / 2
+  cam.zoom = clampZoom(z === 'sun' ? 0.5 : 0.3)
+  cam.x = Math.cos(a) * r; cam.y = Math.sin(a) * r
+  huntOpen.value = false
+}
+/** Merken, Entfernung und Vergleich für das gewählte Ziel. */
+const cmpTarget = ref<Colossus | null>(null)
+const distTo = (c: Colossus) => { const p = colossusPos(c, simTime), m = colossusPos(meRef.value, simTime); return Math.round(Math.hypot(p.x - m.x, p.y - m.y)) }
+const selDist = computed(() => (selected.value && selected.value.id !== meRef.value.id ? distTo(selected.value) : 0))
+const cmpInfo = computed(() => {
+  const s = selected.value, o = cmpTarget.value
+  if (!s || !o || o.id === s.id || s.id === meRef.value.id) return null
+  const ds = selDist.value, dof = distTo(o)
+  return { name: o.name, d: dof, diff: ds - dof, hs: ds / fleetSpeed, ho: dof / fleetSpeed }
+})
+function toggleStarSel() {
+  const s = selected.value
+  if (!s || s.id === meRef.value.id) return false
+  const on = toggleFav(s.id, s.name)
+  toast(on ? tl('★ Ziel gemerkt') : tl('Ziel nicht mehr gemerkt'), s.name, 'info', 1800)
+  return true
+}
+function setCompare() { cmpTarget.value = selected.value && selected.value.id !== meRef.value.id ? selected.value : null }
+/** Angriffe auf dich: Alarmzeichen in der Kopfleiste, Antippen wählt den ersten Angreifer. */
+const alarms = computed(() => (props.fleets ?? []).filter((f) => !f.sonar && f.target === props.myId && f.owner !== props.myId && f.status === 'outbound' && f.mission !== 'defend' && f.mission !== 'scout').sort((a, b) => a.arriveAt - b.arriveAt))
+function showAlarm() {
+  const f = alarms.value[0]
+  if (!f) return
+  selected.value = null; selField.value = null; selOutpost.value = null; selPlanet.value = null; selInfo.value = null; parkSpot.value = null
+  selFleetId.value = f.id
+}
 /** Karte zum Wochenwal fliegen und ihn auswählen. */
 function focusWeekly() {
   const c = weeklyCol.value, p = colossusPos(c, simTime)
@@ -1500,7 +1571,7 @@ function focusWeekly() {
   selected.value = c
 }
 defineExpose({ focusMe, focusWild, focusWeekly, clearSelection: () => { selInfo.value = null; parkSpot.value = null; parkMode.value = false; selected.value = null; selField.value = null; selOutpost.value = null; selFleetId.value = null } })
-watch(selected, (s) => emit('select', s))
+watch(selected, (s) => { emit('select', s); if (s && s.id !== meRef.value.id) pushRecent(s.id, s.name) })
 function whoText(c: NonNullable<typeof selected.value>) {
   if (!c.owner) return tl(`Wilder Koloss · Stufe ${wildLevel(c)} (herrenlos)`)
   let w = tl(`Kommandant: ${c.owner}`)
@@ -1548,6 +1619,7 @@ const fmtTime = (t: number) => new Date(t).toLocaleString(intlLocale(), { weekda
         <CloudLightning :size="14" /> <span>{{ stormInfo.short }}</span>
       </span>
       <button v-if="weeklyLeft != null" :class="['weeklychip', { ready: weeklyLeft > 0 }]" :title="$t(`${weeklyCol.name}: heute noch ${weeklyLeft} von 3 Kämpfen. Antippen fliegt hin.`)" @click="focusWeekly">🐋 <span class="wkname">{{ $t('Wochenwal') }}</span> {{ weeklyLeft }}/3</button>
+      <button v-if="alarms.length" type="button" class="alarmchip" role="status" :aria-label="$t(`${alarms.length} Angriffe auf dich, erster Einschlag ${fmtClock(alarms[0].arriveAt)}`)" :title="$t(`Erster Einschlag ${fmtClock(alarms[0].arriveAt)}. Antippen zeigt den Angreifer.`)" @click="showAlarm">⚠ <span class="alname">{{ $t(`${alarms.length} Angriffe`) }}</span><template v-if="alarms.length === 1"><span class="alname"> · {{ fmtClock(alarms[0].arriveAt) }}</span></template><span class="alnum">{{ alarms.length }}</span></button>
       <span v-if="eventInfo" :class="['eventchip', { active: eventInfo.active }]" :title="eventInfo.title">
         <span>{{ eventInfo.icon }}</span><span v-if="eventInfo.name" class="evname">{{ eventInfo.name }} ·</span><span class="evtime">{{ eventInfo.short }}</span>
       </span>
@@ -1600,6 +1672,12 @@ const fmtTime = (t: number) => new Date(t).toLocaleString(intlLocale(), { weekda
       <button class="close" :aria-label="$t('Schließen')" @click="selected = null">×</button>
       <h3>{{ selected.owner ? selected.name : $t(selected.name) }}</h3>
       <p class="who">{{ whoText(selected) }}</p>
+      <div v-if="selected.id !== meRef.id" class="seltools">
+        <button type="button" :class="['tbtn', { on: isFav(selected.id) }]" :aria-pressed="isFav(selected.id)" :title="$t('Merken (Taste F)')" @click="toggleStarSel">{{ isFav(selected.id) ? '★' : '☆' }} {{ $t('Merken') }}</button>
+        <button type="button" :class="['tbtn', { on: cmpTarget?.id === selected.id }]" :aria-pressed="cmpTarget?.id === selected.id" :title="$t('Als Vergleichsziel festlegen, dann ein zweites Ziel antippen')" @click="setCompare">{{ $t('⇄ Vergleichen') }}</button>
+      </div>
+      <p v-if="selDist" class="orb">{{ $t(`Entfernung zu dir: ${selDist} E · etwa ${fmtDur(selDist / fleetSpeed * 3_600_000)} bei Tempo ${fleetSpeed}`) }}</p>
+      <p v-if="cmpInfo" class="orb cmp" role="status">{{ cmpInfo.diff < 0 ? $t(`Gegenüber ${cmpInfo.name} (${cmpInfo.d} E): ${Math.abs(cmpInfo.diff)} E näher, ${fmtDur(Math.abs(cmpInfo.hs - cmpInfo.ho) * 3_600_000)} kürzer`) : $t(`Gegenüber ${cmpInfo.name} (${cmpInfo.d} E): ${Math.abs(cmpInfo.diff)} E weiter, ${fmtDur(Math.abs(cmpInfo.hs - cmpInfo.ho) * 3_600_000)} länger`) }}</p>
       <p class="orb">{{ $t(`Bahnradius ≈ ${Math.round(selected.baseRadius)} · Umlauf ${Math.abs(Math.round(selected.periodH))} h`) }}</p>
       <template v-if="selected.id !== meRef.id">
         <slot name="target" :target="selected">
@@ -1617,6 +1695,12 @@ const fmtTime = (t: number) => new Date(t).toLocaleString(intlLocale(), { weekda
         <button type="submit" :aria-label="$t('Suchen')"><Search :size="14" /></button>
       </form>
       <p v-if="searchMiss" class="hn" role="status">{{ $t('Nichts gefunden.') }}</p>
+      <div v-if="searchHits.length" class="chips" role="list" :aria-label="$t('Suchtreffer')"><button v-for="c in searchHits" :key="c.id" type="button" role="listitem" @click="flyTo(c)">{{ c.owner ? c.name : $t(c.name) }}</button></div>
+      <template v-if="favTargets.length"><div class="hl">{{ $t('Merkliste:') }}</div><div class="chips" role="list"><button v-for="x in favTargets" :key="x.id" type="button" role="listitem" @click="flyToId(x.id)">★ {{ x.name }}</button></div></template>
+      <template v-if="recentTargets.length"><div class="hl">{{ $t('Zuletzt:') }}</div><div class="chips" role="list"><button v-for="x in recentTargets" :key="x.id" type="button" role="listitem" @click="flyToId(x.id)">{{ x.name }}</button></div></template>
+      <template v-if="herdMates.length"><div class="hl">{{ $t('Herde (Taste H):') }}</div><div class="chips" role="list"><button v-for="c in herdMates" :key="c.id" type="button" role="listitem" @click="flyTo(c)">{{ c.name }}</button></div></template>
+      <div class="hl">{{ $t('Springen zu:') }}</div>
+      <div class="chips"><button type="button" @click="flyZone('inner')">{{ $t('Innenreich') }}</button><button type="button" @click="flyZone('outer')">{{ $t('Außenreich') }}</button><button type="button" @click="flyZone('sun')">{{ $t('Sonne') }}</button></div>
       <div class="hl">{{ $t('Anzeigen:') }}</div>
       <div class="lvs"><button v-for="f in FILTERS" :key="f" :class="{ on: mapFilter === f }" :aria-pressed="mapFilter === f" style="width:auto;padding:6px 8px" @click="setMapFilter(f)">{{ filterName(f) }}</button></div>
       <button :class="{ on: hunt === 'auto' }" @click="setHunt('auto')">{{ $t('Automatisch') }}</button>
@@ -1639,6 +1723,16 @@ const fmtTime = (t: number) => new Date(t).toLocaleString(intlLocale(), { weekda
 canvas { width: 100%; height: 100%; display: block; touch-action: none; cursor: grab; }
 .huntbtn { position: absolute; right: 118px; bottom: 18px; z-index: 3; width: 40px; height: 36px; border-radius: 12px; display: grid; place-items: center; background: rgba(8,12,30,0.75) !important; border-color: rgba(125,255,176,0.5) !important; color: #8dffc0 !important; }
 .huntbtn.on { box-shadow: 0 0 14px rgba(125,255,176,0.4); }
+.huntmenu { max-height: calc(100% - 140px); overflow-y: auto; overscroll-behavior: contain; }
+.huntmenu .chips { display: flex; flex-wrap: wrap; gap: 4px; }
+.huntmenu .chips button { width: auto; padding: 5px 8px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.seltools { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0; }
+.tbtn { font-size: 11.5px; padding: 4px 10px !important; border-radius: 999px !important; min-height: 30px; }
+.tbtn.on { color: var(--gold) !important; border-color: rgba(255,215,106,0.6) !important; }
+.cmp { color: #9fe8ff; }
+.alarmchip { display: inline-flex; align-items: center; gap: 5px; padding: 4px 9px !important; border-radius: 999px !important; font-size: 12px; color: #ffb0b0 !important; border-color: rgba(255,90,90,0.65) !important; background: rgba(120,20,30,0.45) !important; }
+.alarmchip .alnum { display: none; }
+@media (max-width: 760px) { .alarmchip .alname { display: none; } .alarmchip .alnum { display: inline; } }
 .huntmenu { position: absolute; right: 118px; bottom: 62px; z-index: 5; width: 230px; display: grid; gap: 5px; padding: 10px; border-radius: 16px; font-size: 12px; }
 .huntmenu h4 { margin: 0 0 2px; font-family: var(--display); color: #8dffc0; }
 .huntmenu button { padding: 6px 8px; border-radius: 10px; text-align: left; }

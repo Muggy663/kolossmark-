@@ -29,7 +29,7 @@ import type { BerufungKey } from '../shared/berufung'
 import { herzMarken } from '../shared/herzgate'
 import QueueActions from './QueueActions.vue'
 import { buildingImage } from '../buildingImages'
-import { t as tl } from '../i18n'
+import { t as tl, intlLocale } from '../i18n'
 import { Shield, CloudFog, Hammer, Dna, Rocket, Navigation, ScrollText, Scale, Users, Pickaxe, Gem, Droplets, Warehouse, Heart, FlaskConical, HeartPulse, Egg, Container, Radar, ChevronUp, ChevronDown, Satellite, Boxes, Magnet, Atom, RadioTower, ShieldHalf, Grid3x3, Vault, Lock, Lightbulb } from 'lucide-vue-next'
 import { vaultSafe, speedCost, speedFree, refundShare, isOverloaded, OVERLOAD_DECAY, hasSlot2, SLOT2_COST, SLOT2_HOURS, BUILD_QUEUE_MAX, plannedLevel, queuedCost, buildingRequirements, missingRequirement } from '../shared/economy'
 import TradeTab from './TradeTab.vue'
@@ -43,6 +43,7 @@ import ReqList from './ReqList.vue'
 import { requirementsMet, buildingTarget } from '../shared/requirements'
 import { jumpPending, jumpRecent, focusCard, isJumpHl, requestJump, type JumpFocus } from '../reqJump'
 import { webglOk, notify3dFailed } from '../webgl'
+import { saver } from '../powerSaver'
 import { planetsNear, traitOf } from '../shared/planets'
 import { relicBuild, relicProd } from '../shared/relics'
 import { TAME_WINS, COLONY_MAX_LEVEL, colonySlots, colonyOutput, colonyTotal, colonyUpgradeCost, COLONY_MODULES, COLONY_MODULE_KEYS, COLONY_MODULE_MAX, colonyModuleCost, colonyModuleBlock, colonyModuleSum, COLONY_LAUNCH_LEVEL, COLONY_FIRST_HERZ, type ColonyModuleKey } from '../shared/colonies'
@@ -162,7 +163,12 @@ onMounted(() => { spaceRo = new ResizeObserver(publishSpace); if (rootEl.value) 
 onBeforeUnmount(() => { spaceRo?.disconnect(); window.removeEventListener('resize', publishSpace); document.documentElement.style.removeProperty('--base-space') })
 /** Tableiste klebt oben (dann deckt sie den Rand darüber ab). */
 const stuck = ref(false)
-function onScroll() { const r = rootEl.value, n = tabsEl.value; stuck.value = !!r && !!n && r.scrollTop >= n.offsetTop - 14 }
+function onScroll() {
+  const r = rootEl.value, n = tabsEl.value
+  if (!r || !n || r.scrollTop <= 0) { stuck.value = false; return }
+  const pad = parseFloat(getComputedStyle(r).paddingTop) || 0, top = parseFloat(getComputedStyle(n).top) || 0
+  stuck.value = n.getBoundingClientRect().top - r.getBoundingClientRect().top - r.clientTop <= pad + top + 0.5
+}
 /** Tab wählen. Auf kleinen Bildschirmen den Inhalt direkt unter die Tableiste holen, statt ihn unter der Stadtansicht zu verstecken. */
 function pickTab(t: Tab) {
   tab.value = t
@@ -212,6 +218,13 @@ const passText = (beltId: string) => {
   return t == null ? tl('In den nächsten 10 Tagen zieht dein Koloss nicht durch diesen Gürtel.') : tl(`Nächste Lieferung in etwa ${fmtDur(t - props.now)}, wenn dein Koloss durch den Gürtel zieht.`)
 }
 const stockPct = (beltId: string, resource: 'erz' | 'kristall' | 'plasma') => { const o = props.live.outposts?.find((x) => x.belt === beltId); return o ? Math.min(100, ((o.stock ?? 0) / outpostCapStock(resource, o.level)) * 100) : 0 }
+/** Wann der Vorrat des Außenpostens bei seiner Förderung voll ist (leer, wenn unbekannt). */
+const stockFullText = (beltId: string, resource: 'erz' | 'kristall' | 'plasma') => {
+  const o = props.live.outposts?.find((x) => x.belt === beltId)
+  if (!o) return ''
+  const out = outpostOutput(resource, o.level), room = outpostCapStock(resource, o.level) - (o.stock ?? 0)
+  return out > 0 && room > 0 ? tl(`voll in etwa ${fmtDur((room / out) * 3600000)}`) : ''
+}
 // Außenposten
 const opOf = (beltId: string) => props.live.outposts?.find((o) => o.belt === beltId) ?? null
 // Wie der Server: Außengürtel nur, wenn die eigene Bahn hindurchf?hrt (v0.100)
@@ -230,6 +243,55 @@ const cap = computed(() => capacity(props.live.buildings.lager))
 /** Von der Tresorkammer gesicherte Menge je Rohstoff. */
 const safeAmt = computed(() => vaultSafe(props.live.buildings.tresor ?? 0))
 const overloaded = computed(() => isOverloaded(props.live))
+/** Zeit (ms) bis das Lager für einen Rohstoff voll ist; null, wenn schon voll oder ohne Förderung. */
+const fullMs = (k: (typeof RESOURCE_KEYS)[number]) => {
+  const room = cap.value - props.live.res[k]
+  return room <= 0 || prod.value[k] <= 0 ? null : (room / prod.value[k]) * 3600000
+}
+/** Rohstoffe, deren Lager in den nächsten 6 Stunden voll läuft (Warnung mit Restzeit). */
+const fullSoon = computed(() => RESOURCE_KEYS.map((k) => ({ k, ms: fullMs(k) })).filter((x) => x.ms !== null && x.ms < 6 * 3600000))
+const fullSoonText = computed(() => fullSoon.value.map((x) => tl(`${tl(labels[x.k])} voll in ${fmtDur(x.ms ?? 0)}`)).join(' · '))
+/** Zahl mit Landesformat, auf zwei Stellen gerundet (Faktoren wie ×1,25). */
+const mx = (n: number) => '×' + (Math.round(n * 100) / 100).toLocaleString(intlLocale())
+/** Aufschlüsselung der Förderung je Rohstoff: Basis, Ort, Gene, Relikte, Wiedergeburt, Jungtier-Schub, Kolonien. */
+const prodRows = computed(() => {
+  const col = colonyTotal(props.live.colonies)
+  const base = baseProduction(props.live.buildings)
+  return RESOURCE_KEYS.map((k) => ({
+    k, base: base[k], place: factors.value[k], genes: productionMult(props.live.genes) * resGeneMult(props.live.genes, k),
+    relics: relicProd(props.live.relics), reborn: rebirthMult(props.live.rebirths), young: boosted.value ? NEWBIE_BOOST : 1, col: col[k], total: prod.value[k],
+  }))
+})
+const showProd = ref(false)
+const colonyTotalAny = computed(() => (props.live.colonies?.length ?? 0) > 0)
+/** Weitere Aufträge (Forschung, Zucht) neben dem Bau, damit alles an einer Stelle steht. */
+const otherJobs = computed(() => {
+  const l = props.live, out: { key: string; icon: string; text: string; ms: number; tab: Tab }[] = []
+  if (l.research) out.push({ key: 'r1', icon: '🧬', text: tl(GENES[l.research.gene].name), ms: l.research.finishAt - props.now, tab: 'genom' })
+  if (l.research2) out.push({ key: 'r2', icon: '🧬', text: tl(GENES[l.research2.gene].name), ms: l.research2.finishAt - props.now, tab: 'genom' })
+  if (l.unitQueue.length) {
+    const last = Math.max(...l.unitQueue.map((o) => o.startAt + o.count * o.unitMs))
+    const n = l.unitQueue.reduce((a, o) => a + o.count, 0)
+    out.push({ key: 'u', icon: '🥚', text: tl(`Zucht: ${fmt(n)} Einheiten`), ms: last - props.now, tab: 'werft' })
+  }
+  return out
+})
+/** Ansage für Screenreader (Ausbau, Forschung, Zucht fertig). */
+const announce = ref('')
+function say(s: string) { announce.value = ''; nextTick(() => { announce.value = s }) }
+/** Sortierung der Bauliste (pro Gerät gemerkt). */
+type BSort = 'std' | 'cheap' | 'low' | 'ready'
+const savedSort = localStorage.getItem('km-bsort')
+const bsort = ref<BSort>(savedSort === 'cheap' || savedSort === 'low' || savedSort === 'ready' ? savedSort : 'std')
+watch(bsort, (v) => localStorage.setItem('km-bsort', v))
+const costSum = (b: BuildingKey) => { const c = cost(b, props.live.buildings[b] + 1); return c.erz + c.kristall + c.plasma }
+const sortedBuildings = computed<BuildingKey[]>(() => {
+  const l = [...catBuildings.value]
+  if (bsort.value === 'cheap') return l.sort((a, b) => costSum(a) - costSum(b))
+  if (bsort.value === 'low') return l.sort((a, b) => props.live.buildings[a] - props.live.buildings[b])
+  if (bsort.value === 'ready') return l.sort((a, b) => Number(canBuyNow(b)) - Number(canBuyNow(a)))
+  return l
+})
 const resoPct = computed(() => Math.round((factors.value.reso - 1) * 100))
 const stormShelter = computed(() => alliesInRange(props.colossus, props.allies, props.now, range.value).length)
 const incomingCount = computed(() => props.fleets.filter((f) => f.target === props.myId && f.status === 'outbound').length)
@@ -372,6 +434,8 @@ function affordable(b: BuildingKey) {
   return RESOURCE_KEYS.every((k) => props.live.res[k] >= c[k]) && (props.live.marken ?? 0) >= needMarken(b)
 }
 
+/** Jetzt ausbaubar und bezahlbar (für die Sortierung „Bezahlbar zuerst“). */
+const canBuyNow = (b: BuildingKey) => !lockedBy(b) && props.live.buildings[b] < capOf(b) && !missingRequirement(props.live, b, props.live.buildings[b] + 1) && affordable(b)
 const queueProgress = computed(() => {
   const q = props.live.queue
   if (!q) return 0
@@ -379,7 +443,8 @@ const queueProgress = computed(() => {
   return Math.max(0, Math.min(1, 1 - (q.finishAt - props.now) / total))
 })
 const view = ref<{ celebrate: (b: BuildingKey) => void; startBuild: (b: BuildingKey) => void } | null>(null)
-const use3D = ref(localStorage.getItem('km-3d') !== '0' && webglOk())
+const use3D = ref(localStorage.getItem('km-3d') !== '0' && webglOk() && !saver.value)
+watch(saver, (v) => { if (v) use3D.value = false })
 if (localStorage.getItem('km-3d') !== '0' && !use3D.value) notify3dFailed()
 function toggle3D() {
   if (!use3D.value && !webglOk()) { notify3dFailed(); return }
@@ -411,6 +476,7 @@ watch(() => BUILDING_KEYS.map((k) => props.live.buildings[k]), (lv, old) => {
       doneB.value = k
       setTimeout(() => { if (doneB.value === k) doneB.value = null }, 2200)
       toast(`✨ ${BUILDINGS[k].name} Stufe ${lv[i]}`, 'Ausbau abgeschlossen!', 'epic')
+      say(tl(`${BUILDINGS[k].name} Stufe ${lv[i]}: Ausbau abgeschlossen`))
     }
   })
 })
@@ -420,6 +486,7 @@ watch(() => GENE_KEYS.map((g) => props.live.genes[g]), (lv, old) => {
     if (lv[i] > old[i]) {
       view.value?.celebrate('genlabor')
       toast(`🧬 ${GENES[g].name} Stufe ${lv[i]}`, `Mutation erfolgreich: ${GENES[g].effect(lv[i])}`, 'epic')
+      say(tl(`${GENES[g].name} Stufe ${lv[i]}: Forschung abgeschlossen`))
     }
   })
 })
@@ -428,7 +495,7 @@ const unitCount = (k: UnitKey) => UNITS[k].kind === 'ship'
 watch(() => UNIT_KEYS.map(unitCount), (now, old) => {
   if (!old) return
   const born = UNIT_KEYS.map((k, i) => ({ k, n: now[i] - old[i] })).filter((x) => x.n > 0)
-  if (born.length) toast('🐣 Zucht abgeschlossen', born.map((x) => `+${x.n} ${UNITS[x.k].name}`).join(', '), 'success', 3000)
+  if (born.length) { toast('🐣 Zucht abgeschlossen', born.map((x) => `+${x.n} ${UNITS[x.k].name}`).join(', '), 'success', 3000); say(tl('Zucht abgeschlossen')) }
 })
 </script>
 
@@ -462,6 +529,7 @@ watch(() => UNIT_KEYS.map(unitCount), (now, old) => {
       <span v-else class="mq idle"><Hammer :size="13" /> {{ $t('Bauplatz frei') }}</span>
       <span v-if="live.queue2" class="mq"><Hammer :size="13" /> {{ $t(BUILDINGS[live.queue2.building].name) }} <b>{{ fmtDur(live.queue2.finishAt - now) }}</b></span>
       <span v-if="live.research" class="mq gen"><Dna :size="13" /> <b>{{ fmtDur(live.research.finishAt - now) }}</b></span>
+      <span v-if="live.unitQueue.length" class="mq units"><Egg :size="13" /> <b>{{ fmtDur(Math.max(...live.unitQueue.map((o) => o.startAt + o.count * o.unitMs)) - now) }}</b></span>
       <span v-if="incomingCount" class="mq alarm">{{ $t(`⚠ ${incomingCount} im Anflug`) }}</span>
     </button>
     <nav v-if="compact && isPhone && shownTabs.length" class="minitabs" :style="{ gridTemplateColumns: `repeat(${shownTabs.length}, 1fr)` }">
@@ -496,7 +564,7 @@ watch(() => UNIT_KEYS.map(unitCount), (now, old) => {
 
     <div class="res">
       <div v-if="!hideRes" class="tiles">
-        <div v-for="k in RESOURCE_KEYS" :key="k" :class="['r', k]">
+        <div v-for="k in RESOURCE_KEYS" :key="k" :class="['r', k]" :title="$t(`+${fmt(prod[k])} pro Stunde, +${fmt(prod[k] * 24)} pro Tag`)">
           <span class="n">{{ $t(labels[k]) }}</span>
           <span class="v" :class="{ full: live.res[k] >= cap, over: live.res[k] > cap * 1.001 }">{{ fmt(live.res[k]) }}</span>
           <span class="p">+{{ fmt(prod[k]) }}/h</span>
@@ -504,6 +572,22 @@ watch(() => UNIT_KEYS.map(unitCount), (now, old) => {
         </div>
       </div>
       <div v-if="overloaded" class="overwarn" :title="$t(`Der Überschuss verdunstet (${OVERLOAD_DECAY * 100} %/h) und lockt Piraten an.`)">{{ $t('⚠ Lager voll: ausgeben, handeln oder Frachtgewölbe ausbauen') }}</div>
+      <p v-if="!overloaded && fullSoon.length" class="fullsoon" role="status">⏳ {{ fullSoonText }}</p>
+      <button type="button" class="prodtoggle" :aria-expanded="showProd" @click="showProd = !showProd">📈 {{ $t('Förderung im Detail') }} {{ showProd ? '▴' : '▾' }}</button>
+      <table v-if="showProd" class="prodtab" :aria-label="$t('Förderung im Detail')">
+        <thead><tr><th scope="col" /><th v-for="r in prodRows" :key="r.k" scope="col" :class="r.k">{{ $t(labels[r.k]) }}</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">{{ $t('Gebäude') }}</th><td v-for="r in prodRows" :key="r.k">{{ fmt(r.base) }}</td></tr>
+          <tr><th scope="row">{{ $t('Ort und Resonanz') }}</th><td v-for="r in prodRows" :key="r.k">{{ mx(r.place) }}</td></tr>
+          <tr><th scope="row">{{ $t('Gene') }}</th><td v-for="r in prodRows" :key="r.k">{{ mx(r.genes) }}</td></tr>
+          <tr><th scope="row">{{ $t('Relikte') }}</th><td v-for="r in prodRows" :key="r.k">{{ mx(r.relics) }}</td></tr>
+          <tr v-if="live.rebirths"><th scope="row">{{ $t('Wiedergeburt') }}</th><td v-for="r in prodRows" :key="r.k">{{ mx(r.reborn) }}</td></tr>
+          <tr v-if="boosted"><th scope="row">{{ $t('Jungtier-Schub') }}</th><td v-for="r in prodRows" :key="r.k">{{ mx(r.young) }}</td></tr>
+          <tr v-if="colonyTotalAny"><th scope="row">{{ $t('Kolonien') }}</th><td v-for="r in prodRows" :key="r.k">+{{ fmt(r.col) }}</td></tr>
+          <tr class="sum"><th scope="row">{{ $t('pro Stunde') }}</th><td v-for="r in prodRows" :key="r.k">+{{ fmt(r.total) }}</td></tr>
+          <tr class="sum"><th scope="row">{{ $t('pro Tag') }}</th><td v-for="r in prodRows" :key="r.k">+{{ fmt(r.total * 24) }}</td></tr>
+        </tbody>
+      </table>
       <div class="cap">{{ $t(`Lager: ${fmt(cap)}`) }} <span v-if="safeAmt" class="safe" :title="$t(`Die Tresorkammer schützt ${fmt(safeAmt)} von jedem Rohstoff vor Plünderung.`)"><Lock :size="11" /> {{ $t(`${fmt(safeAmt)} sicher`) }}</span> <span v-if="!hideRes" class="chronit" :title="$t('Chronit: Zeitwährung zum Beschleunigen. Gibt es für Missionen.')">⧗ {{ live.chronit }}</span>
         <span v-for="g in GOOD_KEYS" v-show="live.goods[g]" :key="g" class="goodpill" :title="$t(GOODS[g].name)">{{ GOODS[g].icon }} {{ live.goods[g] }}</span>
       </div>
@@ -522,6 +606,9 @@ watch(() => UNIT_KEYS.map(unitCount), (now, old) => {
     </nav>
 
     <template v-if="tab === 'bau'">
+      <ul v-if="otherJobs.length" class="alljobs" :aria-label="$t('Weitere Aufträge')">
+        <li v-for="j in otherJobs" :key="j.key"><button type="button" :title="$t('Zum Tab wechseln')" @click="pickTab(j.tab)"><span>{{ j.icon }} {{ j.text }}</span><b>{{ fmtDur(j.ms) }}</b></button></li>
+      </ul>
       <div v-if="live.queue" class="queue">
         <span v-if="slot2On" class="slot">{{ $t('1. Bauplatz') }}</span> 🏗 {{ $t(`${BUILDINGS[live.queue.building].name} → Stufe ${live.queue.level}`) }}
         <strong>{{ fmtDur(live.queue.finishAt - now) }}</strong>
@@ -531,7 +618,7 @@ watch(() => UNIT_KEYS.map(unitCount), (now, old) => {
       <div v-if="live.queue2" class="queue q2">
         <span class="slot">{{ $t('2. Bauplatz') }}</span> 🏗 {{ $t(`${BUILDINGS[live.queue2.building].name} → Stufe ${live.queue2.level}`) }}
         <strong>{{ fmtDur(live.queue2.finishAt - now) }}</strong>
-        <div class="pbar"><div class="pfill" :style="{ width: queue2Progress * 100 + '%' }" /></div>
+        <div class="pbar" role="progressbar" :aria-label="$t('Baufortschritt')" aria-valuemin="0" aria-valuemax="100" :aria-valuenow="Math.round(queue2Progress * 100)"><div class="pfill" :style="{ width: queue2Progress * 100 + '%' }" /></div>
         <QueueActions kind="build2" :cost="speedCost(live, 'build2', now)" :free="speedFree(live, 'build2', now)" :chronit="live.chronit" :refund="refundShare(live, 'build2', 0, now)" />
       </div>
       <div v-if="live.buildQueue?.length" class="bq">
@@ -559,8 +646,17 @@ watch(() => UNIT_KEYS.map(unitCount), (now, old) => {
       <div v-if="visibleCats.length > 1" class="bcats" role="group" :aria-label="$t('Bereich der Bauliste')">
         <button v-for="c in visibleCats" :key="c.key" :class="{ on: bcat === c.key }" :aria-pressed="bcat === c.key" @click="pickCat($event, c.key)">{{ $t(c.name) }}<span v-if="catBusy(c.key)" class="busyico" :title="$t('Hier wird gerade gebaut')"><Hammer :size="10" :stroke-width="2.6" /></span></button>
       </div>
+      <label v-if="queueUi && catBuildings.length > 2" class="bsort">{{ $t('Sortieren:') }}
+        <select v-model="bsort">
+          <option value="std">{{ $t('Standard') }}</option>
+          <option value="ready">{{ $t('Bezahlbar zuerst') }}</option>
+          <option value="cheap">{{ $t('Günstigste zuerst') }}</option>
+          <option value="low">{{ $t('Niedrigste Stufe zuerst') }}</option>
+        </select>
+      </label>
+      <p v-if="!catBuildings.length" class="colhint">{{ $t('Hier gibt es noch keine Gebäude. Sie erscheinen, sobald du weiter bist.') }}</p>
       <ul class="blist">
-        <li v-for="b in catBuildings" :key="b" :data-b="b" :style="{ '--acc': B_ACCENT[b] }" :class="{ launch: launching?.b === b, active: live.queue?.building === b || live.queue2?.building === b, heart: b === 'nervenzentrum', picked: pickedB === b, jumphl: isJumpHl('building', b), empty: !live.buildings[b], 'tut-goal': tutFocus === b, done: doneB === b }">
+        <li v-for="b in sortedBuildings" :key="b" :data-b="b" :style="{ '--acc': B_ACCENT[b] }" :class="{ launch: launching?.b === b, active: live.queue?.building === b || live.queue2?.building === b, heart: b === 'nervenzentrum', picked: pickedB === b, jumphl: isJumpHl('building', b), empty: !live.buildings[b], 'tut-goal': tutFocus === b, done: doneB === b }">
           <span v-if="tutFocus === b" class="tut-tag">{{ $t('👉 Hier') }}</span>
           <span v-if="launching?.b === b" :key="launching.id" class="float">{{ launching.text }}</span>
           <img class="bimg" :src="buildingImage(b, live.buildings[b])" :alt="$t(BUILDINGS[b].name)" width="76" height="76" loading="lazy" decoding="async" />
@@ -654,7 +750,7 @@ watch(() => UNIT_KEYS.map(unitCount), (now, old) => {
               <span class="now">+{{ fmt(outpostOutput(b.resource, opOf(b.id)!.level)) }} {{ $t(labels[b.resource]) }}/h</span>
               <template v-if="opOf(b.id)!.level < outpostCap(live.buildings.nervenzentrum)"><span class="arrow">➜</span><span class="up">+{{ fmt(outpostOutput(b.resource, opOf(b.id)!.level + 1)) }} {{ $t(labels[b.resource]) }}/h</span></template>
             </p>
-            <div class="opstock"><span>{{ $t(`Vorrat ${fmt(opOf(b.id)!.stock ?? 0)} / ${fmt(outpostCapStock(b.resource, opOf(b.id)!.level))}`) }}</span><i><i :style="{ width: stockPct(b.id, b.resource) + '%' }" /></i></div>
+            <div :class="['opstock', { full: stockPct(b.id, b.resource) >= 100 }]"><span>{{ $t(`Vorrat ${fmt(opOf(b.id)!.stock ?? 0)} / ${fmt(outpostCapStock(b.resource, opOf(b.id)!.level))}`) }}<em v-if="stockPct(b.id, b.resource) >= 100"> · {{ $t('voll, Zuwachs geht verloren') }}</em><em v-else-if="stockFullText(b.id, b.resource)"> · {{ stockFullText(b.id, b.resource) }}</em></span><i role="progressbar" :aria-label="$t('Vorrat')" aria-valuemin="0" aria-valuemax="100" :aria-valuenow="Math.round(stockPct(b.id, b.resource))"><i :style="{ width: stockPct(b.id, b.resource) + '%' }" /></i></div>
             <p class="colhint">{{ passText(b.id) }}</p>
             <template v-if="opOf(b.id)!.level < outpostCap(live.buildings.nervenzentrum)">
               <div class="cost"><span v-for="k in RESOURCE_KEYS" :key="k" :class="k" :style="{ opacity: live.res[k] >= outpostCost(opOf(b.id)!.level + 1)[k] ? 1 : 0.45 }">{{ $t(labels[k]) }} {{ fmt(outpostCost(opOf(b.id)!.level + 1)[k]) }}</span></div>
@@ -679,6 +775,7 @@ watch(() => UNIT_KEYS.map(unitCount), (now, old) => {
     <HerdTab v-else-if="tab === 'herde'" :herd="herd" :my-id="myId" :my-name="myName" :live="live"
       :colossus="colossus" :allies="allies" :now="now" :all-colossi="allColossi" :raids="raids" />
     <ReportList v-else :reports="reports" :my-name="myName" @open="$emit('replay', $event)" />
+    <p class="km-sr" role="status" aria-live="polite">{{ announce }}</p>
     </div>
   </aside>
 </template>

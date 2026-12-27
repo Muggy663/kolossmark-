@@ -4,6 +4,7 @@
 import * as THREE from 'three'
 import { cometAt } from './shared/fields'
 import { eventAt } from './shared/events'
+import { saver } from './powerSaver'
 
 export interface SkyState { storm?: boolean; now: number }
 export interface Sky { update: (t: number, camera: THREE.Camera, s: SkyState) => void; dispose: () => void }
@@ -129,6 +130,9 @@ export function createSky(scene: THREE.Scene, opts: { hue: number; radius: numbe
   const cometHead = new THREE.Sprite(own(new THREE.SpriteMaterial({ map: own(radial('rgba(200,240,255,1)')), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, fog: false })))
   const cometTail = new THREE.Mesh(own(new THREE.PlaneGeometry(R * 0.5, R * 0.05)), own(new THREE.MeshBasicMaterial({ map: streakTex, transparent: true, opacity: 0.8, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false, color: 0x9fdcff })))
   cometHead.scale.setScalar(R * 0.1); cometG.add(cometHead, cometTail); cometG.visible = false
+  // Zweiter, breiter Schweif in Blau: gibt dem Kometen Tiefe
+  const cometTail2 = new THREE.Mesh(own(new THREE.PlaneGeometry(R * 0.9, R * 0.16)), own(new THREE.MeshBasicMaterial({ map: streakTex, transparent: true, opacity: 0.22, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false, color: 0x6a8cff })))
+  cometG.add(cometTail2)
   const swarmG = layer(0.5)
   const shipGeo = own(new THREE.ConeGeometry(0.5, 2, 4)), shipMat = own(new THREE.MeshBasicMaterial({ color: 0x0a0610 }))
   const glowMat = own(new THREE.SpriteMaterial({ map: dot, color: 0xff3a3a, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, fog: false }))
@@ -140,10 +144,36 @@ export function createSky(scene: THREE.Scene, opts: { hue: number; radius: numbe
   }
   swarmG.visible = false
 
+  // 8) Polarlicht (nur Desktop): zwei sanft wogende Lichtbänder in der Gegenfarbe zum Horizont
+  const auroras: THREE.Sprite[] = []
+  if (!opts.mobile) {
+    const aTex = own(canvasTex(256, 64, (c) => {
+      for (let x = 0; x < 256; x += 2) {
+        const a = 0.25 + 0.75 * Math.abs(Math.sin(x * 0.07) * Math.sin(x * 0.021 + 1))
+        const g = c.createLinearGradient(0, 0, 0, 64); g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(0.55, 'hsla(' + ((glow + 130) % 360) + ',85%,62%,' + (a * 0.5).toFixed(2) + ')'); g.addColorStop(1, 'rgba(0,0,0,0)')
+        c.fillStyle = g; c.fillRect(x, 0, 2, 64)
+      }
+    }))
+    const ag = layer(0.88)
+    for (let i = 0; i < 2; i++) {
+      const sp = new THREE.Sprite(own(new THREE.SpriteMaterial({ map: aTex, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.2, fog: false })))
+      sp.scale.set(R * (1.5 - i * 0.3), R * 0.22, 1); sp.position.set((i ? 0.3 : -0.25) * R, R * (0.42 + i * 0.1), -R * 0.85); sp.renderOrder = -13; ag.add(sp); auroras.push(sp)
+    }
+  }
+  // 9) Nahstaub: wenige helle Körnchen, die sich schneller bewegen als die Sterne (Tiefe beim Schwenken)
+  const dustN = Math.round(70 * light), dpos = new Float32Array(dustN * 3)
+  for (let i = 0; i < dustN; i++) dpos.set([(Math.random() - 0.5) * R * 1.4, (Math.random() - 0.3) * R * 0.7, (Math.random() - 0.5) * R * 1.4], i * 3)
+  const dgeo = own(new THREE.BufferGeometry()); dgeo.setAttribute('position', new THREE.BufferAttribute(dpos, 3))
+  const dust = new THREE.Points(dgeo, own(new THREE.PointsMaterial({ size: 0.9 * f, map: dot, color: 0xcfe0ff, transparent: true, opacity: 0.5, depthWrite: false, blending: THREE.AdditiveBlending, fog: false })))
+  dust.frustumCulled = false; dust.renderOrder = -7; layer(0.12).add(dust)
+
   const tmp = new THREE.Vector3()
-  let lastT = 0
+  let lastT = 0, stormK = 0
+  let skipOdd = false
   function update(t: number, camera: THREE.Camera, s: SkyState) {
     const cp = camera.position
+    // Sparmodus: Zierwerk (Wolken, Felsen, Funkeln) nur jedes zweite Bild, die Kuppel folgt der Kamera trotzdem
+    if (saver.value && (skipOdd = !skipOdd)) { dome.position.copy(cp); for (const l of layers) l.g.position.copy(cp).multiplyScalar(l.k); return }
     // Bewegung nach Zeit statt nach Bildern: gleiche Geschwindigkeit bei 30 und 60 fps
     const step = lastT ? Math.min(0.1, (t - lastT) / 1000) : 0.016; lastT = t
     dome.position.copy(cp)
@@ -154,7 +184,12 @@ export function createSky(scene: THREE.Scene, opts: { hue: number; radius: numbe
     // Sonne im Tageslauf (aus der Spielzeit)
     const a = (s.now / 86_400_000) * Math.PI * 2
     sunG.position.set(Math.cos(a) * R * 0.9, R * (0.32 + 0.16 * Math.sin(a)), -Math.abs(Math.sin(a)) * R * 0.7 - R * 0.35)
-    sunHalo.material.opacity = 0.7 + 0.1 * Math.sin(t * 0.0008)
+    // Sturm: Sonne verblasst, Nebel flackern auf, Polarlicht wird stärker
+    stormK += ((s.storm ? 1 : 0) - stormK) * Math.min(1, step * 1.5)
+    sunHalo.material.opacity = (0.7 + 0.1 * Math.sin(t * 0.0008)) * (1 - 0.65 * stormK); sunCore.material.opacity = 1 - 0.7 * stormK
+    nebulae.forEach((sp, i) => { sp.material.opacity = (0.55 + (i % 3) * 0.1) * (1 + stormK * (0.3 + 0.35 * Math.sin(t * 0.0021 + i * 1.7))) })
+    auroras.forEach((sp, i) => { sp.material.opacity = 0.16 + 0.1 * Math.sin(t * 0.0003 + i * 2.2) + stormK * 0.18; sp.scale.x = R * (1.5 - i * 0.3) * (1 + 0.05 * Math.sin(t * 0.0002 + i)); sp.position.x = (i ? 0.3 : -0.25) * R + Math.sin(t * 0.00012 + i) * R * 0.08 })
+    dust.rotation.y = t * 0.000015
     // Asteroiden
     for (const r of rd) {
       r.x += r.v * step; if (r.x > R * 0.5) r.x = -R * 0.5
@@ -195,6 +230,7 @@ export function createSky(scene: THREE.Scene, opts: { hue: number; radius: numbe
       cometHead.scale.setScalar(R * (0.1 + 0.012 * Math.sin(t * 0.006))); cometTail.material.opacity = 0.65 + 0.2 * Math.sin(t * 0.004 + 1)
       cometHead.position.set(-R * 0.5 + k * R * 1.0, R * 0.25 - k * R * 0.08, -R * 0.55)
       cometTail.position.copy(cometHead.position).add(tmp.set(-R * 0.26, R * 0.012, 0)); cometTail.lookAt(camera.position)
+      cometTail2.position.copy(cometHead.position).add(tmp.set(-R * 0.5, R * 0.02, 0)); cometTail2.lookAt(camera.position); cometTail2.material.opacity = 0.18 + 0.08 * Math.sin(t * 0.003)
     }
     // Piratenschwarm
     const ev = eventAt(s.now)

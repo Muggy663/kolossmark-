@@ -37,8 +37,12 @@ export const floorRule = (floor: number): TowerRule => TOWER_RULES[floor <= 2 ? 
 /** Wächter: Wert der Flotte ×1,2 und Hülle/Angriff ×1,05. Zusammen (Wert × Hülle × Angriff) ist ein Wächter etwa 1,5-mal so stark wie die Etage davor (vorher 1,8). */
 export const GUARDIAN_VALUE = 1.2
 export const GUARDIAN_POWER = 1.05
-export const guardianStep = () => TOWER_GROWTH * GUARDIAN_VALUE * GUARDIAN_POWER * GUARDIAN_POWER
-export const floorValue = (floor: number) => Math.round(TOWER_BASE * Math.pow(TOWER_GROWTH, floor - 1) * (isGuardian(floor) ? GUARDIAN_VALUE : 1))
+export const guardianStep = (floor = 0) => (floor > TOWER_SOFT_FROM ? TOWER_SOFT_GROWTH : TOWER_GROWTH) * GUARDIAN_VALUE * GUARDIAN_POWER * GUARDIAN_POWER
+/** Ab dieser Etage wächst der Echo-Wert langsamer: Über 1500 Einheiten werden die Echos zäher UND stärker (Wert wirkt quadratisch), das sprengt sonst jede Flotte. */
+export const TOWER_SOFT_FROM = 100
+export const TOWER_SOFT_GROWTH = 1.08
+export const floorGrowth = (floor: number) => Math.pow(TOWER_GROWTH, Math.min(floor, TOWER_SOFT_FROM) - 1) * Math.pow(TOWER_SOFT_GROWTH, Math.max(0, floor - TOWER_SOFT_FROM))
+export const floorValue = (floor: number) => Math.round(TOWER_BASE * floorGrowth(floor) * (isGuardian(floor) ? GUARDIAN_VALUE : 1))
 
 const MIX: Record<TowerRuleId, Partial<Record<UnitKey, number>>> = {
   normal: { jaeger: 3, wespe: 2, lanze: 2, rochen: 1, leviathan: 1 },
@@ -113,13 +117,15 @@ export function towerState(t: TowerState | null | undefined, now: number): Requi
 }
 export const triesLeft = (t: TowerState | null | undefined, now: number) => Math.max(0, TOWER_TRIES - towerState(t, now).losses)
 
+/** Chronit je Wächter wächst bis Etage 100 (24) und bleibt dann dort: Chronit ist die Tempo-Währung und soll nicht mit dem Turm ins Unendliche steigen. */
+export const TOWER_CHRONIT_MAX = 24
 /** Belohnung beim ersten Bezwingen einer Etage. */
 export function floorReward(s: PlayerState, floor: number): { res: Resources; chronit: number } {
   const base = dailyReward(s)
   const f = Math.min(3, 0.2 + floor * 0.03) * (isGuardian(floor) ? 2 : 1)
   const res = { erz: 0, kristall: 0, plasma: 0 } as Resources
   for (const k of RESOURCE_KEYS) res[k] = Math.round((base[k] ?? 0) * f)
-  return { res, chronit: isGuardian(floor) ? 4 + Math.floor(floor / 5) : 0 }
+  return { res, chronit: isGuardian(floor) ? Math.min(TOWER_CHRONIT_MAX, 4 + Math.floor(floor / 5)) : 0 }
 }
 /** Turmsold: einmal am Tag, wächst mit der höchsten Etage. */
 export function towerSold(s: PlayerState, best: number): { res: Resources; chronit: number } {

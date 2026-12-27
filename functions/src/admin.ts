@@ -11,7 +11,8 @@ import { db, belts, worldRef, herdRef, requireAuth, ADMIN_EMAILS, usageDay, usag
 import { FieldValue } from 'firebase-admin/firestore'
 import { ensureRufTarget } from './sternenruf'
 import { funnelOf, funnelReached, FUNNEL_STEPS, type FunnelKey } from '../../src/shared/funnel'
-import { shouldRecomputeRankings } from '../../src/shared/guards'
+import { shouldRecomputeRankings, RANKINGS_MIN_AGE_MS } from '../../src/shared/guards'
+import { validDailyLimit } from '../../src/shared/harden103'
 
 /** Admins (Google-Konto des Betreibers). E-Mail muss verifiziert sein; im Emulator genügt die Adresse. */
 
@@ -84,8 +85,10 @@ export const rankingsTick = onSchedule({ schedule: 'every 15 minutes', region: '
   // Kosten: Die Berechnung liest alle Spielstände. Ohne neue Aktivität (1 Lesezugriff zur Prüfung) und mit frischem Ergebnis entfällt sie.
   const last = (await rankingsRef.get()).data() as { updatedAt?: number } | undefined
   const since = last?.updatedAt ?? 0
-  const moved = since > 0 && !(await db.collection('players').where('lastUpdate', '>', since).limit(1).get()).empty
-  if (shouldRecomputeRankings(since, Date.now(), moved)) await computeRankings()
+  // Bei frischem Ergebnis entf?llt auch die Aktivit?tsabfrage
+  const fresh = since > 0 && Date.now() >= since && Date.now() - since < RANKINGS_MIN_AGE_MS
+  const moved = since > 0 && !fresh && !(await db.collection('players').where('lastUpdate', '>', since).limit(1).get()).empty
+  if (shouldRecomputeRankings(since, Date.now(), moved, RANKINGS_MIN_AGE_MS)) await computeRankings()
   // Kostenbremse: Tagesgrenze an Aufrufen überschritten → bis Mitternacht bremsen
   const cfg = ((await configRef.get()).data() as OpsConfig | undefined) ?? {}
   const today = usageDay()
@@ -113,7 +116,8 @@ export const adminConfig = onCall(async (req) => {
   requireAdmin(req)
   const u: Record<string, unknown> = {}
   if (typeof req.data?.maintenance === 'boolean') u.maintenance = req.data.maintenance
-  if (Number.isInteger(req.data?.dailyCallLimit) && req.data.dailyCallLimit >= 1000) u.dailyCallLimit = req.data.dailyCallLimit
+  if (req.data?.dailyCallLimit !== undefined && !validDailyLimit(req.data.dailyCallLimit)) throw new HttpsError('invalid-argument', 'Die Tagesgrenze muss zwischen 1.000 und 5.000.000 liegen.')
+  if (validDailyLimit(req.data?.dailyCallLimit)) u.dailyCallLimit = req.data.dailyCallLimit
   if (req.data?.releaseBrake) u.brakeDay = null
   await configRef.set(u, { merge: true })
   return { ok: true }

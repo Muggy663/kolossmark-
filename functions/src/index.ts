@@ -34,6 +34,7 @@ import {
 } from './common'
 import { bumpDaily, dayOf } from '../../src/shared/daily'
 import { TtlCache, SONAR_CACHE_MS, SONAR_MAX_FLEETS, MAX_ID_LEN, nameProblem, pirateCooldownActive } from '../../src/shared/guards'
+import { challengeLeftMs } from '../../src/shared/harden103'
 import { berufungAttack, berufungHull, berufungHealLevels, berufungSonar } from '../../src/shared/berufung'
 import { parseOutpostId, outpostPos, outpostBaseDefense, OUTPOST_GUARD_MS, type Outpost } from '../../src/shared/outposts'
 import { isShielded, isCloaked, strengthBlock, pruneFoes } from '../../src/shared/protection'
@@ -97,6 +98,7 @@ export * from './comeback'
 export * from './weekly'
 export * from './season'
 export * from './song'
+export * from './content103q7'
 export * from './wipe'
 export { registerPush } from './push'
 
@@ -1598,6 +1600,8 @@ export async function spawnPirates(uid: string, force = false, quick = false): P
     if (!p.exists || !c.exists) return false
     const doc = p.data() as PlayerDoc & { lastPirateAt?: number }
     const col = c.data() as Colossus & { protectedUntil?: number }
+    // Freiwillige Herausforderung: Die Sperre gilt auch hier in der Transaktion, sonst starten zwei gleichzeitige Aufrufe zwei Flotten
+    if (quick && challengeLeftMs(doc.lastPirateAt, now) > 0) return false
     if (!force) {
       if ((col.protectedUntil ?? 0) > now || isShielded(col, now) || isCloaked(col)) return false
       if (!tutorialDone(doc.quests)) return false        // erst nach der Einweisung
@@ -1636,7 +1640,7 @@ export const challengePirates = onCall(async (req) => {
   const col = c.data() as Colossus
   if (!tutorialDone(doc.quests)) throw new HttpsError('failed-precondition', 'Schließe zuerst die Einweisung ab.')
   if (isCloaked(col) || isShielded(col, Date.now())) throw new HttpsError('failed-precondition', 'Mit Schildkuppel oder Tarnnebel trauen sich die Piraten nicht heran.')
-  const left = (doc.lastPirateAt ?? 0) + 6 * HOUR - Date.now()
+  const left = challengeLeftMs(doc.lastPirateAt, Date.now())
   if (left > 0) throw new HttpsError('failed-precondition', `Die Piraten sammeln sich noch. Wieder möglich in ${Math.ceil(left / 60_000)} Minuten.`)
   const open = await fleets.where('target', '==', uid).where('owner', '==', PIRATE_OWNER).limit(1).get()
   if (!open.empty) throw new HttpsError('failed-precondition', 'Es sind schon Piraten zu dir unterwegs.')

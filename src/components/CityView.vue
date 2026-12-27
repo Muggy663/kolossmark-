@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // Stadtansicht im Vollbild: der Rücken des eigenen Kolosses mit Namensschildern.
 // Antippen eines Gebäudes oder Bauwerks öffnet eine kleine Karte mit den passenden Aktionen.
-import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { ZoomIn, ZoomOut, LocateFixed, RotateCcw, RotateCw, Hammer, Rocket, Dna, Scale, Castle, Sun, Orbit, X, Navigation, Lock, ArrowUp, Snowflake } from 'lucide-vue-next'
 import ColossusView from './ColossusView.vue'
 import { BUILDING_UNLOCK, BUILDINGS, RESOURCE_KEYS, BUILD_QUEUE_MAX, cost, buildTime, buildingEffect, buildingCap, missingRequirement, hasSlot2, plannedLevel, queuedCost, type BuildingKey, type PlayerState } from '../shared/economy'
@@ -15,6 +15,7 @@ import { isExpert } from '../onboarding'
 import ReqList from './ReqList.vue'
 import { requirementsMet, buildingTarget } from '../shared/requirements'
 import { webglOk, notify3dFailed } from '../webgl'
+import { saver } from '../powerSaver'
 import type { CityTag, Landmark, MainView } from '../view'
 import { WINTER_GOALS, WINTER_GAIN, winterNextGoal } from '../shared/winter'
 import { winterShown } from '../winterView'
@@ -23,7 +24,8 @@ const CityIso3D = defineAsyncComponent(() => import('./CityIso3D.vue'))
 const props = defineProps<{ live: PlayerState; hue: number; now: number; storm?: boolean; towerBest?: number; fleetsOut?: number; quests?: string[]; winterLights?: number }>()
 const emit = defineEmits<{ open: [b: BuildingKey | null, tab: string]; landmark: [id: Landmark]; view: [v: MainView] }>()
 
-const use3D = ref(localStorage.getItem('km-3d') !== '0' && webglOk())
+const use3D = ref(localStorage.getItem('km-3d') !== '0' && webglOk() && !saver.value)
+watch(saver, (v) => { if (v) { use3D.value = false; tags.value = [] } })
 const view3d = ref<{ zoom: (d: number) => void; recenter: () => void; rotate: (d: number) => void; dragged: () => boolean; pointerDown: (e: PointerEvent) => void; wheel: (e: WheelEvent) => void } | null>(null)
 const tags = ref<CityTag[]>([])
 const sel = ref<CityTag | null>(null)

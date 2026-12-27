@@ -36,6 +36,7 @@ const goals = computed(() => def.value.goals.map((g) => {
 }))
 const myPoints = computed(() => board.value?.points?.[props.uid] ?? 0)
 const top = computed(() => seasonTop(board.value, 5))
+const myRank = computed(() => { const i = seasonTop(board.value, 500).findIndex((e) => e.uid === props.uid); return i < 0 ? 0 : i + 1 })
 const busy = ref('')
 const error = ref('')
 async function claim(goal: string, name: string) {
@@ -61,6 +62,7 @@ async function claim(goal: string, name: string) {
         <div class="bar" role="progressbar" :aria-label="$t(x.g.name)" aria-valuemin="0" :aria-valuemax="x.target" :aria-valuenow="Math.min(x.cur, x.target)"><i :style="{ width: Math.min(100, x.target ? (x.cur / x.target) * 100 : 0) + '%' }" /></div>
         <div class="gr">
           <span>{{ fmt(Math.min(x.cur, x.target)) }} / {{ fmt(x.target) }} {{ $t(x.g.unit) }} · {{ x.tier < 3 ? $t(SEASON_TIER_NAMES[x.tier]) : $t('Gold') }}</span>
+          <small v-if="started && !x.ready && x.tier < 3">{{ $t(`Noch ${fmt(Math.max(0, x.target - x.cur))} bis ${$t(SEASON_TIER_NAMES[x.tier])}`) }}</small>
           <button v-if="x.ready" class="claim" :disabled="!!busy" :title="x.reward" @click="claim(x.g.id, x.g.name)">{{ $t('Einlösen') }}</button>
         </div>
         <div v-if="x.ready" class="rw">{{ x.reward }}
@@ -71,6 +73,7 @@ async function claim(goal: string, name: string) {
       <span v-html="$tr(`Monatswertung · deine Punkte: <b>${myPoints}</b>`)" />
       <small>{{ $t(`Preise: ⧗ ${SEASON_PRIZES.join(' / ')} Chronit für Platz 1 bis 3. Jede Stufe bringt Punkte (Bronze 1, Silber 2, Gold 3).`) }}</small>
       <ol v-if="top.length" class="top"><li v-for="t in top" :key="t.uid" :class="{ me: t.uid === uid }">{{ t.name }} <b>{{ t.points }}</b></li></ol>
+      <small v-if="myRank > 5">{{ $t(`Du bist aktuell auf Platz ${myRank}.`) }}</small>
     </div>
     <p v-if="error" class="err">{{ error }}</p>
   </div>

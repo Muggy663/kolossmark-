@@ -9,6 +9,8 @@ import { towerFloor } from '../shared/tower'
 import { towerTheme, towerChapter, chapterIndex } from '../shared/towerStory'
 import { createSky, type Sky } from '../skyBackdrop'
 import { createFpsGuard, guardContext, releaseRenderer, webglOk } from '../webgl'
+import { makeGate, dprCap, aaOk } from '../powerSaver'
+const gate = makeGate(33)
 import { t as tl } from '../i18n'
 
 const props = defineProps<{
@@ -116,8 +118,8 @@ function whaleTex() {
 
 function build() {
   const el = host.value!
-  renderer = new THREE.WebGLRenderer({ antialias: !MOBILE, alpha: false, powerPreference: 'low-power' })
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, MOBILE ? 1.5 : 2))
+  renderer = new THREE.WebGLRenderer({ antialias: aaOk(), alpha: false, powerPreference: 'low-power' })
+  renderer.setPixelRatio(dprCap(2))
   unguard = guardContext(renderer.domElement, () => { ok.value = false }); fpsTick = createFpsGuard(renderer)
   renderer.toneMapping = THREE.ACESFilmicToneMapping
   renderer.outputColorSpace = THREE.SRGBColorSpace
@@ -235,6 +237,8 @@ function burst(f: number, guardian: boolean) {
   const pts = new THREE.Points(g, new THREE.PointsMaterial({ size: guardian ? 0.2 : 0.15, map: glowTex, color: col, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }))
   const ring = new THREE.Mesh(new THREE.TorusGeometry(RAD, 0.07, 8, 72), new THREE.MeshBasicMaterial({ color: guardian ? 0xff9be6 : cC.getHex(), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }))
   ring.rotation.x = Math.PI / 2; ring.position.y = y
+  // Zweiter, höherer Ring teilt die Druckwelle (gleiche Geometrie und Farbe, wird mit dem ersten entsorgt)
+  const ring2 = new THREE.Mesh(ring.geometry, ring.material); ring2.scale.setScalar(0.62); ring2.position.z = -1.4; ring.add(ring2)
   scene.add(pts, ring); bursts.push({ pts, vel, life: 0, ring })
 }
 
@@ -248,7 +252,7 @@ watch(() => props.best, (b) => { if (!queue.length && performance.now() > failUn
 
 function frame() {
   raf = requestAnimationFrame(frame)
-  if (!renderer || document.hidden || !onScreen) return
+  if (!renderer || !onScreen || !gate(performance.now())) return
   const t = performance.now()
   fpsTick?.(t)
   const dt = Math.min(0.05, (t - (last || t)) / 1000); last = t
@@ -264,7 +268,7 @@ function frame() {
     if (!queue.length) shown = props.best
   }
   camY += ((shown + 0.9) - camY) * Math.min(1, dt * 3.2)
-  ang += dt * (props.busy ? 0.55 : 0.16)
+  ang += dt * ((props.busy ? 0.55 : 0.16) + kick * 1.1)
   kick = Math.max(0, kick - dt * 1.6); nebPulse = Math.max(0, nebPulse - dt * 0.8)
   // Farbwelt der Etage, auf der du gerade stehst
   themeTarget(Math.max(1, Math.round(camY)))

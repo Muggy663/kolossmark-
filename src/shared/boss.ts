@@ -71,6 +71,13 @@ export const BOSS_RESPAWN_MS = BOSSES.urkoloss.respawnMs
 export const BOSS_GROWTH = 1.45
 /** Beute wächst fast so schnell wie die Stärke: Der Kampf lohnt sich auf jeder Stufe ähnlich, die Verluste steigen mit. */
 export const BOSS_REWARD_GROWTH = 1.4
+/** Ab dieser Stufe wächst die Leiter flacher (1,45^n sprengt ab etwa Stufe 12 jede Flotte und die Rechenzeit der Simulation). */
+export const BOSS_SOFT_FROM = 10
+export const BOSS_SOFT_GROWTH = 1.3
+export const BOSS_SOFT_REWARD_GROWTH = 1.25
+const ladder = (g: number, hard: number, soft: number) => Math.pow(hard, Math.min(g, BOSS_SOFT_FROM)) * Math.pow(soft, Math.max(0, g - BOSS_SOFT_FROM))
+export const bossStrengthFactor = (generation: number) => ladder(generation, BOSS_GROWTH, BOSS_SOFT_GROWTH)
+export const bossRewardFactor = (generation: number) => ladder(generation, BOSS_REWARD_GROWTH, BOSS_SOFT_REWARD_GROWTH)
 /** Bis v0.99 wuchsen die Uralten linear um 50 % je Stufe. Alte Stufe → Stufe gleicher Stärke auf der neuen Leiter. */
 export const migrateBossGeneration = (old: number) => Math.max(0, Math.round(Math.log(1 + 0.5 * old) / Math.log(BOSS_GROWTH)))
 
@@ -89,14 +96,14 @@ export function bossBonus(generation: number, id: BossId = 'urkoloss') {
 }
 
 export function bossArmy(generation: number, id: BossId = 'urkoloss'): Army {
-  const f = Math.pow(BOSS_GROWTH, generation)
+  const f = bossStrengthFactor(generation)
   const a: Army = {}
   for (const [k, n] of Object.entries(BOSSES[id].army)) a[k as UnitKey] = Math.round((n ?? 0) * f)
   return a
 }
 /** Belohnungstopf, der beim Erlegen nach Schadensanteil verteilt wird. */
 export function bossReward(generation: number, id: BossId = 'urkoloss') {
-  const f = Math.pow(BOSS_REWARD_GROWTH, generation), r = BOSSES[id].reward
+  const f = bossRewardFactor(generation), r = BOSSES[id].reward
   return { erz: Math.round(r.erz * f), kristall: Math.round(r.kristall * f), plasma: Math.round(r.plasma * f) }
 }
 

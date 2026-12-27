@@ -7,9 +7,11 @@ import type { Colossus } from '../shared/world'
 import { api, errMsg, failMsg } from '../firebase'
 import { toast } from '../toast'
 import { fmtDur, fmtClock } from '../format'
+import { useEscClose } from '../escClose'
 
 const props = defineProps<{ live: PlayerState; colossus: Colossus; now: number; cooldownUntil?: number; protectedUntil?: number }>()
 const emit = defineEmits<{ close: [] }>()
+useEscClose(() => emit('close'))
 const busy = ref(false)
 const error = ref('')
 
@@ -27,8 +29,8 @@ async function run(fn: () => Promise<unknown>, ok: string) {
 
 <template>
   <div class="overlay" @click.self="emit('close')">
-    <div class="modal">
-      <button class="x" @click="emit('close')"><X :size="18" /></button>
+    <div class="modal" role="dialog" aria-modal="true" :aria-label="$t('Schutz deines Kolosses')">
+      <button class="x" :title="$t('Schließen')" :aria-label="$t('Schließen')" @click="emit('close')"><X :size="18" /></button>
       <h2>{{ $t('Schutz deines Kolosses') }}</h2>
       <p v-if="newbieLeft" class="newbie">{{ $t(`🐣 Neulingsschutz noch ${fmtDur(newbieLeft)} – andere Spieler und Leerenpiraten greifen dich so lange nicht an. Piraten kommen erst nach Schutz und Einweisung.`) }}</p>
 
@@ -57,7 +59,7 @@ async function run(fn: () => Promise<unknown>, ok: string) {
         </template>
         <button v-else :disabled="busy" @click="run(() => api.startCloak(), '🌫 Tarnnebel aktiv')">{{ $t('Tarnnebel aktivieren') }}</button>
       </section>
-      <p v-if="error" class="err">{{ error }}</p>
+      <p v-if="error" class="err" role="alert">{{ error }}</p>
     </div>
   </div>
 </template>

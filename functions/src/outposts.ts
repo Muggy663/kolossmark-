@@ -2,7 +2,7 @@
 import { onCall, HttpsError } from 'firebase-functions/v2/https'
 import { RESOURCE_KEYS } from '../../src/shared/economy'
 import { outpostBuildBlock, beltReachBlock, outpostCap, outpostCost, outpostId, outpostPos, type Outpost, type OutpostPublic } from '../../src/shared/outposts'
-import { db, system, worldRef, playerRef, requireAuth, stateFields, loadPlayer } from './common'
+import { db, system, worldRef, playerRef, requireAuth, stateFields, loadPlayer, docIdOf } from './common'
 
 export const outpostRef = (id: string) => worldRef.collection('outposts').doc(id)
 /** Öffentlicher Eintrag eines Außenpostens (ohne Vorrat und Besatzung). */
@@ -29,7 +29,7 @@ export async function syncPublicOutposts(uid: string) {
 
 export const buildOutpost = onCall(async (req) => {
   const uid = requireAuth(req)
-  const belt = String(req.data?.belt ?? '')
+  const belt = docIdOf(req.data?.belt, 'Der Gürtel')
   let written: ReturnType<typeof stateFields> | null = null
   await db.runTransaction(async (tx) => {
     const now = Date.now()
@@ -50,7 +50,7 @@ export const buildOutpost = onCall(async (req) => {
 
 export const upgradeOutpost = onCall(async (req) => {
   const uid = requireAuth(req)
-  const belt = String(req.data?.belt ?? '')
+  const belt = docIdOf(req.data?.belt, 'Der Gürtel')
   let written: ReturnType<typeof stateFields> | null = null
   await db.runTransaction(async (tx) => {
     const { doc, state } = await loadPlayer(tx, uid, Date.now(), req)

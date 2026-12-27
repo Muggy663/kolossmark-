@@ -42,7 +42,18 @@ const cat = (k: string) => FEEDBACK_CATEGORIES.find((c) => c.key === k) ?? FEEDB
 const status = (k: string) => FEEDBACK_STATUS[k] ?? FEEDBACK_STATUS.neu
 
 const form = reactive({ category: 'idee', title: '', text: '' })
-const showForm = ref(false)
+// Entwurf bleibt auf diesem Gerät erhalten, falls das Fenster versehentlich zugeht
+const DRAFT_KEY = 'km-feedback-draft'
+try {
+  const d = JSON.parse(localStorage.getItem(DRAFT_KEY) ?? '{}') as { category?: string; title?: string; text?: string }
+  if (typeof d.title === 'string') form.title = d.title.slice(0, FEEDBACK_TITLE_MAX)
+  if (typeof d.text === 'string') form.text = d.text.slice(0, FEEDBACK_TEXT_MAX)
+  if (FEEDBACK_CATEGORIES.some((c) => c.key === d.category)) form.category = d.category as string
+} catch { /* kein Entwurf */ }
+watch(form, () => {
+  try { if (form.title || form.text) localStorage.setItem(DRAFT_KEY, JSON.stringify({ category: form.category, title: form.title, text: form.text })); else localStorage.removeItem(DRAFT_KEY) } catch { /* privat */ }
+}, { deep: true })
+const showForm = ref(!!(form.title || form.text))
 const busy = ref(false)
 const error = ref('')
 const info = ref('')
@@ -95,6 +106,7 @@ const roadmapLabel = { fertig: '✅ Fertig', arbeit: '🔨 In Arbeit', geplant: 
           <textarea v-model="form.text" :maxlength="FEEDBACK_TEXT_MAX" rows="5" required
             :placeholder="$t('Beschreibe deine Idee oder den Fehler. Bei Fehlern: Was hast du gemacht, was ist passiert?')" />
           <small class="cnt">{{ form.text.length }} / {{ FEEDBACK_TEXT_MAX }}</small>
+          <small class="cnt">{{ $t('Version und Gerätetyp werden automatisch mitgeschickt. Dein Entwurf bleibt auf diesem Gerät gespeichert.') }}</small>
           <button class="primary" :disabled="busy">{{ $t('Absenden') }}</button>
         </form>
         <p v-if="error" class="err">{{ error }}</p>

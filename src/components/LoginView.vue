@@ -116,6 +116,14 @@ const SHOTS = [
   { src: '/shots/minispiel.webp', title: `${MINIGAMES.length} Minispiele`, alt: 'Das Minispiel Splitterjagd mit Kristallen und Quallen', w: 522, h: 642 },
   { src: '/shots/stadt.webp', title: 'Deine Stadt auf dem Wal', alt: 'Die 3D-Stadt auf dem Rücken eines Sternenwals', w: 1280, h: 720 },
 ]
+// Die erste Stunde: Was ein neuer Spieler konkret erlebt
+const FIRST_HOUR = [
+  { when: 'Minute 0', title: 'Erster Ausbau', text: 'Dein Koloss schlüpft. Du baust Erzbohrer und Sieb aus, kurze Bauzeiten sind gratis.' },
+  { when: 'Minute 10', title: 'Brut und erster Raubzug', text: 'Die Brutwerft liefert Schwarmjäger. Mit ihnen besiegst du deinen ersten wilden Koloss.' },
+  { when: 'Minute 30', title: 'Genom und Herde', text: 'Du erforschst dein erstes Gen und findest eine Herde. Danach beginnt die Geschichte.' },
+]
+const stripEl = ref<HTMLElement | null>(null)
+function scrollStrip(dir: number) { const el = stripEl.value; if (el) el.scrollBy({ left: dir * Math.max(240, el.clientWidth * 0.8), behavior: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }) }
 const FEATURES = [
   { icon: Building2, title: 'Für Zwischendurch', text: 'Bauen und Züchten laufen weiter, während du weg bist. Fünf Minuten am Tag reichen.' },
   { icon: Rocket, title: 'Immer etwas los', text: 'Tagesmissionen, Leerenturm, Wochenwal, Tauchgänge und Ereignisse im System.' },
@@ -212,6 +220,12 @@ const TICKER = ['⚔ Kämpfe in 3D', '🐋 20 Wal-Stufen', '🎖 Kommandanten', 
       </div>
     </section>
 
+    <section class="first" :aria-label="$t('Deine erste Stunde')">
+      <h2 class="sec">{{ $t('Deine erste Stunde') }}</h2>
+      <ol class="fh">
+        <li v-for="f in FIRST_HOUR" :key="f.when"><small>{{ $t(f.when) }}</small><b>{{ $t(f.title) }}</b><span>{{ $t(f.text) }}</span></li>
+      </ol>
+    </section>
     <section class="mid">
       <ul class="feats">
         <li v-for="f in FEATURES" :key="f.title"><span class="fi"><component :is="f.icon" :size="18" /></span><div><b>{{ $t(f.title) }}</b><small>{{ $t(f.text) }}</small></div></li>
@@ -224,8 +238,12 @@ const TICKER = ['⚔ Kämpfe in 3D', '🐋 20 Wal-Stufen', '🎖 Kommandanten', 
 
     <section class="shots" :aria-label="$t('Bilder aus dem Spiel')">
       <h2 class="sec">{{ $t('So sieht es aus') }}</h2>
-      <div class="strip">
+      <div class="stripwrap">
+      <button type="button" class="sarrow l" :aria-label="$t('Zurück')" @click="scrollStrip(-1)">‹</button>
+      <button type="button" class="sarrow r" :aria-label="$t('Weiter')" @click="scrollStrip(1)">›</button>
+      <div ref="stripEl" class="strip" tabindex="0" role="group" :aria-label="$t('Bilder aus dem Spiel')">
         <figure v-for="x in SHOTS" :key="x.src + x.title"><img :src="picsReady ? x.src : undefined" :alt="$t(x.alt)" :width="x.w" :height="x.h" loading="lazy" decoding="async" /><figcaption>{{ $t(x.title) }}</figcaption></figure>
+      </div>
       </div>
     </section>
 
@@ -368,6 +386,16 @@ const TICKER = ['⚔ Kämpfe in 3D', '🐋 20 Wal-Stufen', '🎖 Kommandanten', 
 .nb { padding: 2px 8px; border-radius: 999px; font: 800 10px var(--font); letter-spacing: 0.8px; color: #1a1204; background: linear-gradient(135deg, #ffe08a, #ffb020); animation: nbpulse 2s ease-in-out infinite; }
 .news ul { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 6px; }
 .news li { font-size: 12.5px; line-height: 1.4; color: #d3dbf5; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.first { position: relative; z-index: 2; max-width: 1240px; margin: 0 auto; padding: 8px 32px 20px; box-sizing: border-box; }
+.fh { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin: 0; padding: 0; list-style: none; }
+.fh li { display: grid; gap: 4px; padding: 14px 16px; border-radius: 16px; border: 1px solid var(--line); background: linear-gradient(160deg, rgba(20,26,60,0.62), rgba(8,11,28,0.72)); }
+.fh small { font: 700 11px var(--font); letter-spacing: 1.2px; text-transform: uppercase; color: var(--gold, #ffd76a); }
+.fh b { font: 700 16px var(--display); } .fh span { font-size: 13px; line-height: 1.5; color: #c3cce8; }
+.stripwrap { position: relative; }
+.stripwrap::after { content: ''; position: absolute; top: 0; right: 0; bottom: 8px; width: 40px; pointer-events: none; background: linear-gradient(90deg, transparent, rgba(4,5,12,0.8)); border-radius: 0 16px 16px 0; }
+.sarrow { position: absolute; z-index: 3; top: calc(50% - 22px); width: 38px; height: 44px; padding: 0 !important; border-radius: 12px; font-size: 24px; line-height: 1; background: rgba(8,11,28,0.78) !important; border: 1px solid rgba(150,180,255,0.35) !important; color: #fff; }
+.sarrow.l { left: 6px; } .sarrow.r { right: 6px; }
+.strip { scroll-padding: 0 14px; } .strip:focus-visible { outline: 2px solid var(--cyan, #7fe3ff); outline-offset: 3px; border-radius: 12px; }
 .strip { display: flex; gap: 14px; overflow-x: auto; scroll-snap-type: x mandatory; padding-bottom: 8px; -webkit-overflow-scrolling: touch; }
 .strip::-webkit-scrollbar { height: 6px; } .strip::-webkit-scrollbar-thumb { background: rgba(150,180,255,0.3); border-radius: 3px; }
 .strip figure { position: relative; flex: none; margin: 0; scroll-snap-align: start; border-radius: 16px; overflow: hidden; border: 1px solid rgba(150,180,255,0.25); box-shadow: 0 12px 30px rgba(0,0,0,0.4); transition: transform .3s cubic-bezier(.2,.8,.3,1), box-shadow .3s; }
@@ -415,6 +443,7 @@ const TICKER = ['⚔ Kämpfe in 3D', '🐋 20 Wal-Stufen', '🎖 Kommandanten', 
 @keyframes shimmer2 { to { background-position: 200% center; } }
 @keyframes scrollx { to { transform: translateX(-50%); } }
 
+@media (max-width: 900px) { .fh { grid-template-columns: 1fr; } .first { padding: 4px 16px 14px; } .sarrow { display: none; } }
 @media (max-width: 1100px) { .loopgrid { grid-template-columns: 1fr 1fr; } .loopgrid .step:last-child { grid-column: span 2; } }
 
 /* Handy hoch: Stadtbild oben, darunter Titel, Knopf, Formular */

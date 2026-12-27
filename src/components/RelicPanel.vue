@@ -47,6 +47,17 @@ function askSwap(r: RelicKey, n: number) {
   armedSwap.value = ''
   void swap(r, n)
 }
+function askUp(r: RelicKey) {
+  const k = 'up:' + r
+  if (armedSwap.value !== k) {
+    armedSwap.value = k
+    if (armTimer) clearTimeout(armTimer)
+    armTimer = setTimeout(() => { armedSwap.value = '' }, 5000)
+    return
+  }
+  armedSwap.value = ''
+  void upgrade(r)
+}
 async function swap(r: RelicKey, n: number) {
   const k = fragKey(r, n)
   busy.value = k; error.value = ''
@@ -96,7 +107,7 @@ async function complete(r: RelicKey) {
         <span v-html="$tr(`Sammlung: <b>${pieces}</b> von ${RELIC_KEYS.length * RELIC_PIECES} Teilen, <b>${doneCount}</b> von ${RELIC_KEYS.length} Relikten`)" />
         <span v-if="levelSum" class="lvsum">{{ $t(`Stufen: +${levelSum}`) }}</span>
       </div>
-      <div class="bar"><i :style="{ width: Math.round(pieces / (RELIC_KEYS.length * RELIC_PIECES) * 100) + '%' }" /></div>
+      <div class="bar" role="progressbar" :aria-label="$t('Sammlung')" aria-valuemin="0" aria-valuemax="100" :aria-valuenow="Math.round(pieces / (RELIC_KEYS.length * RELIC_PIECES) * 100)"><i :style="{ width: Math.round(pieces / (RELIC_KEYS.length * RELIC_PIECES) * 100) + '%' }" /></div>
     </div>
     <details class="where">
       <summary>{{ $t('Wo finde ich Fragmente?') }}</summary>
@@ -113,7 +124,7 @@ async function complete(r: RelicKey) {
     <div class="grid">
       <div v-for="r in RELIC_KEYS" :key="r" :class="['relic', { done: done(r), ready: !done(r) && hasAllPieces(live.fragments, r), spin: celebrate === r }]">
         <div class="row" :style="{ '--c': COL[r] }">
-          <svg class="hex" viewBox="0 0 100 100" :aria-label="$t(`${owned(r)} von ${RELIC_PIECES} Teilen`)">
+          <svg class="hex" viewBox="0 0 100 100" role="img" :aria-label="$t(`${owned(r)} von ${RELIC_PIECES} Teilen`)">
             <defs><radialGradient :id="`g-${r}`" cx="50%" cy="50%" r="60%"><stop offset="0%" stop-color="#fff" stop-opacity="0.95" /><stop offset="55%" :stop-color="COL[r]" /><stop offset="100%" :stop-color="COL[r]" stop-opacity="0.55" /></radialGradient></defs>
             <polygon points="50,2 91.6,26 91.6,74 50,98 8.4,74 8.4,26" class="frame" />
             <polygon v-for="n in RELIC_PIECES" :key="n" :points="WEDGES[n - 1]" :class="['w', { have: done(r) || count(r, n) > 0, rare: n === RELIC_PIECES }]" :style="{ '--i': n, ...(done(r) || count(r, n) > 0 ? { fill: `url(#g-${r})` } : {}) }">
@@ -144,7 +155,7 @@ async function complete(r: RelicKey) {
             <div class="uprow"><span>{{ $t(`Nächste Stufe: ${bonusAt(r, level(r) + 1)} ${$t(unit(r))}`) }} <small class="from">({{ $t(`jetzt ${bonusAt(r, level(r))}`) }})</small></span><b>{{ have(r) }}/{{ cost(r) }}</b></div>
             <div class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" :aria-valuenow="pct(r)"><i :style="{ width: pct(r) + '%' }" /></div>
             <small v-if="have(r) < (cost(r) || 0)" class="need">{{ $t(`Es fehlen noch ${(cost(r) || 0) - have(r)} doppelte Fragmente`) }}</small>
-            <button class="go" :disabled="!!busy || have(r) < (cost(r) || 0)" @click="upgrade(r)">{{ $t(`Auf Stufe ${level(r) + 1} verbessern (${cost(r)} doppelte Fragmente)`) }}</button>
+            <button class="go" :disabled="!!busy || have(r) < (cost(r) || 0)" :aria-pressed="armedSwap === 'up:' + r" @click="askUp(r)">{{ armedSwap === 'up:' + r ? $t(`Wirklich? ${cost(r)} doppelte Fragmente abgeben`) : $t(`Auf Stufe ${level(r) + 1} verbessern (${cost(r)} doppelte Fragmente)`) }}</button>
           </template>
           <div v-else class="uprow max">{{ $t('Höchste Stufe erreicht') }}</div>
         </div>

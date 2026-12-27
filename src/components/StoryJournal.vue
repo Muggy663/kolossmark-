@@ -8,6 +8,7 @@ import { CHAPTERS, STORY_TITLES, chapterCounts, chapterState, chosenOption, intr
 import { api, failMsg } from '../firebase'
 import { toast } from '../toast'
 import { fmtDur } from '../format'
+import PortraitImg from './PortraitImg.vue'
 const props = defineProps<{ claimed: string[]; storyStart?: Record<string, number> | null; choices?: Record<string, string> | null; now: number; title?: string | null }>()
 const emit = defineEmits<{ close: [] }>()
 useEscClose(() => emit('close'))
@@ -58,7 +59,7 @@ async function wear(id: string, name: string | null) {
       </div>
       <ul v-if="tab === 'figuren'" class="cast">
         <li v-for="m in cast" :key="m.c.id" class="fig" :style="{ '--fc': m.c.color }">
-          <div class="fh"><span class="pt" aria-hidden="true"><User :size="18" /></span><span class="fn"><b>{{ m.c.name }}</b><small>{{ $t(m.c.role) }}</small></span></div>
+          <div class="fh"><span class="pt"><User :size="18" /><PortraitImg class="pimg" :src="`/img/cast/${m.c.id}.webp`" :name="m.c.name" :size="56" round /></span><span class="fn"><b>{{ m.c.name }}</b><small>{{ $t(m.c.role) }}</small></span></div>
           <p class="bio">{{ $t(m.c.bio) }}</p>
           <div v-for="(e, i) in m.entries" :key="i" class="fe"><b>{{ $t(e.title) }}</b><span>{{ $t(e.text) }}</span></div>
           <p v-if="m.more > 0" class="fm"><Lock :size="11" /> {{ $t(`${m.more} weitere Einträge schalten sich mit dem Fortgang der Geschichte frei.`) }}</p>
@@ -119,6 +120,8 @@ li.done .no { background: rgba(110,240,190,0.18); color: var(--mint, #6ef0be); }
 .fh { display: flex; align-items: center; gap: 9px; } .pt { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; color: var(--fc); background: color-mix(in srgb, var(--fc) 14%, transparent); border: 1px solid color-mix(in srgb, var(--fc) 45%, transparent); }
 .fn { display: grid; } .fn b { font-family: var(--display); font-size: 13.5px; color: var(--fc); } .fn small { font-size: 11px; color: var(--muted); }
 .bio { margin: 0; font-size: 12.5px; line-height: 1.5; color: #dcd6f5; } .fe { display: grid; gap: 1px; padding-left: 9px; border-left: 2px solid color-mix(in srgb, var(--fc) 40%, transparent); font-size: 12px; line-height: 1.5; } .fe b { font-size: 12px; } .fe span { color: var(--muted); }
+.fh .pt { position: relative; flex: none; width: 56px; height: 56px; }
+.pt .pimg { position: absolute; inset: 0; box-shadow: 0 0 12px color-mix(in srgb, var(--fc) 40%, transparent); border-color: color-mix(in srgb, var(--fc) 55%, transparent); }
 .fm { display: flex; align-items: center; gap: 5px; margin: 0; font-size: 11px; color: var(--muted); }
 .rd { height: 4px; border-radius: 999px; background: rgba(0,0,0,0.4); overflow: hidden; margin: -4px 0 10px; } .rd i { display: block; height: 100%; background: linear-gradient(90deg, var(--violet, #c9b6ff), var(--cyan, #7fe3ff)); transition: width .5s; }
 .srch { margin-bottom: 8px; } .srch input { width: 100%; box-sizing: border-box; padding: 7px 11px; border-radius: 11px; font: inherit; font-size: 12.5px; color: var(--text); background: rgba(8,11,28,0.6); border: 1px solid rgba(150,180,255,0.25); }

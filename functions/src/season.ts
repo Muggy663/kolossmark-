@@ -9,8 +9,9 @@ import {
   seasonId, prevSeasonId, seasonDef, seasonClaimable, seasonReward, seasonAllGold, seasonTop, seasonPrize, SEASON_MIN_HERZ, SEASON_TIER_NAMES,
   type SeasonSnap, type SeasonGot, type SeasonDoc,
 } from '../../src/shared/season'
-import { db, worldRef, playerRef, requireAuth, stateFields, loadPlayer, existingPlayers } from './common'
+import { db, worldRef, playerRef, requireAuth, stateFields, loadPlayer, existingPlayers, docIdOf } from './common'
 import { isAdmin } from './admin'
+import { seasonOver } from '../../src/shared/harden103'
 
 export const seasonRef = (id: string) => worldRef.collection('season').doc(id)
 const ERR: Record<string, string> = {
@@ -24,7 +25,7 @@ const ERR: Record<string, string> = {
 /** Eine Stufe eines Saisonziels einlösen. Der Server prüft Fortschritt und Stufe selbst. */
 export const claimSeason = onCall(async (req) => {
   const uid = requireAuth(req)
-  const goalId = String(req.data?.goal ?? '')
+  const goalId = docIdOf(req.data?.goal, 'Das Ziel')
   let out = { tier: 0, gold: false }
   await db.runTransaction(async (tx) => {
     const now = Date.now()
@@ -71,7 +72,7 @@ export async function paySeason(id: string): Promise<number> {
 }
 
 // Am Ersten des Monats um 02:15 Berliner Zeit: Der Vormonat ist dann sicher vorbei
-export const seasonPayout = onSchedule({ schedule: '15 2 1 * *', timeZone: 'Europe/Berlin', region: 'europe-west3' }, async () => {
+export const seasonPayout = onSchedule({ schedule: '15 2 1 * *', timeZone: 'Europe/Berlin', region: 'europe-west3', retryCount: 3 }, async () => {
   const id = prevSeasonId(Date.now())
   const n = await paySeason(id)
   logger.info(`Saison ${id}: ${n} Kommandanten belohnt`)
@@ -83,5 +84,6 @@ export const adminPaySeason = onCall(async (req) => {
   if (!isAdmin(req)) throw new HttpsError('permission-denied', 'Nur für Admins.')
   const id = String(req.data?.season ?? '')
   if (!/^s\d{4}-\d{2}$/.test(id)) throw new HttpsError('invalid-argument', 'Monat fehlt (z. B. s2027-01).')
+  if (!seasonOver(id, seasonId(Date.now()))) throw new HttpsError('failed-precondition', 'Dieser Monat läuft noch. Abrechnen geht erst nach Monatsende.')
   return { ok: true, paid: await paySeason(id) }
 })

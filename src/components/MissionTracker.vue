@@ -15,11 +15,15 @@ import { celebrate } from '../celebrate'
 import { fmtDur } from '../format'
 import { t as tl, intlLocale } from '../i18n'
 import SternenrufCard from './SternenrufCard.vue'
+import Q7Card from './Q7Card.vue'
 import { winterShown } from '../winterView'
 import { tutFocus } from '../tutfocus'
+import { whatNow, storageNearFull, catchUp } from '../onboarding'
 import SeasonCard from './SeasonCard.vue'
 import { SEASON_MIN_HERZ, seasonId, seasonDef, seasonClaimable, type SeasonSnap, type SeasonGot } from '../shared/season'
 import StoryCard from './StoryCard.vue'
+import PortraitImg from './PortraitImg.vue'
+import { CAST } from '../shared/story'
 import StoryJournal from './StoryJournal.vue'
 import { currentChapter, chapterCounts, waitMs, isLastMission, chapterNoOf, CHAPTER_BY_NO, missionTalk, type ChapterDef } from '../shared/story'
 import { CAREERS, careerTier, careerProgress, careerReady, careerReward, careerRewardText } from '../shared/careers'
@@ -57,6 +61,7 @@ const needChoice = computed(() => {
 const journalOpen = ref(false)
 // Zeile einer Figur zur laufenden Story-Mission (solange sie läuft, und wenn sie erfüllt ist)
 const talk = computed(() => story.value ? missionTalk(story.value.id, isDone(story.value, props.ctx)) : null)
+const talkCastId = computed(() => { const w = talk.value?.who; return w ? CAST.find((c) => c.name === w || c.name.includes(w))?.id ?? '' : '' })
 const card = ref<{ chapter: ChapterDef; mode: 'intro' | 'epilogue' } | null>(null)
 const SEEN = 'km-story-seen'
 const seenNo = () => { try { return Number(localStorage.getItem(SEEN) ?? 0) || 0 } catch { return 0 } }
@@ -66,6 +71,23 @@ watch(() => [chap.value?.no, chapWait.value > 0] as const, ([no, waiting]) => {
   if (!no || waiting || no < 2 || no <= seenNo() || card.value) return
   setSeen(no); card.value = { chapter: CHAPTER_BY_NO.get(no)!, mode: 'intro' }
 }, { immediate: true })
+// Erster Start: Kapitel 1 als Karte. Der Merker hängt am Startzeitpunkt des Kolosses (boostUntil), damit ein Neustart nach einem Weltwipe
+// wieder bei null beginnt (auch der Kapitel-Merker wird dann zurückgesetzt).
+const START_KEY = 'km-story-start'
+onMounted(() => {
+  const s = props.ctx.s
+  if (props.popup || props.claimed.length || !s.boostUntil) return
+  try {
+    const mark = props.uid + ':' + s.boostUntil
+    if (localStorage.getItem(START_KEY) === mark) return
+    localStorage.setItem(START_KEY, mark)
+    // Wer alle Karten abgeschaltet hat (Merker > 99, z. B. in den UI-Tests), sieht auch diese nicht
+    if (seenNo() > 99) return
+    setSeen(1)
+    const ch = CHAPTER_BY_NO.get(1)
+    if (ch && !card.value) card.value = { chapter: ch, mode: 'intro' }
+  } catch { /* egal */ }
+})
 function closeCard() {
   const was = card.value; card.value = null
   // Nach dem Kapitelende gleich die Karte des nächsten Kapitels, falls es schon offen ist
@@ -80,6 +102,22 @@ async function choose(no: number, key: string) {
   catch (e) { error.value = failMsg(e) } finally { busy.value = '' }
 }
 const tutIndex = computed(() => tut.value ? TUTORIAL.indexOf(tut.value) + 1 : TUTORIAL.length)
+// „Was jetzt?“: der nächste konkrete Handgriff der Einweisung, mit Rechnung statt Rätselraten
+const newbie = computed(() => props.ctx.s.buildings.nervenzentrum <= 2)
+const nowInfo = computed(() => whatNow(props.ctx.s, tut.value, !!tut.value && isDone(tut.value, props.ctx), props.now, tutFocus.value))
+const RES_NAME: Record<string, string> = { erz: 'Erz', kristall: 'Kristall', plasma: 'Plasma' }
+const nowMissing = computed(() => (nowInfo.value?.missing ?? []).map((m) => `${m.n.toLocaleString(intlLocale())} ${tl(RES_NAME[m.k])}`).join(', '))
+const nowMin = (m: number) => m < 1 ? tl('unter 1 Minute') : m === 1 ? tl('etwa 1 Minute') : tl(`etwa ${m} Minuten`)
+const fullRes = computed(() => storageNearFull(props.ctx.s).map((k) => tl(RES_NAME[k])).join(', '))
+// Kurzer Satz für die schmale Leiste (Handy)
+const pillNow = computed(() => {
+  const n = nowInfo.value
+  if (!n || !tut.value) return ''
+  if (n.kind === 'claim') return tl('Belohnung abholen')
+  if (n.kind === 'wait') return n.freeInMs === 0 ? tl('Gratis fertig tippen') : tl(`Bau läuft ${fmtDur(n.remainMs ?? 0)}`)
+  if (n.kind === 'save') return n.minutes == null ? '' : tl(`Noch ${n.minutes} Min. sammeln`)
+  return ''
+})
 // Wintermissionen nur im Sternenwinter (oder solange ein erfüllter Auftrag noch einzulösen ist)
 const winterOn = computed(() => winterShown(props.now).active)
 const listed = (q: Quest) => q.chain === 'frei' && (!q.winter || winterOn.value || claimedAll.value.includes(q.id) || isDone(q, props.ctx))
@@ -125,14 +163,32 @@ const careerList = computed(() => CAREERS.map((c) => {
 const careerReadyCount = computed(() => careerList.value.filter((x) => x.ready).length)
 const pillPct = computed(() => { const q = tut.value ?? story.value; return q ? pct(q) : null })
 const CAREER_KEY = 'km-career-open'
-const careerOpen = ref((() => { try { return localStorage.getItem(CAREER_KEY) !== '0' } catch { return true } })())
+// Neulinge sehen die Karrieren eingeklappt (erst Einweisung und Tagesmissionen), alle anderen wie gewohnt offen
+const careerOpen = ref((() => { try { const v = localStorage.getItem(CAREER_KEY); return v === null ? props.ctx.s.buildings.nervenzentrum > 2 : v !== '0' } catch { return true } })())
 watch(careerOpen, (v) => { try { localStorage.setItem(CAREER_KEY, v ? '1' : '0') } catch { /* egal */ } })
 const doneDailyN = computed(() => dailies.value.filter((d) => dClaimed(d.id)).length)
 const doneWeeklyN = computed(() => weeklies.value.filter((d) => wClaimed(d.id)).length)
 const cPct = (cur: number, max: number) => Math.min(100, Math.floor((cur / Math.max(1, max)) * 100))
 // Esc schließt das Menüfenster
 const onEsc = (e: KeyboardEvent) => { if (e.key === 'Escape' && props.popup && !journalOpen.value && !card.value) emit('close') }
-onMounted(() => window.addEventListener('keydown', onEsc))
+const VISIT_KEY = 'km-last-visit'
+onMounted(() => {
+  window.addEventListener('keydown', onEsc)
+  // Rückkehr nach längerer Pause: kurze Zusammenfassung, was jetzt ansteht
+  if (props.popup) return
+  let last = 0
+  try { last = Number(localStorage.getItem(VISIT_KEY) ?? 0) || 0; localStorage.setItem(VISIT_KEY, String(Date.now())) } catch { /* egal */ }
+  if (!last || Date.now() - last < 6 * 3_600_000) return
+  setTimeout(() => {
+    const c = catchUp(props.ctx.s, readyCount.value, Date.now() - last)
+    const parts: string[] = []
+    if (c.ready) parts.push(c.ready === 1 ? tl('1 Belohnung wartet auf dich') : tl(`${c.ready} Belohnungen warten auf dich`))
+    if (c.idleBuild) parts.push(tl('Dein Bauplatz ist frei'))
+    if (c.full.length) parts.push(tl(`Lager fast voll: ${fullRes.value}`))
+    toast(tl(`Willkommen zurück! Du warst ${Math.max(6, c.hours)} Std. weg`), parts.join(' · ') || tl('Dein Koloss hat in der Zeit weiter produziert.'), 'info', 9000)
+  }, 2500)
+})
+window.addEventListener('pagehide', () => { try { localStorage.setItem(VISIT_KEY, String(Date.now())) } catch { /* egal */ } })
 async function claimC(id: string, name: string) {
   busy.value = 'c:' + id; error.value = ''
   try {
@@ -164,6 +220,14 @@ function go(nav: QuestNav | null) {
 const pct = (q: Quest) => { const [c, m] = q.progress(props.ctx); return Math.min(100, (c / m) * 100) }
 const prog = (q: Quest) => { const [c, m] = q.progress(props.ctx); return `${c} / ${m}` }
 
+// Die ersten Meilensteine werden groß gefeiert
+const MILESTONE: Record<string, ['mission' | 'win' | 'level', string, string]> = {
+  e1: ['mission', 'Erster Ausbau!', 'Dein Koloss wächst. Weiter so.'],
+  e4: ['mission', 'Die Brut beginnt!', 'Deine ersten Schwarmjäger sind geschlüpft.'],
+  e6: ['win', 'Erster Sieg!', 'Wilde Kolosse sind ab jetzt deine Beute.'],
+  e8: ['mission', 'Erste Mutation!', 'Dein Koloss verändert sich.'],
+  e9: ['level', 'Einweisung geschafft!', 'Story, Tagesmissionen und freie Missionen warten.'],
+}
 async function claim(q: Quest) {
   busy.value = q.id; error.value = ''
   try {
@@ -172,7 +236,8 @@ async function claim(q: Quest) {
     toast(`🎁 Mission erfüllt: ${q.title}`, rewardText(q.reward), 'epic', 5500)
     // Kapitelfinale: Epilog zeigen
     if (q.chain === 'story' && isLastMission(q)) { const no = chapterNoOf(q.id); const ch = no ? CHAPTER_BY_NO.get(no) : null; if (ch) card.value = { chapter: ch, mode: 'epilogue' } }
-    celebrate('mission')
+    const ms = MILESTONE[q.id]
+    if (ms) celebrate(ms[0], ms[1], ms[2]); else celebrate('mission')
     burst.value++
   } catch (e) {
     const m = errMsg(e)
@@ -244,7 +309,8 @@ watch(() => tut.value && isDone(tut.value, props.ctx), (d, old) => {
     <div v-if="mini" class="pill" role="button" tabindex="0" :aria-label="$t('Missionen aufklappen')" @click="mini = false" @keydown.enter="mini = false" @keydown.space.prevent="mini = false">
       <span class="pl">📋</span>
       <span class="pt">{{ tut ? $t(tut.title) : story ? $t(story.title) : $t('Missionen') }}</span>
-      <span v-if="tut" class="pg">{{ prog(tut) }}</span>
+      <span v-if="tut && pillNow" class="pg pn">{{ pillNow }}</span>
+      <span v-else-if="tut" class="pg">{{ prog(tut) }}</span>
       <span v-else-if="story" class="pg">{{ prog(story) }}</span>
       <span v-if="readyCount" class="badge">🎁 {{ readyCount }}</span>
       <span class="chev">▸</span>
@@ -265,6 +331,30 @@ watch(() => tut.value && isDone(tut.value, props.ctx), (d, old) => {
         <button v-if="isDone(tut, ctx)" class="claim" :disabled="!!busy" @click.stop="claim(tut)">{{ busy === tut.id ? $t('⏳ Wird abgeholt …') : $t('🎁 Belohnung abholen') }}</button>
         <button v-else-if="tut.hint" class="show" @click.stop="show(tut)">👉 {{ $t(tut.hint) }}</button>
       </div>
+      <div v-if="nowInfo" class="wn" @click.stop>
+        <b class="wnh">💡 {{ $t('Was jetzt?') }}</b>
+        <p v-if="nowInfo.kind === 'claim'">{{ $t('Geschafft! Tippe auf „Belohnung abholen“. Die Rohstoffe sind sofort da.') }}</p>
+        <template v-else-if="nowInfo.kind === 'wait'">
+          <p>{{ $t(`Dein Bau läuft noch ${fmtDur(nowInfo.remainMs ?? 0)}.`) }}</p>
+          <p v-if="nowInfo.freeInMs === 0" class="ok">{{ $t('Die Restzeit ist kurz: Tippe in der Bauliste auf „Gratis fertig“, das kostet nichts.') }}</p>
+          <p v-else>{{ $t(`Unter ${nowInfo.freeMin} Minuten Restzeit wird „Gratis fertig“ frei. Das ist in ${fmtDur(nowInfo.freeInMs ?? 0)} so weit.`) }}</p>
+        </template>
+        <template v-else-if="nowInfo.kind === 'save'">
+          <p v-if="nowInfo.via">{{ $t(`Für ${nowInfo.via} brauchst du zuerst ${nowInfo.name} auf Stufe ${nowInfo.level}.`) }}</p>
+          <p>{{ $t(`Es fehlen ${nowMissing}.`) }}</p>
+          <p v-if="nowInfo.minutes != null">{{ $t(`Deine Minen liefern das in ${nowMin(nowInfo.minutes)}. Du kannst die App zwischendurch schließen.`) }}</p>
+          <p v-else>{{ $t('Für Plasma brauchst du einen Plasmazapfer. Baue ihn zuerst, sobald es die anderen Rohstoffe erlauben.') }}</p>
+        </template>
+        <p v-else-if="nowInfo.kind === 'build'">{{ $t(`Alles da: Baue ${nowInfo.name} auf Stufe ${nowInfo.level}.`) }}<template v-if="nowInfo.via"> {{ $t(`Danach kommt ${nowInfo.via} an die Reihe.`) }}</template></p>
+        <template v-else-if="nowInfo.kind === 'raid'">
+          <p>{{ $t(`Du hast ${nowInfo.count} Schwarmjäger. Wechsle unten zur Systemkarte, tippe auf einen grauen Koloss und starte den Angriff.`) }}</p>
+          <p>{{ $t('Graue Kolosse sind wild und die leichteste Beute. Der Kampf läuft von allein, die Beute kommt mit der Flotte zurück.') }}</p>
+        </template>
+        <p v-else-if="nowInfo.kind === 'breed'">{{ $t(`Du hast ${nowInfo.count} von ${nowInfo.goal} Schwarmjägern. Bestelle den Rest in der Werft, die Zucht läuft auch offline weiter.`) }}</p>
+        <p v-else-if="nowInfo.kind === 'research'">{{ $t('Öffne den Tab „Genom“ und starte irgendein Gen. Erste Forschungen sind kurz und kosten wenig.') }}</p>
+        <p v-else-if="nowInfo.kind === 'herd'">{{ $t('Tippe auf den Tab „Herde“ und tritt einer an. Mit Verbündeten in der Nähe produzierst du mehr. Allein geht es auch: Gewinne drei Raubzüge.') }}</p>
+      </div>
+      <p v-if="fullRes" class="wn warn" @click.stop>⚠ {{ $t(`Lager fast voll (${fullRes}): Was darüber liegt, verdunstet. Gib Rohstoffe aus oder baue das Frachtgewölbe aus.`) }}</p>
     </div>
 
     <template v-else>
@@ -284,7 +374,7 @@ watch(() => tut.value && isDone(tut.value, props.ctx), (d, old) => {
         <div class="lbl">📖 {{ $t(story.chapter) }} · {{ chapCnt[0] + 1 }}/{{ chapCnt[1] }} <button class="jbtn" @click.stop="journalOpen = true">{{ $t('Tagebuch') }}</button></div>
         <div class="row"><strong>{{ $t(story.title) }}</strong><span class="pg">{{ prog(story) }}</span></div>
         <p v-if="open && story.lore" class="lore">„{{ $t(story.lore) }}“</p>
-        <p v-if="talk" class="talk"><b>{{ talk.who }}:</b> „{{ $t(talk.line) }}“</p>
+        <p v-if="talk" class="talk"><PortraitImg v-if="talkCastId" class="tav" :src="`/img/cast/${talkCastId}.webp`" :name="talk.who" :size="28" round /><span><b>{{ talk.who }}:</b> „{{ $t(talk.line) }}“</span></p>
         <p class="desc">{{ $t(story.desc) }}</p>
         <div class="bar"><div :style="{ width: pct(story) + '%' }" /></div>
         <div class="row">
@@ -300,9 +390,11 @@ watch(() => tut.value && isDone(tut.value, props.ctx), (d, old) => {
 
       <template v-if="open">
         <SeasonCard v-if="seasonOn" :uid="uid" :now="now" :ctx="ctx" :snap="seasonSnap" :got="seasonGotNow" @claimed="onSeasonClaimed" />
-        <SternenrufCard :uid="uid" :now="now" :claimed="ruf" />
+        <Q7Card />
+    <SternenrufCard :uid="uid" :now="now" :claimed="ruf" />
         <div class="daily">
           <div class="dh">☀️ {{ $t('Tagesmissionen') }} <span>{{ doneDailyN }}/3 · {{ $t(`neu in ${fmtDur(nextReset(now) - now)}`) }}</span></div>
+          <p v-if="newbie" class="dhint">{{ $t('Drei kleine Aufgaben pro Tag, sie zählen von allein mit. Sind alle drei erledigt, wartet die Tagestruhe. Kurz vorbeischauen genügt.') }}</p>
           <div v-for="d in dailies" :key="d.id" :class="['dq', 'go', { done: dDone(d), got: dClaimed(d.id) }]" @click="go(navForDaily(d.key))">
             <div class="row"><strong>{{ $t(d.title) }}</strong><span class="pg">{{ dCount(d) }} / {{ d.goal }}</span></div>
             <p class="desc">{{ $t(d.desc) }}</p>
@@ -328,6 +420,7 @@ watch(() => tut.value && isDone(tut.value, props.ctx), (d, old) => {
 
         <div class="daily">
           <div class="dh week">📅 {{ $t('Wochenaufträge') }} <span>{{ doneWeeklyN }}/3 · {{ $t(`neu in ${fmtDur(nextWeek(now) - now)}`) }}</span></div>
+          <p v-if="newbie" class="dhint">{{ $t('Wochenaufträge sind größer und laufen sieben Tage. Du schaffst sie nebenbei.') }}</p>
           <div v-for="d in weeklies" :key="d.id" :class="['dq', 'wq', 'go', { done: wDone(d), got: wClaimed(d.id) }]" @click="go(navForDaily(d.key))">
             <div class="row"><strong>{{ $t(d.title) }}</strong><span class="pg">{{ wCount(d) }} / {{ d.goal }}</span></div>
             <p class="desc">{{ $t(d.desc) }}</p>
@@ -396,6 +489,7 @@ watch(() => tut.value && isDone(tut.value, props.ctx), (d, old) => {
 .cur strong, .story strong { font-size: 15px; margin: 2px 0; }
 .desc { margin: 0 0 6px; opacity: 0.85; font-size: 12px; }
 .lore { margin: 2px 0 4px; font-size: 12px; font-style: italic; color: #c9b6ff; }
+.talk { display: flex; align-items: flex-start; gap: 7px; } .talk .tav { margin-top: 1px; }
 .talk { margin: 2px 0 4px; font-size: 12px; line-height: 1.4; color: #dcd6f5; } .talk b { color: #c9b6ff; font-weight: 600; }
 .story { margin-top: 8px; padding-top: 8px; border-top: 1px solid rgba(201,182,255,0.3); }
 .story .lbl { color: #c9b6ff; }
@@ -407,6 +501,12 @@ watch(() => tut.value && isDone(tut.value, props.ctx), (d, old) => {
 .ready .cur .bar div, li.done .bar div, .dq.done .bar div { background: linear-gradient(90deg, #2a8a5a, #7dffb0); }
 .rw { font-size: 11px; color: #ffd76a; }
 .btns { margin-top: 7px; }
+.dhint { margin: 0 0 6px; font-size: 11.5px; line-height: 1.4; color: #aeb9dd; }
+.wn { margin: 8px 0 0; padding: 7px 9px; border-radius: 10px; font-size: 12px; line-height: 1.45; color: #dfe7ff; background: rgba(127,227,255,0.07); border: 1px solid rgba(127,227,255,0.25); }
+.wn p { margin: 3px 0 0; } .wn .ok { color: #7dffb0; }
+.wnh { font-size: 10.5px; letter-spacing: 1px; text-transform: uppercase; color: var(--cyan, #7fe3ff); }
+.wn.warn { color: #ffd9a8; background: rgba(255,179,106,0.09); border-color: rgba(255,179,106,0.35); }
+.pn { color: var(--cyan, #7fe3ff); }
 button { background: linear-gradient(180deg, rgba(40,52,110,0.85), rgba(22,30,70,0.85)); color: var(--text); border: 1px solid rgba(110,135,220,0.45); border-radius: 10px; padding: 6px 8px; cursor: pointer; font: inherit; width: 100%; transition: border-color .25s, box-shadow .25s; }
 .claim { border-color: #7dffb0; color: #0a2a1a; background: linear-gradient(90deg, #7dffb0, #c8ffdf); font-weight: 700; animation: glow 1s infinite alternate; }
 @keyframes glow { to { box-shadow: 0 0 14px #7dffb0; } }

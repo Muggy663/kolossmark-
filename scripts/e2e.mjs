@@ -463,6 +463,11 @@ await rejects(withSession('salvageGear', 'geraet-aaaaaaaa', { itemId: 'g1' }), '
 await rejects(withSession('choosePerk', 'geraet-aaaaaaaa', { hero: 'ass', tier: 0, pick: 0 }), 'Fähigkeit vom gesperrten Gerät aus abgelehnt', 'anderen Gerät')
 const s2 = await withSession('sync', 'geraet-bbbbbbbb')
 ok(typeof s2.data.now === 'number', 'Gerät 2 darf handeln')
+const q7 = await withSession('getContent103q7', 'geraet-bbbbbbbb')
+ok(q7.data.ok && q7.data.offers.length === 3 && q7.data.milestones.length >= 5 && q7.data.bought === null, 'q7: Händlerangebote und Serien-Meilensteine geliefert')
+await rejects(withSession('claimStreakMilestone', 'geraet-bbbbbbbb', { days: 365 }), 'q7: nicht erreichter Serien-Meilenstein abgelehnt', 'noch nicht erreicht')
+await rejects(withSession('claimStreakMilestone', 'geraet-bbbbbbbb', { days: 3 }), 'q7: unbekannter Meilenstein abgelehnt', 'Unbekannter Meilenstein')
+await rejects(withSession('buyTraderOffer', 'geraet-bbbbbbbb', { id: 'gibtsnicht' }), 'q7: unbekanntes Händlerangebot abgelehnt', 'gibt es diese Woche nicht')
 ok((await getDoc(doc(db, 'players', uidB))).data().session.device === 'Handy', 'aktives Gerät im Spielstand sichtbar')
 
 // ───────────── Genom-Forschung ─────────────
@@ -815,8 +820,12 @@ await rejects(withSession('setMentor', 'geraet-ffffffff', { name: 'gibtsnichtxyz
 await adb.doc(`players/${uidA}`).update({ 'buildings.nervenzentrum': 2 })
 await rejects(withSession('setMentor', 'geraet-ffffffff', { name: `Nova${rnd}` }), 'Mentor braucht Kolossherz 5', 'Kolossherz 5')
 await adb.doc(`players/${uidA}`).update({ 'buildings.nervenzentrum': 5 })
+await rejects(withSession('setMentor', 'geraet-ffffffff', { name: `Nova${rnd}` }), 'Frisches Mentor-Konto abgelehnt (Zweitkonten)', 'zu jung')
+const joinedA0 = (await adb.doc(`players/${uidA}`).get()).data().joinedAt
+await adb.doc(`players/${uidA}`).update({ joinedAt: Date.now() - 12 * 86_400_000 })
 const chM0 = (await adb.doc(`players/${uidB}`).get()).data().chronit
 await withSession('setMentor', 'geraet-ffffffff', { name: `Nova${rnd}` })
+await adb.doc(`players/${uidA}`).update({ joinedAt: joinedA0 })
 const bM = (await adb.doc(`players/${uidB}`).get()).data()
 const aM = (await adb.doc(`players/${uidA}`).get()).data()
 ok(bM.mentor === uidA && aM.mentees?.[uidB]?.paid === 0 && bM.chronit - chM0 === 20, 'Mentor gewählt, Startgeschenk für den Schützling (+20 Chronit)')
@@ -1007,6 +1016,7 @@ await adb.doc(`players/${uidA}`).update({ 'buildings.nervenzentrum': 5, outposts
 await rejects(call('buildOutpost', { belt: 'b0' }), 'Außenposten erst ab Kolossherz 6', 'Kolossherz 6')
 await adb.doc(`players/${uidA}`).update({ 'buildings.nervenzentrum': 6 })
 await rejects(call('buildOutpost', { belt: 'zz' }), 'unbekannter Gürtel abgelehnt', 'Unbekannt')
+await rejects(call('buildOutpost', { belt: 'a/b' }), 'Gürtelkennung mit Schrägstrich abgelehnt', 'Ungültige Angabe')
 await call('buildOutpost', { belt: 'b0' })
 await rejects(call('buildOutpost', { belt: 'b0' }), 'je Gürtel nur ein Außenposten', 'schon')
 await rejects(call('buildOutpost', { belt: 'b1' }), 'zweiter Außenposten erst ab Kolossherz 9', 'Kolossherz 9')

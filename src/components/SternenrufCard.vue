@@ -8,6 +8,7 @@ import {
 } from '../shared/sternenruf'
 import { fmt, fmtDur } from '../format'
 import { toast } from '../toast'
+import { t } from '../i18n'
 
 const props = defineProps<{ uid: string; now: number; claimed?: Record<string, number> }>()
 const week = computed(() => weekId(props.now))
@@ -37,6 +38,7 @@ const ready = computed(() => data.value?.target ? rufClaimable(data.value, props
 const prevReady = computed(() => prev.value?.target ? rufClaimable(prev.value, props.uid, upTo(prevWeek.value)) : [])
 const top = computed(() => Object.entries(data.value?.contrib ?? {}).sort((a, b) => b[1] - a[1]).slice(0, 5)
   .map(([uid, n]) => ({ uid, n, name: data.value?.names?.[uid] ?? '?' })))
+const nextNeed = computed(() => { const f = RUF_TIERS[tier.value + 1]; return f === undefined ? 0 : Math.max(0, Math.ceil(target.value * f - total.value)) })
 const busy = ref(false)
 const error = ref('')
 async function claim(w = week.value, list = ready.value) {
@@ -44,7 +46,7 @@ async function claim(w = week.value, list = ready.value) {
   try {
     const r = await api.claimRuf({ week: w })
     localClaim.value = { ...localClaim.value, [w]: list[list.length - 1] }
-    toast('✨ Sternenruf', `Stufe ${r.data.tiers.join(', ')} abgeholt.`, 'epic', 5000)
+    toast('✨ Sternenruf', `${r.data.tiers.map((n) => t(n)).join(' + ')} abgeholt.`, 'epic', 5000)
   } catch (e) { error.value = failMsg(e) } finally { busy.value = false }
 }
 </script>
@@ -53,11 +55,12 @@ async function claim(w = week.value, list = ready.value) {
   <div class="ruf">
     <div class="dh">{{ $t(`✨ Sternenruf · ${theme.title}`) }} <span>{{ $t(`noch ${fmtDur(weekEndAt(now) - now)}`) }}</span></div>
     <p class="desc">{{ $t(theme.desc) }} {{ $t('Alle Kommandanten zählen zusammen – mit oder ohne Herde.') }}</p>
-    <div class="bar">
+    <div class="bar" role="progressbar" :aria-label="$t('Sternenruf')" aria-valuemin="0" aria-valuemax="100" :aria-valuenow="Math.min(100, Math.round(total / target * 100))">
       <div class="fill" :style="{ width: Math.min(100, total / target * 100) + '%' }" />
       <i v-for="(f, i) in RUF_TIERS" :key="i" :class="{ hit: tier >= i }" :style="{ left: f * 100 + '%' }" />
     </div>
     <div class="row"><span>{{ fmt(Math.floor(total)) }} / {{ fmt(target) }} {{ $t(theme.unit) }}</span><span>{{ $t(`dein Beitrag: ${fmt(Math.floor(mine))}`) }}</span></div>
+    <p v-if="nextNeed > 0" class="hint">{{ $t(`Bis ${$t(RUF_TIER_NAMES[tier + 1])}: noch ${fmt(nextNeed)} ${$t(theme.unit)}`) }}</p>
     <p class="tiers">
       <span v-for="(n, i) in RUF_TIER_NAMES" :key="n" :class="{ hit: tier >= i, got: claimedUpTo >= i }">{{ $t(n) }} ⧗{{ RUF_CHRONIT[i] }}</span>
     </p>

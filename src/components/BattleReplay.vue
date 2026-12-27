@@ -486,7 +486,7 @@ function healthBar(ctx: CanvasRenderingContext2D, x: number, y: number, name: st
 }
 
 /** Abspieltempo (1×, 2×, 4×) und Pause. Das Tempo wird gemerkt. */
-const SPEEDS = [1, 2, 4]
+const SPEEDS = [1, 2, 4, 0.5]
 const speedIdx = ref(Math.max(0, SPEEDS.indexOf(Number(localStorage.getItem('km-replay-speed')) || 1)))
 const paused = ref(false)
 function cycleSpeed() { speedIdx.value = (speedIdx.value + 1) % SPEEDS.length; localStorage.setItem('km-replay-speed', String(SPEEDS[speedIdx.value])) }
@@ -498,6 +498,8 @@ function onKey(e: KeyboardEvent) {
     e.preventDefault(); paused.value = !paused.value
   }
   else if ((e.key === 'ArrowRight' || e.key === 'ArrowUp') && !finished.value && !/^(INPUT|SELECT|TEXTAREA)$/.test((e.target as HTMLElement | null)?.tagName ?? '')) { e.preventDefault(); cycleSpeed() }
+  else if ((e.key === 's' || e.key === 'S') && !finished.value && !/^(INPUT|SELECT|TEXTAREA)$/.test((e.target as HTMLElement | null)?.tagName ?? '')) skip()
+  else if ((e.key === 'r' || e.key === 'R') && finished.value && !/^(INPUT|SELECT|TEXTAREA)$/.test((e.target as HTMLElement | null)?.tagName ?? '')) replay()
 }
 function frame(now: number) {
   raf = requestAnimationFrame(frame)
@@ -590,10 +592,10 @@ const winnerText = computed(() => b.retreat === 'attacker' ? tl(`${props.report.
           <button type="button" :aria-label="paused ? $t('Fortsetzen') : $t('Pause')" :title="$t('Pause (Leertaste)')" @click="paused = !paused"><Play v-if="paused" :size="14" /><Pause v-else :size="14" /></button>
           <button type="button" class="spd" :title="$t('Abspieltempo')" :aria-label="$t(`Abspieltempo ${SPEEDS[speedIdx]}×`)" @click="cycleSpeed">{{ SPEEDS[speedIdx] }}×</button>
         </div>
-        <button v-if="!finished" class="skip" @click="skip"><SkipForward :size="14" /> {{ $t('Überspringen') }}</button>
+        <button v-if="!finished" class="skip" :title="$t('Überspringen (Taste S)')" @click="skip"><SkipForward :size="14" /> {{ $t('Überspringen') }}</button>
       </div>
       <div class="acts" aria-live="polite">
-        <button v-if="finished" @click="replay"><RotateCcw :size="14" /> {{ $t('Nochmal ansehen') }}</button>
+        <button v-if="finished" :title="$t('Nochmal ansehen (Taste R)')" @click="replay"><RotateCcw :size="14" /> {{ $t('Nochmal ansehen') }}</button>
         <span v-if="finished && myResult" :class="['badge', myResult.cls]">{{ myResult.text }}</span>
         <span v-if="finished" class="res">{{ winnerText }}</span>
       </div>

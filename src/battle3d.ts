@@ -7,6 +7,7 @@ import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { UNITS, type UnitKey } from './shared/units'
 import { createFpsGuard, guardContext, releaseRenderer } from './webgl'
+import { dprCap, aaOk } from './powerSaver'
 
 export interface B3Unit { key: UnitKey; side: 'a' | 'd'; s: number; ph: number; delay: number; alive: boolean; hitAt: number }
 export interface B3Shot { kind: 'bolt' | 'beam' | 'orb' | 'bomb' | 'zap'; side: 'a' | 'd'; heavy: boolean; k: number; done: boolean; age: number; mx: number; my: number; mz: number; ex: number; ey: number; ez: number; big: number; col: string }
@@ -148,9 +149,9 @@ async function loadShips(): Promise<Map<string, ShipModel>> {
 
 export async function createBattle3D(canvas: HTMLCanvasElement, units: B3Unit[], hasDome: boolean): Promise<Battle3D | null> {
   let renderer: THREE.WebGLRenderer
-  try { renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'low-power' }) } catch { return null }
+  try { renderer = new THREE.WebGLRenderer({ canvas, antialias: aaOk(), powerPreference: 'low-power' }) } catch { return null }
   if (!renderer.getContext()) return null
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5))
+  renderer.setPixelRatio(dprCap(1.5))
   const unguard = guardContext(canvas, () => { /* three stellt den Kontext selbst wieder her */ }, 60000)
   const fpsTick = createFpsGuard(renderer, 40)
   renderer.toneMapping = THREE.ACESFilmicToneMapping
@@ -167,6 +168,8 @@ export async function createBattle3D(canvas: HTMLCanvasElement, units: B3Unit[],
   const rim = new THREE.DirectionalLight(0x6ad8ff, 1.3); rim.position.set(20, -6, -25); scene.add(rim)
   const fill = new THREE.DirectionalLight(0xffffff, 1.1); scene.add(fill)
 
+  let starPts: THREE.Points | null = null, starNear: THREE.Points | null = null
+  const nebs: THREE.Sprite[] = []
   // Sterne und Nebel
   {
     const N = 1400, p = new Float32Array(N * 3)
@@ -174,10 +177,18 @@ export async function createBattle3D(canvas: HTMLCanvasElement, units: B3Unit[],
     for (let i = 0; i < N; i++) { const v = new THREE.Vector3(rnd() * 2 - 1, rnd() * 2 - 1, rnd() * 2 - 1).normalize().multiplyScalar(170 + rnd() * 50); p.set([v.x, v.y, v.z], i * 3) }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(p, 3))
     const stars = new THREE.Points(g, new THREE.PointsMaterial({ color: 0xdfe8ff, size: 0.9, sizeAttenuation: true, fog: false, transparent: true, opacity: 0.9 }))
-    scene.add(stars)
+    scene.add(stars); starPts = stars
+    // Zweite, nähere Sternschicht: bewegt sich mit der Kamera gegenläufig (Parallaxe)
+    {
+      const M = 260, q = new Float32Array(M * 3)
+      for (let i = 0; i < M; i++) { const v = new THREE.Vector3(rnd() * 2 - 1, rnd() * 2 - 1, rnd() * 2 - 1).normalize().multiplyScalar(95 + rnd() * 30); q.set([v.x, v.y, v.z], i * 3) }
+      const g2 = new THREE.BufferGeometry(); g2.setAttribute('position', new THREE.BufferAttribute(q, 3))
+      starNear = new THREE.Points(g2, new THREE.PointsMaterial({ color: 0xbfd2ff, size: 1.6, map: glowTex, sizeAttenuation: true, fog: false, transparent: true, opacity: 0.8, depthWrite: false, blending: THREE.AdditiveBlending }))
+      scene.add(starNear)
+    }
     for (const [x, y, z, sz, c, o] of [[-70, 50, -120, 160, 0x8a3ab4, 0.45], [80, 30, -140, 200, 0x3a5ac8, 0.35], [-60, 40, -110, 60, 0xffc080, 0.8]] as [number, number, number, number, number, number][]) {
       const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: c, transparent: true, opacity: o, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }))
-      sp.position.set(x, y, z); sp.scale.set(sz, sz, 1); scene.add(sp)
+      sp.position.set(x, y, z); sp.scale.set(sz, sz, 1); sp.userData.o = o; nebs.push(sp); scene.add(sp)
     }
   }
   // Koloss-Rücken
@@ -323,7 +334,7 @@ export async function createBattle3D(canvas: HTMLCanvasElement, units: B3Unit[],
   }
 
   // Effekte
-  const add = new GlowPoints(2600, glowTex, true), rings = new GlowPoints(200, ringTex, true), soft = new GlowPoints(600, glowTex, false)
+  const add = new GlowPoints(2600, glowTex, true), rings = new GlowPoints(400, ringTex, true), soft = new GlowPoints(600, glowTex, false)
   scene.add(soft.obj, add.obj, rings.obj)
   const lines = new Lines(700); scene.add(lines.obj)
   const beamGeo = new THREE.CylinderGeometry(1, 1, 1, 6, 1, true)
@@ -337,6 +348,9 @@ export async function createBattle3D(canvas: HTMLCanvasElement, units: B3Unit[],
   const ca = new THREE.Color(), cb = new THREE.Color()
   const look = new THREE.Vector3(toX(SW / 2), toY(SH / 2), 0)
   let w0 = 0, h0 = 0
+  // Kampfende: Seite ohne Einheiten erkennen (letztes Schiff explodiert, Sieger feiert, Kamera schwenkt)
+  const prevAlive = { a: 0, d: 0 }, lastPos = { a: { x: 0, y: 0 }, d: { x: 0, y: 0 } }
+  let endSide: 'a' | 'd' | null = null, endAt = 0, endX = 0, endY = 0
 
   function render(f: B3Frame) {
     if (document.hidden) return
@@ -348,10 +362,22 @@ export async function createBattle3D(canvas: HTMLCanvasElement, units: B3Unit[],
     // Kamera: folgt dem 2D-Kameraziel, schwenkt langsam, wackelt bei Treffern
     const tx = toX(f.cam.x), ty = toY(f.cam.y)
     look.x += (tx - look.x) * 0.08; look.y += (ty - look.y) * 0.08
-    const dist = 33 / f.cam.z, yaw = -0.32 + 0.22 * Math.sin(f.real / 9000)
-    const sh = f.shake / U
-    camera.position.set(look.x + Math.sin(yaw) * dist + (Math.random() - 0.5) * sh, look.y + 3.5 + dist * 0.16 + (Math.random() - 0.5) * sh, Math.cos(yaw) * dist)
-    camera.lookAt(look.x, look.y - 0.5, 0)
+    const alive = { a: 0, d: 0 }
+    for (const u of units) if (u.alive) { alive[u.side]++; const p0 = f.pos(u); lastPos[u.side].x = p0.x; lastPos[u.side].y = p0.y }
+    if (endSide && f.st < endAt - 50) endSide = null
+    if (!endSide) for (const sd of ['a', 'd'] as const) if (prevAlive[sd] > 0 && alive[sd] === 0) { endSide = sd; endAt = f.st; endX = lastPos[sd].x; endY = lastPos[sd].y }
+    prevAlive.a = alive.a; prevAlive.d = alive.d
+    const endT = endSide ? f.st - endAt : -1
+    const eK = endSide ? Math.min(1, endT / 2200) : 0, eE = eK * eK * (3 - 2 * eK)
+    const dist = (33 / f.cam.z) * (1 - 0.2 * eE), yaw = -0.32 + 0.22 * Math.sin(f.real / 9000) + (endSide ? (endSide === 'd' ? -0.55 : 0.55) * eE : 0)
+    const sh = f.shake / U + (endT >= 0 && endT < 500 ? 0.6 * (1 - endT / 500) : 0)
+    const lx = look.x + (endSide ? (toX(endX) - look.x) * 0.3 * eE : 0)
+    camera.position.set(lx + Math.sin(yaw) * dist + (Math.random() - 0.5) * sh, look.y + 3.5 + dist * 0.16 + (Math.random() - 0.5) * sh, Math.cos(yaw) * dist)
+    camera.lookAt(lx, look.y - 0.5, 0)
+    // Sternschichten mit Parallaxe, Nebel atmen
+    if (starPts) starPts.rotation.y = f.real * 0.000004 + lx * 0.0006
+    if (starNear) { starNear.rotation.y = f.real * 0.00001 - lx * 0.004; starNear.position.x = -lx * 0.5 }
+    nebs.forEach((s, i) => { (s.material as THREE.SpriteMaterial).opacity = (s.userData.o as number) * (0.9 + 0.12 * Math.sin(f.real / 2600 + i * 2)) })
     fill.position.copy(camera.position)
 
     // Schiffe
@@ -366,7 +392,9 @@ export async function createBattle3D(canvas: HTMLCanvasElement, units: B3Unit[],
           m = tmpM.compose(tmpP, tmpQ, tmpS)
           // Triebwerk, Treffer, Warpblitz
           const back = u.side === 'a' ? 1 : -1, flick = 0.75 + 0.25 * Math.sin(f.real / 40 + u.ph)
-          add.add(tmpP.x + back * L * 0.55, tmpP.y, tmpP.z, SIDE_GLOW[u.side], L * 0.9 * flick, 0.9)
+          add.add(tmpP.x + back * L * 0.55, tmpP.y, tmpP.z, SIDE_GLOW[u.side], L * 0.9 * flick * (endSide && u.side !== endSide ? 1 + 0.6 * eE : 1), 0.9)
+          // Sieger: goldene Funken steigen auf, goldener Ring um das Schiff
+          if (endSide && u.side !== endSide && eK > 0.15) { const wp = (f.real / 700 + u.ph) % 1; add.add(tmpP.x, tmpP.y + 0.6 + wp * 2.6, tmpP.z, colOf('#ffe08a'), 0.4, (1 - wp) * eE); rings.add(tmpP.x, tmpP.y, tmpP.z, colOf('#ffe08a'), L * (2 + 0.3 * Math.sin(f.real / 300 + u.ph)), 0.35 * eE) }
           if (f.st - u.hitAt < 120) add.add(tmpP.x, tmpP.y, tmpP.z, white, L * 1.6, 0.7)
           rings.add(tmpP.x, tmpP.y, tmpP.z, SIDE_GLOW[u.side], L * 1.5, 0.28 + 0.12 * Math.sin(f.real / 420 + u.ph))
           if (u.side === 'a') { const k = (f.st - 1200 - u.delay) / 260; if (k > 0 && k < 1) add.add(tmpP.x, tmpP.y, tmpP.z, colOf('#ffdcb4'), L * (3 + k * 4), 1 - k) }
@@ -440,6 +468,15 @@ export async function createBattle3D(canvas: HTMLCanvasElement, units: B3Unit[],
         case 'smoke': soft.add(x, y, z, colOf('#3c3746'), (p.size * (1 + k * 1.5) * 2) / U, 0.5 * (1 - k)); break
         case 'debris': soft.add(x, y, z, colOf(p.color), Math.max(0.18, p.size / U * 1.4), 1 - k); add.add(x, y, z, colOf('#ff9a50'), 0.12, (1 - k) * 0.8); break
       }
+    }
+    // Letztes Schiff der unterlegenen Seite: große Explosion mit Druckwellen und Funkenkranz
+    if (endSide && endT >= 0 && endT < 1800) {
+      const k = endT / 1800, ex = toX(endX), ey = toY(endY), ec = SIDE_GLOW[endSide]
+      add.add(ex, ey, 0, white, 6 + k * 12, (1 - k) * 1.0)
+      add.add(ex, ey, 0, colOf('#ffb060'), 3 + k * 8, (1 - k) * 0.9)
+      rings.add(ex, ey, 0, ec, 4 + k * 34, (1 - k) * 0.9)
+      if (k > 0.12) rings.add(ex, ey, 0, white, 3 + (k - 0.12) * 26, (1 - k) * 0.6)
+      for (let i = 0; i < 16; i++) { const a = i * 0.39 + 0.7 * (i % 3), r = k * (6 + (i % 4) * 3.5); add.add(ex + Math.cos(a) * r, ey + Math.sin(a) * r * 0.7, Math.sin(i) * 2, i % 2 ? white : colOf('#ffdcb4'), 0.45, 1 - k) }
     }
     add.flush(); rings.flush(); soft.flush(); lines.flush()
     renderer.render(scene, camera)

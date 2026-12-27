@@ -43,9 +43,24 @@ export function disableNotifications() {
   localStorage.setItem('km-notify', '0')
 }
 
+// Einstellung je Art (nur auf diesem Gerät): Bauten und Zucht, Flotten, Angriffe
+export type NotifyType = 'build' | 'fleet' | 'attack'
+const PREF_KEY = 'km-notify-types'
+const loadPrefs = (): Record<NotifyType, boolean> => {
+  const base = { build: true, fleet: true, attack: true }
+  try { const o = JSON.parse(localStorage.getItem(PREF_KEY) ?? '{}') as Partial<Record<NotifyType, boolean>>; return { build: o.build !== false, fleet: o.fleet !== false, attack: o.attack !== false } } catch { return base }
+}
+export const notifyPrefs = ref(loadPrefs())
+export function setNotifyType(k: NotifyType, on: boolean) {
+  notifyPrefs.value = { ...notifyPrefs.value, [k]: on }
+  try { localStorage.setItem(PREF_KEY, JSON.stringify(notifyPrefs.value)) } catch { /* privat */ }
+}
+export const notifyTypeOf = (tag: string): NotifyType => tag.startsWith('attack') ? 'attack' : tag.startsWith('fleet') ? 'fleet' : 'build'
+const notifyTypeOn = (k: NotifyType) => notifyPrefs.value[k]
 /** Lokale Meldung, nur wenn der Tab gerade nicht sichtbar ist. */
 export function localNotify(title: string, body: string, tag?: string) {
   if (!notifyOn.value || !document.hidden || Notification.permission !== 'granted') return
+  if (tag && !notifyTypeOn(notifyTypeOf(tag))) return
   const opts: NotificationOptions = { body, icon: '/icon-192.png', badge: '/badge.png', tag }
   if (reg) void reg.showNotification(title, opts)
   else try { new Notification(title, opts) } catch { /* iOS ohne Service Worker */ }

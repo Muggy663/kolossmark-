@@ -33,9 +33,9 @@ async function choose() {
 const link = computed(() => inviteLink(props.myName))
 const shareText = computed(() => t(`Spiel mit mir Kolossmark: Wir bauen Städte auf dem Rücken von Sternenwalen. Kostenlos und ohne Pay-to-Win. Mit meinem Link bekommst du +${MENTEE_GIFT.chronit} Chronit zum Start.`))
 const copied = ref(false)
-async function copy() { try { await navigator.clipboard.writeText(`${shareText.value} ${link.value}`); copied.value = true; setTimeout(() => { copied.value = false }, 1800) } catch { /* Kopieren nicht erlaubt */ } }
+async function copy() { try { await navigator.clipboard.writeText(`${shareText.value} ${link.value}`); copied.value = true; setTimeout(() => { copied.value = false }, 1800) } catch { error.value = t('Kopieren nicht möglich. Markiere den Link und kopiere ihn von Hand.') } }
 const canShare = typeof navigator !== 'undefined' && typeof navigator.share === 'function'
-async function share() { try { await navigator.share({ title: 'Kolossmark', text: shareText.value, url: link.value }) } catch { /* abgebrochen */ } }
+async function share() { try { await navigator.share({ title: 'Kolossmark', text: shareText.value, url: link.value }) } catch (e) { if ((e as { name?: string })?.name !== 'AbortError') void copy() } }
 const selectAll = (e: Event) => (e.target as HTMLInputElement).select()
 async function claim() {
   busy.value = true; error.value = ''
@@ -55,7 +55,12 @@ async function claim() {
         <template v-if="herz >= MENTOR_MIN_HERZ">
           <p v-html="$tr(`Schick deinen Link an Freunde. Wer darüber startet, bekommt sofort <b>+${MENTEE_GIFT.chronit} Chronit</b> und ein Rohstoffpaket, und du wirst sein Mentor.`)" />
           <p>{{ $t('Du bekommst') }} <b v-for="(st, i) in MENTOR_STEPS" :key="st.herz">{{ i ? ' ' + $t('und') + ' ' : '' }}{{ $t(`${st.chronit} Chronit, wenn er Kolossherz ${st.herz} erreicht`) }}</b>, {{ $t('dazu Rohstoffe.') }}</p>
-          <div class="row"><input :value="link" readonly @focus="selectAll" /></div>
+          <ol class="steps">
+            <li>{{ $t('Schick den Link oder den Text an einen Freund.') }}</li>
+            <li>{{ $t('Er startet darüber und hat dich sofort als Mentor.') }}</li>
+            <li>{{ $t('Erreicht er die Meilensteine, holst du unten deine Belohnung ab.') }}</li>
+          </ol>
+          <div class="row"><input :value="link" readonly :aria-label="$t('Dein Einladungslink')" @focus="selectAll" /></div>
           <div class="acts">
             <button v-if="canShare" class="go" @click="share"><Share2 :size="15" /> {{ $t('Teilen') }}</button>
             <button :class="canShare ? 'ghost' : 'go'" aria-live="polite" @click="copy"><Copy :size="15" /> {{ copied ? $t('Kopiert ✓') : $t('Text und Link kopieren') }}</button>
@@ -83,7 +88,7 @@ async function claim() {
         </ul>
         <button v-if="list.length" class="claim" :disabled="busy" @click="claim">{{ $t('🎓 Fällige Belohnungen abholen') }}</button>
       </section>
-      <p v-if="error" class="err">{{ error }}</p>
+      <p v-if="error" class="err" role="alert">{{ error }}</p>
     </div>
   </div>
 </template>
@@ -103,6 +108,8 @@ ul { margin: 6px 0; padding-left: 18px; font-size: 13px; } li span { float: righ
 .claim { width: 100%; }
 .invite { border-color: rgba(125,255,176,0.35); background: linear-gradient(160deg, rgba(30,90,60,0.28), rgba(20,26,60,0.4)); }
 .invite b { color: var(--mint); }
+.steps { margin: 0 0 8px; padding-left: 18px; font-size: 12.5px; color: var(--muted); display: grid; gap: 2px; }
+.steps li { float: none; }
 .acts { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0 6px; }
 .acts button { flex: 1 1 140px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 8px 12px !important; border-radius: 12px !important; font-weight: 600; }
 .acts .go { color: #04140b !important; border: none !important; background: linear-gradient(100deg, #7dffb0, #7fe3ff) !important; }

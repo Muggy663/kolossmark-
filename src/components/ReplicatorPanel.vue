@@ -20,6 +20,7 @@ const rate = computed(() => replicatorRate(lv.value, props.live.genes))
 const busy = ref(false)
 const error = ref('')
 const { fx, fire, on } = useConfirmFx()
+function flip() { const f = from.value; from.value = to.value; to.value = f }
 function all() { amount.value = Math.min(max.value, Math.floor(props.live.res[from.value])) }
 async function run() {
   busy.value = true; error.value = ''
@@ -39,15 +40,15 @@ async function run() {
     <p v-if="!lv" class="hint">{{ $t('Bau den Replikator (Sternenfahrer-Technik, ab Kolossherz 3, braucht Kristallsieb 5 und Genlabor 2). Dann wandelst du Rohstoffe direkt an Bord um – ohne Station, aber mit Verlust.') }}</p>
     <template v-else>
       <div class="row">
-        <select v-model="from"><option v-for="k in RESOURCE_KEYS" :key="k" :value="k">{{ $t(RES_LABEL[k]) }}</option></select>
-        <input v-model.number="amount" type="number" min="1" :max="max" />
-        <span class="arrow">→</span>
-        <select v-model="to"><option v-for="k in RESOURCE_KEYS" :key="k" :value="k">{{ $t(RES_LABEL[k]) }}</option></select>
+        <select v-model="from" :aria-label="$t('Von')"><option v-for="k in RESOURCE_KEYS" :key="k" :value="k">{{ $t(RES_LABEL[k]) }}</option></select>
+        <input v-model.number="amount" type="number" min="1" :max="max" inputmode="numeric" :aria-label="$t('Menge')" />
+        <button type="button" class="arrow flip" :title="$t('Quelle und Ziel tauschen')" :aria-label="$t('Quelle und Ziel tauschen')" @click="flip">⇄</button>
+        <select v-model="to" :aria-label="$t('Nach')"><option v-for="k in RESOURCE_KEYS" :key="k" :value="k">{{ $t(RES_LABEL[k]) }}</option></select>
         <b class="got" aria-live="polite">{{ fmt(got) }}</b>
       </div>
       <small>{{ $t(`Höchstens ${fmt(max)} je Vorgang · vorhanden ${fmt(live.res[from])} ·`) }} <a href="#" @click.prevent="all">{{ $t('alles') }}</a>.
         {{ $t('Fester Kurs nach Wert (Kristall 1,6 · Plasma 3 Erz), unabhängig von den Nomaden.') }}</small>
-      <small v-if="live.res[from] < amt" class="short">{{ $t(`Dir fehlen ${fmt(Math.ceil(amt - live.res[from]))} ${RES_LABEL[from]}.`) }}</small>
+      <small v-if="live.res[from] < amt" class="short">{{ $t(`Dir fehlen ${fmt(Math.ceil(amt - live.res[from]))} ${$t(RES_LABEL[from])}.`) }}</small>
       <button class="go" :disabled="busy || from === to || got < 1 || amt < 1 || live.res[from] < amt" @click="run">{{ $t('Replizieren') }}</button>
     </template>
     <p v-if="error" class="err">{{ error }}</p>
@@ -69,4 +70,5 @@ small { font-size: 10px; color: var(--muted); } small a { color: #9fb4ff; }
 .err { color: #ff8a8a; margin: 0; font-size: 12px; }
 .short { color: #ff9f7a; }
 @media (max-width: 380px) { .row { grid-template-columns: 1fr 1fr; } .arrow { display: none; } }
+.flip { padding: 2px 9px; min-height: 30px; }
 </style>

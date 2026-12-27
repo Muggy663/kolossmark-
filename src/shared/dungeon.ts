@@ -298,7 +298,12 @@ const B_SCHLUND = act('Der Tiefenschlund', 'Ein gepanzerter Schlund, der sich se
 const C_SPLITTER = act('Der Splitterschwarm', 'Er zerfällt in tausend Splitter, die zwei Schiffe zugleich treffen.', 1900, 300, ['doppel', 'larven'])
 const C_SCHATTEN = act('Der Schattenjäger', 'Er schlägt aus dem Dunkel zu und tobt früh, heilt sich aber nur langsam.', 1800, 300, ['wut', 'regen'])
 const MID = [B_NESSEL, B_KESSEL, B_SCHLUND, C_SPLITTER, C_SCHATTEN]
-const mutterMech = (depth: number): Mech[] => ['larven', 'gift', 'wut', ...(depth >= 3 ? (['doppel'] as Mech[]) : []), ...(depth >= 8 ? (['regen'] as Mech[]) : []), ...(depth >= 12 ? (['panzer'] as Mech[]) : [])]
+/** Regeneration der Brutmutter ab Tiefe 7 (eine Tiefe vor der zweiten Phase), und die erste Phasen-Tiefe bekommt etwas weniger Angriff: so gibt es keinen Sprung von Tiefe 7 auf 8. */
+export const DIVE_MOTHER_REGEN_FROM = 7
+/** Angriffsfaktor der Brutmutter in den Tiefen 8, 9 und 10: Die zweite Phase (+15 %) kommt in Tiefe 8, der Ausgleich klingt über drei Tiefen ab (kein Sprung, auch nicht eine Tiefe später). */
+export const DIVE_PHASE_EASE = [0.94, 0.96, 0.98]
+export const diveBossEase = (depth: number) => (depth >= 8 && depth < 8 + DIVE_PHASE_EASE.length ? DIVE_PHASE_EASE[depth - 8] : 1)
+const mutterMech = (depth: number): Mech[] => ['larven', 'gift', 'wut', ...(depth >= 3 ? (['doppel'] as Mech[]) : []), ...(depth >= DIVE_MOTHER_REGEN_FROM ? (['regen'] as Mech[]) : []), ...(depth >= 12 ? (['panzer'] as Mech[]) : [])]
 /** Anzahl Akte: Tiefe 1 und 2 haben 3, danach alle zwei Tiefen einen mehr, höchstens 8. */
 /** Ab Tiefe 8 hat die Brutmutter eine zweite Phase. */
 const withPhase = (d: number, a: ActDef): ActDef => (d >= 8 ? { ...a, phase: true } : a)
@@ -322,7 +327,7 @@ export function diveDef(depth: number, pm: number): DiveDef {
   const base = [...seq.slice(0, n - 1), boss]
   const f = Math.pow(pm, DIVE_SCALE.pmExp)
   const hpF = f * (DIVE_SCALE.base + DIVE_SCALE.perDepth * (d - 1)), atkF = f * (DIVE_SCALE.atkBase + DIVE_SCALE.atkPerDepth * (d - 1))
-  const acts = base.map((a) => ({ ...a, hp: Math.round(a.hp * hpF), atk: Math.round(a.atk * atkF) }))
+  const acts = base.map((a, i) => ({ ...a, hp: Math.round(a.hp * hpF), atk: Math.round(a.atk * atkF * (i === base.length - 1 ? diveBossEase(d) : 1)) }))
   const t = DIVE_TITLES.filter((x) => x.depth === d)[0]
   return { id: DIVE_ID, name: d === 1 ? 'Die Prüfung' : `Der Riss · Tiefe ${d}`, lore: d === 1 ? 'Ein Riss im All. Dahinter wartet die Brut, die niemand je zählte.' : 'Der Riss führt tiefer. Die Brut hat dazugelernt.', depth: d, acts, recharge: diveRecharge(d), reward: { chronit: diveChronit(d), marken: diveMarken(d), titel: t?.titel ?? null } }
 }

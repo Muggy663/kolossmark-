@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // 15 Minispiele für die Wartezeit – jeden Tag ein anderes (gleiches Spiel für alle, gemeinsame Bestenliste).
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { doc, onSnapshot } from 'firebase/firestore'
+import { doc, getDoc, onSnapshot } from 'firebase/firestore'
 import { api, auth, db, errMsg, failMsg } from '../firebase'
 import { sfx } from '../sound'
 import { fmt } from '../format'
@@ -55,6 +55,21 @@ const lootLine = ref('')
 const top = ref<{ uid: string; name: string; score: number }[]>([])
 const myUid = auth.currentUser?.uid ?? ''
 const myRank = computed(() => top.value.findIndex((e) => e.uid === myUid))
+// Wochenrückblick: Sieger der letzten sechs Tage aus den vorhandenen Tageslisten (jeder Tag hat ein anderes Spiel)
+const weekOpen = ref(false)
+const week = ref<{ day: string; game: MinigameDef; win: { name: string; score: number } | null; mine: number }[] | null>(null)
+async function toggleWeek() {
+  weekOpen.value = !weekOpen.value
+  if (!weekOpen.value || week.value) return
+  const days = Array.from({ length: 6 }, (_, i) => dayOf(gameNow() - (i + 1) * 86_400_000))
+  const rows = await Promise.all(days.map(async (day) => {
+    try {
+      const list = ((await getDoc(doc(db, 'minigameTop', day))).data()?.list ?? []) as { uid: string; name: string; score: number }[]
+      return { day, game: gameOfDay(day), win: list[0] ? { name: list[0].name, score: list[0].score } : null, mine: list.find((e) => e.uid === myUid)?.score ?? 0 }
+    } catch { return null }
+  }))
+  week.value = rows.filter((r): r is NonNullable<typeof r> => !!r && !!r.win)
+}
 const unsubTop = onSnapshot(doc(db, 'minigameTop', dayOf(gameNow())), (s) => { top.value = (s.data()?.list ?? []) as typeof top.value }, () => {})
 
 type Kind = 'shard' | 'gold' | 'jelly' | 'pink' | 'giant' | 'streak' | 'rock' | 'power'
@@ -581,8 +596,14 @@ if (import.meta.env.DEV) {
         <p>{{ $t(game.rules) }}</p>
         <p v-if="isTapGame" class="tip">{{ $t('Neu: Grüne und violette Leuchtkugeln geben +3 Sekunden oder doppelte Punkte. Ab Combo 8 gibt es Bonuspunkte, und in der zweiten Hälfte wartet ein Boss.') }}</p>
         <p class="small">{{ $t(`${DURATION} Sekunden. Jeder Punkt bringt etwa eine Minute deiner Produktion, ab 18 Punkten Chronit.`) }}
-          {{ $t(`Noch ${playsLeft} von ${MINIGAME_PLAYS} Runden heute.`) }} {{ $t(`Morgen: ${tomorrow.icon} ${tomorrow.name}.`) }}</p>
+          {{ $t(`Noch ${playsLeft} von ${MINIGAME_PLAYS} Runden heute.`) }} {{ $t(`Morgen: ${tomorrow.icon} ${$t(tomorrow.name)}.`) }}</p>
         <ol v-if="top.length" class="top" :data-title="$t('Bestenliste heute')"><li v-for="(e, i) in top.slice(0, 5)" :key="e.uid" :class="{ me: e.uid === myUid }"><span>{{ i + 1 }}. {{ e.name }}</span><b>{{ e.score }}</b></li><li v-if="myRank >= 5" class="me"><span>{{ myRank + 1 }}. {{ $t('Du') }}</span><b>{{ top[myRank].score }}</b></li></ol>
+        <button type="button" class="weekbtn" :aria-expanded="weekOpen" @click="toggleWeek">{{ weekOpen ? $t('Wochenrückblick schließen') : $t('Wochenrückblick: Sieger der letzten Tage') }}</button>
+        <ul v-if="weekOpen" class="week" aria-live="polite">
+          <li v-if="!week">{{ $t('Wird geladen …') }}</li>
+          <li v-else-if="!week.length">{{ $t('Noch keine Ergebnisse aus den letzten Tagen.') }}</li>
+          <li v-for="w in week" :key="w.day"><span>{{ w.game.icon }} {{ $t(w.game.name) }}</span><b>{{ w.win ? w.win.name + ' · ' + w.win.score : '–' }}</b><small v-if="w.mine">{{ $t(`du: ${w.mine}`) }}</small></li>
+        </ul>
         <button class="go" :disabled="playsLeft <= 0" @click="start">{{ playsLeft > 0 ? $t('Los geht’s') : $t('Morgen wieder') }}</button>
       </div>
       <div v-else-if="phase === 'done'" class="over" aria-live="polite">
@@ -650,4 +671,8 @@ canvas { touch-action: none; cursor: crosshair; }
 }
 @media (prefers-reduced-motion: reduce) { .bigicon, .go::after, .fragf, .starsrow span.on { animation: none; } }
 .top::before { content: attr(data-title); font-size: 10px; letter-spacing: 1px; text-transform: uppercase; color: var(--gold); }
+.weekbtn { justify-self: center; font-size: 12px; padding: 5px 12px; border-radius: 999px; min-height: 30px; }
+.week { list-style: none; margin: 0 auto; padding: 8px 12px; min-width: 240px; max-width: 100%; display: grid; gap: 4px; border-radius: 12px; background: rgba(8,12,30,0.7); border: 1px solid rgba(150,180,255,0.25); font-size: 12.5px; text-align: left; }
+.week li { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+.week b { color: var(--gold); } .week small { color: var(--mint); width: 100%; text-align: right; }
 </style>

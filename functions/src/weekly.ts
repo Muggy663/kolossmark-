@@ -6,6 +6,7 @@ import { FieldValue } from 'firebase-admin/firestore'
 import { db, worldRef, playerRef, requireAuth, existingPlayers } from './common'
 import { isAdmin } from './admin'
 import { weekId } from '../../src/shared/sternenruf'
+import { weekOver } from '../../src/shared/harden103'
 import { weeklyDefOf, weeklyPrize, weeklyTop, type WeeklyDoc } from '../../src/shared/weekly'
 
 /** Zahlt die Preise einer abgelaufenen Woche aus (nur einmal). Gibt die Zahl der Belohnten zurück. */
@@ -31,7 +32,7 @@ export async function payWeekly(week: string): Promise<number> {
 }
 
 // Montags 01:30 Berliner Zeit: Die Woche (Montag 00:00 MEZ) ist dann in Sommer und Winter sicher vorbei
-export const weeklyPayout = onSchedule({ schedule: '30 1 * * 1', timeZone: 'Europe/Berlin', region: 'europe-west3' }, async () => {
+export const weeklyPayout = onSchedule({ schedule: '30 1 * * 1', timeZone: 'Europe/Berlin', region: 'europe-west3', retryCount: 3 }, async () => {
   const n = await payWeekly(weekId(Date.now() - 2 * 3_600_000))
   logger.info(`Wochenwal: ${n} Kommandanten belohnt`)
 })
@@ -42,5 +43,6 @@ export const adminPayWeekly = onCall(async (req) => {
   if (!isAdmin(req)) throw new HttpsError('permission-denied', 'Nur für Admins.')
   const week = String(req.data?.week ?? '')
   if (!/^w\d{1,5}$/.test(week)) throw new HttpsError('invalid-argument', 'Woche fehlt.')
+  if (!weekOver(week, weekId(Date.now()))) throw new HttpsError('failed-precondition', 'Diese Woche läuft noch. Abrechnen geht erst nach dem Wochenende.')
   return { ok: true, paid: await payWeekly(week) }
 })

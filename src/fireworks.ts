@@ -10,6 +10,7 @@ export function createFireworks() {
   const rockets: Rocket[] = []
   const sparks: Spark[] = []
   const flashes: Flash[] = []
+  const crackle: { at: number; x: number; y: number; hue: number }[] = []
   let next = 0, last = 0
   const reduced = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false
 
@@ -17,6 +18,8 @@ export function createFireworks() {
     const n = Math.round((small ? 26 : 56 + Math.floor(Math.random() * 24)) * (window.innerWidth < 760 ? 0.65 : 1)), sp = small ? 0.05 : 0.11 + Math.random() * 0.05
     const ring = Math.random() < 0.3
     flashes.push({ x, y, age: 0, hue, r: small ? 26 : 70 + Math.random() * 30 })
+    // Manche Kugeln knistern nach: kurz darauf zünden kleine Nachbrenner in der Nähe
+    if (!small && Math.random() < 0.4) crackle.push({ at: last + 380, x, y, hue })
     for (let i = 0; i < n; i++) {
       const a = (i / n) * Math.PI * 2 + Math.random() * 0.2, v = sp * (ring ? 1 : 0.35 + Math.random() * 0.65)
       sparks.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: 1300 + Math.random() * 700, age: 0, hue: Math.random() < 0.2 ? 45 : hue, s: 1.6 + Math.random() * 1.4 })
@@ -27,6 +30,11 @@ export function createFireworks() {
   function draw(ctx: CanvasRenderingContext2D, w: number, h: number, now: number, intensity: number) {
     const dt = Math.min(50, last ? now - last : 16); last = now
     const calm = reduced(), cap = w < 760 ? 700 : 1400
+    for (let i = crackle.length - 1; i >= 0; i--) {
+      if (now < crackle[i].at) continue
+      const c = crackle.splice(i, 1)[0]
+      for (let j = 0; j < 3; j++) burst(c.x + (Math.random() - 0.5) * 90, c.y + (Math.random() - 0.5) * 70, (c.hue + 40 * j) % 360, true)
+    }
     if (intensity > 0 && now > next && sparks.length < cap) {
       const gap = calm ? 4000 : 240 + (1 - intensity) * 5000
       next = now + gap * (0.6 + Math.random() * 0.8)

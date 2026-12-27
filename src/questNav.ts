@@ -48,6 +48,6 @@ export function navForQuest(q: { target?: string; hint?: string; desc?: string }
 const DAILY_NAV: Record<string, QuestNav> = {
   builds: { tab: 'bau' }, units: { tab: 'werft' }, research: { tab: 'genom' },
   raids: { view: 'system' }, battles: { view: 'system' }, boss: { view: 'system' }, scouts: { view: 'system' },
-  expeditions: { tab: 'flotten' }, tower: { tower: true }, trades: { tab: 'handel' },
+  expeditions: { tab: 'flotten' }, tower: { tower: true }, dives: { view: 'system' }, trades: { tab: 'handel' },
 }
 export const navForDaily = (key: string): QuestNav | null => DAILY_NAV[key] ?? null

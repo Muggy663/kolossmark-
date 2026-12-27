@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // Liederbuch: Die Lieder des Kolossgesangs mit Geschichte, Strophe und Meisterschaft. Unbekannte Lieder zeigen nur einen Hinweis.
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import { t } from '../i18n'
 import { SONGS, SONG_KEYS, MASTERY_NAMES, MASTERY_AT, masteryNext, songEffectParts, lastSungLine, type SongKey } from '../shared/song'
 export interface BookEntry { key: SongKey; learned: boolean; count: number; level: number }
@@ -8,13 +8,14 @@ const props = defineProps<{ entries: BookEntry[]; chapter?: number }>()
 // Stand der Geschichte: übergeben oder, sonst, das zuletzt gezeigte Kapitel (vom Missions-Tracker gemerkt).
 const story = () => { if (props.chapter) return props.chapter; try { return Number(localStorage.getItem('km-story-seen') ?? 0) || 1 } catch { return 1 } }
 const open = ref<SongKey | null>(null)
+const learnedN = computed(() => SONG_KEYS.filter((k) => props.entries.find((e) => e.key === k)?.learned).length)
 const toggle = (k: SongKey) => { open.value = open.value === k ? null : k }
 const byKey = (entries: BookEntry[], k: SongKey) => entries.find((e) => e.key === k)
 const effect = (k: SongKey, lvl: number) => { const p = songEffectParts(k, lvl); return t(p.tpl).replace(/\{(\d+)\}/g, (_m, i) => String(p.params[Number(i)])) }
 </script>
 <template>
   <div class="book">
-    <h4>{{ $t('Liederbuch') }}</h4>
+    <h4>{{ $t('Liederbuch') }} <small>{{ $t(`${learnedN} von ${SONG_KEYS.length} Liedern gelernt`) }}</small></h4>
     <ul>
       <li v-for="k in SONG_KEYS" :key="k" :class="{ off: !byKey(entries, k)?.learned, open: open === k }" :style="{ '--sc': SONGS[k].color }">
         <button type="button" class="head" :aria-expanded="open === k" @click="toggle(k)">
@@ -32,7 +33,7 @@ const effect = (k: SongKey, lvl: number) => { const p = songEffectParts(k, lvl);
             <p v-else class="next">{{ $t('Die zweite Strophe erfährst du bei der Meisterschaft „Geübt“.') }}</p>
             <p class="last">{{ $t(lastSungLine(k, story())) }}</p>
             <p class="eff">{{ effect(k, byKey(entries, k)?.level ?? 1) }}</p>
-            <p v-if="masteryNext(byKey(entries, k)?.count)" class="next">{{ $t(`Meisterschaft: noch ${MASTERY_AT[(byKey(entries, k)?.level ?? 1)] - (byKey(entries, k)?.count ?? 0)} Mal singen bis „${MASTERY_NAMES[byKey(entries, k)?.level ?? 1]}“.`) }}</p>
+            <p v-if="masteryNext(byKey(entries, k)?.count)" class="next">{{ $t(`Meisterschaft: noch ${MASTERY_AT[(byKey(entries, k)?.level ?? 1)] - (byKey(entries, k)?.count ?? 0)} Mal singen bis „${$t(MASTERY_NAMES[byKey(entries, k)?.level ?? 1])}“.`) }}</p>
             <p v-else class="next">{{ $t('Meisterstufe erreicht: stärkere Wirkung und eine Stunde länger.') }}</p>
           </template>
           <template v-else>

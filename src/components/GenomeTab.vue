@@ -78,6 +78,15 @@ async function buyLab() {
   busy.value = true; error.value = ''
   try { await api.buyLabSlot() } catch (e) { error.value = failMsg(e) } finally { busy.value = false }
 }
+const progress2 = computed(() => {
+  const r = props.live.research2
+  if (!r) return 0
+  const total = geneTime(r.gene, r.level, lab.value, WORLD_SPEED) * relayResearch(props.live.buildings.subraum) * (GENES[r.gene].branch === 'technik' ? sternResearchMult(props.live.rep) : 1)
+  return Math.max(0, Math.min(1, 1 - (r.finishAt - props.now) / total))
+})
+/** Summe der Stufen und mögliches Maximum eines Zweigs. */
+const branchSum = (b: (typeof BRANCHES)[number]) => (b.genes as GeneKey[]).reduce((a, g) => a + (props.live.genes[g] ?? 0), 0)
+const branchMax = (b: (typeof BRANCHES)[number]) => (b.genes as GeneKey[]).reduce((a, g) => a + GENES[g].maxLevel, 0)
 const progress = computed(() => {
   const r = props.live.research
   if (!r) return 0
@@ -102,6 +111,7 @@ const progress = computed(() => {
     <div v-if="live.research2" class="queue q2">
       <span class="slot">{{ $t('2. Labor') }}</span> {{ GENES[live.research2.gene].icon }} {{ $t(GENES[live.research2.gene].name) }} → {{ $t(`Stufe ${live.research2.level}`) }}
       <strong>{{ fmtDur(live.research2.finishAt - now) }}</strong>
+      <div class="pbar" role="progressbar" :aria-label="$t('Forschungsfortschritt')" aria-valuemin="0" aria-valuemax="100" :aria-valuenow="Math.round(progress2 * 100)"><div class="pfill" :style="{ width: progress2 * 100 + '%' }" /></div>
       <QueueActions kind="research2" :cost="speedCost(live, 'research2', now)" :free="speedFree(live, 'research2', now)" :chronit="live.chronit" :refund="refundShare(live, 'research2', 0, now)" />
     </div>
     <div v-if="live.research" class="slot2">
@@ -110,8 +120,8 @@ const progress = computed(() => {
     </div>
 
     <div class="branches" role="group" :aria-label="$t('Genzweige')">
-      <button v-for="b in BRANCHES" :key="b.key" :class="{ on: branch === b.key }" :aria-pressed="branch === b.key" @click="pickBranch($event, b.key)">
-        <span class="bi">{{ b.icon }}</span>{{ $t(b.name) }}<i v-if="openIn(b)" class="bopen" :title="$t('Hier ist etwas erforschbar')" /><small>{{ b.genes.reduce((a, g) => a + (live.genes[g] ?? 0), 0) }}</small>
+      <button v-for="b in BRANCHES" :key="b.key" :class="{ on: branch === b.key }" :aria-pressed="branch === b.key" :aria-label="$t(`${b.name}: ${branchSum(b)} von ${branchMax(b)} Stufen`)" @click="pickBranch($event, b.key)">
+        <span class="bi">{{ b.icon }}</span>{{ $t(b.name) }}<i v-if="openIn(b)" class="bopen" :title="$t('Hier ist etwas erforschbar')" /><small>{{ branchSum(b) }}/{{ branchMax(b) }}</small>
       </button>
     </div>
     <p class="blead">{{ $t(BRANCHES.find((b) => b.key === branch)?.desc ?? '') }} {{ $t('Gene weiter unten im Zweig brauchen eine Vorstufe.') }}</p>
@@ -133,7 +143,7 @@ const progress = computed(() => {
           {{ $t('Jetzt:') }} {{ live.genes[g] ? $t(GENES[g].effect(live.genes[g])) : '—' }}
           <span class="next">→ {{ $t(GENES[g].effect(live.genes[g] + 1)) }}</span>
         </p>
-        <div class="dna"><span v-for="i in GENES[g].maxLevel" :key="i" :class="{ on: i <= live.genes[g] }" /></div>
+        <div class="dna" role="img" :aria-label="$t(`Stufe ${live.genes[g]} von ${GENES[g].maxLevel}`)"><span v-for="i in GENES[g].maxLevel" :key="i" :class="{ on: i <= live.genes[g] }" /></div>
         <div class="cost">
           <template v-for="k in RESOURCE_KEYS" :key="k">
             <span :class="[k, 'cs']" :style="{ opacity: live.res[k] >= geneCost(g, live.genes[g] + 1)[k] ? 1 : 0.6, '--p': pct(k, geneCost(g, live.genes[g] + 1)[k]) }">

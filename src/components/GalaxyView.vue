@@ -1,13 +1,15 @@
 <script setup lang="ts">
 // Galaxie: Spiralgalaxie mit den bekannten Sternsystemen. Seraph-7 öffnet die Sternenkarte, Vorrh-12 das Sprungtor.
-import { computed, defineAsyncComponent, onBeforeUnmount, ref } from 'vue'
+import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { Lock, MapPin } from 'lucide-vue-next'
 import { GATE_WARPKERN } from '../shared/vorrh'
 import { t } from '../i18n'
 import { galaxyRegion, placeLabels, type GalaxySys, type LabelPos } from '../galaxyLayout'
+import { makeGate, saver } from '../powerSaver'
+const gate = makeGate()
 // 3D-Galaxie wird nachgeladen; ohne WebGL zeichnet die 2D-Fassung unten
 const Galaxy3D = defineAsyncComponent(() => import('./Galaxy3D.vue'))
-const use3d = ref(true)
+const use3d = ref(!saver.value)
 
 const props = defineProps<{ warpkern: number }>()
 const emit = defineEmits<{ system: []; vorrh: [] }>()
@@ -85,7 +87,7 @@ let raf = 0, rot = 0
 function frame() {
   raf = requestAnimationFrame(frame)
   const cv = canvas.value
-  if (!cv || document.hidden) return
+  if (!cv || !gate(performance.now())) return
   const dpr = Math.min(2, window.devicePixelRatio || 1)
   const w = cv.clientWidth, h = cv.clientHeight
   if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) { cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr) }
@@ -135,7 +137,9 @@ function frame() {
   setPos(placeLabels(p, w, h))
 }
 /** Kein WebGL: auf die gezeichnete 2D-Galaxie umschalten. */
-function fallback2d() { use3d.value = false; raf = requestAnimationFrame(frame) }
+function fallback2d() { use3d.value = false; cancelAnimationFrame(raf); raf = requestAnimationFrame(frame) }
+watch(saver, (v) => { if (v) fallback2d() })
+onMounted(() => { if (!use3d.value) fallback2d() })
 onBeforeUnmount(() => cancelAnimationFrame(raf))
 function choose(s: Sys) {
   if (s.state === 'home') emit('system')

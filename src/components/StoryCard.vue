@@ -2,6 +2,7 @@
 // Kapitelkarte: ruhiger Vollbild-Moment beim Beginn eines Kapitels (intro) oder an seinem Ende (epilogue).
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { BookOpen } from 'lucide-vue-next'
+import PortraitImg from './PortraitImg.vue'
 import { introWithEchoes, chosenOption, LOGBOOK, type ChapterDef } from '../shared/story'
 const props = defineProps<{ chapter: ChapterDef; mode: 'intro' | 'epilogue'; choices?: Record<string, string> | null }>()
 const emit = defineEmits<{ close: [] }>()
@@ -20,7 +21,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
         <div class="sc-no"><BookOpen :size="14" /> {{ $t(`Kapitel ${chapter.no}`) }}<template v-if="mode === 'epilogue'"> · {{ $t('Ende') }}</template></div>
         <h2>{{ $t(chapter.title) }}</h2>
         <p v-for="(p, i) in paras" :key="i" class="sc-p" :style="{ animationDelay: 0.25 + i * 0.35 + 's' }">{{ $t(p) }}</p>
-        <p v-if="log" class="sc-log"><b>{{ $t('Logbuch Iria Calvane') }} · {{ $t(`Tag ${log.day}`) }}</b>{{ $t(log.text) }}</p>
+        <p v-if="log" class="sc-log"><PortraitImg class="sav" src="/img/cast/iria.webp" name="Iria Calvane" :size="40" round /><b>{{ $t('Logbuch Iria Calvane') }} · {{ $t(`Tag ${log.day}`) }}</b>{{ $t(log.text) }}</p>
         <p v-if="chosen" class="sc-choice"><b>{{ $t(chosen.label) }}.</b> {{ $t(chosen.text) }}</p>
         <p v-if="mode === 'epilogue' && chapter.honor" class="sc-honor">{{ $t(`Ehrentitel freigeschaltet: ${chapter.honor}. Du findest ihn im Tagebuch.`) }}</p>
         <button ref="goBtn" class="sc-go" @click="emit('close')">{{ mode === 'intro' ? $t('Die Geschichte beginnt') : $t('Weiter') }}</button>
@@ -39,6 +40,7 @@ h2 { margin: 6px 0 12px; font-family: var(--display); font-size: 26px; font-weig
 .sc-choice { margin: 4px 0 10px; padding: 8px 10px; border-radius: 12px; font-size: 12.5px; line-height: 1.5; color: #e4dcff; background: rgba(160,130,255,0.1); border: 1px solid rgba(201,182,255,0.25); }
 .sc-log { margin: 4px 0 10px; padding: 8px 10px; border-radius: 12px; font-size: 12px; line-height: 1.5; text-align: left; color: #c8e8f5; background: rgba(127,227,255,0.07); border: 1px solid rgba(127,227,255,0.22); }
 .sc-log b { display: block; margin-bottom: 2px; font-size: 10.5px; letter-spacing: .1em; text-transform: uppercase; color: var(--cyan, #7fe3ff); }
+.sc-log .sav { float: left; margin: 0 9px 2px 0; }
 .sc-honor { margin: 4px 0 10px; font-size: 12.5px; color: var(--gold, #ffd76a); }
 .sc-go { position: sticky; bottom: 0; margin-top: 6px; padding: 9px 22px; min-height: 40px; box-shadow: 0 -10px 14px rgba(8,11,28,0.9); }
 @keyframes scIn { from { opacity: 0 } to { opacity: 1 } }

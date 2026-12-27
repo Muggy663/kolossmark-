@@ -86,20 +86,20 @@ import { NEW_STORY_QUESTS, chapterNoOf, chapterOfId, isFinaleId } from './storyC
 export { DIVE_PUBLIC }
 export const QUESTS: Quest[] = [
   // ── Einweisung (Pflicht, der Reihe nach) ──
-  { id: 'e1', chain: 'einweisung', title: 'Erwachen', desc: 'Baue den Erzbohrer auf Stufe 2 aus.', hint: 'Tab 🏗 Bauen → Erzbohrer', target: '[data-tab=bau]', focus: () => 'erzbohrer',
+  { id: 'e1', chain: 'einweisung', title: 'Erwachen', desc: 'Baue den Erzbohrer auf Stufe 2 aus. Erz ist die Grundlage für fast alles.', hint: 'Tab 🏗 Bauen → Erzbohrer', target: '[data-tab=bau]', focus: () => 'erzbohrer',
     progress: lvl('erzbohrer', 2), reward: { erz: 300, kristall: 150 } },
-  { id: 'e2', chain: 'einweisung', title: 'Kristallklar', desc: 'Baue das Kristallsieb auf Stufe 2 aus.', hint: 'Tab 🏗 Bauen → Kristallsieb', target: '[data-tab=bau]', focus: () => 'kristallsieb',
+  { id: 'e2', chain: 'einweisung', title: 'Kristallklar', desc: 'Baue das Kristallsieb auf Stufe 2 aus. Kristall brauchst du für Gene und Schiffe.', hint: 'Tab 🏗 Bauen → Kristallsieb', target: '[data-tab=bau]', focus: () => 'kristallsieb',
     progress: lvl('kristallsieb', 2), reward: { erz: 300, kristall: 250 } },
-  { id: 'e3', chain: 'einweisung', title: 'Lebenssaft', desc: 'Errichte einen Plasmazapfer.', hint: 'Tab 🏗 Bauen → Plasmazapfer', target: '[data-tab=bau]', focus: () => 'plasmazapfer',
+  { id: 'e3', chain: 'einweisung', title: 'Lebenssaft', desc: 'Errichte einen Plasmazapfer. Plasma treibt die Brut an.', hint: 'Tab 🏗 Bauen → Plasmazapfer', target: '[data-tab=bau]', focus: () => 'plasmazapfer',
     progress: lvl('plasmazapfer', 1), reward: { erz: 400, kristall: 200, plasma: 150 } },
   { id: 'e4', chain: 'einweisung', title: 'Die Brut', desc: 'Errichte eine Brutwerft.', hint: 'Tab 🏗 Bauen → Brutwerft', target: '[data-tab=bau]', focus: () => 'werft',
     progress: lvl('werft', 1), reward: { erz: 600, kristall: 200, ships: { jaeger: 8 } } },
   // Erster Raubzug gleich nach der Brutwerft: Neulinge erleben früh einen Kampf statt nur Bauaufträge
-  { id: 'e6', chain: 'einweisung', title: 'Erster Raubzug', desc: 'Besiege einen wilden Koloss.', hint: 'Grauen Koloss auf der Karte anklicken → Angriff starten', target: '.wrap > canvas',
+  { id: 'e6', chain: 'einweisung', title: 'Erster Raubzug', desc: 'Besiege einen wilden Koloss. Deine Schwarmjäger aus der Brutwerft reichen für den schwächsten.', hint: 'Systemkarte → grauen Koloss anklicken → Angriff starten', target: '.wrap > canvas',
     progress: (c) => [Math.min(c.stats.raidsWon, 1), 1], reward: { erz: 900, kristall: 500, plasma: 200 } },
-  { id: 'e5', chain: 'einweisung', title: 'Schwarmgeburt', desc: 'Züchte Schwarmjäger, bis du 15 besitzt.', hint: 'Tab 🚀 Werft → Schwarmjäger züchten', target: '[data-tab=werft]', focus: () => 'jaeger',
+  { id: 'e5', chain: 'einweisung', title: 'Schwarmgeburt', desc: 'Züchte Schwarmjäger, bis du 15 besitzt. Die Zucht läuft auch weiter, wenn du weg bist.', hint: 'Tab 🚀 Werft → Schwarmjäger züchten', target: '[data-tab=werft]', focus: () => 'jaeger',
     progress: (c) => [Math.min(c.s.ships.jaeger, 15), 15], reward: { erz: 800, kristall: 400, ships: { frachter: 2 } } },
-  { id: 'e10', chain: 'einweisung', title: 'Vorräte', desc: 'Baue das Frachtgewölbe auf Stufe 1 aus.', hint: 'Tab 🏗 Bauen → Frachtgewölbe', target: '[data-tab=bau]', focus: () => 'lager',
+  { id: 'e10', chain: 'einweisung', title: 'Vorräte', desc: 'Baue das Frachtgewölbe auf Stufe 1 aus. Dein Lager ist begrenzt, was darüber liegt, verdunstet langsam.', hint: 'Tab 🏗 Bauen → Frachtgewölbe', target: '[data-tab=bau]', focus: () => 'lager',
     progress: lvl('lager', 1), reward: { erz: 3000, kristall: 2000, plasma: 1000, ships: { lanze: 2 } } },
   { id: 'e7', chain: 'einweisung', title: 'Das Genom', desc: 'Baue das Kolossherz auf Stufe 2 aus und errichte ein Genlabor.', hint: 'Tab 🏗 Bauen → Kolossherz, dann Genlabor', target: '[data-tab=bau]', focus: (c) => c.s.buildings.nervenzentrum < 2 ? 'nervenzentrum' : 'genlabor',
     progress: lvl('genlabor', 1), reward: { erz: 800, kristall: 800, plasma: 300 } },

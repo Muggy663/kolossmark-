@@ -86,6 +86,7 @@ function mention(name: string) {
   void nextTick(() => field.value?.focus())
 }
 const left = computed(() => CHAT_MAX - text.value.length)
+function hello() { text.value = t('Hallo zusammen! 👋'); void send() }
 // Moderation nur auf diesem Gerät: einzelne Nachrichten ausblenden oder Spieler stummschalten
 const HIDE_KEY = 'km-herdchat-hidden'
 function loadHidden(): { msgs: string[]; uids: string[] } {
@@ -115,7 +116,7 @@ watch(text, () => { if (error.value) error.value = '' })
 <template>
   <div class="chat">
     <div ref="box" class="msgs" role="log" aria-live="polite" :aria-label="$t('Herdenchat')" @scroll.passive="onScroll">
-      <p v-if="!msgs.length" class="empty">{{ $t('Noch keine Nachrichten. Sag hallo!') }}</p>
+      <p v-if="!msgs.length" class="empty">{{ $t('Noch keine Nachrichten. Sag hallo!') }} <button type="button" class="lnk" :disabled="busy" @click="hello">{{ $t('👋 Hallo sagen') }}</button></p>
       <template v-for="r in visibleRows" :key="r.m.id">
         <div v-if="r.day" class="day"><span>{{ r.day }}</span></div>
         <div v-if="r.fresh" class="newline"><span>{{ $t('Neu seit deinem letzten Besuch') }}</span></div>

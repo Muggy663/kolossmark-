@@ -15,6 +15,8 @@ import type { PlayerState } from '../shared/economy'
 import { fmt } from '../format'
 import { useConfirmFx } from '../confirmFx'
 import HerdChat from './HerdChat.vue'
+import { shareOrCopy, inviteLink } from '../invite'
+import { toast } from '../toast'
 import type { HerdRaid } from '../shared/raids'
 import { activeAlerts, interceptPlan, canInterceptInTime, canReinforceInTime, pickFastest, slackMs, SIZE_LABEL, reinforceTarget, type HerdAlert } from '../shared/herdAlerts'
 import { herdAlerts } from '../herdAlertStore'
@@ -287,6 +289,36 @@ function doDonate() {
   const res = { erz: Math.floor(donate.erz || 0), kristall: Math.floor(donate.kristall || 0), plasma: Math.floor(donate.plasma || 0) }
   void run(() => api.donateToHerd({ res }), 'Danke! Deine Spende liegt im Herdenschatz.').then(() => { if (!error.value) { donate.erz = 0; donate.kristall = 0; donate.plasma = 0 } })
 }
+// Willkommen für neue Mitglieder: einmal je Herde, danach gemerkt (nur auf diesem Gerät)
+const WELCOME_KEY = 'km-herd-welcome'
+const readList = (k: string): string[] => { try { const v = JSON.parse(localStorage.getItem(k) ?? '[]'); return Array.isArray(v) ? v.slice(-30) : [] } catch { return [] } }
+const welcomed = ref<string[]>(readList(WELCOME_KEY))
+const showWelcome = computed(() => !!props.herd && !welcomed.value.includes(props.herd.id))
+function closeWelcome() {
+  if (!props.herd) return
+  welcomed.value = [...welcomed.value, props.herd.id]
+  try { localStorage.setItem(WELCOME_KEY, JSON.stringify(welcomed.value)) } catch { /* privat */ }
+}
+// Angeheftete Mitteilung: die Beschreibung der Herde. „Neu“, solange sie seit dem letzten Lesen geändert wurde.
+const NOTE_KEY = 'km-herd-note'
+const noteHash = (s: string) => { let h = 7; for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0; return String(h) }
+const noteSeen = ref<Record<string, string>>((() => { try { return JSON.parse(localStorage.getItem(NOTE_KEY) ?? '{}') as Record<string, string> } catch { return {} } })())
+const noteNew = computed(() => !!props.herd?.description && !showWelcome.value && noteSeen.value[props.herd.id] !== noteHash(props.herd.description))
+function noteRead() {
+  if (!props.herd) return
+  noteSeen.value = { ...noteSeen.value, [props.herd.id]: noteHash(props.herd.description ?? '') }
+  try { localStorage.setItem(NOTE_KEY, JSON.stringify(noteSeen.value)) } catch { /* privat */ }
+}
+async function shareHerd() {
+  const h = props.herd
+  if (!h) return
+  const text = t('Komm in meine Herde [{0}] {1} bei Kolossmark. Mit meinem Link bekommst du ein Startgeschenk.').replace('{0}', h.tag).replace('{1}', h.name)
+  const r = await shareOrCopy('Kolossmark', text, inviteLink(props.myName))
+  if (r === 'copied') toast('Text und Link kopiert', 'Jetzt in einen Chat einfügen.', 'success', 3000)
+  else if (r === 'failed') toast('Kopieren nicht möglich', 'Dein Browser erlaubt den Zugriff auf die Zwischenablage nicht.', 'warn', 4000)
+}
+const goalLeft = computed(() => Math.max(0, goalMax.value - goal.value.pts))
+const goalWho = computed(() => Object.values(goal.value.by).filter((n) => n > 0).length)
 const grantTo = ref('')
 const grant = reactive({ erz: 0, kristall: 0, plasma: 0 })
 function doGrant() {
@@ -359,12 +391,26 @@ function doGrant() {
     <!-- Mit Herde -->
     <template v-else>
       <h3>[{{ herd.tag }}] {{ herd.name }}</h3>
-      <p v-if="herd.description" class="d">{{ herd.description }}</p>
+      <section v-if="showWelcome" class="welcome" :aria-label="$t('Willkommen in der Herde')">
+        <b>{{ $t('Willkommen in der Herde!') }}</b>
+        <ol>
+          <li><button type="button" class="lnk" @click="jump('chat')">{{ $t('Sag im Herdenchat Hallo.') }}</button></li>
+          <li><button type="button" class="lnk" @click="jump('goal')">{{ $t('Sammle Punkte für das Wochenziel. Alle bekommen die Belohnung.') }}</button></li>
+          <li><button type="button" class="lnk" @click="jump('treasury')">{{ $t('Spende etwas in den Herdenschatz, das stärkt Projekte für alle.') }}</button></li>
+        </ol>
+        <button type="button" @click="closeWelcome">{{ $t('Verstanden') }}</button>
+      </section>
+      <div v-if="herd.description" :class="['pinned', { fresh: noteNew }]" role="note">
+        <span class="pin">📌 {{ $t('Mitteilung der Anführung') }}<em v-if="noteNew"> · {{ $t('neu') }}</em></span>
+        <p class="d">{{ herd.description }}</p>
+        <button v-if="noteNew" type="button" class="lnk" @click="noteRead">{{ $t('Gelesen') }}</button>
+      </div>
       <div :class="['reso', { on: bonusPct > 0 }]">
         <strong>{{ $t(`Schwarmresonanz: +${bonusPct} %`) }}</strong>
         <span>{{ $t(`${nearby.length} Verbündete in Reichweite`) }}</span>
       </div>
 
+      <button type="button" class="shareh" @click="shareHerd">{{ $t('Herde teilen') }}</button>
       <nav class="sum" :aria-label="$t('Herde auf einen Blick')">
         <button type="button" @click="jump('members')">{{ $t('👥 Mitglieder') }} <b>{{ herd.memberCount }}/{{ HERD_MAX_MEMBERS }}</b></button>
         <button v-if="alertViews.length" type="button" class="alarm" @click="jump('alerts')">{{ $t('⚠ Angriffe') }} <b>{{ alertViews.length }}</b></button>
@@ -398,13 +444,13 @@ function doGrant() {
       <h4 data-sec="members">{{ $t(`Mitglieder (${herd.memberCount}/${HERD_MAX_MEMBERS})`) }}</h4>
       <p class="rolehint">{{ $t('Anführer verwalten alles und ernennen Offiziere. Offiziere nehmen Mitglieder auf, laden ein und starten Sammelangriffe.') }}</p>
       <ul class="mlist">
-        <li v-for="m in members" :key="m.uid">
+        <li v-for="m in members" :key="m.uid" :class="{ me: m.uid === myId }">
           <span class="dot" :class="{ near: m.near }" :title="m.near ? $t('in Resonanzreichweite') : ''" />
           <span class="mn">{{ m.name }}<template v-if="m.uid === myId"> {{ $t('(du)') }}</template></span>
           <span class="mmeta">
             <span v-if="m.diving" :title="$t('Taucht gerade im Riss')">🌀</span>
             <span v-if="m.herz" :title="$t('Kolossherz')">❤ {{ m.herz }}</span>
-            <span v-if="m.pts" :title="$t('Punkte im Wochenziel')">🎯 {{ m.pts }}</span>
+            <span :class="{ zero: !m.pts }" :title="$t('Punkte im Wochenziel')">🎯 {{ m.pts }}</span>
           </span>
           <span class="role">{{ $t(roleLabel[m.role]) }}</span>
           <span v-if="m.uid !== myId && myRole === 'leader'" class="acts">
@@ -419,7 +465,8 @@ function doGrant() {
 
       <h4 data-sec="goal">{{ $t('🎯 Wochenziel der Herde') }}</h4>
       <div class="goal">
-        <div class="bar"><i :style="{ width: Math.min(100, (goal.pts / goalMax) * 100) + '%' }" /></div>
+        <div class="bar" role="progressbar" :aria-label="$t('Wochenziel der Herde')" aria-valuemin="0" :aria-valuemax="goalMax" :aria-valuenow="Math.min(goal.pts, goalMax)"><i :style="{ width: Math.min(100, (goal.pts / goalMax) * 100) + '%' }" /></div>
+        <p class="d" role="status">{{ goalReached ? $t('Ziel erreicht!') : $t(`Noch ${goalLeft} Punkte bis zum Ziel`) }} · {{ $t(`${goalWho} von ${herd.memberCount} haben beigetragen`) }}</p>
         <div class="gl"><b>{{ goal.pts }} / {{ goalMax }}</b> <span>{{ $t(`Deine Punkte: ${myGoalPts} / ${GOAL_MEMBER_CAP}`) }}</span></div>
         <p class="d">{{ $t(`Punkte gibt es für Spenden (bis ${GOAL_POINTS.donateMax} je Spende), Herdenhilfe (${GOAL_POINTS.help} je Auftrag) und die Teilnahme an einem Sammelangriff (${GOAL_POINTS.rally}). Wird das Ziel erreicht, holt jeder Beitragende ${GOAL_CHRONIT} Chronit ab. Neues Ziel jede Woche.`) }}</p>
         <button v-if="goalReached && myGoalPts > 0" :disabled="busy" @click="run(() => api.claimHerdGoal(), `Belohnung abgeholt: +${GOAL_CHRONIT} Chronit`)">{{ $t(`+${GOAL_CHRONIT} Chronit abholen`) }}</button>
@@ -507,7 +554,7 @@ function doGrant() {
       </template>
 
       <form v-if="canManage" class="invform" @submit.prevent="run(() => api.inviteToHerd({ name: inviteName }), 'Einladung verschickt.').then(() => { inviteName = '' })">
-        <input v-model="inviteName" :placeholder="$t('Kommandant einladen (Name)')" maxlength="20" />
+        <input v-model="inviteName" :placeholder="$t('Kommandant einladen (Name)')" :aria-label="$t('Kommandant einladen (Name)')" maxlength="20" autocomplete="off" spellcheck="false" enterkeyhint="send" />
         <button :disabled="busy || inviteName.length < 3">{{ $t('✉ Einladen') }}</button>
       </form>
 
@@ -684,4 +731,16 @@ h4.inv { color: #9fe8ff; }
 .alerts .arow { display: grid; grid-template-columns: auto 1fr; gap: 8px; align-items: center; }
 .alerts .arow button { min-width: 92px; border-color: rgba(125,255,176,0.55); color: var(--mint); }
 .alerts .arow small.late { color: #ff8a8a; }
+.welcome { display: grid; gap: 6px; padding: 9px 11px; border-radius: 12px; border: 1px solid rgba(125,255,176,0.4); background: rgba(125,255,176,0.07); font-size: 12.5px; }
+.welcome b { color: var(--mint, #7dffb0); }
+.welcome ol { margin: 0; padding-left: 18px; display: grid; gap: 4px; }
+.welcome button:last-child { justify-self: end; padding: 4px 12px; }
+.lnk { background: none !important; border: none !important; box-shadow: none !important; padding: 0 !important; color: var(--cyan, #7fe3ff); text-align: left; font: inherit; text-decoration: underline; cursor: pointer; }
+.pinned { display: grid; gap: 3px; padding: 7px 10px; border-radius: 10px; border-left: 3px solid var(--gold, #ffd76a); background: rgba(255,215,106,0.07); }
+.pinned.fresh { box-shadow: 0 0 14px rgba(255,215,106,0.28); }
+.pinned .pin { font-size: 11px; color: var(--gold, #ffd76a); } .pinned .pin em { font-style: normal; color: var(--mint, #7dffb0); }
+.pinned .d { margin: 0; white-space: pre-line; overflow-wrap: anywhere; }
+.shareh { justify-self: start; padding: 4px 12px; font-size: 12px; }
+.mlist li.me { box-shadow: inset 2px 0 0 var(--gold, #ffd76a); }
+.mmeta .zero { opacity: 0.45; }
 </style>

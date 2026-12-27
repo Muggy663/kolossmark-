@@ -2,6 +2,7 @@
 // und diese Ebene stellt sie als beleuchtete 3D-Körper dar (Kristalle, Münzen, Quallen, Felsen, Karten, Ringe, Jäger, schwarzes Loch).
 // Die Kamera ist so gesetzt, dass die Ebene z = 0 genau den Pixeln entspricht. So passt Antippen weiterhin auf die Körper.
 import * as THREE from 'three'
+import { aaOk } from './powerSaver'
 
 export type Item3DType = 'crystal' | 'gold' | 'jelly' | 'rock' | 'giant' | 'streak' | 'orb' | 'card' | 'ship' | 'ring' | 'core' | 'hole'
 export interface Item3D {
@@ -79,7 +80,7 @@ export class Mg3D {
   private ownGeo: THREE.BufferGeometry[] = []
 
   constructor(canvas: HTMLCanvasElement, rimColor = '#7fa8ff') {
-    this.renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true, powerPreference: 'low-power' })
+    this.renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: aaOk(), powerPreference: 'low-power' })
     this.renderer.setClearColor(0x000000, 0)
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping
     this.renderer.outputColorSpace = THREE.SRGBColorSpace

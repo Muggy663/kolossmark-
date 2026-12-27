@@ -17,6 +17,8 @@ import { winterLitPlots } from '../shared/winter'
 import { winterShown } from '../winterView'
 import { auth } from '../firebase'
 import { createFpsGuard, guardContext, releaseRenderer } from '../webgl'
+import { makeGate, dprCap, aaOk, shadowsOk } from '../powerSaver'
+const gate = makeGate()
 import { cityStyle, glowMat, hashSeed, makeDeco, makeSpores, setNight, disposeIndividual, type CityStyle } from '../city3d/individual'
 
 const props = defineProps<{ live: PlayerState; hue: number; now: number; storm?: boolean; winterLights?: number; seed?: string }>()
@@ -739,6 +741,7 @@ function hologram(o: THREE.Object3D) {
   const mat = new THREE.MeshBasicMaterial({ color: 0x9fe8ff, wireframe: true, transparent: true, opacity: 0.5 })
   o.traverse((x) => { const m = x as THREE.Mesh; if (m.isMesh) { m.material = mat; m.castShadow = false } })
   o.traverse((x) => { if ((x as THREE.PointLight).isLight) x.visible = false })
+  o.userData.holoMat = mat
   return o
 }
 /** Figur aus dem Bausatz zu zwei Meshes zusammengefasst (Grundfarben per Vertexfarbe, Akzent getrennt): 2 statt ~16 Draw-Calls. */
@@ -805,9 +808,10 @@ function startFly() {
   dist = flyFrom.dist; yaw = flyFrom.yaw; flyT = performance.now()
 }
 /** Lichtsäule, Druckwelle und Funken über einem Bauplatz, der gerade eine Stufe gewonnen hat. */
-function plotBurst(x: number, y: number, z: number, color: number, size: number) {
+function plotBurst(x: number, y: number, z: number, color: number, size: number, lv = 0) {
   if (!sparkTex) sparkTex = radialTexture('rgba(255,255,255,1)')
   const col = new THREE.Color(color).lerp(new THREE.Color(0xffffff), 0.35)
+  burstExtra(x, y, z, col, size, lv)
   const ring = new THREE.Mesh(new THREE.TorusGeometry(1, 0.07, 8, 56), new THREE.MeshBasicMaterial({ color: col, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }))
   ring.rotation.x = Math.PI / 2; ring.position.set(x, y + 0.25, z)
   const beam = new THREE.Mesh(new THREE.CylinderGeometry(size * 0.16, size * 0.24, 7, 16, 1, true), new THREE.MeshBasicMaterial({ color: col, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }))
@@ -826,6 +830,40 @@ function plotBurst(x: number, y: number, z: number, color: number, size: number)
     const a = pg.attributes.position as THREE.BufferAttribute
     for (let i = 0; i < n; i++) { vel[i * 3 + 1] -= 6 * 0.016; a.setXYZ(i, a.getX(i) + vel[i * 3] * 0.016, a.getY(i) + vel[i * 3 + 1] * 0.016, a.getZ(i) + vel[i * 3 + 2] * 0.016) }
     a.needsUpdate = true; (pts.material as THREE.PointsMaterial).opacity = 1 - k
+    return true
+  })
+}
+/** Zugabe zum Stufenaufstieg: Lichtblitz, zweite, verzögerte Druckwelle und eine aufsteigende Stufenplakette. */
+function burstExtra(x: number, y: number, z: number, col: THREE.Color, size: number, lv: number) {
+  if (!sparkTex) sparkTex = radialTexture('rgba(255,255,255,1)')
+  const flash = new THREE.Sprite(new THREE.SpriteMaterial({ map: sparkTex, color: col, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }))
+  flash.position.set(x, y + 1.4, z)
+  const ring2 = new THREE.Mesh(new THREE.TorusGeometry(1, 0.04, 8, 48), new THREE.MeshBasicMaterial({ color: col, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }))
+  ring2.rotation.x = Math.PI / 2; ring2.position.set(x, y + 0.2, z)
+  world.add(flash, ring2)
+  let badge: THREE.Sprite | null = null, bTex: THREE.CanvasTexture | null = null
+  if (lv > 0) {
+    const cv = document.createElement('canvas'); cv.width = 128; cv.height = 64
+    const c = cv.getContext('2d')!
+    const hex = '#' + col.getHexString()
+    c.fillStyle = 'rgba(8,14,32,0.85)'; c.fillRect(6, 10, 116, 44); c.strokeStyle = hex; c.lineWidth = 3; c.strokeRect(6, 10, 116, 44)
+    c.fillStyle = '#fff'; c.font = 'bold 30px sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('\u25B2 ' + lv, 64, 33)
+    bTex = new THREE.CanvasTexture(cv); bTex.colorSpace = THREE.SRGBColorSpace
+    badge = new THREE.Sprite(new THREE.SpriteMaterial({ map: bTex, transparent: true, depthTest: false, depthWrite: false }))
+    badge.scale.set(1.5, 0.75, 1); badge.renderOrder = 20; badge.position.set(x, y + 2.2, z); world.add(badge)
+  }
+  const t0 = performance.now()
+  fxAnims.push((t) => {
+    const k = (t - t0) / 1800
+    if (k >= 1) {
+      world.remove(flash, ring2); ring2.geometry.dispose(); (ring2.material as THREE.Material).dispose(); flash.material.dispose()
+      if (badge) { world.remove(badge); badge.material.dispose(); bTex?.dispose() }
+      return false
+    }
+    flash.scale.setScalar(size * (1.2 + k * 3.5)); flash.material.opacity = Math.max(0, 0.9 - k * 2.2)
+    const kk = Math.max(0, k - 0.18)
+    ring2.scale.setScalar(1 + kk * size * 1.4); (ring2.material as THREE.MeshBasicMaterial).opacity = k < 0.18 ? 0 : (1 - k) * 0.6
+    if (badge) { badge.position.y = y + 2.2 + k * 1.6; badge.material.opacity = k < 0.7 ? 1 : (1 - k) / 0.3 }
     return true
   })
 }
@@ -870,7 +908,7 @@ function rebuildPlots() {
     // Leicht zum Kolossherz gedreht, damit die Stadt nicht wie ein Schachbrett wirkt
     if (p.x || p.z) slot.rotation.y = Math.sin(Math.atan2(p.z, p.x) * 2) * 0.22 + (p.x > 0 ? 0.08 : -0.08) - bendAng(p.x) * 0.8
     const st = p.b ? roomState(p.b) : { lv: 1, q: null, lock: 0 }
-    if (p.b && !st.lock) { const old = lastLv.get(p.b); if (old !== undefined && st.lv > old) plotBurst(p.x, y, p.z, ACCENT[p.b], p.size); lastLv.set(p.b, st.lv) }
+    if (p.b && !st.lock) { const old = lastLv.get(p.b); if (old !== undefined && st.lv > old) plotBurst(p.x, y, p.z, ACCENT[p.b], p.size, st.lv); lastLv.set(p.b, st.lv) }
     const acc = p.b ? ACCENT[p.b] : p.lm === 'turm' ? 0xb48cff : p.lm === 'dock' ? 0x7fe3ff : 0xffb36a
     let height = 1.6
     if (st.lock) {
@@ -911,6 +949,11 @@ function rebuildPlots() {
         const scaf = new THREE.Mesh(new THREE.BoxGeometry(p.size * 0.8, 2.0, p.size * 0.8, 3, 4, 3), new THREE.MeshBasicMaterial({ color: 0xffd76a, wireframe: true, transparent: true, opacity: 0.35 }))
         scaf.position.y = 1.0; slot.add(scaf)
         const crane = model('supports_high', 0xffd76a, 0.7); at(crane, p.size * 0.38, 0.06, -p.size * 0.38); slot.add(crane)
+        // Schweißfunken am Kran
+        const weld = glowSprite(0xfff0b0, 0.9, 0.4); weld.position.set(p.size * 0.38, 1.3, -p.size * 0.38); slot.add(weld)
+        plotAnims.push((t) => { weld.material.opacity = Math.sin(t / 47) > 0.1 ? 0.95 : 0.1; weld.scale.setScalar(0.25 + 0.2 * Math.abs(Math.sin(t / 61))); weld.position.y = 1.2 + 0.15 * Math.sin(t / 130) })
+        // Hologramm flackert leicht
+        plotAnims.push((t) => { (holo.userData.holoMat as THREE.MeshBasicMaterial).opacity = 0.42 + 0.12 * Math.sin(t / 110) - (Math.sin(t / 37) > 0.96 ? 0.2 : 0) })
         for (let i = 0; i < 2; i++) {
           const w = walker(i ? 'astronautB' : 'astronautA', 0xffd76a); slot.add(w)
           const ph = i * Math.PI
@@ -926,6 +969,11 @@ function rebuildPlots() {
         scan.rotation.x = -Math.PI / 2; slot.add(scan)
         let arc = new THREE.Mesh(new THREE.RingGeometry(p.size * 0.56, p.size * 0.6, 56, 1, 0, 0.1), glow(0xffd76a, 0.9))
         arc.rotation.x = -Math.PI / 2; arc.position.y = 0.11; slot.add(arc)
+        // Heller Ring wandert an der Oberkante des wachsenden Hologramms mit
+        const hh = new THREE.Box3().setFromObject(holo).getSize(new THREE.Vector3()).y
+        const cut = new THREE.Mesh(new THREE.RingGeometry(p.size * 0.3, p.size * 0.36, 40, 1), glow(0xffffff, 0.8))
+        cut.rotation.x = -Math.PI / 2; slot.add(cut)
+        plotAnims.push(() => { cut.position.y = 0.1 + hh * (holo.scale.y / full) })
         let bucket = -1
         plotAnims.push((t) => {
           scan.position.y = 0.1 + (0.5 + 0.5 * Math.sin(t / 700)) * 2.0
@@ -1123,6 +1171,20 @@ function makeLandmark(lm: Landmark, slot: THREE.Group): number {
   return 2.6
 }
 
+// Gemeinsame Teile der Ambiente-Effekte (einmal erzeugt, damit Neuaufbauten keine Geometrie liegen lassen)
+const FX = {
+  drone: new THREE.ConeGeometry(0.07, 0.24, 6).rotateX(Math.PI / 2), rock: new THREE.IcosahedronGeometry(0.09, 0),
+  beam: new THREE.CylinderGeometry(0.75, 0.12, 5, 14, 1, true), pillar: new THREE.CylinderGeometry(0.25, 0.5, 9, 16, 1, true),
+  droneMat: new THREE.MeshBasicMaterial({ color: 0x9fe8ff }), rockMat: new THREE.MeshStandardMaterial({ color: 0x6a6070, roughness: 0.9, flatShading: true }),
+}
+const RAIN_N = 150, rainPos = new Float32Array(RAIN_N * 6), rainGeo = new THREE.BufferGeometry()
+rainGeo.setAttribute('position', new THREE.BufferAttribute(rainPos, 3))
+const rainSeed = Array.from({ length: RAIN_N }, (_, i) => ({ x: (((i * 7919) % 1000) / 1000 - 0.5) * 2, z: (((i * 104729) % 997) / 997 - 0.5) * 2, s: ((i * 31) % 100) / 100 }))
+function glowSprite(color: number, op = 0.8, scale = 0.5) {
+  if (!sparkTex) sparkTex = radialTexture('rgba(255,255,255,1)')
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: sparkTex, color, transparent: true, opacity: op, depthWrite: false, blending: THREE.AdditiveBlending }))
+  sp.scale.setScalar(scale); return sp
+}
 /** Leben in der Stadt: Besatzung und Fahrzeuge auf den Wegen, Schiffe am Himmel. */
 let lifeGroup: THREE.Group | null = null
 function makeLife() {
@@ -1152,6 +1214,81 @@ function makeLife() {
       const k = ((t / sp) + i * 0.3) % 2, f = k < 1 ? k : 2 - k
       const [x, z, ang] = lane(r, f, k < 1 ? 0.2 : -0.2)
       rv.position.set(x, topY(x, z) + 0.05, z); rv.rotation.y = -ang + (k < 1 ? Math.PI / 2 : -Math.PI / 2)
+    })
+  }
+  // Lieferdrohnen fliegen im Bogen zwischen gebauten Gebäuden hin und her
+  const bPlots = PLOTS.filter((p) => p.b && (props.live.buildings[p.b] ?? 0) > 0)
+  if (bPlots.length > 1) {
+    for (let i = 0; i < (isMobile() ? 3 : 6); i++) {
+      const a0 = bPlots[(i * 3) % bPlots.length], b0 = bPlots[(i * 3 + 4) % bPlots.length]
+      if (a0 === b0) continue
+      const d = new THREE.Mesh(FX.drone, FX.droneMat); d.userData.shared = true
+      d.add(glowSprite(0x7fe3ff, 0.8, 0.5)); lifeGroup.add(d)
+      const sp = 7000 + i * 900, ph = i * 0.23, yA = topY(a0.x, a0.z), yB = topY(b0.x, b0.z)
+      const at3 = (f: number, o: THREE.Vector3) => o.set(a0.x + (b0.x - a0.x) * f, yA + (yB - yA) * f + 2.3 + Math.sin(f * Math.PI) * 0.9, a0.z + (b0.z - a0.z) * f)
+      const nx = new THREE.Vector3()
+      plotAnims.push((t) => {
+        const k = ((t / sp) + ph) % 2, f = k < 1 ? k : 2 - k
+        at3(f, d.position); at3(Math.min(1, Math.max(0, f + (k < 1 ? 0.03 : -0.03))), nx); d.lookAt(nx)
+      })
+    }
+  }
+  // Kleines Versorgungsschiff dockt regelmäßig an der Werft an und startet wieder
+  const wf = PLOTS.find((p) => p.b === 'werft')
+  if (wf && (props.live.buildings.werft ?? 0) > 0) {
+    const sh = model('craft_speederA', 0xffd76a, 0.9); lifeGroup.add(sh)
+    const wy = topY(wf.x, wf.z), far = new THREE.Vector3(wf.x - 14, wy + 9, wf.z + 12), pad = new THREE.Vector3(wf.x + 0.9, wy + 1.1, wf.z + 0.2)
+    const h0 = Math.atan2(pad.x - far.x, pad.z - far.z), lamp = glowSprite(0x7fe3ff, 0, 1.1); lamp.position.y = -0.1; sh.add(lamp)
+    plotAnims.push((t) => {
+      const c = (t / 22000 + 0.3) % 1
+      const e = c < 0.4 ? c / 0.4 : c < 0.6 ? 1 : 1 - (c - 0.6) / 0.4, sm = e * e * (3 - 2 * e)
+      sh.position.lerpVectors(far, pad, sm)
+      const tt = Math.min(1, Math.max(0, (c - 0.4) / 0.2)); sh.rotation.y = h0 + Math.PI * (tt * tt * (3 - 2 * tt))
+      lamp.material.opacity = sm > 0.95 ? 0.5 + 0.3 * Math.sin(t / 180) : 0
+    })
+  }
+  // Traktorstrahl: Felsbrocken aus dem All werden spiralförmig in das Gebäude gezogen
+  const tk = PLOTS.find((p) => p.b === 'traktor')
+  if (tk && (props.live.buildings.traktor ?? 0) > 0) {
+    const ty0 = topY(tk.x, tk.z)
+    const bm = new THREE.Mesh(FX.beam, new THREE.MeshBasicMaterial({ color: 0x9fe8ff, transparent: true, opacity: 0.14, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }))
+    bm.position.set(tk.x, ty0 + 3.6, tk.z); lifeGroup.add(bm)
+    const rocks = Array.from({ length: 5 }, () => { const r = new THREE.Mesh(FX.rock, FX.rockMat); r.userData.shared = true; lifeGroup!.add(r); return r })
+    plotAnims.push((t) => {
+      ;(bm.material as THREE.MeshBasicMaterial).opacity = 0.12 + 0.05 * Math.sin(t / 400)
+      rocks.forEach((r, i) => {
+        const k = ((t / 4200) + i / 5) % 1, a = i * 1.3 + k * 5, rr = 0.7 * (1 - k) + 0.1
+        r.position.set(tk.x + Math.cos(a) * rr, ty0 + 6.1 - k * 5, tk.z + Math.sin(a) * rr); r.scale.setScalar(1 - 0.7 * k); r.rotation.set(t / 500 + i, t / 700, 0)
+      })
+    })
+  }
+  // Kolossherz: Strahlkranz und Lichtfunken wachsen mit der Stufe, ab Stufe 10 steigt eine Lichtsäule auf
+  const hp = PLOTS.find((p) => p.b === 'nervenzentrum'), hl = props.live.buildings.nervenzentrum ?? 0
+  if (hp && hl > 0) {
+    const hy = topY(hp.x, hp.z), hc = new THREE.Color().setHSL(props.hue / 360, 0.8, 0.65).getHex()
+    const halo = glowSprite(hc, 0.5, 2.2 + hl * 0.08); halo.position.set(hp.x, hy + 2.4, hp.z); lifeGroup.add(halo)
+    const motes = Array.from({ length: Math.min(14, 2 + hl) }, () => { const m = glowSprite(0xffffff, 0.9, 0.22); lifeGroup!.add(m); return m })
+    let pil: THREE.Mesh | null = null
+    if (hl >= 10) { pil = new THREE.Mesh(FX.pillar, new THREE.MeshBasicMaterial({ color: hc, transparent: true, opacity: 0.12, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide })); pil.position.set(hp.x, hy + 4.5, hp.z); lifeGroup.add(pil) }
+    plotAnims.push((t) => {
+      const b = 1 + 0.1 * Math.sin(t / 500); halo.scale.setScalar((2.2 + hl * 0.08) * b); halo.material.opacity = 0.4 + 0.15 * Math.sin(t / 700)
+      motes.forEach((m, i) => { const a = t / (1800 + i * 90) + i * 2.4, r = 1.3 + (i % 3) * 0.35; m.position.set(hp.x + Math.cos(a) * r, hy + 1.2 + (i % 4) * 0.45 + Math.sin(a * 2) * 0.15, hp.z + Math.sin(a) * r) })
+      if (pil) (pil.material as THREE.MeshBasicMaterial).opacity = 0.1 + 0.05 * Math.sin(t / 600)
+    })
+  }
+  // Sturmregen: feine Streifen über der Stadt, nur sichtbar solange Sturm herrscht
+  {
+    const n = isMobile() ? 70 : RAIN_N
+    const rain = new THREE.LineSegments(rainGeo, new THREE.LineBasicMaterial({ color: 0xbfd8ff, transparent: true, opacity: 0.35, blending: THREE.AdditiveBlending, depthWrite: false }))
+    rain.frustumCulled = false; rain.visible = false; lifeGroup.add(rain)
+    plotAnims.push((t) => {
+      rain.visible = !!props.storm
+      if (!rain.visible) return
+      for (let i = 0; i < n; i++) {
+        const r = rainSeed[i], y = 9 - ((t * 0.014 * (0.8 + r.s * 0.4) + r.s * 9) % 9), x = r.x * A * 0.85, z = r.z * B * 1.2
+        rainPos.set([x, y, z, x - 0.05, y + 0.4, z - 0.02], i * 6)
+      }
+      rainGeo.setDrawRange(0, n * 2); (rainGeo.attributes.position as THREE.BufferAttribute).needsUpdate = true
     })
   }
   // Eigene Flotte über der Stadt: Modelle nach der echten Zusammensetzung (klein, Kreuzer, Großschiff)
@@ -1292,7 +1429,7 @@ function frame() {
   if (!renderer || document.hidden) return
   const t = performance.now()
   // Handy im Leerlauf (keine Geste, keine Kamerafahrt): 30 Bilder pro Sekunde reichen und sparen Akku
-  if (isMobile() && !pointers.size && !flyT && t - lastDraw < 30 && Math.abs(gx - tx) + Math.abs(gz - tz) + Math.abs(gdist - dist) + Math.abs(gyaw - yaw) < 0.01) return
+  if (!gate(t)) return
   lastDraw = t; fpsTick?.(t)
   if (++tagFrame % 30 === 0 && readBaseSpace() !== baseSpace) resize()
   if (flyT) {
@@ -1379,7 +1516,7 @@ function pointerUp(e: PointerEvent) {
     if (p?.b) { if (p.at) selectPulse(p.at); emit('pick', p.b) } else if (p?.lm) emit('landmark', p.lm)
   }
 }
-function hover(e: PointerEvent) { if (e.pointerType === 'mouse' && !pointers.size && host.value) host.value.style.cursor = pickAt(e) ? 'pointer' : 'grab' }
+function hover(e: PointerEvent) { if (e.pointerType === 'mouse' && !pointers.size && host.value) { const h = pickAt(e); host.value.style.cursor = h ? 'pointer' : 'grab'; hoverMark(h?.at ?? null) } }
 function onWheel(e: WheelEvent) { e.preventDefault(); gdist = Math.min(maxD, Math.max(MIN_D, gdist * (1 + Math.max(-0.5, Math.min(0.5, e.deltaY * 0.0012))))) }
 const ray = new THREE.Raycaster()
 function pickAt(e: PointerEvent): { b?: BuildingKey; lm?: Landmark; at?: THREE.Vector3 } | null {
@@ -1405,8 +1542,50 @@ function focusAt(e: PointerEvent, at?: THREE.Vector3) {
   gx = Math.min(A, Math.max(-A - 4, x)); gz = Math.min(B, Math.max(-B, z))
   gdist = Math.min(maxD, Math.max(MIN_D, gdist * 0.62))
 }
+function plotNear(at: THREE.Vector3) {
+  let best = PLOTS[0], d = 1e9
+  for (const p of PLOTS) { const q = (p.x - at.x) ** 2 + (p.z - at.z) ** 2; if (q < d) { d = q; best = p } }
+  return best
+}
+/** Vier goldene Eckklammern bleiben einige Sekunden um den gewählten Bauplatz stehen (bis zur nächsten Wahl). */
+let selCleanup: (() => void) | null = null
+function selectMark(at: THREE.Vector3) {
+  selCleanup?.()
+  const p = plotNear(at), g = new THREE.Group()
+  const mat = new THREE.MeshBasicMaterial({ color: 0xffe9a8, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide })
+  const geos: THREE.BufferGeometry[] = []
+  for (let i = 0; i < 4; i++) {
+    const geo = new THREE.RingGeometry(0.96, 1.06, 10, 1, i * Math.PI / 2 + 0.18, Math.PI / 2 - 0.36); geos.push(geo)
+    const m = new THREE.Mesh(geo, mat); m.rotation.x = -Math.PI / 2; g.add(m)
+  }
+  g.position.set(p.x, topY(p.x, p.z) + 0.17, p.z); g.scale.setScalar(p.size * 0.68); world.add(g)
+  let alive = true
+  const t0 = performance.now()
+  const end = () => { if (!alive) return; alive = false; world.remove(g); for (const d of geos) d.dispose(); mat.dispose() }
+  selCleanup = end
+  fxAnims.push((t) => {
+    if (!alive) return false
+    const k = (t - t0) / 8000
+    if (k >= 1) { end(); if (selCleanup === end) selCleanup = null; return false }
+    g.rotation.y = (t - t0) / 1800; g.scale.setScalar(p.size * (0.68 + 0.025 * Math.sin((t - t0) / 260)))
+    mat.opacity = Math.min(1, (t - t0) / 150) * (k > 0.75 ? (1 - k) / 0.25 : 1) * 0.9
+    return true
+  })
+}
+/** Heller Ring unter dem Mauszeiger über einem Bauplatz. */
+let hoverRing: THREE.Mesh | null = null
+function hoverMark(at: THREE.Vector3 | null) {
+  if (!at) { if (hoverRing) hoverRing.visible = false; return }
+  if (!hoverRing) {
+    hoverRing = new THREE.Mesh(new THREE.RingGeometry(0.93, 1, 48, 1), new THREE.MeshBasicMaterial({ color: 0xbfe8ff, transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }))
+    hoverRing.rotation.x = -Math.PI / 2; world.add(hoverRing)
+  }
+  const p = plotNear(at)
+  hoverRing.visible = true; hoverRing.scale.setScalar(p.size * 0.6); hoverRing.position.set(p.x, topY(p.x, p.z) + 0.16, p.z)
+}
 /** Kurzer Lichtring um das angetippte Gebäude. */
 function selectPulse(at: THREE.Vector3) {
+  selectMark(at)
   const ring = new THREE.Mesh(new THREE.TorusGeometry(1, 0.05, 8, 48), new THREE.MeshBasicMaterial({ color: 0xbfe8ff, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }))
   ring.rotation.x = Math.PI / 2; ring.position.set(at.x, 0.3, at.z); world.add(ring)
   const t0 = performance.now()
@@ -1442,14 +1621,14 @@ async function loadModels() {
 
 let ro: ResizeObserver | null = null
 onMounted(async () => {
-  try { renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false, powerPreference: 'low-power' }) } catch { emit('failed'); return }
+  try { renderer = new THREE.WebGLRenderer({ antialias: aaOk(), alpha: false, powerPreference: 'low-power' }) } catch { emit('failed'); return }
   const mobile = window.innerWidth <= 760 || window.innerHeight <= 520
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, mobile ? 1.75 : 2))
+  renderer.setPixelRatio(dprCap(2)); void mobile
   unguard = guardContext(renderer.domElement, () => emit('failed'))
   fpsTick = createFpsGuard(renderer)
   renderer.toneMapping = THREE.ACESFilmicToneMapping
   renderer.outputColorSpace = THREE.SRGBColorSpace
-  renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap
+  renderer.shadowMap.enabled = shadowsOk(); renderer.shadowMap.type = THREE.PCFSoftShadowMap
   host.value!.appendChild(renderer.domElement)
   // Nur in der Entwicklung: Zugriff für Messungen (Draw-Calls) in den Vorschau-Skripten
   if (import.meta.env.DEV) (window as unknown as { __city3d?: THREE.WebGLRenderer }).__city3d = renderer

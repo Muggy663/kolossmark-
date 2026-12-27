@@ -6,14 +6,16 @@ import { dayOf } from '../../src/shared/daily'
 import {
   MINIGAME_MIN_GAP_MS, MINIGAME_MAX_SCORE, minigameReward, playsLeft, boardScore, type MinigameState,
 } from '../../src/shared/minigame'
+import { cleanScore } from '../../src/shared/harden103'
 import { rollFragment, firstFragmentSure, FRAGMENT_CHANCE } from '../../src/shared/relics'
 import { db, playerRef, requireAuth, stateFields, loadPlayer } from './common'
 import { gearDropWrite, gearOutOf, type GearOut } from './heroes'
 
 export const claimMinigame = onCall(async (req) => {
   const uid = requireAuth(req)
-  const score = Number(req.data?.score)
-  if (!Number.isFinite(score) || score < 0 || score > MINIGAME_MAX_SCORE * 4) throw new HttpsError('invalid-argument', 'Ungültige Punktzahl.')
+  // Nur echte Zahlen: Text, Wahrheitswerte und Listen (Number([5]) wäre 5) werden abgelehnt
+  const score = cleanScore(req.data?.score, MINIGAME_MAX_SCORE * 4)
+  if (score === null) throw new HttpsError('invalid-argument', 'Ungültige Punktzahl.')
   let out: ReturnType<typeof minigameReward> | null = null
   let frag: string | null = null
   let firstSure = false

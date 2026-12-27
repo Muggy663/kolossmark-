@@ -2,6 +2,10 @@
 import { songSpeed, songActive } from '../shared/song'
 import ShipPercent from './ShipPercent.vue'
 import HeroPicker from './HeroPicker.vue'
+import PortraitImg from './PortraitImg.vue'
+import FleetStats from './FleetStats.vue'
+import { statsOf } from '../fleetStats'
+import { favTargets, toggleFav, pushRecent, lastFleetAt, saveLastFleetAt } from '../targetMemory'
 import { computed, reactive, ref, watch } from 'vue'
 import { emptyShips, SHIP_KEYS, UNITS, fleetCargo, fleetSpeed, type Ships, type ShipKey } from '../shared/units'
 import { planFlight, planFirstRaid, isFastStartRaid, wildDefense } from '../shared/missions'
@@ -189,6 +193,17 @@ function readLast(): Partial<Record<ShipKey, number>> | null {
 }
 const hasLast = () => { const l = readLast(); return !!l && rows.value.some((k) => (l[k] ?? 0) > 0) }
 function pickLast() { const l = readLast(); if (!l) return; for (const k of rows.value) pick[k] = Math.min(props.live.ships[k], Math.max(0, Math.floor(l[k] ?? 0))) }
+const isFavTarget = computed(() => favTargets.value.some((x) => x.id === props.target.id))
+function toggleStar() { const on = toggleFav(props.target.id, props.target.name); toast(on ? '★ Ziel gemerkt' : 'Ziel nicht mehr gemerkt', props.target.name, 'info', 1800) }
+/** Letzte Flotte, die gegen genau dieses Ziel flog. */
+const lastAtTarget = computed(() => { const l = lastFleetAt(props.target.id + '|' + mode.value); return l && rows.value.some((k) => (l[k] ?? 0) > 0) ? l : null })
+function pickLastAt() { const l = lastAtTarget.value; if (!l) return; for (const k of rows.value) pick[k] = Math.min(props.live.ships[k], Math.max(0, Math.floor(l[k] ?? 0))) }
+/** Kräfte der gewählten Flotte gegen die bekannte Abwehr (nur Anzeige, die Siegchance rechnet genauer). */
+const compare = computed(() => {
+  if (mode.value !== 'attack' || !total.value || !known.value) return null
+  const me = statsOf(sel.value), foe = statsOf(known.value.army as Partial<Record<string, number>>)
+  return foe.count ? { me, foe } : null
+})
 function pickNone() { for (const k of rows.value) pick[k] = 0 }
 /** Anteil der verfügbaren Schiffe übernehmen (0 … 1). */
 function share(p: number) { for (const k of rows.value) pick[k] = shareOfTotal(props.live.ships[k], k, p) }
@@ -224,6 +239,8 @@ async function launch() {
     sfx('launch')
     await api.launchFleet({ target: props.target.id, ships: { ...sel.value }, mission: mode.value, ...(fromId.value && origin.value !== props.home ? { from: fromId.value } : {}), ...(joining.value ? { joinFleet: openRaid.value!.leaderId } : {}), ...(hero.value ? { hero: hero.value } : {}), ...(boost.value && !firstRaid.value ? { boost: true } : {}) })
     try { localStorage.setItem(LAST_KEY + '-' + mode.value, JSON.stringify(sel.value)) } catch { /* Speicher voll: egal */ }
+    saveLastFleetAt(props.target.id + '|' + mode.value, { ...sel.value })
+    pushRecent(props.target.id, props.target.name)
     toast(mode.value === 'scout' ? '🛰 Drohnen unterwegs' : isBoss.value ? `🔥 Auf zu ${props.target.name}!` : '⚔ Flotte gestartet', `Ziel: ${props.target.name} · Ankunft ${plan.value ? fmtClock(plan.value.arriveAt) : ''}`, 'success', 3500)
     for (const k of SHIP_KEYS) pick[k] = 0
     if (hero.value) busyHeroes.value = [...busyHeroes.value, hero.value]
@@ -236,6 +253,9 @@ async function launch() {
 
 <template>
   <div class="attack">
+    <div class="tgtbar">
+      <button type="button" :class="['star', { on: isFavTarget }]" :aria-pressed="isFavTarget" :title="isFavTarget ? $t('Aus der Merkliste entfernen') : $t('Ziel merken (Merkliste auf der Karte unter Jagd)')" @click="toggleStar">{{ isFavTarget ? '★' : '☆' }} {{ isFavTarget ? $t('Gemerkt') : $t('Merken') }}</button>
+    </div>
     <!-- Piratenschwarm -->
     <div v-if="isSwarm" class="swarm">
       <p class="lore">{{ $t(`☠ Das Mutterschiff der Leerenpiraten. Freiwilliger Kampf: Jeder Sieg bringt eine Belohnung, danach wartet eine stärkere Welle (bis ${SWARM_MAX_WAVES}). Verlierst du, sind die Schiffe weg – also gut abwägen.`) }}</p>
@@ -243,6 +263,7 @@ async function launch() {
     </div>
     <!-- Urkoloss -->
     <div v-if="isBoss" class="boss">
+<PortraitImg class="bimg" :src="`/img/boss/${bossId}.webp`" :name="target.name" :size="72" />
       <p class="lore">{{ $t(bossDef.lore) }} {{ $t('Die Panzer der Uralten wachsen nicht nach. Die Beute wird nach Schadensanteil geteilt. Wer mindestens 5 % beiträgt, erhält dazu Chronit und ab bestimmten Stufen 🔥 Urkerne.') }}</p>
       <template v-if="boss && bossAlive">
         <div class="hpbar"><div class="hp" :style="{ width: hp * 100 + '%' }" /><span>{{ (hp * 100).toFixed(1) }} %</span></div>
@@ -314,8 +335,11 @@ async function launch() {
       <div class="presets">
         <button v-if="mode === 'attack'" type="button" :title="$t('Alle Kampfschiffe, ohne Frachter und Tragwale')" @click="pickFighters">{{ $t('Nur Kampfschiffe') }}</button>
         <button v-if="hasLast()" type="button" :title="$t('Die Flotte, die du zuletzt losgeschickt hast')" @click="pickLast">{{ $t('Wie zuletzt') }}</button>
+        <button v-if="lastAtTarget" type="button" :title="$t('Die Flotte, die zuletzt gegen dieses Ziel geflogen ist')" @click="pickLastAt">{{ $t('Wie gegen dieses Ziel') }}</button>
         <button v-if="total" type="button" @click="pickNone">{{ $t('Leeren') }}</button>
       </div>
+      <FleetStats :ships="sel" :mult="sMult" />
+      <p v-if="compare" class="cmp">{{ $t(`Du: Angriff ${fmt(compare.me.attack)} · Hülle ${fmt(compare.me.hull)} | Ziel: Angriff ${fmt(compare.foe.attack)} · Hülle ${fmt(compare.foe.hull)}`) }}</p>
       <label v-if="origins.length" class="origin">{{ $t('Start von') }}
         <select v-model="fromId">
           <option value="">{{ $t('Eigener Koloss') }}</option>
@@ -366,6 +390,10 @@ async function launch() {
 <style scoped>
 .attack { margin-top: 8px; border-top: 1px solid rgba(120,160,255,0.2); padding-top: 8px; display: grid; gap: 5px; }
 .intel { margin: 0; font-size: 12px; color: #ffb38a; }
+.tgtbar { display: flex; justify-content: flex-end; }
+.star { font-size: 11.5px; padding: 3px 10px !important; border-radius: 999px !important; min-height: 28px; }
+.star.on { color: var(--gold) !important; border-color: rgba(255,215,106,0.6) !important; }
+.cmp { margin: 0; font-size: 11.5px; color: var(--muted); }
 .unknown { margin: 0; font-size: 12px; color: #9fb4ff; }
 .prot { margin: 0; color: #7dffb0; font-size: 12px; }
 .songwarn { margin: 0; font-size: 12px; color: #cfc2ff; padding: 6px 9px; border-radius: 10px; border: 1px solid rgba(169,155,255,0.4); background: rgba(60,40,120,0.25); }
@@ -420,6 +448,7 @@ async function launch() {
 .swarm { background: linear-gradient(135deg, rgba(120,20,90,0.35), rgba(30,10,40,0.4)); border: 1px solid rgba(255,58,208,0.4); border-radius: 12px; padding: 8px; margin-bottom: 6px; }
 .swarm .lore { margin: 0 0 4px; font-size: 11.5px; color: #ffc4f0; }
 .boss { display: grid; gap: 5px; }
+.boss .bimg { justify-self: start; border-color: rgba(255, 160, 120, 0.4); }
 .lore { margin: 0; font-size: 12px; opacity: 0.8; font-style: italic; }
 .hpbar { position: relative; height: 14px; border-radius: 7px; background: #2a0a0a; border: 1px solid #ff6a3a; overflow: hidden; }
 .hp { height: 100%; background: linear-gradient(90deg, #ff3a1a, #ffb36a); box-shadow: 0 0 12px #ff6a3a; transition: width .6s; }

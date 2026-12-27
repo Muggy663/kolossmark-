@@ -9,6 +9,7 @@ import { mergeGeometries, mergeVertices } from 'three/examples/jsm/utils/BufferG
 import { planetTextures, ringTexture, atmosphereMaterial } from '../planetTex'
 import { GATE_SERAPH, GATE_VORRH, generateSystem, WORLD_SEED } from '../shared/world'
 import { VORRH } from '../shared/vorrh'
+import { dprCap, aaOk } from '../powerSaver'
 
 export interface MapBody { id: string; x: number; y: number; ang: number; size: number; hue: number; kind: 'me' | 'ally' | 'wild' | 'boss' | 'player' | 'swarm'; sel: boolean }
 export interface MapFrame { w: number; h: number; camX: number; camY: number; zoom: number; tilt?: number; planets: { id: string; x: number; y: number; r: number; color: string }[]; bodies: MapBody[] }
@@ -223,7 +224,7 @@ function makeRocks(inner: number, outer: number, tint: number) {
 function render(f: MapFrame) {
   if (!renderer || document.hidden) return
   // Handys: höchstens 1,5-fache Pixeldichte (weniger Füllrate, weniger Akku)
-  const dpr = Math.min(window.devicePixelRatio || 1, f.w < 760 || f.h < 520 ? 1.5 : 2)
+  const dpr = dprCap(2)
   const size = renderer.getSize(new THREE.Vector2())
   if (size.x !== f.w || size.y !== f.h || renderer.getPixelRatio() !== dpr) { renderer.setPixelRatio(dpr); renderer.setSize(f.w, f.h, false) }
   // Orthografische Kamera passend zur 2D-Karte (y nach unten → in 3D gespiegelt), schräg von oben geneigt:
@@ -270,7 +271,7 @@ function render(f: MapFrame) {
 defineExpose({ render })
 
 onMounted(() => {
-  try { renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false, powerPreference: 'low-power' }) } catch { emit('failed'); return }
+  try { renderer = new THREE.WebGLRenderer({ antialias: aaOk(), alpha: false, powerPreference: 'low-power' }) } catch { emit('failed'); return }
   renderer.outputColorSpace = THREE.SRGBColorSpace
   renderer.toneMapping = THREE.ACESFilmicToneMapping
   renderer.domElement.style.width = '100%'; renderer.domElement.style.height = '100%'

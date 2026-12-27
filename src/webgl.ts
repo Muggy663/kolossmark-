@@ -1,6 +1,7 @@
 // Prüft, ob der Browser 3D (WebGL) kann, und zeigt sonst einmal pro Sitzung einen Hinweis.
 import { ref } from 'vue'
 import { toast } from './toast'
+import { frameInterval } from './powerSaver'
 
 let cached: boolean | null = null
 export const webglFailed = ref(false)
@@ -51,6 +52,8 @@ export function guardContext(canvas: HTMLCanvasElement, onGiveUp: () => void, wa
 export function createFpsGuard(r: { getPixelRatio(): number; setPixelRatio(v: number): void }, slowMs = 36, floor = 1) {
   let prev = 0, avg = 16, slow = 0
   return function tick(now: number) {
+    // Gedrosselte Bilder (Ruhe/Sparmodus) sind absichtlich langsam: nicht als Ruckeln werten
+    if (frameInterval(now) > 0) { prev = 0; return }
     const dt = prev ? now - prev : 0
     prev = now
     if (dt <= 0 || dt > 250) return

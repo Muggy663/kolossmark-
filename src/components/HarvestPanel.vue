@@ -17,6 +17,7 @@ import { toast } from '../toast'
 import { sfx } from '../sound'
 import { herdProjects, shareOfTotal } from '../away'
 import ShipPercent from './ShipPercent.vue'
+import FleetStats from './FleetStats.vue'
 import HeroPicker from './HeroPicker.vue'
 import { heroMult, type HeroKey } from '../shared/heroes'
 import { myHeroes, busyHeroes } from '../heroStore'
@@ -84,6 +85,7 @@ async function go() {
       <span class="avail">/ {{ live.ships[k] }}</span>
     </div>
     <div class="quick"><ShipPercent :all-label="$t('Alle')" @pick="share" /><button type="button" class="fit" :title="$t('Wählt Frachtlarven, dann Tragwale, dann weitere Schiffe, bis die Fracht zum Feld passt')" @click="fit">{{ $t('Passend') }}</button></div>
+    <FleetStats :ships="sel" :mult="sMult" />
     <p v-if="noteShown" :class="noteShown.kind === 'warn' ? 'miss' : 'fitinfo'">{{ noteShown.kind === 'warn' ? '⚠ ' : '' }}{{ noteShown.text }}</p>
     <HeroPicker v-model="hero" />
     <p class="eta" v-if="plan">{{ $t(`Laderaum ${fmt(cargo)} → bringt etwa ${fmt(fieldValue(got))} heim · Ankunft ${fmtClock(plan.arriveAt)} (${fmtDur(plan.arriveAt - now)})`) }}</p>

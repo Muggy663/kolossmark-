@@ -24,10 +24,10 @@ const steps: Step[] = [
     text: 'Erz ist die Grundlage für fast alles: Gebäude, Schiffe und Gene.',
     done: () => !!props.live && (props.live.queue?.building === 'erzbohrer' || props.live.buildings.erzbohrer >= 2),
   },
-  { title: 'Deine Rohstoffe', target: '.res', text: 'Erz, Kristall und Plasma fließen ständig, auch wenn du offline bist. Das Frachtgewölbe bestimmt, wie viel du lagern kannst.' },
+  { title: 'Deine Rohstoffe', target: '.res', text: 'Erz baut, Kristall forscht und Plasma brütet. Alles fließt ständig, auch offline. Das Lager ist begrenzt: Wird es voll, verdunstet der Überschuss. Das Frachtgewölbe vergrößert es.' },
   { title: 'Deine Stadt', view: 'stadt', target: '.cityview', text: 'Hier wächst deine Stadt auf dem Rücken deines Kolosses. Jeder Ausbau ist sichtbar. Unten wechselst du zwischen Stadt, System und Galaxie.' },
   { title: 'Das System Seraph-7', view: 'system', target: '.wrap > canvas', text: 'Alle Kolosse ziehen eigene Bahnen um die Sonne, deiner ist gold umrandet. Graue Kolosse sind wild und deine erste Beute. In farbigen Asteroidengürteln förderst du dreifach.' },
-  { title: '📋 Deine Missionen', target: '.mt', text: 'Folge den Missionen Schritt für Schritt, jede bringt eine Belohnung. Neue Bereiche schalten sich nach und nach frei. Über ❓ im Menü kannst du die Einführung wiederholen.' },
+  { title: '📋 Deine Missionen', target: '.mt', text: 'Folge den Missionen Schritt für Schritt, jede bringt eine Belohnung. Die Karte „Was jetzt?“ sagt dir immer, was als Nächstes fehlt. Kurze Bauzeiten schließt du kostenlos mit „Gratis fertig“ ab. Neue Bereiche schalten sich nach und nach frei. Über ❓ im Menü kannst du die Einführung wiederholen.' },
 ]
 
 const step = computed(() => steps[Math.min(tutorial.step, steps.length - 1)])

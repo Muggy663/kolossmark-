@@ -32,11 +32,29 @@ const amount = reactive<Record<string, number>>({})
 const busy = ref(false)
 const error = ref('')
 
+/** Freie Liegeplätze im Schwarmhangar geteilt durch den Platzbedarf (Türme: unbegrenzt). */
+function spaceFor(k: UnitKey) {
+  if (UNITS[k].kind !== 'ship') return MAX_ORDER
+  return Math.max(0, Math.floor((hCap.value - hUsed.value) / shipSpace(k as ShipKey)))
+}
 function maxAffordable(k: UnitKey) {
   const c = UNITS[k].cost
-  let m = MAX_ORDER
+  let m = Math.min(MAX_ORDER, spaceFor(k))
   for (const r of RESOURCE_KEYS) if (c[r] > 0) m = Math.min(m, Math.floor(props.live.res[r] / c[r]))
   return Math.max(0, m)
+}
+/** Nur die Rohstoffe entscheiden (ohne Hangar), damit der Hinweis „Hangar voll“ die richtige Ursache nennt. */
+const resOnly = (k: UnitKey) => { const c = UNITS[k].cost; let m = MAX_ORDER; for (const r of RESOURCE_KEYS) if (c[r] > 0) m = Math.min(m, Math.floor(props.live.res[r] / c[r])); return Math.max(0, m) }
+const hangarBlocks = (k: UnitKey) => UNITS[k].kind === 'ship' && resOnly(k) > 0 && spaceFor(k) < 1
+/** Menge im Feld auf 1 bis MAX_ORDER bringen (leer oder Unsinn wird 1). */
+function clampAmount(k: UnitKey) { const n = Math.floor(Number(amount[k])); amount[k] = Number.isFinite(n) ? Math.min(MAX_ORDER, Math.max(1, n)) : 1 }
+const wanted = (k: UnitKey) => Math.min(MAX_ORDER, Math.max(1, Math.floor(Number(amount[k])) || 1))
+/** Summe der Kosten und Zuchtzeit für die eingetragene Menge. */
+const sumText = (k: UnitKey) => {
+  const n = wanted(k)
+  if (n < 2) return ''
+  const c = UNITS[k].cost
+  return RESOURCE_KEYS.filter((r) => c[r] > 0).map((r) => fmt(c[r] * n) + ' ' + t(RES_LABEL[r])).join(' · ')
 }
 
 const { fx, fire, on } = useConfirmFx()
@@ -52,10 +70,14 @@ async function order(k: UnitKey) {
   catch (e) { error.value = failMsg(e) } finally { busy.value = false }
 }
 
+/** Zuchtzeit einer Einheit mit allen Boni. */
+const unitMs = (k: UnitKey) => unitTime(k, Math.max(1, props.live.buildings.werft), WORLD_SPEED) * breedMult(props.live.genes) * herdBreedMult(herdProjects.value) * eventBreedMult(props.now) * relicBreed(props.live.relics) * holoBreed(props.live.buildings.holokammer)
 const owned = (k: UnitKey) => UNITS[k].kind === 'ship'
   ? props.live.ships[k as keyof PlayerState['ships']]
   : props.live.defense[k as keyof PlayerState['defense']]
 
+/** Wann der letzte Auftrag der ganzen Zucht fertig ist. */
+const queueAllEta = computed(() => props.live.unitQueue.length < 2 ? 0 : Math.max(...props.live.unitQueue.map((o) => o.startAt + o.count * o.unitMs)) - props.now)
 function queueEta(i: number) {
   const o = props.live.unitQueue[i]
   return o.startAt + o.count * o.unitMs - props.now
@@ -120,6 +142,7 @@ const hCap = computed(() => hangarCapacity(props.live.buildings.hangar))
     <p v-if="live.buildings.werft === 0" class="note" v-html="$tr('Baue zuerst eine <strong>Brutwerft</strong> (Tab „Bauen“), um Schiffe und Türme zu züchten.')" />
 
     <div v-if="live.unitQueue.length" class="queue">
+      <p v-if="queueAllEta > 0" class="qall">{{ $t(`${live.unitQueue.length} Aufträge, alle fertig in`) }} <strong>{{ fmtDur(queueAllEta) }}</strong></p>
       <div v-for="(o, i) in live.unitQueue" :key="i + ':' + o.startAt" class="qrow">
         <span>{{ $t(`${o.count}× ${UNITS[o.key].name} · fertig in`) }} <strong>{{ fmtDur(queueEta(i)) }}</strong></span>
         <QueueActions kind="units" :index="i" :speed="i === 0" :cost="i === 0 ? speedCost(live, 'units', now) : 0" :chronit="live.chronit" :refund="refundShare(live, 'units', i, now)" />
@@ -159,7 +182,7 @@ const hCap = computed(() => hangarCapacity(props.live.buildings.hangar))
     <div v-if="view === 'ships'" :class="['hangar', { full: hUsed >= hCap }]" :title="$t('Jäger brauchen 1 Platz, große Schiffe mehr. Schiffe unterwegs und in der Zucht zählen mit.')">
       <span>{{ live.buildings.hangar ? $t(`🛖 Schwarmhangar Stufe ${live.buildings.hangar}`) : $t('🛖 Schwarmhangar (nicht gebaut)') }}</span>
       <b>{{ $t(`${fmt(hUsed)} / ${fmt(hCap)} Plätze`) }}</b>
-      <i><i :style="{ width: Math.min(100, hUsed / hCap * 100) + '%' }" /></i>
+      <i role="progressbar" :aria-label="$t('Schwarmhangar')" aria-valuemin="0" :aria-valuemax="hCap" :aria-valuenow="Math.min(hUsed, hCap)"><i :style="{ width: Math.min(100, hUsed / Math.max(1, hCap) * 100) + '%' }" /></i>
     </div>
     <div v-if="view === 'ships'" class="scats" role="group" :aria-label="$t('Schiffsarten')"><button v-for="c in SHIP_CATS" :key="c.key" :class="{ on: scat === c.key }" :aria-pressed="scat === c.key" @click="setScat($event, c.key)">{{ $t(c.name) }}</button></div>
     <p class="lead">{{ view === 'ships' ? $t('Schiffe fliegen Angriffe, Expeditionen und Verstärkungen und verteidigen daheim mit.') : $t('Türme bleiben auf deinem Koloss. 70 % der zerstörten Türme wachsen nach einem Kampf nach.') }}</p>
@@ -188,7 +211,7 @@ const hCap = computed(() => hangarCapacity(props.live.buildings.hangar))
           <template v-for="r in RESOURCE_KEYS" :key="r">
             <span v-if="UNITS[k].cost[r]" :class="[r, 'cs']" :style="{ '--p': pct(r, UNITS[k].cost[r]) }">{{ $t(RES_LABEL[r]) }} {{ fmt(UNITS[k].cost[r]) }}</span>
           </template>
-          <span>⏱ {{ fmtDur(unitTime(k, Math.max(1, live.buildings.werft), WORLD_SPEED) * breedMult(live.genes) * herdBreedMult(herdProjects) * eventBreedMult(now) * relicBreed(live.relics) * holoBreed(live.buildings.holokammer)) }}</span>
+          <span>⏱ {{ fmtDur(unitMs(k)) }}</span>
         </div>
         <p v-if="live.buildings.werft < UNITS[k].werft" class="req link" role="link" tabindex="0" :title="$t('Zum fehlenden Eintrag springen')" @click="jumpWerft" @keydown.enter="jumpWerft" @keydown.space.prevent="jumpWerft">{{ $t(`🔒 Benötigt Brutwerft Stufe ${UNITS[k].werft}`) }} ➜</p>
         <p v-else-if="geneMissing(k)" class="req link" role="link" tabindex="0" :title="$t('Zum fehlenden Eintrag springen')" @click="jumpGene(UNITS[k].gene!.key)" @keydown.enter="jumpGene(UNITS[k].gene!.key)" @keydown.space.prevent="jumpGene(UNITS[k].gene!.key)">{{ $t(`🔒 Benötigt Gen ${GENES[UNITS[k].gene!.key as GeneKey].name} Stufe ${UNITS[k].gene!.level}`) }} ➜</p>
@@ -197,10 +220,13 @@ const hCap = computed(() => hangarCapacity(props.live.buildings.hangar))
         <p v-else-if="maxAffordable(k) < 1" class="lack">{{ $t(`Es fehlen: ${lackOf(live.res, UNITS[k].cost)}`) }}</p>
         <p v-if="!(live.buildings.werft < UNITS[k].werft) && !geneMissing(k) && maxAffordable(k) < 1 && unitReq(k).ok" class="lack">{{ $t(`Es fehlen: ${lackOf(live.res, UNITS[k].cost)}`) }}</p>
         <div v-if="!(live.buildings.werft < UNITS[k].werft) && !geneMissing(k) && unitReq(k).ok" class="row">
-          <input v-model.number="amount[k]" type="number" min="1" :max="MAX_ORDER" placeholder="1" inputmode="numeric" :aria-label="$t('Anzahl')" @focus="selAll" />
-          <button class="mini" @click="amount[k] = Math.max(1, maxAffordable(k))">{{ $t(`max ${maxAffordable(k)}`) }}</button>
-          <button :disabled="busy || maxAffordable(k) < 1" @click="order(k)">{{ $t('Züchten') }}</button>
+          <input v-model.number="amount[k]" type="number" min="1" :max="MAX_ORDER" placeholder="1" inputmode="numeric" :aria-label="$t('Anzahl')" @focus="selAll" @blur="clampAmount(k)" @keydown.enter.prevent="maxAffordable(k) >= 1 && !busy && order(k)" />
+          <button class="mini" :disabled="maxAffordable(k) < 1" :title="$t('Höchste Menge, die du jetzt bezahlen kannst')" @click="amount[k] = Math.max(1, maxAffordable(k))">{{ $t(`max ${maxAffordable(k)}`) }}</button>
+          <button :disabled="busy || maxAffordable(k) < 1 || wanted(k) > maxAffordable(k)" @click="order(k)">{{ $t('Züchten') }}</button>
         </div>
+        <p v-if="sumText(k)" class="sumline">{{ $t('Summe:') }} {{ sumText(k) }} · ⏱ {{ fmtDur(unitMs(k) * wanted(k)) }}</p>
+        <p v-if="hangarBlocks(k)" class="lack">{{ $t('Der Schwarmhangar ist voll: Baue ihn aus, um mehr Schiffe zu züchten.') }}</p>
+        <p v-else-if="maxAffordable(k) >= 1 && wanted(k) > maxAffordable(k)" class="lack">{{ $t(`Du kannst jetzt höchstens ${maxAffordable(k)} bezahlen.`) }}</p>
       </li>
     </ul>
     </template>
@@ -290,4 +316,6 @@ h4 { font-family: var(--display); }
 @media (max-width: 760px) { .ulist li { min-height: 0; } .ulist li > button, .ulist li > .buy { margin-top: 8px; } }
 @media (max-width: 760px) { .ulist li .desc, .ulist li p.d { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-size: 12px; } .ulist li { padding: 9px 10px 10px 12px; } }
 .lack { margin: 0 0 6px; font-size: 11.5px; color: #ffb38a; }
+.qall { margin: 0 0 4px; font-size: 11.5px; color: #bdf4ff; } .qall strong { font-variant-numeric: tabular-nums; }
+.sumline { margin: 4px 0 0; font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
 </style>

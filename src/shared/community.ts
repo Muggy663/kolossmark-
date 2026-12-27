@@ -58,6 +58,27 @@ export interface ChangelogEntry { version: string; date: string; items: string[]
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.103.0', date: '2026-12-29',
+    items: [
+      '🔋 Akku: Im Leerlauf zeichnet das Spiel nur noch 20 bis 30 Bilder pro Sekunde, im Hintergrund gar nicht. Auf dem Handy niedrigere Auflösung, keine Schatten, kein Weichzeichner',
+      '🍃 Neuer Akku-Sparmodus: automatisch unter 20 % Akku oder von Hand im Menü. Er schaltet auf 2D, bremst die Bildrate und stoppt Zierbewegungen',
+      '📱 Die Reiterleiste der Basis klebt beim Scrollen sauber oben, ohne Lücke und ohne durchscheinende Karten',
+      '🖼 Neue Porträts: Kommandanten, alle Figuren der Geschichte, die Gegner im Riss und die Uralten haben Gesichter',
+      '💡 Einweisung: Karte „Was jetzt?“ mit fehlenden Rohstoffen, Wartezeit und „Gratis fertig“. Kapitel 1 erscheint beim ersten Start, die ersten Meilensteine werden gefeiert',
+      '🌠 Neue Ereignisse: Kometenschauer und Walzug am Mittwoch, Nebelflut am Freitag. Neue Tages- und Wochenmission rund um Tauchgänge',
+      '🏅 9 neue Ehrentitel, 8 neue Karrieren und Meilensteine für die Anmeldeserie von 7 bis 365 Tagen',
+      '🛒 Wöchentlicher Sternenfahrer-Händler mit fairen Tauschangeboten, dazu ein Walzeichen-Sammelbuch',
+      '⚔ 3D-Kampf: Das letzte Schiff explodiert groß, die Kamera schwenkt, die Sieger feiern golden',
+      '🏙 Stadt: Stufenaufstieg mit Plakette und Lichtblitz, Lieferdrohnen, dockendes Versorgungsschiff, Traktorstrahl, Sturmregen und ein Kolossherz, das mit der Stufe strahlt',
+      '🗺 Karte: Merkliste und Zuletzt-Liste, Suchtreffer beim Tippen, Sprungziele, Entfernung und Flugzeit zum Ziel, Zielvergleich und Alarm-Chip bei Angriffen',
+      '🚀 Flotten: Übersicht mit Angriff, Hülle, Laderaum und Tempo in allen Flottenfenstern, „Wie gegen dieses Ziel“ übernimmt die letzte Flotte',
+      '🏗 Basis: „Förderung im Detail“ pro Stunde und Tag, Warnung „Lager voll in …“, sortierbare Bauliste, Werft-„max“ beachtet den Hangar',
+      '🐋 Herde: Willkommenskarte, angeheftete Mitteilung, Zielfortschritt mit Restpunkten und „Herde teilen“. Benachrichtigungen einzeln wählbar',
+      '⚖ Balance: Leerenturm ab Etage 100 sanfter, Tauchgang ohne Sprung bei Tiefe 7 bis 8, Uralte ab Stufe 10 flacher. Mentor-Konten müssen 10 Tage alt sein',
+      '🔧 Schutz: Bremse je Aktion mit Wartezeit-Hinweis, Kontolöschung räumt große Datenmengen vollständig ab, sichere Abrechnung von Woche und Saison',
+    ],
+  },
+  {
     version: '0.102.0', date: '2026-12-28',
     items: [
       '🧭 Fehlende Voraussetzungen führen jetzt direkt zur richtigen Karte, ob im Bauen-Tab, im Genom, in der Werft oder auf der Stadtkarte. Die Karte leuchtet kurz auf',

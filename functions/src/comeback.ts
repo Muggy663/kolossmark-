@@ -14,14 +14,15 @@ export async function sendComebacks(now = Date.now()): Promise<number> {
   for (const s of snap.docs) {
     const d = s.data() as Doc
     if (!shouldRemind({ sessionAt: d.session?.at, remindedAt: d.remindedAt, tokens: d.pushTokens?.length ?? 0, dormant: d.dormant, cloaked: !!d.cloakedSince }, now)) continue
+    // Ein fehlgeschlagenes Update (z. B. gerade gelöschtes Konto) darf nicht den ganzen Lauf samt aller Meldungen kippen
+    if (!(await playerRef(s.id).update({ remindedAt: now }).then(() => true, () => false))) continue
     list.push({ uid: s.id, title: `${d.name ?? 'Kommandant'}, dein Wal wartet`, body: comebackText(s.id), tag: 'comeback' })
-    await playerRef(s.id).update({ remindedAt: now })
   }
   for (const s of late.docs) {
     const d = s.data() as Doc
     if (!shouldRemindLate({ sessionAt: d.session?.at, remindedLateAt: d.remindedLateAt, tokens: d.pushTokens?.length ?? 0, dormant: d.dormant, cloaked: !!d.cloakedSince }, now)) continue
+    if (!(await playerRef(s.id).update({ remindedLateAt: now }).then(() => true, () => false))) continue
     list.push({ uid: s.id, title: `${d.name ?? 'Kommandant'}, komm zurück`, body: LATE_TEXT, tag: 'comeback-late' })
-    await playerRef(s.id).update({ remindedLateAt: now })
   }
   await sendPushes(list)
   return list.length

@@ -1,7 +1,12 @@
 <script setup lang="ts">
 // Impressum, Datenschutzerklärung und Nutzungsbedingungen. Auch ohne Anmeldung erreichbar.
 import { X } from 'lucide-vue-next'
+import { onBeforeUnmount, onMounted } from 'vue'
 import { LEGAL_PAGES, LEGAL_STAND, OPERATOR, legalOpen, openLegal, closeLegal } from '../legal'
+// Escape schließt das Rechtsfenster zuerst (es liegt oft über anderen Fenstern): Ereignis abfangen, damit nicht beide schließen
+const onEsc = (e: KeyboardEvent) => { if (e.key === 'Escape' && legalOpen.value) { e.preventDefault(); closeLegal() } }
+onMounted(() => window.addEventListener('keydown', onEsc, true))
+onBeforeUnmount(() => window.removeEventListener('keydown', onEsc, true))
 </script>
 
 <template>
@@ -11,7 +16,7 @@ import { LEGAL_PAGES, LEGAL_STAND, OPERATOR, legalOpen, openLegal, closeLegal } 
         <nav>
           <button v-for="p in LEGAL_PAGES" :key="p.key" type="button" :class="{ on: legalOpen === p.key }" @click="openLegal(p.key)">{{ p.title }}</button>
         </nav>
-        <button type="button" class="x" title="Schließen" @click="closeLegal"><X :size="18" /></button>
+        <button type="button" class="x" :title="$t('Schließen')" :aria-label="$t('Schließen')" @click="closeLegal"><X :size="18" /></button>
       </header>
       <article v-if="legalOpen === 'impressum'">
         <h2>Impressum</h2>

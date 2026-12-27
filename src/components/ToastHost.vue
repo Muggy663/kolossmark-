@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
-import { toasts } from '../toast'
+import { toasts, dismissToast } from '../toast'
 // Auf kleinen Bildschirmen nur die zwei neuesten Hinweise – sonst verdecken sie die Karte
 const small = window.innerWidth <= 760 || window.innerHeight <= 520
 const shown = computed(() => toasts.slice(small ? -2 : -3))
@@ -16,7 +16,7 @@ onBeforeUnmount(() => { window.removeEventListener('online', setOn); window.remo
   <div v-if="!online" class="offline" role="status">{{ $t('Keine Verbindung. Dein Spielstand wird nachgeladen, sobald du wieder online bist.') }}</div>
   <div class="toasts" role="status" aria-live="polite">
     <TransitionGroup name="t">
-      <div v-for="t in shown" :key="t.id" :class="['toast', t.kind]" :role="t.kind === 'warn' ? 'alert' : undefined">
+      <div v-for="t in shown" :key="t.id" :class="['toast', t.kind]" :role="t.kind === 'warn' ? 'alert' : undefined" :title="$t('Antippen zum Schließen')" @click="dismissToast(t.id)">
         <div class="shine" />
         <strong>{{ t.title }}</strong>
         <span v-if="t.text">{{ t.text }}</span>
@@ -30,6 +30,8 @@ onBeforeUnmount(() => { window.removeEventListener('online', setOn); window.remo
 .toast { position: relative; overflow: hidden; padding: 10px 14px; border-radius: 16px; font: 13px var(--font); color: #fff;
   background: linear-gradient(160deg, rgba(20,26,60,0.82), rgba(8,11,28,0.9)); border: 1px solid rgba(150,180,255,0.28); box-shadow: 0 18px 50px rgba(0,0,0,0.45); display: grid; gap: 2px;
   backdrop-filter: blur(18px) saturate(1.5); -webkit-backdrop-filter: blur(18px) saturate(1.5); }
+.toast { pointer-events: auto; cursor: pointer; background-color: rgba(8,11,28,0.94); }
+.toast.epic, .toast.warn { background-color: rgba(12,18,40,0.95); }
 .toast strong { font-size: 14px; }
 .toast span { opacity: 0.8; overflow-wrap: anywhere; }
 .success { border-color: #7dffb0; box-shadow: 0 0 24px rgba(125,255,176,0.3); }

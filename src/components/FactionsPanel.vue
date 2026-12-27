@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { FACTIONS, FACTION_KEYS, REP_LEVELS, REP_NAMES, repLevel, repProgress, tributeRep, TRIBUTE_MIN } from '../shared/factions'
 import type { PlayerState } from '../shared/economy'
 import { api, errMsg, failMsg } from '../firebase'
@@ -17,6 +17,7 @@ const pts = (k: keyof typeof FACTIONS) => props.live.rep?.[k] ?? 0
 const armed = ref(false)
 let armTimer: ReturnType<typeof setTimeout> | null = null
 onBeforeUnmount(() => { if (armTimer) clearTimeout(armTimer) })
+watch(tribute, () => { armed.value = false }, { deep: true })
 const lacking = computed(() => (tribute.value.erz || 0) > props.live.res.erz || (tribute.value.kristall || 0) > props.live.res.kristall || (tribute.value.plasma || 0) > props.live.res.plasma)
 function askPay() {
   if (!armed.value) { armed.value = true; armTimer = setTimeout(() => { armed.value = false }, 6000); return }
@@ -35,7 +36,7 @@ async function pay() {
 
 <template>
   <section class="fac">
-    <button class="head" :aria-expanded="open" @click="open = !open">{{ $t('🤝 Ruf bei den Fraktionen') }} <span class="chev">{{ open ? '▾' : '▸' }}</span></button>
+    <button class="head" :aria-expanded="open" @click="open = !open">{{ $t('🤝 Ruf bei den Fraktionen') }} <span class="chev" aria-hidden="true">{{ open ? '▾' : '▸' }}</span></button>
     <div class="bars">
       <div v-for="k in FACTION_KEYS" :key="k" class="f" :title="$t(FACTIONS[k].desc)">
         <span>{{ FACTIONS[k].icon }} {{ $t(FACTIONS[k].name) }} · <b>{{ $t(REP_NAMES[repLevel(pts(k))]) }}</b></span>
@@ -53,6 +54,7 @@ async function pay() {
           <label>{{ $t('Kristall') }} <input v-model.number="tribute.kristall" type="number" min="0" /></label>
           <label>{{ $t('Plasma') }} <input v-model.number="tribute.plasma" type="number" min="0" /></label>
           <button :class="{ danger: armed }" :disabled="busy || value < TRIBUTE_MIN || lacking" @click="askPay">{{ armed ? $t(`Wirklich? ${fmt(Math.floor(tribute.erz || 0))} Erz · ${fmt(Math.floor(tribute.kristall || 0))} Kristall · ${fmt(Math.floor(tribute.plasma || 0))} Plasma zahlen`) : $t(`☠ Tribut zahlen (+${tributeRep(value)} Ruf)`) }}</button>
+          <small v-if="value < TRIBUTE_MIN" class="short">{{ $t(`Mindestens ${fmt(TRIBUTE_MIN)} Erz-Wert (jetzt ${fmt(Math.floor(value))}).`) }}</small>
           <small v-if="lacking" class="short">{{ $t('Dafür hast du nicht genug Rohstoffe.') }}</small>
         </div>
       </div>

@@ -4,6 +4,8 @@
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import * as THREE from 'three'
 import { galaxyRegion, placeLabels, type GalaxySys, type LabelPos } from '../galaxyLayout'
+import { makeGate, dprCap, aaOk } from '../powerSaver'
+const gate = makeGate()
 
 const props = defineProps<{ systems: GalaxySys[]; vorrhOpen: boolean }>()
 const emit = defineEmits<{ pos: [p: LabelPos]; failed: [] }>()
@@ -243,7 +245,7 @@ function resize() {
 
 function frame(t: number) {
   raf = requestAnimationFrame(frame)
-  if (!renderer || document.hidden) return
+  if (!renderer || !gate(t)) return
   if (!dragging) gyaw += 0.00012
   yaw += (gyaw - yaw) * 0.12; pitch += (gpitch - pitch) * 0.12; zoom += (gzoom - zoom) * 0.12
   camPos(fitD / zoom)
@@ -297,9 +299,9 @@ function wheel(e: WheelEvent) { e.preventDefault(); gzoom = Math.max(0.7, Math.m
 
 let ro: ResizeObserver | null = null
 onMounted(() => {
-  try { renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'low-power' }) } catch { emit('failed'); return }
+  try { renderer = new THREE.WebGLRenderer({ antialias: aaOk(), alpha: true, powerPreference: 'low-power' }) } catch { emit('failed'); return }
   const mobile = window.innerWidth <= 760 || window.innerHeight <= 520
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, mobile ? 1.5 : 2))
+  renderer.setPixelRatio(dprCap(2)); void mobile
   renderer.setClearColor(0x000000, 0)
   host.value!.appendChild(renderer.domElement)
   scene = new THREE.Scene()

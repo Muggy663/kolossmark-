@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { songSpeed } from '../shared/song'
 import ShipPercent from './ShipPercent.vue'
+import FleetStats from './FleetStats.vue'
 // Herdenverteidigung: Schiffe zu einem Verbündeten schicken, die dort eine Zeit lang mitkämpfen.
 import { computed, reactive, ref } from 'vue'
 import { emptyShips, SHIP_KEYS, UNITS, fleetSpeed, type Ships } from '../shared/units'
@@ -66,6 +67,7 @@ async function send() {
       <span>{{ $t('Wachdauer') }}</span>
       <button v-for="h in DEFEND_HOURS" :key="h" :class="{ on: hours === h }" :aria-pressed="hours === h" @click="hours = h">{{ h }} h</button>
     </div>
+    <FleetStats :ships="sel" :mult="sMult" />
     <p v-if="allGone" class="emptyhome">{{ $t('⚠ Du schickst fast alle Schiffe weg. Daheim fehlen sie bei einem Angriff.') }}</p>
     <p v-if="plan" class="eta">{{ $t(`➤ ${speed} E/h · Ankunft in ${fmtDur(plan.arriveAt - now)} (${fmtClock(plan.arriveAt)}) · Wache bis ${fmtClock(plan.arriveAt + hours * 3_600_000)}`) }}</p>
     <p v-else-if="total" class="err">{{ $t('Innerhalb von 48 h nicht erreichbar.') }}</p>

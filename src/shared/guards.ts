@@ -50,9 +50,12 @@ export function pruneWindows(m: Map<string, number[]>, now: number, windowMs: nu
 
 /** Ranglisten nur neu berechnen, wenn sich etwas bewegt hat oder die letzte Berechnung alt ist (spart Lesezugriffe auf alle Spielstände). */
 export const RANKINGS_MAX_AGE_MS = 2 * 3_600_000
-export function shouldRecomputeRankings(lastAt: number | null | undefined, now: number, anyActivitySince: boolean): boolean {
+/** Mindestabstand bei Aktivit?t: Der 15-Minuten-Zeitplan rechnet so nur etwa alle 30 Minuten neu (halbiert die Lesezugriffe auf alle Spielst?nde). */
+export const RANKINGS_MIN_AGE_MS = 20 * 60_000
+export function shouldRecomputeRankings(lastAt: number | null | undefined, now: number, anyActivitySince: boolean, minAgeMs = 0): boolean {
   if (!lastAt || lastAt > now) return true
   if (now - lastAt >= RANKINGS_MAX_AGE_MS) return true
+  if (now - lastAt < minAgeMs) return false
   return anyActivitySince
 }
 

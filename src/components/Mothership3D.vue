@@ -3,6 +3,8 @@
 // dazu rotierende Energieringe, pulsierender Kern und kreisende Drohnen. Ohne Datei: einfacher Leib als Ersatz.
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { guardContext, releaseRenderer } from '../webgl'
+import { makeGate, dprCap, aaOk } from '../powerSaver'
+const gate = makeGate()
 import * as THREE from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js'
@@ -85,6 +87,18 @@ function build() {
   const eng = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, color: 0x7fe3ff, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }))
   eng.position.set(model ? -2.75 : -2.8, 0, 0); ship.add(eng)
   anim.push((t) => { const s = 1.2 + Math.sin(t / 90) * 0.15; eng.scale.set(s * 1.6, s, 1) })
+  // Positionslichter (rot links, grün rechts) und weißes Leuchtfeuer oben, blinken versetzt
+  for (const [x, y, z, c, ph] of [[-1.2, 0.05, 0.85, 0xff4a4a, 0], [-1.2, 0.05, -0.85, 0x4aff8a, 1.6], [1.3, 0.2, 0.7, 0xff4a4a, 3.1], [1.3, 0.2, -0.7, 0x4aff8a, 4.4], [0.2, 0.78, 0, 0xffffff, 2.2]] as [number, number, number, number, number][]) {
+    const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, color: c, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }))
+    s.scale.setScalar(0.28); s.position.set(x, y, z); ship.add(s)
+    anim.push((t) => { s.material.opacity = Math.sin(t / 420 + ph) > 0.2 ? 1 : 0.12 })
+  }
+  // Ab Stufe 6 schimmert ein Schutzgitter um das Schiff
+  if (lv >= 6) {
+    const sh = new THREE.Mesh(new THREE.IcosahedronGeometry(1, 2), new THREE.MeshBasicMaterial({ color: 0x9fe8ff, wireframe: true, transparent: true, opacity: 0.1, depthWrite: false }))
+    sh.scale.set(3.1, 1.7, 2.0); ship.add(sh)
+    anim.push((t) => { (sh.material as THREE.MeshBasicMaterial).opacity = 0.05 + 0.07 * (0.5 + 0.5 * Math.sin(t / 700)); sh.rotation.y = t / 9000 })
+  }
   // Kreisende Drohnen
   const drones = new THREE.Group(); ship.add(drones)
   for (let i = 0; i < 4 + lv * 2; i++) {
@@ -98,7 +112,7 @@ function build() {
 
 function frame() {
   raf = requestAnimationFrame(frame)
-  if (!renderer || document.hidden || !onScreen || !host.value) return
+  if (!renderer || !onScreen || !host.value || !gate(performance.now())) return
   const w = host.value.clientWidth, h = host.value.clientHeight
   const sz = renderer.getSize(sizeV)
   if (sz.x !== w || sz.y !== h) { renderer.setSize(w, h, false); camera.aspect = w / Math.max(1, h); camera.updateProjectionMatrix() }
@@ -111,8 +125,8 @@ function frame() {
 }
 
 onMounted(() => {
-  try { renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'low-power' }) } catch { emit('failed'); return }
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, window.innerWidth < 760 ? 1.5 : 2))
+  try { renderer = new THREE.WebGLRenderer({ antialias: aaOk(), alpha: true, powerPreference: 'low-power' }) } catch { emit('failed'); return }
+  renderer.setPixelRatio(dprCap(2))
   unguard = guardContext(renderer.domElement, () => emit('failed'))
   renderer.toneMapping = THREE.ACESFilmicToneMapping
   renderer.outputColorSpace = THREE.SRGBColorSpace

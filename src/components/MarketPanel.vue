@@ -7,7 +7,7 @@ import { GOOD_KEYS, TRADE_KEYS, type GoodKey } from '../shared/frontier'
 import type { PlayerState, ResourceKey } from '../shared/economy'
 import {
   MARKET_FEE, MARKET_MAX_OPEN, AUCTION_HOURS, offerRatio, offerValid, nextMinBid, marketLabel,
-  MARKET_RATIO_MIN, MARKET_RATIO_MAX, marketUnitPrice, suggestWantAmount, suggestGiveAmount, type MarketOffer,
+  MARKET_RATIO_MIN, MARKET_RATIO_MAX, MARKET_NEWBIE_MS, MARKET_NEWBIE_MIN, MARKET_NEWBIE_MAX, marketUnitPrice, suggestWantAmount, suggestGiveAmount, type MarketOffer,
 } from '../shared/market'
 import { RELIC_KEYS, RELIC_PIECES, fragKey, parseFrag } from '../shared/relics'
 import { fmt, fmtDur } from '../format'
@@ -52,7 +52,7 @@ const isAuction = ref(false)
 const minBid = ref(2000)
 const hours = ref(24)
 const ratio = computed(() => offerRatio({ key: give.value as never, amount: giveN.value || 0 }, { key: want.value as never, amount: wantN.value || 0 }))
-const valid = computed(() => giveN.value > 0 && wantN.value > 0 && offerValid({ key: give.value as never, amount: giveN.value }, { key: want.value as never, amount: wantN.value })
+const valid = computed(() => giveN.value > 0 && inRange.value && wantN.value > 0 && offerValid({ key: give.value as never, amount: giveN.value }, { key: want.value as never, amount: wantN.value })
   && (!isAuction.value || (minBid.value >= 1 && minBid.value < wantN.value)))
 // Preishilfe: Vorschlag aus offenen Angeboten desselben Paars, sonst nach Grundwert
 const priceInfo = computed(() => marketUnitPrice(give.value, want.value, open.value))
@@ -86,6 +86,10 @@ function askBuy(o: MarketOffer) {
   armedBuy.value = ''
   void buy(o)
 }
+const isNewbie = computed(() => { const j = (props.live as { joinedAt?: number }).joinedAt; return typeof j === 'number' && props.now - j < MARKET_NEWBIE_MS })
+const rangeMin = computed(() => Math.round((isNewbie.value ? MARKET_NEWBIE_MIN : MARKET_RATIO_MIN) * 100))
+const rangeMax = computed(() => Math.round((isNewbie.value ? MARKET_NEWBIE_MAX : MARKET_RATIO_MAX) * 100))
+const inRange = computed(() => { const p = Math.round(ratio.value * 100); return p >= rangeMin.value && p <= rangeMax.value })
 const netGet = computed(() => Math.floor(Math.max(0, wantN.value || 0) * (1 - MARKET_FEE)))
 const buy = (o: MarketOffer) => run(() => api.acceptOffer({ id: o.id }), `Gekauft: ${fmt(o.give.amount)} ${marketLabel(o.give.key)}`)
 const bid = (o: MarketOffer) => run(() => api.bidOffer({ id: o.id, amount: Math.floor(bids[o.id] || nextMinBid(o)) }), 'Gebot abgegeben – du bist Höchstbietender.')
@@ -118,7 +122,7 @@ const cancel = (o: MarketOffer) => run(() => api.cancelOffer({ id: o.id }), 'Ang
           <span>{{ o.auction ? $t('Sofortkauf') : $t('Preis') }}: <b>{{ fmt(o.want.amount) }} {{ $t(marketLabel(o.want.key)) }}</b></span>
           <button :class="['buy', { armed: armedBuy === o.id }]" :disabled="busy || missingFor(o) > 0" @click="askBuy(o)">{{ armedBuy === o.id ? $t(`Wirklich? ${fmt(o.want.amount)} ${marketLabel(o.want.key)} zahlen`) : $t('Sofort kaufen') }}</button>
         </div>
-        <div class="pricerow"><span :class="['pp', priceClass(o)]">{{ $t(`${pricePct(o)} % des üblichen Werts`) }}</span><span v-if="missingFor(o) > 0" class="lack">{{ $t(`Dir fehlen ${fmt(missingFor(o))} ${marketLabel(o.want.key)}`) }}</span></div>
+        <div class="pricerow"><span :class="['pp', priceClass(o)]">{{ priceClass(o) === 'cheap' ? '▼ ' : priceClass(o) === 'dear' ? '▲ ' : '' }}{{ $t(`${pricePct(o)} % des üblichen Werts`) }}</span><span v-if="missingFor(o) > 0" class="lack">{{ $t(`Dir fehlen ${fmt(missingFor(o))} ${marketLabel(o.want.key)}`) }}</span></div>
       </li>
     </ul>
 
@@ -153,8 +157,9 @@ const cancel = (o: MarketOffer) => run(() => api.cancelOffer({ id: o.id }), 'Ang
         <button type="button" :disabled="give === want" @click="fairGive">{{ $t('💡 Ich brauche die Menge – was muss ich bieten?') }}</button>
         <small class="sug">{{ give === want ? $t('Wähle zwei verschiedene Waren.') : `${$t('Vorschlag')}: ${hint}` }}</small>
       </div>
-      <p :class="['ratio', { bad: !valid }]">{{ $t(`Preis: ${(ratio * 100).toFixed(0)} % des üblichen Werts (erlaubt ${MARKET_RATIO_MIN * 100}–${MARKET_RATIO_MAX * 100} %) · du hast ${fmt(have(give))}`) }}</p>
-      <p v-if="valid" class="ratio">{{ $t(`Nach ${MARKET_FEE * 100} % Gebühr erhältst du ${fmt(netGet)} ${marketLabel(want)}.`) }}</p>
+      <p :class="['ratio', { bad: !valid || !inRange }]" role="status">{{ $t(`Preis: ${(ratio * 100).toFixed(0)} % des üblichen Werts (erlaubt ${rangeMin}–${rangeMax} %) · du hast ${fmt(have(give))}`) }}</p>
+      <p v-if="isNewbie" class="ratio">{{ $t('Neue Konten (unter 3 Tagen) handeln nur zu Preisen zwischen 60 % und 160 % des üblichen Werts.') }}</p>
+      <p v-if="valid && inRange" class="ratio">{{ $t(`Nach ${MARKET_FEE * 100} % Gebühr erhältst du ${fmt(netGet)} ${marketLabel(want)}.`) }}</p>
       <button class="go" :disabled="busy || !valid || have(give) < giveN || mine.length >= MARKET_MAX_OPEN" @click="create">{{ isAuction ? $t('Auktion starten') : $t('Angebot einstellen') }}</button>
     </div>
     <p v-if="error" class="err">{{ error }}</p>

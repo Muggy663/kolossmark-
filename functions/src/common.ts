@@ -7,6 +7,7 @@ import { resolve, type PlayerState } from '../../src/shared/economy'
 import type { Herd } from '../../src/shared/herds'
 import type { DailyState } from '../../src/shared/daily'
 import { isDocId, pruneWindows, slidingWindow } from '../../src/shared/guards'
+import { callLimit, DEFAULT_CALL_LIMIT, retryAfterSec, rateLimitText } from '../../src/shared/harden103'
 
 if (!getApps().length) initializeApp()
 export const db = getFirestore()
@@ -82,8 +83,14 @@ function rateLimit(uid: string) {
   pruneWindows(rate, now, 10_000)   // Speicher begrenzen: stille Spieler fliegen raus
   const w = slidingWindow(rate.get(uid), now, 10_000, 40)
   rate.set(uid, w.list)
+  // Teure Funktionen (Turmkampf, Markt, Konto) haben zusätzlich eine eigene, engere Grenze je Spieler
+  const fn = (process.env.K_SERVICE ?? process.env.FUNCTION_TARGET ?? '').toLowerCase()
+  const fnLimit = callLimit(fn)
+  let fw: { list: number[]; ok: boolean } | null = null
+  if (fnLimit < DEFAULT_CALL_LIMIT) { fw = slidingWindow(rate.get(uid + '|' + fn), now, 10_000, fnLimit); rate.set(uid + '|' + fn, fw.list) }
   if (process.env.FUNCTIONS_EMULATOR === 'true') return   // Tests feuern absichtlich schnell
-  if (!w.ok) throw new HttpsError('resource-exhausted', 'Etwas langsamer, Kommandant – zu viele Aktionen auf einmal.')
+  if (!w.ok) throw new HttpsError('resource-exhausted', rateLimitText(retryAfterSec(w.list, now, 10_000, DEFAULT_CALL_LIMIT)))
+  if (fw && !fw.ok) throw new HttpsError('resource-exhausted', rateLimitText(retryAfterSec(fw.list, now, 10_000, fnLimit)))
 }
 /** Dokument-ID aus Client-Daten prüfen (leer oder mit „/“ würde sonst als interner Fehler enden). */
 export function docIdOf(raw: unknown, _what = 'Eintrag'): string {
@@ -118,7 +125,8 @@ async function loadAllies(tx: Transaction, uid: string, herdId: string | null | 
   const herd = h.exists ? { ...(h.data() as Omit<Herd, 'id'>), id: h.id } : null
   const members = (herd?.members ?? []).filter((m) => m !== uid)
   if (!members.length) return { allies: [], herd }
-  const snaps = await tx.getAll(...members.map((m) => colossusRef(m)))
+  // Nur für den Schwarmbonus gelesen: ohne Transaktion, damit Aktionen von Herdenmitgliedern sich nicht gegenseitig sperren (die Kolosse der anderen schreibt hier niemand)
+  const snaps = await db.getAll(...members.map((m) => colossusRef(m)))
   return { allies: snaps.filter((s) => s.exists).map((s) => s.data() as Colossus), herd }
 }
 

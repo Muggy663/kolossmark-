@@ -3,6 +3,8 @@
 // Ziehen = drehen, Antippen eines Gebäudes = Karte in der Bauliste.
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { createFpsGuard, guardContext, releaseRenderer } from '../webgl'
+import { makeGate, dprCap, aaOk } from '../powerSaver'
+const gate = makeGate()
 import * as THREE from 'three'
 import { buildTime, BUILDINGS, TECH_BUILDINGS, type BuildingKey, type PlayerState } from '../shared/economy'
 import type { CityTag, Landmark } from '../view'
@@ -314,7 +316,7 @@ function resize() {
 let sky: Sky | null = null
 function frame() {
   raf = requestAnimationFrame(frame)
-  if (!renderer || document.hidden) return
+  if (!renderer || !gate(performance.now())) return
   const t = performance.now()
   fpsTick?.(t)
   if (!dragging && !props.full) targetYaw += Math.sin(t / 9000) * 0.0006
@@ -397,9 +399,9 @@ function pickAt(e: PointerEvent): { b?: BuildingKey; lm?: Landmark } | null {
 let ro: ResizeObserver | null = null
 onMounted(() => {
   try {
-    renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false, powerPreference: 'low-power' })
+    renderer = new THREE.WebGLRenderer({ antialias: aaOk(), alpha: false, powerPreference: 'low-power' })
   } catch { emit('failed'); return }
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, window.innerWidth < 760 ? 1.75 : 2))
+  renderer.setPixelRatio(dprCap(2))
   unguard = guardContext(renderer.domElement, () => emit('failed')); fpsTick = createFpsGuard(renderer)
   renderer.toneMapping = THREE.ACESFilmicToneMapping
   renderer.outputColorSpace = THREE.SRGBColorSpace

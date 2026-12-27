@@ -34,29 +34,35 @@ onMounted(async () => {
 })
 const storyRows = computed(() => STORY_TITLES.map((t) => ({ id: t.id, name: t.name, chapter: t.chapter, earned: !!claimed.value?.includes(t.finale) })))
 const earnedCount = computed(() => TITLES.filter((t) => titleEarned(t, props.ctx)).length + storyRows.value.filter((r) => r.earned).length)
+const onlyEarned = ref(false)
+const shownTitles = computed(() => TITLES.filter((x) => !onlyEarned.value || titleEarned(x, props.ctx)))
+const shownStory = computed(() => storyRows.value.filter((r) => !onlyEarned.value || r.earned))
+const preview = ref('')
 const pct = (p: [number, number]) => Math.min(100, (p[0] / p[1]) * 100)
 </script>
 
 <template>
   <div class="overlay" @click.self="emit('close')">
     <div class="modal" role="dialog" aria-modal="true" :aria-label="$t('Ehrentitel')">
-      <button class="close" :title="$t('Schließen')" @click="emit('close')"><X :size="18" /></button>
+      <button class="close" :title="$t('Schließen')" :aria-label="$t('Schließen')" @click="emit('close')"><X :size="18" /></button>
       <h2><Award :size="18" /> {{ $t('Ehrentitel') }}</h2>
       <p class="lead">{{ $t('Rein kosmetisch: Ein verdienter Titel steht für alle sichtbar neben deinem Namen auf der Karte.') }}
         <template v-if="worn"> <span v-html="$tr(`Du trägst <b>„${worn}“</b>.`)" /> <a href="#" @click.prevent="wear('', null)">{{ $t('ablegen') }}</a></template></p>
       <p class="count">{{ $t(`${earnedCount} von ${TITLES.length + storyRows.length} Titeln verdient`) }}</p>
-      <h3 v-if="storyRows.length">{{ $t('Titel der Geschichte') }}</h3>
-      <ul v-if="storyRows.length" class="story">
-        <li v-for="r in storyRows" :key="r.id" :class="{ earned: r.earned, on: worn === r.name }">
+      <label class="only"><input v-model="onlyEarned" type="checkbox" /> {{ $t('Nur verdiente') }}</label>
+      <p v-if="preview" class="prev" role="status">{{ $t(`So steht er auf der Karte: „${$t(preview)}“`) }}</p>
+      <h3 v-if="shownStory.length">{{ $t('Titel der Geschichte') }}</h3>
+      <ul v-if="shownStory.length" class="story">
+        <li v-for="r in shownStory" :key="r.id" :class="{ earned: r.earned, on: worn === r.name }" @mouseenter="preview = r.name" @focusin="preview = r.name">
           <div class="row"><strong>{{ r.name }}</strong><span>{{ $t(`Kapitel ${r.chapter}`) }}</span></div>
           <small>{{ $t(`Mit dem Finale von Kapitel ${r.chapter} abgeholt`) }}</small>
           <button v-if="r.earned && worn !== r.name" :disabled="!!busy" @click="wear(r.id, r.name)">{{ $t('Tragen') }}</button>
           <span v-else-if="worn === r.name" class="worn">{{ $t('✓ getragen') }}</span>
         </li>
       </ul>
-      <h3 v-if="storyRows.length">{{ $t('Taten') }}</h3>
+      <h3 v-if="shownStory.length">{{ $t('Taten') }}</h3>
       <ul>
-        <li v-for="t in TITLES" :key="t.id" :class="{ earned: titleEarned(t, props.ctx), on: worn === t.name }">
+        <li v-for="t in shownTitles" :key="t.id" :class="{ earned: titleEarned(t, props.ctx), on: worn === t.name }" @mouseenter="preview = t.name" @focusin="preview = t.name">
           <div class="row"><strong>{{ $t(t.name) }}</strong><span>{{ t.progress(props.ctx)[0] }} / {{ t.progress(props.ctx)[1] }}</span></div>
           <small>{{ $t(t.desc) }}</small>
           <div class="bar"><i :style="{ width: pct(t.progress(props.ctx)) + '%' }" /></div>
@@ -87,6 +93,8 @@ small { color: var(--muted); font-size: 11px; }
 .bar i { display: block; height: 100%; background: linear-gradient(90deg, var(--gold), #ffb36a); transition: width .3s cubic-bezier(.2,.8,.3,1); }
 li button { padding: 5px !important; font-size: 12px; }
 .worn { color: var(--gold); font-size: 12px; }
+.only { display: inline-flex; gap: 5px; align-items: center; font-size: 12px; color: var(--muted); margin: 0 0 6px; }
+.prev { margin: 0 0 6px; font-size: 12px; color: var(--gold); }
 .count { margin: 0 0 8px; font-size: 12px; color: var(--mint); }
 h3 { margin: 10px 0 6px; font-size: 12px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
 ul.story { margin-bottom: 4px; }

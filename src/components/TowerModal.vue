@@ -28,8 +28,12 @@ const SEEN_KEY = 'km-turm-gelesen'
 const seen = ref(0)
 try { seen.value = Number(localStorage.getItem(SEEN_KEY)) || 0 } catch { /* kein Speicher */ }
 const fresh = computed(() => fragments.value.filter((f) => f.floor > seen.value).length)
+// Neueste zuerst; was seit dem letzten Öffnen dazukam, bleibt beim Lesen hervorgehoben
+const fragmentsNewest = computed(() => [...fragments.value].reverse())
+const seenAtOpen = ref(0)
 function markSeen(e: Event) {
   if (!(e.target as HTMLDetailsElement).open) return
+  seenAtOpen.value = seen.value
   seen.value = t.value.best
   try { localStorage.setItem(SEEN_KEY, String(seen.value)) } catch { /* kein Speicher */ }
 }
@@ -123,8 +127,8 @@ function watchFight() {
 
 <template>
   <div class="overlay" @click.self="emit('close')">
-    <div class="modal tower">
-      <button class="close" :title="$t('Schließen')" @click="emit('close')"><X :size="18" /></button>
+    <div class="modal tower" role="dialog" aria-modal="true" :aria-label="$t('Leerenturm')">
+      <button class="close" :title="$t('Schließen')" :aria-label="$t('Schließen')" @click="emit('close')"><X :size="18" /></button>
       <h2><Castle :size="19" /> {{ $t('Leerenturm') }}</h2>
       <p class="lead" v-html="$tr('Ein Turm aus geronnener Leere. Jede Etage spiegelt eine stärkere Echo-Flotte. Deine Schiffe kämpfen gegen Spiegelbilder und gehen dabei <b>nicht verloren</b>. Siege kosten nichts, jede Niederlage verbraucht einen Versuch.')" />
 
@@ -182,7 +186,7 @@ function watchFight() {
           <p v-if="units(army).length && chance < 0.25" class="warnline">{{ $t('Die Siegchance ist gering. Eine Niederlage kostet einen Versuch.') }}</p>
           <div class="actions">
             <button class="primary" :disabled="busy || !tries || !units(army).length" @click="fight(1)"><Swords :size="15" /> {{ $t(`Etage ${next.floor} angreifen`) }}</button>
-            <button :class="{ danger: confirmRush }" :disabled="busy || !tries || !units(army).length" :title="$t('Kämpft Etage für Etage, bis zu 10, und stoppt bei der ersten Niederlage')" @click="rush"><Play :size="15" /> {{ confirmRush ? $t('Trotz geringer Chance starten?') : $t('Sturmlauf (bis 10)') }}</button>
+            <button :class="{ danger: confirmRush }" :disabled="busy || !tries || !units(army).length" :title="$t(`Kämpft Etage ${next.floor} bis ${next.floor + 9}, eine nach der anderen, und stoppt bei der ersten Niederlage`)" @click="rush"><Play :size="15" /> {{ confirmRush ? $t('Trotz geringer Chance starten?') : $t('Sturmlauf (bis 10)') }}</button>
           </div>
         </section>
       </div>
@@ -206,7 +210,7 @@ function watchFight() {
       <details v-if="fragments.length" class="log" @toggle="markSeen">
         <summary><ScrollText :size="14" /> {{ $t('Fragmente aus dem Turm') }} <span class="cnt">{{ fragments.length }}</span><span v-if="fresh" class="new">{{ $t('neu') }}</span></summary>
         <ol>
-          <li v-for="fr in fragments" :key="fr.floor"><b>{{ fr.floor }}</b><span>{{ story(fr.parts) }}</span></li>
+          <li v-for="fr in fragmentsNewest" :key="fr.floor" :class="{ isnew: fr.floor > seenAtOpen && seenAtOpen < t.best }"><b :aria-label="$t(`Etage ${fr.floor}`)">{{ fr.floor }}</b><span>{{ story(fr.parts) }}</span></li>
         </ol>
       </details>
       <p v-if="error" class="err">{{ error }}</p>
@@ -284,6 +288,7 @@ small, .muted { color: var(--muted); font-size: 11px; margin: 0; }
 .log ol { list-style: none; margin: 0; padding: 0 12px 10px; display: grid; gap: 6px; max-height: 220px; overflow-y: auto; }
 .log li { display: grid; grid-template-columns: 34px 1fr; gap: 8px; font-size: 12px; line-height: 1.45; color: #d6ccff; }
 .log li b { font-family: var(--display); color: var(--pink, #ff7ad0); }
+.log li.isnew { color: #fff; } .log li.isnew b { text-shadow: 0 0 8px rgba(255,122,208,0.7); }
 .err { color: #ff8a8a; margin: 8px 0 0; font-size: 12px; }
 .foot { margin: 10px 0 0; font-size: 11px; color: var(--muted); }
 @media (max-width: 760px) {
