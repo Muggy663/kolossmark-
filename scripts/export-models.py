@@ -8,6 +8,10 @@ os.makedirs(OUT, exist_ok=True)
 
 
 def export(scene_name, names, file, recenter=False):
+    # Optional: KM_EXPORT_ONLY="gebaeude.glb,kolossherz.glb" exportiert nur diese Dateien
+    only = os.environ.get('KM_EXPORT_ONLY')
+    if only and file not in only.split(','):
+        return
     sc = bpy.data.scenes[scene_name]
     bpy.context.window.scene = sc
     vl = sc.view_layers[0]

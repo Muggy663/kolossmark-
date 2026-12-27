@@ -13,6 +13,8 @@ const SERAPH: Record<string, PlanetLook> = {
   p3: { kind: 'lava', rings: false, clouds: false, atmo: '#ff7a5a' },   // Krym
   p4: { kind: 'gas', rings: true, clouds: false, atmo: '#ffe2a0' },     // Aurelis
   p5: { kind: 'gas', rings: true, clouds: false, atmo: '#c9b0ff' },     // Nebbon
+  p6: { kind: 'ice', rings: false, clouds: false, atmo: '#bdf4ff' },    // Ysmere
+  p7: { kind: 'lava', rings: true, clouds: false, atmo: '#ffb06a' },    // Kaldrun
 }
 const hashOf = (s: string) => [...s].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7)
 export function planetLook(id: string): PlanetLook {

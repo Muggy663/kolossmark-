@@ -2,7 +2,7 @@
 import { computed, ref } from 'vue'
 import { generateSystem, WORLD_SEED, colossusPos, dist, type Colossus } from '../shared/world'
 import {
-  GOODS, GOOD_KEYS, TRADE_KEYS, BAZAAR_RANGE, TRADE_FEE, tradeQuote, tradeValue, stationFactor,
+  GOODS, GOOD_KEYS, TRADE_KEYS, BAZAAR_RANGE, TRADE_FEE, tradeQuote, tradeValue, stationFactor, tradeNeed,
   type GoodKey, type TradeKey,
 } from '../shared/frontier'
 import type { PlayerState, ResourceKey } from '../shared/economy'
@@ -35,7 +35,19 @@ const from = ref<TradeKey>('erz')
 const to = ref<TradeKey>('kristall')
 const amount = ref(1000)
 const have = (k: TradeKey) => GOOD_KEYS.includes(k as GoodKey) ? props.live.goods[k as GoodKey] : props.live.res[k as ResourceKey]
-const quote = computed(() => Math.floor(tradeQuote(stationId.value, from.value, to.value, Math.floor(amount.value || 0), day.value, atBazaar.value) * nomadBonus(props.live.rep, atBazaar.value, TRADE_FEE)))
+const gotFor = (f: TradeKey, t2: TradeKey, n: number) => Math.floor(tradeQuote(stationId.value, f, t2, Math.floor(n || 0), day.value, atBazaar.value) * nomadBonus(props.live.rep, atBazaar.value, TRADE_FEE))
+const quote = computed(() => gotFor(from.value, to.value, amount.value))
+// „Ich brauche …“: Wunschmenge eingeben, der Einsatz wird zurückgerechnet (Server rechnet bei der Ausführung selbst nach)
+const mode = ref<'give' | 'need'>('give')
+const wantN = ref(25000)
+const QUICK = [1000, 5000, 10000, 25000, 50000, 100000]
+const needCost = (f: TradeKey) => f === to.value ? null : tradeNeed(Math.floor(wantN.value || 0), (n) => gotFor(f, to.value, n))
+const needFor = computed(() => needCost(from.value))
+const needGot = computed(() => needFor.value == null ? 0 : gotFor(from.value, to.value, needFor.value))
+/** Was der gesamte Bestand des gewählten Rohstoffs höchstens bringt (nächstmögliche Menge). */
+const maxGot = computed(() => gotFor(from.value, to.value, Math.floor(have(from.value))))
+const options = computed(() => TRADE_KEYS.filter((k) => k !== to.value).map((k) => ({ k, cost: needCost(k) })))
+const needOk = computed(() => needFor.value != null && have(from.value) >= needFor.value)
 const busy = ref(false)
 const error = ref('')
 const { fx, fire, on } = useConfirmFx()
@@ -43,9 +55,11 @@ const { fx, fire, on } = useConfirmFx()
 async function doTrade() {
   busy.value = true; error.value = ''
   try {
-    const r = await api.trade({ station: stationId.value, from: from.value, to: to.value, amount: Math.floor(amount.value) })
-    fire('trade', null, `−${fmt(amount.value)} ${t(LABEL[from.value])}  +${fmt(r.data.got)} ${t(LABEL[to.value])}`)
-    toast('⚖ Handel abgeschlossen', `${fmt(amount.value)} ${LABEL[from.value]} → ${fmt(r.data.got)} ${LABEL[to.value]}`, 'success', 3500)
+    const need = mode.value === 'need'
+    const r = await api.trade(need ? { station: stationId.value, from: from.value, to: to.value, want: Math.floor(wantN.value) } : { station: stationId.value, from: from.value, to: to.value, amount: Math.floor(amount.value) })
+    const paid = need ? r.data.paid : Math.floor(amount.value)
+    fire('trade', null, `−${fmt(paid)} ${t(LABEL[from.value])}  +${fmt(r.data.got)} ${t(LABEL[to.value])}`)
+    toast('⚖ Handel abgeschlossen', `${fmt(paid)} ${LABEL[from.value]} → ${fmt(r.data.got)} ${LABEL[to.value]}`, 'success', 3500)
   } catch (e) { error.value = failMsg(e) } finally { busy.value = false }
 }
 function swap() { const f = from.value; from.value = to.value; to.value = f }
@@ -76,7 +90,29 @@ const trend = (k: TradeKey) => { const f = stationFactor(stationId.value, k, day
       </tr>
     </table>
 
-    <div :class="['form', { 'fx-on': on('trade') }]">
+    <div class="seg" role="tablist">
+      <button :class="{ on: mode === 'give' }" @click="mode = 'give'">{{ $t('Ich gebe …') }}</button>
+      <button :class="{ on: mode === 'need' }" data-need @click="mode = 'need'">{{ $t('Ich brauche …') }}</button>
+    </div>
+    <div v-if="mode === 'need'" :class="['need', { 'fx-on': on('trade') }]">
+      <span v-if="on('trade')" :key="fx!.id" class="fx-float">{{ fx!.text }}</span>
+      <label class="nrow">{{ $t('Ich brauche') }}
+        <input v-model.number="wantN" type="number" min="1" inputmode="numeric" />
+        <select v-model="to"><option v-for="k in TRADE_KEYS" :key="k" :value="k">{{ $t(LABEL[k]) }}</option></select>
+      </label>
+      <div class="chips"><button v-for="n in QUICK" :key="n" type="button" :class="{ on: wantN === n }" @click="wantN = n">{{ fmt(n) }}</button></div>
+      <ul class="opts">
+        <li v-for="o in options" :key="o.k" :class="{ pick: from === o.k, short: o.cost == null || have(o.k) < o.cost }" @click="from = o.k">
+          <span>{{ $t('Dafür gibst du') }}</span>
+          <b>{{ o.cost == null ? '–' : fmt(o.cost) }} {{ $t(LABEL[o.k]) }}</b>
+          <small>{{ o.cost == null ? $t('nicht möglich') : have(o.k) >= o.cost ? $t(`du hast ${fmt(have(o.k))}`) : $t(`es fehlen ${fmt(o.cost - have(o.k))}`) }}</small>
+        </li>
+      </ul>
+      <p v-if="needFor != null" class="sum">{{ $t(`Du gibst ${fmt(needFor)} ${LABEL[from]} und bekommst ${fmt(needGot)} ${LABEL[to]}`) }} · {{ atBazaar ? $t('ohne Gebühr') : $t(`inkl. ${TRADE_FEE * 100} % Gebühr`) }}</p>
+      <p v-if="needFor != null && !needOk && maxGot > 0" class="sum short">{{ $t(`Mit deinem Bestand bekommst du höchstens ${fmt(maxGot)} ${LABEL[to]}.`) }} <a href="#" @click.prevent="wantN = maxGot">{{ $t('Diese Menge nehmen') }}</a></p>
+      <button class="go" :disabled="busy || !needOk" @click="doTrade">{{ $t('⚖ Handeln') }}</button>
+    </div>
+    <div v-if="mode === 'give'" :class="['form', { 'fx-on': on('trade') }]">
       <span v-if="on('trade')" :key="fx!.id" class="fx-float">{{ fx!.text }}</span>
       <div class="side">
         <label>{{ $t('Gib') }}</label>
@@ -92,7 +128,7 @@ const trend = (k: TradeKey) => { const f = stationFactor(stationId.value, k, day
         <small>{{ atBazaar ? $t('ohne Gebühr') : $t(`inkl. ${TRADE_FEE * 100} % Gebühr`) }}</small>
       </div>
     </div>
-    <button class="go" :disabled="busy || quote < 1 || from === to || have(from) < amount" @click="doTrade">{{ $t('⚖ Handeln') }}</button>
+    <button v-if="mode === 'give'" class="go" :disabled="busy || quote < 1 || from === to || have(from) < amount" @click="doTrade">{{ $t('⚖ Handeln') }}</button>
     <FactionsPanel :live="live" />
     <ReplicatorPanel :live="live" />
     <RelicPanel :live="live" />
@@ -122,6 +158,20 @@ const trend = (k: TradeKey) => { const f = stationFactor(stationId.value, k, day
 .side small { font-size: 10px; opacity: 0.6; } .side a { color: #9fb4ff; }
 .q { font-size: 16px; font-weight: 700; color: #7dffb0; text-align: center; padding: 3px; }
 .swap { padding: 4px 8px !important; }
+.seg { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 3px; border-radius: 11px; background: rgba(8,12,30,0.6); border: 1px solid var(--line); }
+.seg button { border-radius: 8px; padding: 6px; font-size: 12px; background: transparent; border-color: transparent; }
+.seg button.on { background: linear-gradient(100deg, rgba(125,255,176,0.22), rgba(127,227,255,0.18)); border-color: rgba(125,255,176,0.5); color: #fff; }
+.need { display: grid; gap: 6px; position: relative; }
+.nrow { display: grid; grid-template-columns: auto 1fr 1fr; gap: 6px; align-items: center; font-size: 12px; }
+.nrow input, .nrow select { background: #0d1430; color: #fff; border: 1px solid #3a4a8a; border-radius: 5px; padding: 6px 4px; min-width: 0; box-sizing: border-box; font-size: 13px; }
+.chips { display: flex; flex-wrap: wrap; gap: 4px; } .chips button { padding: 5px 9px; font-size: 11.5px; border-radius: 999px; min-height: 30px; } .chips button.on { border-color: #7dffb0; color: #7dffb0; }
+.opts { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.opts li { display: grid; grid-template-columns: 1fr auto; gap: 0 8px; padding: 6px 9px; border-radius: 10px; font-size: 12px; cursor: pointer; background: rgba(28,36,78,0.5); border: 1px solid rgba(120,160,255,0.2); transition: border-color .25s cubic-bezier(.2,.8,.3,1), transform .25s cubic-bezier(.2,.8,.3,1); }
+.opts li span { grid-column: 1 / 2; opacity: 0.7; font-size: 11px; } .opts li b { grid-row: 1 / 3; grid-column: 2; align-self: center; color: #7dffb0; }
+.opts li small { font-size: 10px; opacity: 0.65; }
+.opts li.short b { color: #ff9f7a; }
+.opts li.pick { border-color: #7dffb0; transform: translateX(2px); }
+.sum { margin: 0; font-size: 12px; color: #9fe8ff; } .sum.short { color: #ffb36a; } .sum a { color: #9fb4ff; }
 .go { width: 100%; padding: 7px !important; border-color: #7dffb0 !important; color: #7dffb0 !important; }
 .err { color: #ff8a8a; margin: 0; font-size: 12px; }
 </style>

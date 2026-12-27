@@ -1,13 +1,20 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { toasts } from '../toast'
 // Auf kleinen Bildschirmen nur die zwei neuesten Hinweise – sonst verdecken sie die Karte
 const small = window.innerWidth <= 760 || window.innerHeight <= 520
 const shown = computed(() => toasts.slice(small ? -2 : -3))
+// Offline-Hinweis: bleibt sichtbar, bis die Verbindung zurück ist
+const online = ref(navigator.onLine)
+const setOn = () => { online.value = true }
+const setOff = () => { online.value = false }
+onMounted(() => { window.addEventListener('online', setOn); window.addEventListener('offline', setOff) })
+onBeforeUnmount(() => { window.removeEventListener('online', setOn); window.removeEventListener('offline', setOff) })
 </script>
 
 <template>
-  <div class="toasts">
+  <div v-if="!online" class="offline" role="status">{{ $t('Keine Verbindung. Dein Spielstand wird nachgeladen, sobald du wieder online bist.') }}</div>
+  <div class="toasts" role="status" aria-live="polite">
     <TransitionGroup name="t">
       <div v-for="t in shown" :key="t.id" :class="['toast', t.kind]">
         <div class="shine" />
@@ -43,9 +50,13 @@ const shown = computed(() => toasts.slice(small ? -2 : -3))
   .toast strong { font-size: 13px; } .epic strong { font-size: 14px; letter-spacing: 0.5px; }
   .toast span { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 }
+/* Neu (verb2): Offline-Pille, Notch-Abstand, weniger Bewegung */
+.offline { position: fixed; top: calc(8px + env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); z-index: 31; max-width: min(420px, calc(100vw - 24px)); padding: 6px 14px; border-radius: 14px; font: 12px var(--font); color: #ffd9de; text-align: center;
+  background: linear-gradient(160deg, rgba(70,16,28,0.9), rgba(20,8,16,0.92)); border: 1px solid rgba(255,107,129,0.55); box-shadow: 0 10px 30px rgba(0,0,0,0.4); pointer-events: none; }
+@media (prefers-reduced-motion: reduce) { .t-enter-active { animation: none; } .shine { animation: none; display: none; } }
 @keyframes pop { from { opacity: 0; transform: translateY(-16px) scale(0.85); } }
 /* Handy quer: Das Fenster liegt rechts, Meldungen bleiben links */
-@media (max-height: 520px) { .toasts { left: 8px; transform: none; width: min(300px, 46vw); } }
+@media (max-height: 520px) { .toasts { left: max(8px, env(safe-area-inset-left)); transform: none; width: min(300px, 46vw); } }
 </style>
 <style>
 /* Großes Fenster auf dem Handy: Meldungen unten zeigen, damit sie die Tableiste (Bauen, Genom, Werft …) nicht verdecken */

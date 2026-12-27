@@ -38,6 +38,10 @@ const COMET_EVERY = 6 * 24 * HOUR
 const COMET_STAY = 48 * HOUR
 const COMET_EPOCH = Date.UTC(2026, 0, 1, 18)
 export const COMET_POOL = { res: { erz: 20000, kristall: 160000, plasma: 40000 }, splitter: 40 }
+/** Kometen, die ab diesem Zeitpunkt starten, nehmen die große Bahn (laufende Kometen vom Update-Tag behalten ihre alte, damit nichts springt). */
+export const COMET_WIDE_FROM = Date.UTC(2026, 11, 30)
+/** Seitlicher Abstand der Kometenbahn zur Sonne, reihum: nah (Innenreich), weit (Außenreich) und dazwischen. */
+export const COMET_SIDES = [260, 900, -500, 1200]
 const COMET_NAMES = ['Ilvar', 'Serrin', 'Kaduun', 'Moraeth', 'Tyss', 'Orrun']
 /** Aktiver Komet zur Zeit t (oder null). Seine Bahn ist eine langsame Gerade durchs System. */
 export function cometAt(t: number) {
@@ -45,13 +49,16 @@ export function cometAt(t: number) {
   const start = COMET_EPOCH + n * COMET_EVERY
   if (t < start || t >= start + COMET_STAY) return null
   const a = (n * 2.39996) % (Math.PI * 2)
-  return { id: `komet-${n}`, name: `Komet ${COMET_NAMES[((n % COMET_NAMES.length) + COMET_NAMES.length) % COMET_NAMES.length]}`, start, until: start + COMET_STAY, angle: a }
+  // Ab COMET_WIDE_FROM ziehen Kometen durchs ganze System (bis in den Außenrand) und streifen je nach Nummer verschieden weit an der Sonne vorbei.
+  const wide = start >= COMET_WIDE_FROM
+  const side = wide ? COMET_SIDES[((n % COMET_SIDES.length) + COMET_SIDES.length) % COMET_SIDES.length] : 260
+  return { id: `komet-${n}`, name: `Komet ${COMET_NAMES[((n % COMET_NAMES.length) + COMET_NAMES.length) % COMET_NAMES.length]}`, start, until: start + COMET_STAY, angle: a, side, half: wide ? 1700 : 1100 }
 }
 export const nextCometAt = (t: number) => { const n = Math.floor((t - COMET_EPOCH) / COMET_EVERY) + 1; return COMET_EPOCH + n * COMET_EVERY }
-/** Position des Kometen: von außen (r = 1100) durch die Nähe der Sonne (r = 260) wieder hinaus. */
-export function cometPos(c: { start: number; until: number; angle: number }, t: number): Vec {
+/** Position des Kometen: eine gerade Bahn von Rand zu Rand (früher ±1100, jetzt ±1700 Einheiten), seitlich um `side` versetzt (früher immer 260). */
+export function cometPos(c: { start: number; until: number; angle: number; side?: number; half?: number }, t: number): Vec {
   const k = Math.min(1, Math.max(0, (t - c.start) / (c.until - c.start)))
-  const along = (k - 0.5) * 2200, side = 260
+  const along = (k - 0.5) * 2 * (c.half ?? 1100), side = c.side ?? 260
   const ca = Math.cos(c.angle), sa = Math.sin(c.angle)
   return { x: ca * along - sa * side, y: sa * along + ca * side }
 }

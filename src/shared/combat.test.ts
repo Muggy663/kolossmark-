@@ -154,7 +154,8 @@ describe('Missionen', () => {
     const top = [...wilds].sort((p, q) => q.size - p.size)[0], low = [...wilds].sort((p, q) => p.size - q.size)[0]
     expect(wildResources(low, 0, T0).erz).toBeLessThanOrEqual(5000)
     expect(wildResources(top, 0, T0).erz).toBeGreaterThan(wildResources(low, 0, T0).erz * 10)
-    expect(wildResources(top, 0, T0).erz).toBeLessThanOrEqual(130000)
+    // Stufe 9 im Außenreich trägt +25 % (OUTER_LOOT): rund 148.000. Die Grenze war 130.000, als es nur das Innenreich gab.
+    expect(wildResources(top, 0, T0).erz).toBeLessThanOrEqual(130000 * 1.25)
   })
 
   it('kleinster wilder Koloss ist mit ~20 Jägern besiegbar', () => {

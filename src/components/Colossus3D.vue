@@ -78,9 +78,32 @@ function skinTexture(hue: number) {
   // Feine Adern
   eg.strokeStyle = `hsla(${(hue + 40) % 360},100%,65%,0.35)`; eg.lineWidth = 1.2
   for (let k = 0; k < 3; k++) { eg.beginPath(); for (let x = 0; x <= W; x += 8) eg.lineTo(x, H * (0.3 + k * 0.2) + Math.sin(x / 40 + k) * 8); eg.stroke() }
+  // Bauchfurchen (wie bei Furchenwalen): feine Längsrillen im Bauchbereich, dazu schimmernde Lichtbänder entlang einzelner Rillen
+  const bc = document.createElement('canvas'); bc.width = W; bc.height = H
+  const bg = bc.getContext('2d')!
+  bg.fillStyle = '#808080'; bg.fillRect(0, 0, W, H)
+  for (let k = 0; k < 15; k++) {
+    const y0 = H * (0.56 + k * 0.026), ph = k * 1.7
+    bg.strokeStyle = k % 2 ? '#303030' : '#242424'; bg.lineWidth = 2.2
+    bg.beginPath(); for (let x = 0; x <= W; x += 8) bg.lineTo(x, y0 + Math.sin(x / 55 + ph) * 2.2); bg.stroke()
+    bg.strokeStyle = '#a8a8a8'; bg.lineWidth = 1.2
+    bg.beginPath(); for (let x = 0; x <= W; x += 8) bg.lineTo(x, y0 + 3.2 + Math.sin(x / 55 + ph) * 2.2); bg.stroke()
+    if (k % 4 === 1) {
+      eg.strokeStyle = `hsla(${(hue + 40) % 360},100%,68%,0.28)`; eg.lineWidth = 1.6
+      eg.beginPath(); for (let x = 0; x <= W; x += 8) eg.lineTo(x, y0 + 1.6 + Math.sin(x / 55 + ph) * 2.2); eg.stroke()
+    }
+  }
+  // Narben und Hautfalten auf dem Rücken, dazu Leuchtpunkte in Dreiergruppen (wie Sternbilder)
+  bg.strokeStyle = '#4a4a4a'; bg.lineWidth = 1.4
+  for (let i = 0; i < 18; i++) { let x = (i * 97) % W, y = H * (0.12 + ((i * 41) % 36) / 100); bg.beginPath(); bg.moveTo(x, y); for (let j = 0; j < 4; j++) { x += 18 + (j * 7) % 11; y += Math.sin(i + j) * 4; bg.lineTo(x, y) } bg.stroke() }
+  for (let i = 0; i < 12; i++) {
+    const cx = (i * 211) % W, cy = H * (0.18 + ((i * 29) % 30) / 100)
+    for (let j = 0; j < 3; j++) { const x = cx + j * 11, y = cy + Math.sin(j * 2 + i) * 7, rg = eg.createRadialGradient(x, y, 0, x, y, 7); rg.addColorStop(0, col); rg.addColorStop(1, 'transparent'); eg.fillStyle = rg; eg.beginPath(); eg.arc(x, y, 7, 0, Math.PI * 2); eg.fill() }
+  }
   const color = new THREE.CanvasTexture(c); color.colorSpace = THREE.SRGBColorSpace
   const glow = new THREE.CanvasTexture(e); glow.colorSpace = THREE.SRGBColorSpace
-  return { color, glow }
+  const bump = new THREE.CanvasTexture(bc)
+  return { color, glow, bump }
 }
 
 function makeBody() {  const g = new THREE.SphereGeometry(1, 64, 32)
@@ -96,7 +119,7 @@ function makeBody() {  const g = new THREE.SphereGeometry(1, 64, 32)
   // Haut: glänzende Lackschicht (Clearcoat) und prozedurale Textur mit Hautmuster und Leuchtflecken
   const skin = skinTexture(props.hue)
   bodyMat = new THREE.MeshPhysicalMaterial({
-    color: 0xffffff, map: skin.color, emissiveMap: skin.glow, emissive: 0xffffff, emissiveIntensity: 0.9,
+    color: 0xffffff, map: skin.color, emissiveMap: skin.glow, bumpMap: skin.bump, bumpScale: 1.6, emissive: 0xffffff, emissiveIntensity: 0.9,
     roughness: 0.38, metalness: 0.1, clearcoat: 0.9, clearcoatRoughness: 0.25, sheen: 0.6,
     sheenColor: new THREE.Color().setHSL(((props.hue + 40) % 360) / 360, 0.9, 0.6),
   }) as unknown as THREE.MeshStandardMaterial

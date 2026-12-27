@@ -2,10 +2,11 @@
 import { onCall, HttpsError, type CallableRequest } from 'firebase-functions/v2/https'
 import { onSchedule } from 'firebase-functions/v2/scheduler'
 import { resolve } from '../../src/shared/economy'
-import { playerScore, type RankHerd, type RankPlayer, type Rankings } from '../../src/shared/ranking'
+import { playerScore, herdScore, type RankHerd, type RankPlayer, type Rankings } from '../../src/shared/ranking'
 import { FEEDBACK_STATUS } from '../../src/shared/community'
 import type { Colossus } from '../../src/shared/world'
 import type { Herd } from '../../src/shared/herds'
+import { HERD_BOSS_IDS, bossKey, bossInstanceId, herdBossTier, type BossState } from '../../src/shared/boss'
 import { db, belts, worldRef, herdRef, requireAuth, ADMIN_EMAILS, usageDay, usageRef, configRef, playerRef, type PlayerDoc, type OpsConfig } from './common'
 import { FieldValue } from 'firebase-admin/firestore'
 import { ensureRufTarget } from './sternenruf'
@@ -46,14 +47,27 @@ export async function computeRankings(): Promise<Rankings> {
     })
   }
   list.sort((a, b) => b.score - a.score)
+  // Leitern der Herden-Uralten (je Herde ein Dokument je Uralten): Die Herdenwertung zählt bezwungene Stufen statt Erlegungen
+  const bossIds = herds.docs.flatMap((h) => HERD_BOSS_IDS.map((id) => worldRef.collection('boss').doc(bossInstanceId(id, bossKey(id, h.id, '')))))
+  const bossSnaps = bossIds.length ? await db.getAll(...bossIds) : []
+  const tierOf = new Map<string, number>()
+  herds.docs.forEach((h, i) => {
+    const mine = bossSnaps.slice(i * HERD_BOSS_IDS.length, (i + 1) * HERD_BOSS_IDS.length)
+    tierOf.set(h.id, herdBossTier(mine.map((s) => (s.exists ? (s.data() as BossState) : null))))
+  })
+  const writes: Promise<unknown>[] = []
   const herdList: RankHerd[] = herds.docs.map((h) => {
-    const d = h.data() as Herd
-    const score = list.filter((p) => p.herdId === h.id).reduce((a, p) => a + p.score, 0) + (d.bossKills ?? 0) * 100
+    const d = h.data() as Herd & { stats?: { score?: number; active?: number; topHerz?: number; at?: number } }
     const mem = list.filter((p) => p.herdId === h.id)
-    // Kennzahlen für Herden-Empfehlungen direkt an der Herde speichern
-    void h.ref.update({ stats: { score, active: mem.filter((m) => m.active).length, topHerz: Math.max(1, ...mem.map((m) => m.herz)), at: now } })
-    return { id: h.id, name: d.name, tag: d.tag, members: d.memberCount, score, bossKills: d.bossKills ?? 0 }
+    const bossTier = tierOf.get(h.id) ?? 0
+    const score = herdScore(mem.reduce((a, p) => a + p.score, 0), d.bossKills ?? 0, bossTier)
+    // Kennzahlen für Herden-Empfehlungen direkt an der Herde speichern, aber nur bei Änderung (oder alle 6 Stunden zum Auffrischen)
+    const next = { score, active: mem.filter((m) => m.active).length, topHerz: Math.max(1, ...mem.map((m) => m.herz)) }
+    const old = d.stats
+    if (!old || old.score !== next.score || old.active !== next.active || old.topHerz !== next.topHerz || (old.at ?? 0) < now - 6 * 3_600_000) writes.push(h.ref.update({ stats: { ...next, at: now } }))
+    return { id: h.id, name: d.name, tag: d.tag, members: d.memberCount, score, bossKills: d.bossKills ?? 0, bossTier }
   }).sort((a, b) => b.score - a.score)
+  await Promise.all(writes).catch((e) => console.error('Herdenkennzahlen', e))
   const r: Rankings = {
     updatedAt: now,
     players: list.slice(0, 100).map(({ herdId: _h, active: _a, herz: _z, ...p }) => p),

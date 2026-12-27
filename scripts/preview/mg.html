@@ -5,5 +5,9 @@
 import { createApp, h } from 'vue'
 import '/src/style.css'
 import MiniGame from '/src/components/MiniGame.vue'
-createApp({ render: () => h(MiniGame, { playsLeft: 5, onClose: () => {} }) }).mount('#app')
+import { t, tr } from '/src/i18n'
+const app = createApp({ render: () => h(MiniGame, { playsLeft: 5, onClose: () => {} }) })
+app.config.globalProperties.$t = t
+app.config.globalProperties.$tr = tr
+app.mount('#app')
 </script></body></html>

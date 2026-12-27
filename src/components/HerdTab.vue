@@ -16,8 +16,28 @@ import { fmt } from '../format'
 import { useConfirmFx } from '../confirmFx'
 import HerdChat from './HerdChat.vue'
 import type { HerdRaid } from '../shared/raids'
+import { activeAlerts, interceptPlan, canInterceptInTime, canReinforceInTime, pickFastest, slackMs, SIZE_LABEL, type HerdAlert } from '../shared/herdAlerts'
+import { herdAlerts } from '../herdAlertStore'
+import { herdProjects } from '../away'
+import { t } from '../i18n'
+import { emptyShips, fleetSpeed, type Ships } from '../shared/units'
+import { planFlight, DEFEND_HOURS } from '../shared/missions'
+import { colossusPos } from '../shared/world'
+import { warpSpeed } from '../shared/economy'
+import { fleetSpeedMult } from '../shared/genome'
+import { herdSpeedMult } from '../shared/herds'
+import { equipSpeed } from '../shared/equipment'
+import { relicSpeed } from '../shared/relics'
+import { songSpeed } from '../shared/song'
 import { webglOk } from '../webgl'
 import { defineAsyncComponent } from 'vue'
+import { BOSSES, type BossId } from '../shared/boss'
+import { SHIP_KEYS, UNITS } from '../shared/units'
+import { generateSystem, WORLD_SEED } from '../shared/world'
+import { wildLevel } from '../shared/colonies'
+import { weekId } from '../shared/sternenruf'
+import { RALLY_HOURS, RALLY_BOSSES, RALLY_MAX_FLEETS, rallyShipCount, rallyDue, type Rally } from '../shared/rally'
+import { goalOf, goalTarget, goalDone, GOAL_POINTS, GOAL_MEMBER_CAP, GOAL_CHRONIT, HELP_MAX_PER_JOB, HELP_DAILY_MAX } from '../shared/herds'
 const Mothership3D = defineAsyncComponent(() => import('./Mothership3D.vue'))
 
 const props = defineProps<{
@@ -26,6 +46,45 @@ const props = defineProps<{
   raids?: HerdRaid[]
 }>()
 const openRaids = computed(() => (props.raids ?? []).filter((r) => r.arriveAt > props.now).sort((a, b) => a.arriveAt - b.arriveAt))
+
+// ── Herden-Alarm: Angriffe auf Mitglieder, verstärken oder abfangen ──
+const alertBusy = ref('')
+const flightMult = (target: Colossus | null, defend: boolean) =>
+  fleetSpeedMult(props.live.genes, false) * herdSpeedMult(herdProjects.value) * relicSpeed(props.live.relics) * equipSpeed(props.live.equipment) * warpSpeed(props.live.buildings.warpkern) * songSpeed(props.colossus, target, defend, props.now)
+const alertViews = computed(() => activeAlerts(herdAlerts.value, props.now).map((a) => {
+  const mine = a.victim === props.myId
+  const target = !mine && a.kind === 'player' ? props.allColossi.find((c) => c.id === a.victim) ?? null : null
+  let rShips = emptyShips(), rAt: number | null = null
+  if (target) {
+    const m = flightMult(target, true)
+    const at = (s: Ships) => planFlight(props.colossus, target, s, props.now, m)?.arriveAt ?? null
+    rShips = pickFastest(props.live.ships, (s) => canReinforceInTime(a, at(s)))
+    rAt = rShips && SHIP_KEYS.some((k) => rShips[k] > 0) ? at(rShips) : null
+  }
+  let cShips = emptyShips(), cAt: number | null = null
+  if (!mine && a.interceptable) {
+    const m = flightMult(null, false)
+    const from = colossusPos(props.colossus, props.now)
+    const at = (s: Ships) => interceptPlan(a, from, props.now, fleetSpeed(s) * m)?.arriveAt ?? null
+    cShips = pickFastest(props.live.ships, (s) => canInterceptInTime(a, at(s)))
+    cAt = SHIP_KEYS.some((k) => cShips[k] > 0) ? at(cShips) : null
+  }
+  const rOk = canReinforceInTime(a, rAt), cOk = canInterceptInTime(a, cAt)
+  return { a, mine, canReinforce: !!target, rShips, rAt, rOk, cShips, cAt, cOk }
+}))
+const shipTotal = (s: Ships) => SHIP_KEYS.reduce((n, k) => n + s[k], 0)
+const sizeText = (n: number) => t(SIZE_LABEL[Math.max(0, Math.min(3, n))])
+const slackText = (at: number | null, impact: number) => at === null ? t('Zu spät: Keine deiner Schiffe schafft es rechtzeitig.') : t(`Ankunft in ${fmtDur(at - props.now)}, ${fmtDur(slackMs({ arriveAt: impact }, at))} vor dem Einschlag`)
+async function sendReinforce(v: { a: HerdAlert; rShips: Ships }) {
+  alertBusy.value = v.a.fleetId + 'r'
+  await run(() => api.launchFleet({ target: v.a.victim, ships: { ...v.rShips }, mission: 'defend', hours: DEFEND_HOURS[0] }), t('Verstärkung unterwegs'))
+  alertBusy.value = ''
+}
+async function sendIntercept(v: { a: HerdAlert; cShips: Ships }) {
+  alertBusy.value = v.a.fleetId + 'c'
+  await run(() => api.launchFleet({ target: 'fl-' + v.a.fleetId, ships: { ...v.cShips }, mission: 'attack' }), t('Abfangflotte unterwegs'))
+  alertBusy.value = ''
+}
 
 // ── Empfehlungen: Stärke, aktive Mitglieder, Nähe der Bahnen ──
 type HerdStats = { score?: number; active?: number; topHerz?: number }
@@ -70,6 +129,7 @@ const form = reactive({ name: '', tag: '', description: '', open: true })
 const canAfford = computed(() => props.live.res.erz >= HERD_COST.erz && props.live.res.kristall >= HERD_COST.kristall)
 let unsubList = () => {}
 let unsubReq = () => {}
+let unsubRal = () => {}
 
 // ── Mit Herde: Anfragen (nur Anführer/Offiziere) ──
 interface Req { uid: string; name: string; at: number }
@@ -78,10 +138,17 @@ const myRole = computed<HerdRole>(() => props.herd ? roleOf(props.herd, props.my
 const canManage = computed(() => myRole.value !== 'member')
 
 // Neu abonnieren, wenn sich Herde oder eigener Rang ändern
+// Vor dem watch anlegen: Mit immediate läuft er sofort und schreibt rallies (sonst Fehler vor der Initialisierung)
+const rallies = ref<Rally[]>([])
 watch([() => props.herd?.id ?? null, canManage], ([id, manage], old) => {
   const herdChanged = !old || old[0] !== id
   if (herdChanged) unsubList()
   unsubReq(); requests.value = []
+  unsubRal(); rallies.value = []
+  if (id) {
+    unsubRal = onSnapshot(query(collection(db, 'rallies'), where('herdId', '==', id)),
+      (s) => { rallies.value = s.docs.map((d) => ({ ...(d.data() as Omit<Rally, 'id'>), id: d.id })) }, () => { rallies.value = [] })
+  }
   if (!id) {
     if (herdChanged) {
       unsubList = onSnapshot(query(collection(db, 'herds'), orderBy('memberCount', 'desc'), limit(30)),
@@ -93,7 +160,51 @@ watch([() => props.herd?.id ?? null, canManage], ([id, manage], old) => {
       (s) => { requests.value = s.docs.map((d) => d.data() as Req) }, () => { /* Rang verloren */ })
   }
 }, { immediate: true })
-onBeforeUnmount(() => { unsubList(); unsubReq() })
+onBeforeUnmount(() => { unsubList(); unsubReq(); unsubRal() })
+
+// ── Sammelangriff ──
+const openRally = computed(() => rallies.value.find((r) => r.status === 'open') ?? null)
+const flyingRallies = computed(() => rallies.value.filter((r) => r.status === 'launched' && (r.arriveAt ?? 0) > props.now))
+const wildList = generateSystem(WORLD_SEED).colossi.map((c) => ({ id: c.id, name: c.name, level: wildLevel(c) })).sort((a, b) => a.level - b.level)
+const rallyForm = reactive({ target: RALLY_BOSSES[0] as string, hours: 2 })
+const rallyShips = reactive<Record<string, number>>({})
+const bossName = (id: BossId) => BOSSES[id].colossus.name
+const myContrib = computed(() => openRally.value?.contrib[props.myId] ?? null)
+const canStartRally = computed(() => !!openRally.value && (canManage.value || openRally.value.organizer === props.myId || rallyDue(openRally.value, props.now)))
+const canCancelRally = computed(() => !!openRally.value && (canManage.value || openRally.value.organizer === props.myId))
+const contribList = computed(() => Object.entries(openRally.value?.contrib ?? {}).map(([uid, c]) => ({ uid, name: c.name, n: Object.values(c.ships).reduce((a, b) => a + (b ?? 0), 0) })))
+const shipsToSend = computed(() => SHIP_KEYS.reduce((a, k) => a + Math.max(0, Math.floor(rallyShips[k] || 0)), 0))
+function sendRallyShips() {
+  const r = openRally.value
+  if (!r) return
+  const ships: Record<string, number> = {}
+  for (const k of SHIP_KEYS) { const n = Math.floor(rallyShips[k] || 0); if (n > 0) ships[k] = Math.min(n, props.live.ships[k] ?? 0) }
+  void run(() => api.joinRally({ rallyId: r.id, ships }), 'Flotte im Sammelpunkt.').then(() => { if (!error.value) for (const k of SHIP_KEYS) rallyShips[k] = 0 })
+}
+function allShips() { for (const k of SHIP_KEYS) rallyShips[k] = Math.floor(props.live.ships[k] ?? 0) }
+function startRally() {
+  const r = openRally.value
+  if (!r) return
+  void run(async () => {
+    const res = await api.launchRally({ rallyId: r.id })
+    if (!res.data.launched) throw new Error('Der Sammelangriff wurde abgebrochen: ' + res.data.note)
+  }, 'Die Flotten fliegen gemeinsam los!')
+}
+
+// ── Herdenhilfe und Wochenziel ──
+const goal = computed(() => goalOf(props.herd?.goal, weekId(props.now)))
+const goalMax = computed(() => goalTarget(props.herd?.memberCount ?? 2))
+const goalReached = computed(() => goalDone(props.herd?.goal, weekId(props.now), props.herd?.memberCount ?? 2))
+const myGoalPts = computed(() => goal.value.by[props.myId] ?? 0)
+const goalTop = computed(() => Object.entries(goal.value.by).map(([uid, n]) => ({ uid, n, name: props.herd?.memberNames[uid] ?? '?' })).sort((a, b) => b.n - a.n))
+async function doHelp() {
+  let msg = ''
+  await run(async () => {
+    const res = await api.herdHelp()
+    msg = `Geholfen: ${res.data.helped} Aufträge um zusammen ${Math.round(res.data.savedMs / 60000)} min verkürzt.`
+  })
+  if (!error.value) info.value = msg
+}
 
 const nearby = computed(() => alliesInRange(props.colossus, props.allies, props.now))
 const bonusPct = computed(() => Math.min(RESONANCE_MAX_ALLIES, nearby.value.length) * RESONANCE_PER_ALLY * 100)
@@ -211,6 +322,27 @@ function doGrant() {
         <span>{{ $t(`${nearby.length} Verbündete in Reichweite`) }}</span>
       </div>
 
+      <template v-if="alertViews.length">
+        <h4 class="warn">{{ $t('Angriffe auf deine Herde') }} <small>{{ alertViews.length }}</small></h4>
+        <ul class="alerts">
+          <li v-for="v in alertViews" :key="v.a.fleetId">
+            <b>{{ v.a.attackerName }}</b> → {{ v.a.kind === 'outpost' ? $t(`Außenposten von ${v.a.victimName}`) : v.a.victimName }}
+            <span>{{ $t(`Einschlag ${fmtClock(v.a.arriveAt)} · noch ${fmtDur(v.a.arriveAt - now)} · Flotte ${sizeText(v.a.size)}`) }}<template v-if="v.a.joined"> {{ $t(`· Herdenangriff mit ${v.a.joined + 1} Flotten`) }}</template><template v-if="v.a.intercepted"> {{ $t(`· schon ${v.a.intercepted}× abgefangen`) }}</template></span>
+            <small v-if="v.mine">{{ $t('Du wirst angegriffen. Deine Herde kann dich verstärken oder den Angriff abfangen.') }}</small>
+            <template v-else>
+              <div v-if="v.canReinforce" class="arow">
+                <button :disabled="busy || !v.rOk" @click="sendReinforce(v)">{{ $t('Verstärken') }}</button>
+                <small :class="{ late: !v.rOk }">{{ v.rOk ? slackText(v.rAt, v.a.arriveAt) + ' · ' + $t(`${shipTotal(v.rShips)} Schiffe, 2 h Wache`) : slackText(v.rAt, v.a.arriveAt) }}</small>
+              </div>
+              <div v-if="v.a.interceptable" class="arow">
+                <button :disabled="busy || !v.cOk" @click="sendIntercept(v)">{{ $t('Abfangen') }}</button>
+                <small :class="{ late: !v.cOk }">{{ v.cOk ? slackText(v.cAt, v.a.arriveAt) + ' · ' + $t(`${shipTotal(v.cShips)} Schiffe`) : slackText(v.cAt, v.a.arriveAt) }}</small>
+              </div>
+            </template>
+          </li>
+        </ul>
+      </template>
+
       <h4>{{ $t(`Mitglieder (${herd.memberCount}/${HERD_MAX_MEMBERS})`) }}</h4>
       <ul class="mlist">
         <li v-for="m in members" :key="m.uid">
@@ -226,6 +358,19 @@ function doGrant() {
             class="kick" :title="$t('Aus der Herde werfen')" @click="run(() => api.kickHerdMember({ uid: m.uid }))">✕</button>
         </li>
       </ul>
+
+      <h4>{{ $t('🎯 Wochenziel der Herde') }}</h4>
+      <div class="goal">
+        <div class="bar"><i :style="{ width: Math.min(100, (goal.pts / goalMax) * 100) + '%' }" /></div>
+        <div class="gl"><b>{{ goal.pts }} / {{ goalMax }}</b> <span>{{ $t(`Deine Punkte: ${myGoalPts} / ${GOAL_MEMBER_CAP}`) }}</span></div>
+        <p class="d">{{ $t(`Punkte gibt es für Spenden (bis ${GOAL_POINTS.donateMax} je Spende), Herdenhilfe (${GOAL_POINTS.help} je Auftrag) und die Teilnahme an einem Sammelangriff (${GOAL_POINTS.rally}). Wird das Ziel erreicht, holt jeder Beitragende ${GOAL_CHRONIT} Chronit ab. Neues Ziel jede Woche.`) }}</p>
+        <button v-if="goalReached && myGoalPts > 0" :disabled="busy" @click="run(() => api.claimHerdGoal(), `Belohnung abgeholt: +${GOAL_CHRONIT} Chronit`)">{{ $t(`+${GOAL_CHRONIT} Chronit abholen`) }}</button>
+        <small v-if="goalTop.length" class="gtop">{{ goalTop.map((g) => g.name + ' ' + g.n).join(' · ') }}</small>
+      </div>
+
+      <h4>{{ $t('🤝 Herdenhilfe') }}</h4>
+      <p class="d">{{ $t(`Verkürzt die laufenden Bau- und Forschungsaufträge deiner Herdenmitglieder um ein paar Minuten (je Auftrag helfen höchstens ${HELP_MAX_PER_JOB} Mitglieder, du kannst ${HELP_DAILY_MAX} Aufträge am Tag verkürzen).`) }}</p>
+      <button :disabled="busy || herd.memberCount < 2" @click="doHelp">{{ $t('Allen helfen') }}</button>
 
       <h4>{{ $t('Herdenschatz') }}</h4>
       <div class="treasury">
@@ -307,6 +452,48 @@ function doGrant() {
         <input v-model="inviteName" :placeholder="$t('Kommandant einladen (Name)')" maxlength="20" />
         <button :disabled="busy || inviteName.length < 3">{{ $t('✉ Einladen') }}</button>
       </form>
+
+      <h4>{{ $t('🚀 Sammelangriff') }}</h4>
+      <template v-if="openRally">
+        <div class="rally">
+          <div class="head"><strong>{{ openRally.targetName }}</strong><span>{{ $t(`Start in ${fmtDur(Math.max(0, openRally.closesAt - now))}`) }}</span></div>
+          <p class="d">{{ $t(`Organisator: ${openRally.organizerName}. Die Flotten sammeln sich an seinem Koloss und fliegen zusammen los (höchstens ${RALLY_MAX_FLEETS} Flotten, je Mitglied eine). Der Einschlag richtet sich nach der langsamsten Flotte.`) }}</p>
+          <ul class="rl">
+            <li v-for="c in contribList" :key="c.uid"><b>{{ c.name }}</b> {{ $t(`${fmt(c.n)} Schiffe`) }}</li>
+            <li v-if="!contribList.length" class="d">{{ $t('Noch keine Flotte im Sammelpunkt.') }}</li>
+          </ul>
+          <div class="rships">
+            <label v-for="k in SHIP_KEYS.filter((x) => (live.ships[x] ?? 0) > 0)" :key="k">{{ $t(UNITS[k].name) }} <small>{{ fmt(live.ships[k]) }}</small>
+              <input v-model.number="rallyShips[k]" type="number" min="0" :max="Math.floor(live.ships[k])" inputmode="numeric" />
+            </label>
+          </div>
+          <div class="row2">
+            <button :disabled="busy || shipsToSend <= 0" @click="sendRallyShips">{{ $t('Flotte einzahlen') }}</button>
+            <button :disabled="busy" @click="allShips">{{ $t('Alle Schiffe') }}</button>
+            <button v-if="myContrib" :disabled="busy" @click="run(() => api.withdrawRally({ rallyId: openRally!.id }), 'Schiffe zurückgeholt.')">{{ $t('Zurückholen') }}</button>
+          </div>
+          <div class="row2">
+            <button v-if="canStartRally" class="go" :disabled="busy || !contribList.length" @click="startRally">{{ $t('Jetzt starten') }}</button>
+            <button v-if="canCancelRally" class="kick" :disabled="busy" @click="run(() => api.cancelRally({ rallyId: openRally!.id }), 'Sammelangriff abgebrochen.')">{{ $t('Abbrechen') }}</button>
+          </div>
+        </div>
+      </template>
+      <form v-else class="rform" @submit.prevent="run(() => api.openRally({ target: rallyForm.target, hours: rallyForm.hours }), 'Sammelangriff eröffnet. Schick jetzt deine Flotte!')">
+        <p class="d">{{ $t('Ruf die Herde zusammen: Alle schicken ihre Flotten zu deinem Koloss und fliegen gemeinsam gegen einen Uralten oder wilden Koloss. Für Uralte zählt die Rangliste eurer Herde.') }}</p>
+        <select v-model="rallyForm.target">
+          <optgroup :label="$t('Uralte')"><option v-for="b in RALLY_BOSSES" :key="b" :value="b">{{ bossName(b) }}</option></optgroup>
+          <optgroup :label="$t('Wilde Kolosse')"><option v-for="w in wildList" :key="w.id" :value="w.id">{{ w.name }} ({{ $t(`Stufe ${w.level}`) }})</option></optgroup>
+        </select>
+        <select v-model.number="rallyForm.hours">
+          <option v-for="h in RALLY_HOURS" :key="h" :value="h">{{ h < 1 ? $t(`${h * 60} Minuten sammeln`) : $t(`${h} h sammeln`) }}</option>
+        </select>
+        <button :disabled="busy">{{ $t('Sammelangriff eröffnen') }}</button>
+      </form>
+      <ul v-if="flyingRallies.length" class="raids">
+        <li v-for="r in flyingRallies" :key="r.id" class="mine">
+          <b>{{ r.targetName }}</b> <span>{{ $t(`${Object.keys(r.contrib).length} Flotten unterwegs, Einschlag ${fmtClock(r.arriveAt!)} · noch ${fmtDur(r.arriveAt! - now)}`) }}</span>
+        </li>
+      </ul>
 
       <h4>{{ $t('⚔ Herdenangriffe') }} <small>{{ openRaids.length }}</small></h4>
       <p v-if="!openRaids.length" class="hint">{{ $t('Wer aus der Herde angreift, kündigt das hier automatisch an. Andere tippen dasselbe Ziel an und schließen sich mit einem Haken an – alle Flotten schlagen gemeinsam ein.') }}</p>
@@ -394,8 +581,25 @@ h4.inv { color: #9fe8ff; }
 .hlog { list-style: none; padding: 0; margin: 0; display: grid; gap: 2px; font-size: 11.5px; opacity: 0.85; max-height: 160px; overflow-y: auto; }
 .hlog .time { opacity: 0.55; margin-right: 4px; }
 @media (max-width: 420px) { .donate { grid-template-columns: repeat(3, 1fr); } .donate button { grid-column: 1 / -1; } }
+.goal { display: grid; gap: 4px; padding: 8px; border-radius: 12px; border: 1px solid rgba(255,215,106,0.3); background: rgba(255,215,106,0.06); }
+.bar { height: 8px; border-radius: 6px; background: rgba(255,255,255,0.1); overflow: hidden; }
+.bar i { display: block; height: 100%; background: linear-gradient(90deg, #7dffb0, #ffd76a); transition: width 400ms cubic-bezier(.2,.8,.3,1); }
+.gl { display: flex; justify-content: space-between; font-size: 12px; } .gl span { color: var(--muted); }
+.gtop { color: var(--muted); font-size: 11px; }
+.rally, .rform { display: grid; gap: 6px; padding: 8px; border-radius: 12px; border: 1px solid rgba(255,138,106,0.4); background: linear-gradient(160deg, rgba(70,30,20,0.35), rgba(10,14,34,0.55)); }
+.rl { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; font-size: 12px; }
+.rships { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 5px; }
+.rships label { display: grid; gap: 2px; font-size: 11px; color: var(--muted); }
+.rships input, .rform select { min-width: 0; background: #0d1430; color: #fff; border: 1px solid #3a4a8a; border-radius: 6px; padding: 5px; font: inherit; }
+.row2 .go { border-color: #ffb36a; color: #ffb36a; }
 .raids { list-style: none; margin: 0 0 8px; padding: 0; display: grid; gap: 6px; }
 .raids li { display: grid; gap: 2px; padding: 7px 9px; border-radius: 10px; font-size: 12px; border: 1px solid rgba(255,179,106,0.35); background: rgba(80,40,10,0.2); }
 .raids li.mine { border-color: rgba(255,215,106,0.55); }
 .raids span, .raids small { color: var(--muted); font-size: 11px; }
+.alerts { list-style: none; margin: 0 0 8px; padding: 0; display: grid; gap: 6px; }
+.alerts li { display: grid; gap: 4px; padding: 8px 10px; border-radius: 12px; font-size: 12px; border: 1px solid rgba(255,107,107,0.5); background: linear-gradient(160deg, rgba(90,20,30,0.35), rgba(10,14,34,0.55)); box-shadow: 0 0 14px rgba(255,107,107,0.12); }
+.alerts span, .alerts small { color: var(--muted); font-size: 11px; }
+.alerts .arow { display: grid; grid-template-columns: auto 1fr; gap: 8px; align-items: center; }
+.alerts .arow button { min-width: 92px; border-color: rgba(125,255,176,0.55); color: var(--mint); }
+.alerts .arow small.late { color: #ff8a8a; }
 </style>

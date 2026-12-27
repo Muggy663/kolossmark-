@@ -64,8 +64,8 @@ const levelHint = ['', 'Nur Rohstoffe sichtbar. Die Abwehr siehst du ab 3 Drohne
     <div v-if="visible.length" class="rtools"><span>{{ $t(`📓 Logbuch · Sternzeit ${stardate(Date.now())}. Berichte werden nach 48 h automatisch gelöscht.`) }}</span><button class="delall" :disabled="!!deleting" @click="delAll">{{ confirmAll ? $t('Wirklich alle löschen?') : $t('Alle löschen') }}</button></div>
     <p v-if="!visible.length" class="empty">{{ $t('Noch keine Berichte. Sie entstehen nach Kämpfen, Spionageflügen und Expeditionen.') }}</p>
     <ul class="rlist">
-      <li v-for="r in visible" :key="r.id" :class="kind(r)" @click="kind(r) === 'battle' && $emit('open', r)">
-        <button class="del" :title="$t('Bericht löschen')" :disabled="deleting === r.id" @click.stop="del(r)">✕</button>
+      <li v-for="r in visible" :key="r.id" :class="kind(r)" :tabindex="kind(r) === 'battle' ? 0 : undefined" :role="kind(r) === 'battle' ? 'button' : undefined" @click="kind(r) === 'battle' && $emit('open', r)" @keydown.enter.self="kind(r) === 'battle' && $emit('open', r)">
+        <button class="del" :title="$t('Bericht löschen')" :aria-label="$t('Bericht löschen')" :disabled="deleting === r.id" @click.stop="del(r)">✕</button>
         <!-- Kampf -->
         <template v-if="kind(r) === 'battle'">
           <div class="head">
@@ -87,7 +87,7 @@ const levelHint = ['', 'Nur Rohstoffe sichtbar. Die Abwehr siehst du ab 3 Drohne
             : $t(`🏆 Erster Sieg über Stufe ${r.firstClear.level}! Prämie: ⧗ ${r.firstClear.chronit} · ✴ ${r.firstClear.splitter}`) }}</div>
       <div v-if="r.wild && r.wild.repeat > 0" class="wnote">{{ $t(`⚠ Stufe ${r.wild.level}: Wal war nach dem letzten Angriff heute stärker.`) }}</div>
       <div v-if="r.wild?.soft" class="wnote">{{ $t('Tageslimit erreicht: nur halbe Beute.') }}</div>
-          <div v-if="r.wild?.elite" class="wnote elite">{{ $t(`★ Elite-Wal (${ELITE[r.wild.elite as EliteId]?.name ?? r.wild.elite}): Mehrfache Beute und sicher ein Relikt-Fragment.`) }}</div>
+          <div v-if="r.wild?.elite" class="wnote elite">{{ $t(`★ Elite-Wal (${ELITE[r.wild.elite as EliteId]?.name ?? r.wild.elite}): Mehrfache Beute und 30 % Chance auf ein Relikt-Fragment.`) }}</div>
       <div v-if="r.boss?.swarm" class="boss">{{ $t(`☠ Welle ${r.boss.wave} des Mutterschiffs besiegt · +${r.boss.chronit} ⧗ Chronit · die nächste Welle ist stärker`) }}</div>
           <div v-else-if="r.boss?.weekly" class="boss">{{ r.boss.saved
             ? $t(`🐋 Wochenwal: ${r.boss.points ?? 0} Punkte · ${r.boss.saved} Schiffe von der Strömung heimgetragen`)

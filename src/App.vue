@@ -67,8 +67,12 @@ import { weekId } from './shared/sternenruf'
 const ParkPanel = defineAsyncComponent(() => import('./components/ParkPanel.vue'))
 import type { OutpostPublic } from './shared/outposts'
 import TickerBar from './components/TickerBar.vue'
+import WipeBanner from './components/WipeBanner.vue'
+import type { WipeNotice } from './shared/wipe'
 import { isExpert, expertFlag, setExpert } from './onboarding'
 import type { HerdRaid } from './shared/raids'
+import { activeAlerts, type HerdAlert } from './shared/herdAlerts'
+import { herdAlerts } from './herdAlertStore'
 import LoginView from './components/LoginView.vue'
 import LoadingScreen from './components/LoadingScreen.vue'
 import JoinView from './components/JoinView.vue'
@@ -98,6 +102,7 @@ import { soldReady, type TowerState } from './shared/tower'
 import { wildMaxOf } from './shared/wild'
 
 type PlayerDoc = PlayerState & {
+  wipeEpoch?: number
   swarm?: SwarmProgress
   tower?: TowerState
   wildWins?: Record<string, number>
@@ -132,6 +137,7 @@ const replay = ref<Report | null>(null)
 const herd = ref<Herd | null>(null)
 let unsubHerd: Unsubscribe = () => {}
 let unsubRaids: Unsubscribe = () => {}
+let unsubAlerts: Unsubscribe = () => {}
 /** Offene Herdenangriffe der eigenen Herde. */
 const herdRaids = ref<HerdRaid[]>([])
 const showBase = ref(true)
@@ -147,6 +153,7 @@ const fields = ref<MapField[]>([])
 const pubOutposts = ref<OutpostPublic[]>([])
 const isHerdmate = (uid: string) => !!myHerdId.value && (colossi.value.find((c) => c.id === uid) as (Colossus & { herdId?: string | null }) | undefined)?.herdId === myHerdId.value
 const ticker = ref<{ text: string; at: number }[]>([])
+const wipeNotice = ref<WipeNotice | null>(null)
 const vorrhRef = ref<{ clearSelection: () => void } | null>(null)
 /** Zielfenster offen: Missionsleiste ausblenden, damit sie nicht unter dem Fenster hervorschaut. */
 const hasTarget = ref(false)
@@ -328,6 +335,8 @@ watch(user, (u) => {
  */
 function acceptPlayer(next: PlayerDoc) {
   const cur = player.value
+  // Neues Zeitalter (Wipe): Der Spielstand wurde serverseitig zurückgesetzt, also die App frisch laden
+  if (cur && (cur.wipeEpoch ?? 0) !== (next.wipeEpoch ?? 0)) { location.reload(); return }
   if (cur && (next.lastUpdate ?? 0) < (cur.lastUpdate ?? 0)) return
   player.value = next
 }
@@ -402,6 +411,8 @@ function subscribe(u: User) {
   // Trümmerfelder und Kometen-Reste
   unsubs.push(onSnapshot(collection(db, 'world', WORLD_ID, 'outposts'), (s) => { pubOutposts.value = s.docs.map((d) => d.data() as OutpostPublic) }, () => {}))
   unsubs.push(onSnapshot(collection(db, 'world', WORLD_ID, 'fields'), (s) => { fields.value = s.docs.map((d) => ({ ...(d.data() as Omit<MapField, 'id'>), id: d.id })) }, () => {}))
+  // Ankündigung des Wipes (öffentlicher Hinweis, nur wenn der Admin den Schalter umgelegt hat)
+  unsubs.push(onSnapshot(doc(db, 'world', WORLD_ID, 'meta', 'wipe'), (s) => { wipeNotice.value = s.exists() ? (s.data() as WipeNotice) : null }, () => {}))
   // Ereignis-Ticker
   unsubs.push(onSnapshot(query(collection(db, 'world', WORLD_ID, 'ticker'), orderBy('at', 'desc'), limit(8)), (s) => { ticker.value = s.docs.map((d) => d.data() as { text: string; at: number }) }, () => {}))
   const asFleets = (s: { docs: { id: string; data: () => unknown }[] }) =>
@@ -451,8 +462,9 @@ const allies = computed(() => myHerdId.value
 
 watch(myHerdId, (id) => restartHerd(id))
 function restartHerd(id: string | null) {
-  unsubHerd(); unsubRaids(); herd.value = null; herdProjects.value = {}; herdRaids.value = []
+  unsubHerd(); unsubRaids(); unsubAlerts(); herd.value = null; herdProjects.value = {}; herdRaids.value = []; herdAlerts.value = []
   if (!id) return
+  unsubAlerts = onSnapshot(collection(db, 'herds', id, 'alerts'), (s) => { herdAlerts.value = s.docs.map((d) => d.data() as HerdAlert) }, () => { herdAlerts.value = [] })
   unsubRaids = onSnapshot(collection(db, 'herds', id, 'raids'), (s) => { herdRaids.value = s.docs.map((d) => d.data() as HerdRaid) }, () => { herdRaids.value = [] })
   unsubHerd = onSnapshot(doc(db, 'herds', id), (s) => {
     herd.value = s.exists() ? { ...(s.data() as Omit<Herd, 'id'>), id: s.id } : null
@@ -498,13 +510,16 @@ const seasonGotOf = computed(() => (player.value as { seasonGot?: SeasonGot } | 
 /** Spielzeit auf die Minute gerundet (für zeitgebundene Missionen, ohne die Missionen jede Sekunde neu zu berechnen). */
 const minuteNow = computed(() => Math.floor(now.value / 60_000) * 60_000)
 const questCtx = computed<QuestContext | null>(() => live.value
-  ? { s: live.value, stats: { ...emptyStats(), ...(player.value?.stats ?? {}) }, inHerd: !!myHerdId.value, wild: wildMax.value, berufung: (player.value as { berufung?: string } | null)?.berufung ?? null, now: minuteNow.value }
+  ? { s: live.value, stats: { ...emptyStats(), ...(player.value?.stats ?? {}) }, inHerd: !!myHerdId.value, wild: wildMax.value, berufung: (player.value as { berufung?: string } | null)?.berufung ?? null, now: minuteNow.value,
+      storyStart: (player.value as { storyStart?: Record<string, number> } | null)?.storyStart ?? null, choices: (player.value as { storyChoices?: Record<string, string> } | null)?.storyChoices ?? null }
   : null)
 const hostile = (f: Fleet) => f.status === 'outbound' && f.mission !== 'defend' && f.owner !== user.value?.uid
 const nextIncoming = computed(() => incomingFleets.value
   .filter(hostile).sort((a, b) => a.arriveAt - b.arriveAt)[0] ?? null)
 
 // ── Benachrichtigungen ──
+/** Nächster Angriff auf ein Herdenmitglied (nicht auf dich selbst, das zeigt schon der Alarm oben). */
+const nextHerdAlert = computed(() => activeAlerts(herdAlerts.value, now.value).find((a) => a.victim !== user.value?.uid) ?? null)
 void registerSW()
 initUpdater(appBusy)
 // Nach dem ersten gewonnenen Raubzug (Einweisung e6, in dieser Sitzung abgeholt) einmal fragen, ob der Koloss Bescheid geben soll
@@ -596,7 +611,7 @@ const timer = window.setInterval(async () => {
   try { await api.sync(); syncError.value = '' } catch (e) { syncError.value = errMsg(e) } finally { syncing = false }
 }, 1000)
 
-onBeforeUnmount(() => { stopAuth(); stopListeners(); stopBoss(); unsubWeekly(); unsubHerd(); unsubRaids(); clearInterval(timer); document.removeEventListener('visibilitychange', onVisibility); window.removeEventListener('pageshow', onPageShow); window.removeEventListener('online', onOnline) })
+onBeforeUnmount(() => { stopAuth(); stopListeners(); stopBoss(); unsubWeekly(); unsubHerd(); unsubRaids(); unsubAlerts(); clearInterval(timer); document.removeEventListener('visibilitychange', onVisibility); window.removeEventListener('pageshow', onPageShow); window.removeEventListener('online', onOnline) })
 </script>
 
 <template>
@@ -614,6 +629,7 @@ onBeforeUnmount(() => { stopAuth(); stopListeners(); stopBoss(); unsubWeekly(); 
           <button v-if="towerShown" class="tb towerbtn" :title="$t('Leerenturm: Etage für Etage gegen Echo-Flotten')" @click="towerOpen = true"><Castle :size="16" /><span class="lbl wide">{{ $t('Leerenturm') }}</span><span v-if="soldReady(player.tower, now)" class="gbadge">!</span></button>
       <button v-if="!mState.tut" :class="['tb', 'missionbtn', { on: missionsOpen, ready: mState.ready > 0 }]" :title="$t('Missionen')" @click="missionsOpen = !missionsOpen"><ClipboardList :size="16" /><span class="lbl wide">{{ $t('Missionen') }}</span><span v-if="mState.ready" class="gbadge">{{ mState.ready }}</span></button>
       <span v-if="nextIncoming" class="alarm" @click="showBase = true"><Siren :size="14" /> {{ fmtDur(nextIncoming.arriveAt - now) }}</span>
+      <span v-if="nextHerdAlert" class="alarm" :title="$t('Ein Herdenmitglied wird angegriffen')" @click="openFromCity(null, 'herde')"><Siren :size="14" /> {{ $t('Herde') }} {{ fmtDur(nextHerdAlert.arriveAt - now) }}</span>
       <span v-if="syncError" class="err small">{{ syncError }}</span>
       <span class="grow" />
       <button class="tb deskonly" :title="$t('Ranglisten')" @click="ranking = true"><Trophy :size="16" /></button>
@@ -694,6 +710,7 @@ onBeforeUnmount(() => { stopAuth(); stopListeners(); stopBoss(); unsubWeekly(); 
   <TowerModal v-if="towerOpen && live && player" v-show="!replay" :live="live" :tower="player.tower" :now="now" :my-name="player.name" :fleets="ownFleets" :my-id="user?.uid" @close="towerOpen = false" @replay="replay = $event" />
   <TitlesModal v-if="titlesOpen && questCtx" :ctx="questCtx" :current="player?.title" @close="titlesOpen = false" />
   <RankingModal v-if="ranking && user" :my-id="user.uid" :my-herd-id="myHerdId" @close="ranking = false" />
+  <WipeBanner v-if="user && player" :notice="wipeNotice" :now="now" />
   <AdminModal v-if="adminOpen && isAdmin" @close="adminOpen = false" />
   <NotifyAsk v-if="notifyAsk && !awayInfo" @yes="answerNotify(true)" @later="answerNotify(false)" />
     <InstallAsk v-if="installAsk && installMode && !notifyAsk && !awayInfo" :mode="installMode" @install="answerInstall(true)" @later="answerInstall(false)" />

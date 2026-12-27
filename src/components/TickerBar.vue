@@ -13,14 +13,15 @@ const lines = computed(() => {
   return out
 })
 const idx = ref(0)
+const paused = ref(false)
 let timer = 0
-onMounted(() => { timer = window.setInterval(() => { idx.value = (idx.value + 1) % Math.max(1, lines.value.length) }, 7000) })
+onMounted(() => { timer = window.setInterval(() => { if (paused.value || document.hidden) return; idx.value = (idx.value + 1) % Math.max(1, lines.value.length) }, 7000) })
 onBeforeUnmount(() => clearInterval(timer))
 const current = computed(() => lines.value[idx.value % Math.max(1, lines.value.length)] ?? '')
 </script>
 
 <template>
-  <div v-if="current" class="ticker" :title="lines.join('\n')">
+  <div v-if="current" class="ticker" :title="lines.join('\n')" role="status" @mouseenter="paused = true" @mouseleave="paused = false" @touchstart.passive="paused = true" @touchend.passive="paused = false">
     <transition name="tk" mode="out-in"><span :key="current">{{ current }}</span></transition>
   </div>
 </template>

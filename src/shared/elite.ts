@@ -1,4 +1,4 @@
-// Elite-Wale: Jeden Tag sind einige wilde Wale „Elite“. Sie sind zäher oder wütender, zahlen dafür das Mehrfache an Beute und lassen sicher Relikt-Fragmente fallen.
+// Elite-Wale: Jeden Tag sind einige wilde Wale „Elite“. Sie sind zäher oder wütender, zahlen dafür das Mehrfache an Beute und lassen mit höherer Chance Relikt-Fragmente fallen.
 // Die Auswahl hängt nur vom Wal und vom Tag ab (kein Speicherplatz), alle Spieler sehen dieselben Elite-Wale.
 import { hashSeed } from './combat'
 export type EliteId = 'gepanzert' | 'rasend' | 'schildwall' | 'hortwache'
@@ -12,8 +12,8 @@ export const ELITE: Record<EliteId, EliteRule> = {
 const IDS = Object.keys(ELITE) as EliteId[]
 /** So viele Wale sind pro Tag Elite (aus allen wilden Walen). */
 export const ELITE_PER_DAY = 6
-/** Fragment-Chance bei einem Sieg über einen Elite-Wal (sonst 35 %). */
-export const ELITE_FRAGMENT_CHANCE = 0.9
+/** Fragment-Chance bei einem Sieg über einen Elite-Wal (sonst 6 %). */
+export const ELITE_FRAGMENT_CHANCE = 0.3
 /** Die Elite-Wale eines Tages (day = „2026-12-19“) und ihre Regel. */
 export function eliteToday(day: string, whaleIds: string[]): Map<string, EliteRule> {
   const ranked = [...whaleIds].sort((a, b) => hashSeed(a + day) - hashSeed(b + day) || (a < b ? -1 : 1)).slice(0, ELITE_PER_DAY)

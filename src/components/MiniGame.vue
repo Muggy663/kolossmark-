@@ -55,8 +55,17 @@ const myUid = auth.currentUser?.uid ?? ''
 const myRank = computed(() => top.value.findIndex((e) => e.uid === myUid))
 const unsubTop = onSnapshot(doc(db, 'minigameTop', dayOf(gameNow())), (s) => { top.value = (s.data()?.list ?? []) as typeof top.value }, () => {})
 
-type Kind = 'shard' | 'gold' | 'jelly' | 'pink' | 'giant' | 'streak' | 'rock'
-interface Thing { x: number; y: number; z: number; vx: number; vy: number; r: number; kind: Kind; rot: number; born: number; hp: number; dead?: boolean }
+type Kind = 'shard' | 'gold' | 'jelly' | 'pink' | 'giant' | 'streak' | 'rock' | 'power'
+interface Thing { x: number; y: number; z: number; vx: number; vy: number; r: number; kind: Kind; rot: number; born: number; hp: number; dead?: boolean; boss?: boolean; pu?: 'time' | 'dbl' }
+// Tipp-Spiele mit fliegenden Objekten: hier gibt es Combo-Bonus, Power-ups und einen Boss
+const TAP = ['splitterjagd', 'goldrausch', 'quallenfang', 'farbwechsel', 'sturmlauf', 'kettenreaktion', 'riesenkristalle', 'sternschnuppen', 'schwarmsog']
+const BOSS_GAMES = ['splitterjagd', 'goldrausch', 'quallenfang', 'farbwechsel', 'sturmlauf']
+const isTapGame = TAP.includes(game.value.key)
+let extra = 0, doubleUntil = 0, nextPower = 0, bossDone = false
+const bestKey = 'km-mg-best-' + game.value.key
+const best = ref(0)
+try { best.value = Number(localStorage.getItem(bestKey) ?? 0) || 0 } catch { best.value = 0 }
+const newRecord = ref(false)
 interface Pop { x: number; y: number; t: number; text: string; color: string }
 let things: Thing[] = []
 let pops: Pop[] = []
@@ -76,12 +85,41 @@ let rings: { born: number; speed: number; hit?: boolean }[] = [], lastRing = 0
 let seq: number[] = [], showUntil = 0, inputIdx = 0, starPts: { x: number; y: number }[] = [], flashStar = -1, flashAt = 0
 
 function add(n: number, x: number, y: number, color?: string) {
+  const tn = performance.now()
+  if (isTapGame) {
+    if (n > 0) {
+      combo.value++
+      if (combo.value >= 8) n += 1
+      if (tn < doubleUntil) n *= 2
+      if (combo.value === 8 || (combo.value > 8 && combo.value % 12 === 0)) {
+        pops.push({ x: W / 2, y: H * 0.3, t: tn, text: tl('Combo!'), color: '#ffd76a' })
+        fx.ring(W / 2, H / 2, '#ffd76a', 110); m3d?.shock(W / 2, H / 2, '#ffd76a', Math.max(W, H) * 0.5, 0.7); m3d?.kick(0.8); sfx('done')
+      }
+    } else if (n < 0) combo.value = 0
+  }
   score.value = Math.max(0, score.value + n)
   const c = color ?? (n > 0 ? '#9fe8ff' : '#ff6ad5')
-  pops.push({ x, y, t: performance.now(), text: n > 0 ? `+${n}` : `${n}`, color: c })
-  if (n > 0) { fx.burst(x, y, c, 8 + Math.min(14, n * 3), 150); if (n >= 3) fx.ring(x, y, c); navigator.vibrate?.(8) }
-  else { fx.burst(x, y, '#ff5a8a', 10, 130); fx.shake(5, 220); fx.flash('#ff2a6a', 140); navigator.vibrate?.([20, 30, 20]) }
+  pops.push({ x, y, t: tn, text: n > 0 ? `+${n}` : `${n}`, color: c })
+  if (n > 0) {
+    fx.burst(x, y, c, 8 + Math.min(14, n * 3), 150); if (n >= 3) fx.ring(x, y, c); navigator.vibrate?.(8)
+    if (m3d) { m3d.burst(x, y, c, 10 + Math.min(26, n * 4), 170); if (n >= 3) { m3d.shock(x, y, c, 80); m3d.kick(0.5) } }
+  } else {
+    fx.burst(x, y, '#ff5a8a', 10, 130); fx.shake(5, 220); fx.flash('#ff2a6a', 140); navigator.vibrate?.([20, 30, 20])
+    if (m3d) { m3d.burst(x, y, '#ff5a8a', 18, 150); m3d.shock(x, y, '#ff2a6a', 70); m3d.kick(0.9) }
+  }
   sfx(n > 0 ? 'click' : 'error')
+}
+function spawnSpecial(k: 'power' | 'boss', t: number) {
+  const fromLeft = Math.random() < 0.5, boss = k === 'boss'
+  things.push({ x: fromLeft ? -40 : W + 40, y: 100 + Math.random() * Math.max(10, H - 220), z: 1, vx: (fromLeft ? 1 : -1) * (boss ? 34 : 55), vy: (Math.random() - 0.5) * (boss ? 10 : 24), r: boss ? 38 : 16, kind: boss ? 'giant' : 'power', rot: 0, born: t, hp: boss ? 6 : 1, boss, pu: Math.random() < 0.5 ? 'time' : 'dbl' })
+}
+function takePower(o: Thing, t: number) {
+  const time = o.pu === 'time'
+  if (time) extra += 3; else doubleUntil = t + 6000
+  const c = time ? '#7dffb0' : '#c9a0ff'
+  pops.push({ x: o.x, y: o.y - 20, t, text: time ? '+3 s' : '×2', color: c })
+  fx.burst(o.x, o.y, c, 22, 190); fx.ring(o.x, o.y, c, 80); m3d?.burst(o.x, o.y, c, 34, 200); m3d?.shock(o.x, o.y, c, 110); m3d?.kick(0.6)
+  sfx('done'); navigator.vibrate?.(14)
 }
 
 function spawn(t: number) {
@@ -146,6 +184,7 @@ function start() {
 function begin() {
   phase.value = 'play'
   startAt = performance.now(); lastSpawn = 0; last = startAt
+  extra = 0; doubleUntil = 0; bossDone = false; nextPower = startAt + 6000 + Math.random() * 2500; newRecord.value = false
   setupGame()
   fx.ring(W / 2, H / 2, '#9fe8ff', 90)
   sfx('build')
@@ -181,7 +220,7 @@ function hit(e: PointerEvent) {
   if (g === 'reaktion') {
     if (rx.state === 'go') {
       const ms = t - rx.at, pts = ms < 300 ? 5 : ms < 450 ? 3 : ms < 700 ? 2 : 1
-      add(pts, W / 2, H / 2 - 60, '#ffd76a'); hud.value = `${Math.round(ms)} ms`
+      add(pts, W / 2, H / 2 - 60, '#ffd76a'); m3d?.shock(W / 2, H / 2, '#ffd76a', 150); hud.value = `${Math.round(ms)} ms`
       rx = { state: 'cool', at: t + 600 }
     } else if (rx.state === 'wait') { add(-2, W / 2, H / 2 - 60); hud.value = tl('zu früh!'); rx = { state: 'wait', at: t + 1200 + Math.random() * 1800 } }
     return
@@ -192,7 +231,7 @@ function hit(e: PointerEvent) {
     if (!ring) return
     const d = Math.abs(ring.rad - R0)
     ring.r.hit = true
-    if (d < 9) add(2, W / 2, H / 2 - R0 - 20, '#ff8ae0'); else if (d < 22) add(1, W / 2, H / 2 - R0 - 20); else { combo.value = 0; pops.push({ x: W / 2, y: H / 2 - R0 - 20, t, text: tl('daneben'), color: '#9aa6cc' }) }
+    if (d < 9) { add(2, W / 2, H / 2 - R0 - 20, '#ff8ae0'); m3d?.shock(W / 2, H / 2, '#ff8ae0', R0 * 2.4); m3d?.kick(0.7) } else if (d < 22) add(1, W / 2, H / 2 - R0 - 20); else { combo.value = 0; pops.push({ x: W / 2, y: H / 2 - R0 - 20, t, text: tl('daneben'), color: '#9aa6cc' }) }
     return
   }
   if (g === 'sternbild') {
@@ -211,20 +250,28 @@ function hit(e: PointerEvent) {
   const o = order.find((q) => Math.hypot(q.x - x, q.y - y) < q.r * q.z + 16)
   if (!o) { combo.value = 0; return }
   const kill = () => { o.dead = true }
+  if (o.kind === 'power') { kill(); takePower(o, t); return }
+  if (o.boss) {
+    o.hp--
+    if (o.hp <= 0) {
+      kill(); add(8, o.x, o.y, '#ffb36a'); fx.shake(9, 320); fx.confetti(W, 50); m3d?.burst(o.x, o.y, '#ffb36a', 60, 260, 1); m3d?.shock(o.x, o.y, '#ffb36a', Math.max(W, H) * 0.55, 0.8)
+    } else { sfx('click'); fx.burst(o.x, o.y, '#ffb36a', 10, 150); fx.shake(3, 120); m3d?.burst(o.x, o.y, '#ffb36a', 16, 170); m3d?.kick(0.5); o.r *= 0.96 }
+    return
+  }
   switch (g) {
     case 'splitterjagd':
       kill()
-      if (o.kind === 'jelly') { combo.value = 0; add(-3, o.x, o.y) } else { combo.value++; add((o.kind === 'gold' ? 3 : 1) + (combo.value >= 8 ? 1 : 0), o.x, o.y, o.kind === 'gold' ? '#ffd76a' : undefined) }
+      if (o.kind === 'jelly') add(-3, o.x, o.y); else add(o.kind === 'gold' ? 3 : 1, o.x, o.y, o.kind === 'gold' ? '#ffd76a' : undefined)
       break
     case 'goldrausch': kill(); if (o.kind === 'gold') add(2, o.x, o.y, '#ffd76a'); else add(-1, o.x, o.y); break
     case 'quallenfang': kill(); if (o.kind === 'jelly') add(1, o.x, o.y, '#ff8ae0'); else add(-2, o.x, o.y); break
     case 'farbwechsel': kill(); if (o.kind === target) add(1, o.x, o.y, COLORS[target]); else add(-2, o.x, o.y); break
-    case 'sturmlauf': case 'schwarmsog': kill(); combo.value++; add(1, o.x, o.y); break
+    case 'sturmlauf': case 'schwarmsog': kill(); add(1, o.x, o.y); break
     case 'sternschnuppen': kill(); add(2, o.x, o.y, '#ffe39a'); break
     case 'riesenkristalle': o.hp--; if (o.hp <= 0) { kill(); add(3, o.x, o.y, '#c9b6ff') } else { sfx('click'); o.r *= 0.85 } break
     case 'kettenreaktion': {
       kill(); let n = 1
-      for (const q of things) if (!q.dead && Math.hypot(q.x - o.x, q.y - o.y) < 90) { q.dead = true; n++ }
+      for (const q of things) if (!q.dead && q.kind !== 'power' && !q.boss && Math.hypot(q.x - o.x, q.y - o.y) < 90) { q.dead = true; n++; m3d?.burst(q.x, q.y, '#ffb36a', 8, 130) }
       add(n, o.x, o.y, n > 2 ? '#ffd76a' : undefined)
       break
     }
@@ -233,6 +280,7 @@ function hit(e: PointerEvent) {
 
 async function finish() {
   phase.value = 'done'; busy.value = true; error.value = ''
+  if (score.value > best.value) { newRecord.value = best.value > 0; best.value = score.value; try { localStorage.setItem(bestKey, String(score.value)) } catch { /* ohne Speicher */ } }
   try { const r = (await api.claimMinigame({ score: score.value })).data; result.value = r.reward; foundFrag.value = r.fragment ?? null; sfx('reward') }
   catch (e) { error.value = failMsg(e) } finally { busy.value = false }
 }
@@ -242,11 +290,12 @@ const ringRadius = (r: { born: number; speed: number }, t: number) => Math.min(W
 // ── Zeichnen ──
 /** Beschreibung eines fliegenden Objekts für die 3D-Ebene. */
 const thingItem = (o: Thing): Item3D => ({
-  type: o.kind === 'gold' ? 'gold' : o.kind === 'jelly' ? 'jelly' : o.kind === 'streak' ? 'streak' : o.kind === 'rock' ? 'rock' : o.kind === 'giant' ? 'giant' : 'crystal',
-  x: o.x, y: o.y, s: o.r * o.z, rot: o.rot, z: o.z, hp: o.hp, vx: o.vx, vy: o.vy, born: o.born,
-  color: o.kind === 'pink' ? '#ff8ae0' : o.kind === 'giant' ? '#c9b6ff' : '#7fe3ff',
+  type: o.kind === 'power' ? 'orb' : o.kind === 'gold' ? 'gold' : o.kind === 'jelly' ? 'jelly' : o.kind === 'streak' ? 'streak' : o.kind === 'rock' ? 'rock' : o.kind === 'giant' ? 'giant' : 'crystal',
+  x: o.x, y: o.y, s: o.kind === 'power' ? o.r : o.r * o.z, rot: o.rot, z: o.z, hp: o.boss ? Math.max(1, Math.ceil(o.hp / 2)) : o.hp, vx: o.vx, vy: o.vy, born: o.born, lit: o.kind === 'power',
+  color: o.kind === 'power' ? (o.pu === 'time' ? '#7dffb0' : '#c9a0ff') : o.boss ? '#ffb36a' : o.kind === 'pink' ? '#ff8ae0' : o.kind === 'giant' ? '#c9b6ff' : '#7fe3ff',
 })
 function drawShard(ctx: CanvasRenderingContext2D, o: Thing, t: number) {
+  if (o.kind === 'power') { orbGlow(ctx, o.x, o.y, o.r, o.pu === 'time' ? 'rgba(125,255,176,0.8)' : 'rgba(201,160,255,0.8)'); return }
   const s = o.r * o.z
   if (o.kind === 'gold') { coin(ctx, o.x, o.y, s * 1.1, t); return }
   const col = o.kind === 'pink' ? '#ff8ae0' : o.kind === 'giant' ? '#c9b6ff' : '#7fe3ff'
@@ -308,6 +357,7 @@ function frame() {
     if (key !== sizeKey) { sizeKey = key; m3d!.resize(W, H, dpr); back.value!.width = Math.round(W * dpr); back.value!.height = Math.round(H * dpr) }
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H)
     m3d!.shakeX = -sh.x; m3d!.shakeY = sh.y
+    m3d!.warp += ((g === 'sturmlauf' ? 6 : combo.value >= 8 ? 2.4 : 1) - m3d!.warp) * Math.min(1, dt * 3)
     bctx.setTransform(dpr, 0, 0, dpr, sh.x * dpr, sh.y * dpr)
   }
   ctx.setTransform(dpr, 0, 0, dpr, sh.x * dpr, sh.y * dpr)
@@ -316,11 +366,16 @@ function frame() {
 
   if (phase.value === 'play') {
     const el2 = (t - startAt) / 1000
-    left.value = Math.max(0, Math.ceil(DURATION - el2))
-    const tapGame = ['splitterjagd', 'goldrausch', 'quallenfang', 'farbwechsel', 'sturmlauf', 'kettenreaktion', 'riesenkristalle', 'sternschnuppen', 'schwarmsog'].includes(g)
+    const total = DURATION + extra
+    left.value = Math.max(0, Math.ceil(total - el2))
+    const tapGame = isTapGame
     if (tapGame) {
       const every = g === 'sturmlauf' ? 230 : g === 'kettenreaktion' ? 180 : g === 'riesenkristalle' ? 900 : g === 'sternschnuppen' ? 520 : Math.max(260, 650 - el2 * 14)
       if (t - lastSpawn > every) { spawn(t); lastSpawn = t }
+      if (BOSS_GAMES.includes(g) && !bossDone && el2 > DURATION * 0.55) {
+        bossDone = true; spawnSpecial('boss', t); pops.push({ x: W / 2, y: 80, t, text: tl('BOSS!'), color: '#ffb36a' }); fx.flash('#ff9b6a', 220); fx.shake(4, 260); m3d?.kick(0.9); sfx('alarm')
+      }
+      if (g !== 'schwarmsog' && t > nextPower) { nextPower = t + 7000 + Math.random() * 4000; spawnSpecial('power', t) }
       if (g === 'farbwechsel' && t - targetAt > 6000) { target = (['shard', 'gold', 'pink'] as const)[Math.floor(Math.random() * 3)]; targetAt = t; sfx('click') }
       for (const o of things) {
         if (g === 'schwarmsog') {
@@ -345,6 +400,8 @@ function frame() {
         }
         if (o.kind === 'jelly') drawJelly(ctx, o, t); else if (o.kind === 'streak') drawStreak(ctx, o); else drawShard(ctx, o, t)
       }
+      ctx.font = '800 12px "Space Grotesk", Inter, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#06081a'
+      for (const o of things) if (o.kind === 'power') ctx.fillText(o.pu === 'time' ? '+3s' : '×2', o.x, o.y + 1)
       if (g === 'farbwechsel') hud.value = tl(target === 'shard' ? 'Ziel: Blau' : target === 'gold' ? 'Ziel: Gold' : 'Ziel: Pink')
     } else if (g === 'zahlenfolge') {
       ctx.font = '700 15px "Space Grotesk", Inter, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'
@@ -370,7 +427,7 @@ function frame() {
         ctx.fillText(c.open || c.done ? c.sym : '✦', c.x + c.w / 2, c.y + c.h / 2 + 2)
       }
     } else if (g === 'reaktion') {
-      if (rx.state === 'wait' && t >= rx.at) rx = { state: 'go', at: t }
+      if (rx.state === 'wait' && t >= rx.at) { rx = { state: 'go', at: t }; m3d?.shock(W / 2, H / 2, '#ffd76a', 160, 0.7); m3d?.kick(0.5) }
       if (rx.state === 'cool' && t >= rx.at) rx = { state: 'wait', at: t + 1000 + Math.random() * 2200 }
       const lit = rx.state === 'go'
       if (D3) items.push({ type: 'core', x: W / 2, y: H / 2, s: lit ? 46 : 26, color: lit ? '#ffd76a' : '#5a6ad0', lit })
@@ -440,14 +497,28 @@ function frame() {
       })
       hud.value = showing ? tl('Merken …') : tl(`Nachtippen ${inputIdx}/${seq.length}`)
     }
-    drawTimer(ctx, W, 1 - el2 / DURATION, left.value, t)
+    drawTimer(ctx, W, 1 - el2 / total, left.value, t)
     drawCombo(ctx, W, H, combo.value, t)
-    if (el2 >= DURATION) { fx.flash('#ffffff', 260); fx.ring(W / 2, H / 2, '#ffd76a', 120); void finish() }
+    if (t < doubleUntil) {
+      const k = Math.min(1, (doubleUntil - t) / 6000)
+      ctx.save(); ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = '800 15px "Space Grotesk", Inter, sans-serif'
+      ctx.shadowColor = '#c9a0ff'; ctx.shadowBlur = 14; ctx.fillStyle = '#e4d2ff'; ctx.fillText('×2', W / 2, 62)
+      ctx.fillStyle = 'rgba(201,160,255,0.85)'; ctx.fillRect(W / 2 - 22, 72, 44 * k, 3); ctx.restore()
+    }
+    if (el2 >= total) { fx.flash('#ffffff', 260); fx.ring(W / 2, H / 2, '#ffd76a', 120); void finish() }
   }
   pops = pops.filter((p) => t - p.t < 800)
   for (const p of pops) drawPop(ctx, p.x, p.y, p.text, p.color, (t - p.t) / 800)
   fx.update(dt); fx.draw(ctx, W, H, t)
   if (D3) m3d!.render(items, t)
+  if (import.meta.env.DEV && shotWanted) {
+    // Nur für Testbilder: alle Ebenen direkt nach dem Rendern zusammensetzen (danach ist der WebGL-Puffer leer)
+    shotWanted = false
+    const o = document.createElement('canvas'); o.width = el.width; o.height = el.height
+    const ox = o.getContext('2d')!
+    for (const c of [back.value, canvas3d.value, el]) if (c && (D3 || c === el)) ox.drawImage(c, 0, 0, o.width, o.height)
+    shotUrl = o.toDataURL('image/png')
+  }
   if (phase.value === 'ready') {
     const k = 1 - ((performance.now() - (cdStart())) % 650) / 650
     ctx.save(); ctx.translate(W / 2, H / 2); ctx.scale(0.8 + k * 0.5, 0.8 + k * 0.5)
@@ -462,11 +533,16 @@ onMounted(() => {
   raf = requestAnimationFrame(frame)
   // 3D-Ebene nachladen (eigener Teil des Pakets); ohne WebGL bleibt die 2D-Darstellung
   if (webglOk()) void import('../mg3d').then(({ Mg3D: Cls }) => {
-    try { if (!canvas3d.value) return; m3d = new Cls(canvas3d.value, '#7fa8ff'); use3d.value = true } catch { m3d = null; use3d.value = false }
+    try { if (!canvas3d.value) return; m3d = new Cls(canvas3d.value, '#7fa8ff'); m3d.setTheme(theme.a, theme.b, theme.star); use3d.value = true } catch { m3d = null; use3d.value = false }
   }).catch(() => { use3d.value = false })
 })
 onBeforeUnmount(() => { cancelAnimationFrame(raf); clearTimeout(cd); unsubTop(); m3d?.dispose(); m3d = null })
-if (import.meta.env.DEV) (window as unknown as { __mg?: () => unknown }).__mg = () => ({ m3d, use3d: use3d.value, things: things.length })
+let shotWanted = false, shotUrl = ''
+if (import.meta.env.DEV) {
+  const w = window as unknown as { __mg?: () => unknown; __mgShot?: () => Promise<string> }
+  w.__mg = () => ({ m3d, use3d: use3d.value, things: things.length, phase: phase.value, score: score.value })
+  w.__mgShot = () => new Promise((res) => { shotUrl = ''; shotWanted = true; const wait = () => (shotUrl ? res(shotUrl) : setTimeout(wait, 30)); wait() })
+}
 </script>
 
 <template>
@@ -486,8 +562,9 @@ if (import.meta.env.DEV) (window as unknown as { __mg?: () => unknown }).__mg = 
         <p class="kicker">{{ $t(`Minispiel des Tages · 1 von ${MINIGAMES.length}`) }}</p>
         <div class="bigicon" aria-hidden="true">{{ game.icon }}</div>
         <h3>{{ $t(game.name) }}</h3>
-        <p class="chips"><span>⏱ {{ DURATION }} s</span><span>🎯 {{ $t(`${playsLeft} / ${MINIGAME_PLAYS} Runden`) }}</span><span>⧗ {{ $t('ab 18 Punkten') }}</span></p>
+        <p class="chips"><span>⏱ {{ DURATION }} s</span><span>🎯 {{ $t(`${playsLeft} / ${MINIGAME_PLAYS} Runden`) }}</span><span>⧗ {{ $t('ab 18 Punkten') }}</span><span v-if="best > 0">🏅 {{ $t(`Dein Bestwert: ${best}`) }}</span></p>
         <p>{{ $t(game.rules) }}</p>
+        <p v-if="isTapGame" class="tip">{{ $t('Neu: Grüne und violette Leuchtkugeln geben +3 Sekunden oder doppelte Punkte. Ab Combo 8 gibt es Bonuspunkte, und in der zweiten Hälfte wartet ein Boss.') }}</p>
         <p class="small">{{ $t(`${DURATION} Sekunden. Jeder Punkt bringt etwa eine Minute deiner Produktion, ab 18 Punkten Chronit.`) }}
           {{ $t(`Noch ${playsLeft} von ${MINIGAME_PLAYS} Runden heute.`) }} {{ $t(`Morgen: ${tomorrow.icon} ${tomorrow.name}.`) }}</p>
         <ol v-if="top.length" class="top" :data-title="$t('Bestenliste heute')"><li v-for="(e, i) in top.slice(0, 5)" :key="e.uid" :class="{ me: e.uid === myUid }"><span>{{ i + 1 }}. {{ e.name }}</span><b>{{ e.score }}</b></li><li v-if="myRank >= 5" class="me"><span>{{ myRank + 1 }}. {{ $t('Du') }}</span><b>{{ top[myRank].score }}</b></li></ol>
@@ -496,6 +573,7 @@ if (import.meta.env.DEV) (window as unknown as { __mg?: () => unknown }).__mg = 
       <div v-else-if="phase === 'done'" class="over">
         <h3>✦ {{ $t(`${shownScore} Punkte`) }}</h3>
         <div class="starsrow" aria-hidden="true"><span v-for="i in 3" :key="i" :class="{ on: i <= starCount }" :style="{ animationDelay: i * 0.25 + 's' }">★</span></div>
+        <p v-if="newRecord" class="champ">🏅 {{ $t('Neuer Bestwert!') }}</p>
         <p v-if="myRank === 0 && top.length > 1" class="champ">🏆 {{ $t('Platz 1 heute!') }}</p>
         <p v-if="busy">{{ $t('Wird gutgeschrieben …') }}</p>
         <p v-else-if="result">{{ $t(`+${fmt(result.res.erz)} Erz · +${fmt(result.res.kristall)} Kristall · +${fmt(result.res.plasma)} Plasma`) }}<template v-if="result.chronit"> · +{{ result.chronit }} ⧗</template></p>
@@ -536,6 +614,7 @@ canvas { touch-action: none; cursor: crosshair; }
 .starsrow span.on { color: #ffd76a; text-shadow: 0 0 16px rgba(255,200,80,0.8); animation: starin .5s cubic-bezier(.2,.8,.3,1) both; }
 @keyframes starin { from { transform: scale(0.2) rotate(-60deg); opacity: 0; } }
 .champ { color: var(--gold) !important; font-weight: 800; }
+.over .tip { font-size: 12px; color: #c9b6ff; padding: 6px 10px; border-radius: 10px; border: 1px solid rgba(201,182,255,0.28); background: rgba(40,30,90,0.4); }
 .go { position: relative; overflow: hidden; }
 .go::after { content: ''; position: absolute; inset: 0; background: linear-gradient(110deg, transparent 30%, rgba(255,255,255,0.45) 50%, transparent 70%); transform: translateX(-120%); animation: shine 3s ease-in-out infinite; }
 @keyframes shine { 60%, 100% { transform: translateX(120%); } }

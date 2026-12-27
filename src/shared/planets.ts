@@ -15,6 +15,8 @@ export const PLANET_TRAITS: Record<string, PlanetTrait> = {
   Thalune: { title: 'Gartenwelt', lore: 'Grüne Ozeane voller Leuchtplankton. Hier tanken die Kolosse Plasma wie Nektar.', effect: '+30 % Plasma in der Nähe', prod: { plasma: 1.3 } },
   Krym: { title: 'Rote Wüste', lore: 'Ein Staubplanet mit gewaltigen Stürmen. Der Staub legt sich auf alles – auch auf die Bohrer.', effect: '−10 % Erz, +15 % Kristall in der Nähe', prod: { erz: 0.9, kristall: 1.15 } },
   Aurelis: { title: 'Goldener Ringplanet', lore: 'Sein Ring aus Goldstaub nährt alles, was ihn streift. Ein Sammelpunkt für Herden.', effect: '+10 % auf alle Rohstoffe in der Nähe', prod: { erz: 1.1, kristall: 1.1, plasma: 1.1 } },
+  Ysmere: { title: 'Kristallfrostwelt', lore: 'Ein eisblauer Riese am Rand des Innenreichs. Auf seinen Gletschern wachsen Kristalle, groß wie Türme.', effect: '+35 % Kristall in der Nähe', prod: { kristall: 1.35 } },
+  Kaldrun: { title: 'Schmiedewelt', lore: 'Weit draußen glüht ein Planet aus Erz und Magma. Wer hier vorbeizieht, kommt mit schwerer Beute zurück.', effect: '+35 % Erz, +10 % Plasma in der Nähe', prod: { erz: 1.35, plasma: 1.1 } },
   Nebbon: { title: 'Nebelriese', lore: 'Ein Gasriese voller violetter Schleier. Seine Strömungen treiben Plasma aus dem Inneren nach oben.', effect: '+15 % Plasma, −5 % Kristall in der Nähe', prod: { plasma: 1.15, kristall: 0.95 } },
 }
 export const PLANETS: Planet[] = generateSystem(WORLD_SEED).planets

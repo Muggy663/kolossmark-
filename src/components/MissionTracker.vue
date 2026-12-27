@@ -3,7 +3,7 @@ import { computed, onBeforeUnmount, ref, watch, watchEffect } from 'vue'
 import { X } from 'lucide-vue-next'
 import { navForQuest, navForDaily, type QuestNav } from '../questNav'
 import {
-  QUESTS, TUTORIAL, STORY, currentTutorial, currentStory, isDone, rewardText, type Quest, type QuestContext,
+  QUESTS, TUTORIAL, currentTutorial, currentStory, isDone, rewardText, type Quest, type QuestContext,
 } from '../shared/quests'
 import {
   dailyList, dailyState, dailyReward, dailyChronit, nextReset, canReroll, DAILY_BONUS, type DailyDef, type DailyState,
@@ -19,6 +19,9 @@ import { winterShown } from '../winterView'
 import { tutFocus } from '../tutfocus'
 import SeasonCard from './SeasonCard.vue'
 import { SEASON_MIN_HERZ, seasonId, seasonDef, seasonClaimable, type SeasonSnap, type SeasonGot } from '../shared/season'
+import StoryCard from './StoryCard.vue'
+import StoryJournal from './StoryJournal.vue'
+import { currentChapter, chapterCounts, waitMs, isLastMission, chapterNoOf, CHAPTER_BY_NO, type ChapterDef } from '../shared/story'
 import { CAREERS, careerTier, careerProgress, careerReady, careerReward, careerRewardText } from '../shared/careers'
 
 const props = defineProps<{ careers?: Record<string, number> | null; ctx: QuestContext; claimed: string[]; uid: string; daily: DailyState | null | undefined; streak?: LoginStreak | null; now: number; ruf?: Record<string, number>
@@ -41,8 +44,40 @@ const claimedAll = computed(() => [...new Set([...props.claimed, ...localClaimed
 
 const tut = computed(() => currentTutorial(claimedAll.value))
 const story = computed(() => currentStory(claimedAll.value))
+// Kapitel: Karte beim Beginn, Tagebuch, Wartezeit und Entscheidung
+const chap = computed(() => tut.value ? null : currentChapter(claimedAll.value))
+const chapCnt = computed(() => chap.value ? chapterCounts(chap.value, claimedAll.value) : [0, 0])
+const chapWait = computed(() => chap.value ? waitMs(chap.value.no, props.ctx.storyStart, props.now) : 0)
+const localChoice = ref<Record<string, string>>({})
+const choicesAll = computed(() => ({ ...(props.ctx.choices ?? {}), ...localChoice.value }))
+const needChoice = computed(() => {
+  const ch = chap.value
+  return !!(ch?.choice && story.value && isLastMission(story.value) && !choicesAll.value[ch.no] && !chapWait.value)
+})
+const journalOpen = ref(false)
+const card = ref<{ chapter: ChapterDef; mode: 'intro' | 'epilogue' } | null>(null)
+const SEEN = 'km-story-seen'
+const seenNo = () => { try { return Number(localStorage.getItem(SEEN) ?? 0) || 0 } catch { return 0 } }
+const setSeen = (n: number) => { try { localStorage.setItem(SEEN, String(n)) } catch { /* egal */ } }
+// Beginnt ein Kapitel (offen, noch nicht gezeigt), erscheint seine Karte. Kapitel 1 ist die Einweisung und hat keine.
+watch(() => [chap.value?.no, chapWait.value > 0] as const, ([no, waiting]) => {
+  if (!no || waiting || no < 2 || no <= seenNo() || card.value) return
+  setSeen(no); card.value = { chapter: CHAPTER_BY_NO.get(no)!, mode: 'intro' }
+}, { immediate: true })
+function closeCard() {
+  const was = card.value; card.value = null
+  // Nach dem Kapitelende gleich die Karte des nächsten Kapitels, falls es schon offen ist
+  if (was?.mode === 'epilogue') {
+    const n = currentChapter(claimedAll.value)
+    if (n && n.no > was.chapter.no && n.no > seenNo() && !waitMs(n.no, props.ctx.storyStart, props.now)) { setSeen(n.no); card.value = { chapter: n, mode: 'intro' } }
+  }
+}
+async function choose(no: number, key: string) {
+  busy.value = 'choice'; error.value = ''
+  try { await api.chooseStory({ chapter: no, key }); localChoice.value = { ...localChoice.value, [no]: key } }
+  catch (e) { error.value = failMsg(e) } finally { busy.value = '' }
+}
 const tutIndex = computed(() => tut.value ? TUTORIAL.indexOf(tut.value) + 1 : TUTORIAL.length)
-const storyIndex = computed(() => story.value ? STORY.indexOf(story.value) + 1 : STORY.length)
 // Wintermissionen nur im Sternenwinter (oder solange ein erfüllter Auftrag noch einzulösen ist)
 const winterOn = computed(() => winterShown(props.now).active)
 const listed = (q: Quest) => q.chain === 'frei' && (!q.winter || winterOn.value || claimedAll.value.includes(q.id) || isDone(q, props.ctx))
@@ -103,7 +138,7 @@ function onSeasonClaimed(goal: string, tier: number) { localSeason.value = { ...
 const seasonReady = computed(() => { if (!seasonOn.value) return 0; const id = seasonId(props.now); return seasonDef(id).goals.filter((g) => typeof seasonClaimable(id, g.id, props.ctx.s.buildings.nervenzentrum, props.ctx.stats, props.seasonSnap, seasonGotNow.value) === 'number').length })
 const readyCount = computed(() => tut.value
   ? (isDone(tut.value, props.ctx) ? 1 : 0)
-  : free.value.filter((q) => isDone(q, props.ctx)).length + dailyReady.value + weeklyReady.value + careerReadyCount.value + seasonReady.value + (story.value && isDone(story.value, props.ctx) ? 1 : 0))
+  : free.value.filter((q) => isDone(q, props.ctx)).length + dailyReady.value + weeklyReady.value + careerReadyCount.value + seasonReady.value + (story.value && !chapWait.value && isDone(story.value, props.ctx) ? 1 : 0))
 
 watchEffect(() => emit('state', { tut: !!tut.value, ready: readyCount.value }))
 // Zeigepfeil: solange der Einweisungsschritt offen ist, leuchtet das gesuchte Gebäude bzw. die Einheit
@@ -123,6 +158,8 @@ async function claim(q: Quest) {
     await api.claimQuest({ id: q.id })
     localClaimed.value.push(q.id)
     toast(`🎁 Mission erfüllt: ${q.title}`, rewardText(q.reward), 'epic', 5500)
+    // Kapitelfinale: Epilog zeigen
+    if (q.chain === 'story' && isLastMission(q)) { const no = chapterNoOf(q.id); const ch = no ? CHAPTER_BY_NO.get(no) : null; if (ch) card.value = { chapter: ch, mode: 'epilogue' } }
     celebrate('mission')
     burst.value++
   } catch (e) {
@@ -221,16 +258,25 @@ watch(() => tut.value && isDone(tut.value, props.ctx), (d, old) => {
       </button>
 
       <!-- Story (optional, roter Faden) -->
-      <div v-if="story" class="story go" @click="show(story)">
-        <div class="lbl">📖 {{ $t(story.chapter) }} · {{ storyIndex }}/{{ STORY.length }}</div>
+      <div v-if="story && chapWait > 0 && chap" class="story wait">
+        <div class="lbl">📖 {{ $t(story.chapter) }} <button class="jbtn" @click.stop="journalOpen = true">{{ $t('Tagebuch') }}</button></div>
+        <p class="desc">{{ $t(`Das nächste Kapitel beginnt in ${fmtDur(chapWait)}.`) }}</p>
+        <p v-if="open" class="lore">„{{ $t(chap.intro) }}“</p>
+      </div>
+      <div v-else-if="story" class="story go" @click="show(story)">
+        <div class="lbl">📖 {{ $t(story.chapter) }} · {{ chapCnt[0] + 1 }}/{{ chapCnt[1] }} <button class="jbtn" @click.stop="journalOpen = true">{{ $t('Tagebuch') }}</button></div>
         <div class="row"><strong>{{ $t(story.title) }}</strong><span class="pg">{{ prog(story) }}</span></div>
         <p v-if="open && story.lore" class="lore">„{{ $t(story.lore) }}“</p>
         <p class="desc">{{ $t(story.desc) }}</p>
         <div class="bar"><div :style="{ width: pct(story) + '%' }" /></div>
         <div class="row">
           <span class="rw">🎁 {{ $t(rewardText(story.reward)) }}</span>
-          <button v-if="isDone(story, ctx)" class="claim sm" :disabled="!!busy" @click.stop="claim(story)">{{ busy === story.id ? '⏳' : $t('Abholen') }}</button>
+          <button v-if="isDone(story, ctx) && !needChoice" class="claim sm" :disabled="!!busy" @click.stop="claim(story)">{{ busy === story.id ? '⏳' : $t('Abholen') }}</button>
           <button v-else-if="story.hint && story.target" class="show sm" @click.stop="show(story)">👉</button>
+        </div>
+        <div v-if="needChoice && chap && chap.choice" class="choice" @click.stop>
+          <p class="desc">{{ $t(chap.choice.question) }}</p>
+          <div class="opts"><button v-for="o in chap.choice.options" :key="o.key" class="show sm" :disabled="!!busy" @click.stop="choose(chap.no, o.key)">{{ $t(o.label) }}</button></div>
         </div>
       </div>
 
@@ -311,6 +357,8 @@ watch(() => tut.value && isDone(tut.value, props.ctx), (d, old) => {
     </template>
     </template>
     <p v-if="error" class="err">{{ error }}</p>
+    <StoryCard v-if="card" :chapter="card.chapter" :mode="card.mode" :choices="choicesAll" @close="closeCard" />
+    <StoryJournal v-if="journalOpen" :claimed="claimedAll" :story-start="ctx.storyStart" :choices="choicesAll" :now="now" :title="null" @close="journalOpen = false" />
   </div>
 </template>
 
@@ -331,6 +379,9 @@ watch(() => tut.value && isDone(tut.value, props.ctx), (d, old) => {
 .lore { margin: 2px 0 4px; font-size: 12px; font-style: italic; color: #c9b6ff; }
 .story { margin-top: 8px; padding-top: 8px; border-top: 1px solid rgba(201,182,255,0.3); }
 .story .lbl { color: #c9b6ff; }
+.jbtn { margin-left: 6px; padding: 1px 8px !important; font-size: 10.5px; border-radius: 999px; }
+.story.wait .desc { color: var(--cyan, #7fe3ff); }
+.choice { margin-top: 6px; } .choice .opts { display: flex; gap: 6px; flex-wrap: wrap; }
 .bar { height: 5px; border-radius: 999px; background: rgba(0,0,0,0.45); overflow: hidden; margin-bottom: 5px; }
 .bar div { height: 100%; background: linear-gradient(90deg, #b8860b, #ffd76a); transition: width .6s; }
 .ready .cur .bar div, li.done .bar div, .dq.done .bar div { background: linear-gradient(90deg, #2a8a5a, #7dffb0); }

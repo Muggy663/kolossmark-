@@ -264,7 +264,7 @@ async function launch() {
     </div>
     <div v-if="isWild && !tamed" class="wildinfo">
       <p class="wl">{{ $t(`🐋 Stufe ${wLvl} · Beute-Tank ${tankPct} %`) }}</p>
-    <p v-if="elite" class="gen">{{ $t(`★ Elite-Wal heute: ${$t(elite.name)} (${$t(elite.desc)}). Beute ×${elite.loot} und sicher ein Relikt-Fragment.`) }}</p>
+    <p v-if="elite" class="gen">{{ $t(`★ Elite-Wal heute: ${$t(elite.name)} (${$t(elite.desc)}). Beute ×${elite.loot} und 30 % Chance auf ein Relikt-Fragment.`) }}</p>
       <p v-if="wildLocked" class="gatelock">{{ $t(`🔒 Gesperrt: Besiege erst einen Wal der Stufe ${wildBelow(wLvl)}.`) }}</p>
       <p v-else-if="repeatN > 0" class="need">{{ $t(`⚠ Heute schon angegriffen: Der Wal ist ${Math.round((wildRepeatMult(repeatN) - 1) * 100)} % stärker.`) }}</p>
       <p v-else-if="tankPct < 40" class="need">{{ $t(`Der Tank ist erst zu ${tankPct} % gefüllt, die Beute fällt kleiner aus.`) }}</p>

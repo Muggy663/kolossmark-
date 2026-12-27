@@ -38,7 +38,7 @@ async function cancel() {
     <button v-else-if="props.speed !== false && cost" class="sp" :disabled="busy || chronit < cost" :title="chronit < cost ? $t(`Du hast ${chronit} Chronit`) : $t('Sofort fertigstellen')" @click="doSpeed">
       ⚡ {{ $t('Sofort fertig') }} · <b>{{ cost }} ⧗</b>
     </button>
-    <button class="cx" :class="{ sure: confirm }" :disabled="busy" @click="cancel">{{ confirm ? $t(`Abbrechen? +${Math.round((refund ?? 0) * 100)} % zurück`) : '✕' }}</button>
+    <button class="cx" :class="{ sure: confirm }" :disabled="busy" :title="$t('Auftrag abbrechen')" :aria-label="$t('Auftrag abbrechen')" @click="cancel">{{ confirm ? $t(`Abbrechen? +${Math.round((refund ?? 0) * 100)} % zurück`) : '✕' }}</button>
     <span v-if="error" class="err">{{ error }}</span>
   </div>
 </template>
@@ -57,4 +57,5 @@ async function cancel() {
 .cx { color: #ffb0b0 !important; border-color: rgba(255, 106, 106, 0.5) !important; }
 .cx.sure { background: rgba(140, 20, 30, 0.6) !important; }
 .err { font-size: 11px; color: #ff8a8a; }
+@media (pointer: coarse) { .qa button { min-height: 36px; } .cx { min-width: 40px; } }
 </style>

@@ -63,7 +63,7 @@ async function remove() {
 
 <style scoped>
 .acc-back { position: fixed; inset: 0; z-index: 300; background: rgba(2,3,10,0.7); backdrop-filter: blur(6px); display: grid; place-items: center; padding: 12px; }
-.acc { position: relative; width: min(420px, 100%); padding: 18px; border-radius: 18px; border: 1px solid var(--line); display: grid; gap: 8px;
+.acc { position: relative; width: min(420px, 100%); padding: 18px; border-radius: 18px; border: 1px solid var(--line); display: flex; flex-direction: column; gap: 8px; max-height: 100%; overflow-y: auto; box-sizing: border-box;
   background: linear-gradient(160deg, rgba(20,26,60,0.94), rgba(8,11,28,0.97)); box-shadow: 0 18px 50px rgba(0,0,0,.5); color: var(--text); font: 14px var(--font); }
 h3 { margin: 0; font-family: var(--display); font-size: 18px; }
 .x { position: absolute; top: 10px; right: 10px; padding: 5px 7px; border-radius: 10px; }

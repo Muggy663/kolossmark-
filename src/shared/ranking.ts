@@ -22,5 +22,9 @@ export interface RankPlayer {
   /** Höchste Etage im Leerenturm. */
   tower?: number
 }
-export interface RankHerd { id: string; name: string; tag: string; members: number; score: number; bossKills: number }
+export interface RankHerd { id: string; name: string; tag: string; members: number; score: number; bossKills: number
+  /** Bezwungene Stufen auf der Leiter der Herden-Uralten (alle zusammen). */
+  bossTier?: number }
+/** Herdenwertung: Spielerwerte plus 100 Punkte je bezwungener Uralten-Stufe (ersatzweise je Erlegung bei alten Herden ohne Leiter). */
+export const herdScore = (playerScores: number, bossKills: number, bossTier: number) => playerScores + Math.max(bossKills, bossTier) * 100
 export interface Rankings { updatedAt: number; players: RankPlayer[]; herds: RankHerd[] }

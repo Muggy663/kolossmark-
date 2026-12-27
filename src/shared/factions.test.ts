@@ -29,7 +29,7 @@ describe('Ruf', () => {
   it('Sternenfahrer-Ruf verkürzt nur Technik-Forschung', () => {
     expect(sternResearchMult({ sternenfahrer: 700 })).toBeCloseTo(0.91)
     const s = newPlayerState(0)
-    s.buildings.genlabor = 3; s.res = { erz: 1e6, kristall: 1e6, plasma: 1e6 }
+    s.buildings.genlabor = 3; s.buildings.sonar = 1; s.buildings.plasmazapfer = 5; s.res = { erz: 1e6, kristall: 1e6, plasma: 1e6 }
     const a = startResearch(s, 'warpfeld', 0) as ReturnType<typeof newPlayerState>
     const b = startResearch({ ...s, rep: { sternenfahrer: 1500 } }, 'warpfeld', 0) as ReturnType<typeof newPlayerState>
     expect(b.research!.finishAt).toBeLessThan(a.research!.finishAt)

@@ -83,6 +83,8 @@ export interface ActResult {
   /** Welche Fähigkeiten in diesem Akt verbraucht wurden (Rollen). */
   used: Role[]
   bossHpLeft: number
+  /** Was Karten und Fähigkeiten bewirkt haben (Schlüssel siehe FX_NAME). Fehlt bei alten Läufen. */
+  fx?: Record<string, number>
 }
 
 export interface DiveState {
@@ -94,7 +96,9 @@ export interface DiveState {
   act: number
   slots: Slot[]
   used: Role[]
-  acts: (ActResult & { orders: Orders; actName: string })[]
+  acts: (ActResult & { orders: Orders; actName: string; /** Gewählte Antwort auf das Ereignis vor diesem Akt. */ event?: { key: string; opt: string } })[]
+  /** Ereignis, das vor dem nächsten Akt wartet (Antwort kommt mit dem Befehl). */
+  event?: string | null
   startedAt: number
   until: number
   over: 'won' | 'lost' | 'left' | 'timeout' | null
@@ -174,6 +178,8 @@ export function playAct(party: Slot[], act: ActDef, orders: OrdersById, used: Ro
   let wutAt = WUT_ROUND + (hasCard('seher', 'stoerfeld') ? 3 : 0)
   let kuppel = 0, kuppelUntil = 0
   let rescue = hasCard('seher', 'rueckzug')
+  const fx: Record<string, number> = {}
+  const addFx = (k: string, v: number) => { if (v > 0) fx[k] = (fx[k] ?? 0) + v }
   const threat = new Map<string, number>(slots.map((s) => [s.id, s.role === 'waechter' ? 3 : 1]))
   let round = 0
   log.push(`${act.name}: ${act.lore}`)
@@ -186,7 +192,7 @@ export function playAct(party: Slot[], act: ActDef, orders: OrdersById, used: Ro
       if (!wants(s)) continue
       if (s.role === 'waechter') { kuppel = 0.15 * slots.reduce((a, x) => a + x.maxHull, 0); kuppelUntil = round + 1; spent.add('waechter'); fired.push('waechter'); log.push(`R${round}: ${s.name} errichtet die Schildkuppel.`) }
       if (s.role === 'seher') { exposed = true; mech.delete('panzer'); mech.delete('wut'); wutAt = 99; spent.add('seher'); fired.push('seher'); log.push(`R${round}: ${s.name} sendet den Sonar-Puls. Die Schwäche liegt offen.`) }
-      if (s.role === 'heiler' && avg(alive()) < 0.7) { for (const a of alive()) { const h = Math.min(a.maxHull - a.hull, a.maxHull * 0.25 * s.healMult); a.hull += h; st(s).heal += h }; spent.add('heiler'); fired.push('heiler'); log.push(`R${round}: ${s.name} entfesselt den Lebensstrom.`) }
+      if (s.role === 'heiler' && avg(alive()) < 0.7) { for (const a of alive()) { const h = Math.min(a.maxHull - a.hull, a.maxHull * 0.25 * s.healMult); a.hull += h; st(s).heal += h; addFx('lebensstrom', h) }; spent.add('heiler'); fired.push('heiler'); log.push(`R${round}: ${s.name} entfesselt den Lebensstrom.`) }
     }
     if (round >= 2 && hasCard('seher', 'schwachstelle') && !exposed) { exposed = true; log.push(`R${round}: Die Schwachstelle ist erkannt.`) }
     // Schaden der Gruppe
@@ -200,8 +206,8 @@ export function playAct(party: Slot[], act: ActDef, orders: OrdersById, used: Ro
       if (s.role === 'schaden' && c === 'allin') mult *= 1.4
       const panzer = mech.has('panzer') ? s.heavy + (1 - s.heavy) * 0.3 : 1
       let d = s.atk * mult * panzer
-      if (s.role === 'schaden' && wants(s) && round === 2) { d *= 3; spent.add('schaden'); fired.push('schaden'); log.push(`R${round}: ${s.name} landet den Sternenstoß.`) }
-      if (exposed) d *= slots.some((x) => x.role === 'seher' && !x.npc) ? 1.5 : 1.4
+      if (s.role === 'schaden' && wants(s) && round === 2) { addFx('sternenstoss', d * 2); d *= 3; spent.add('schaden'); fired.push('schaden'); log.push(`R${round}: ${s.name} landet den Sternenstoß.`) }
+      if (exposed) { const em = slots.some((x) => x.role === 'seher' && !x.npc) ? 1.5 : 1.4; addFx('schwaeche', d * (em - 1)); d *= em }
       dealt += d; st(s).dmg += d
       threat.set(s.id, (threat.get(s.id) ?? 0) + d * (s.role === 'waechter' ? 3 : 1) * (s.role === 'waechter' && (c === 'provokation' || c === 'rammen') ? (c === 'provokation' ? 2 : 1.5) : 1))
     }
@@ -213,38 +219,40 @@ export function playAct(party: Slot[], act: ActDef, orders: OrdersById, used: Ro
     if (round === wutAt && mech.has('wut')) log.push(`R${round}: Der Gegner tobt!`)
     const guard = (t: Slot, dmg: number) => {
       let d = dmg
-      if (t.role === 'waechter' && card(t) === 'schildwall') d *= 0.7
+      if (t.role === 'waechter' && card(t) === 'schildwall') { addFx('schildwall', d * 0.3); d *= 0.7 }
       if (card(t) === 'allin') d *= 1.3
-      if (hasCard('heiler', 'barriere') && round % 2 === 0) { log.push(`R${round}: Die Schildbarriere fängt den Treffer ab.`); return 0 }
-      if (kuppel > 0 && round <= kuppelUntil) { const a = Math.min(kuppel, d); kuppel -= a; d -= a }
+      if (hasCard('heiler', 'barriere') && round % 2 === 0) { addFx('barriere', d); log.push(`R${round}: Die Schildbarriere fängt den Treffer ab.`); return 0 }
+      if (kuppel > 0 && round <= kuppelUntil) { const a = Math.min(kuppel, d); kuppel -= a; d -= a; addFx('kuppel', a) }
       return d
     }
     const hurt = (t: Slot, d: number) => {
       t.hull -= d; st(t).taken += d
       if (t.hull <= 0) {
-        if (rescue) { rescue = false; t.hull = t.maxHull * 0.2; log.push(`R${round}: Der Rückzug rettet ${t.name}.`) }
+        if (rescue) { rescue = false; addFx('rueckzug', 1); t.hull = t.maxHull * 0.2; log.push(`R${round}: Der Rückzug rettet ${t.name}.`) }
         else { t.hull = 0; t.alive = false; log.push(`R${round}: ${t.name} ist ausgefallen.`) }
       }
     }
     if (target) hurt(target, guard(target, hit))
     if (mech.has('doppel')) { const t2 = alive().filter((x) => x !== target).sort((a, b) => (threat.get(b.id) ?? 0) - (threat.get(a.id) ?? 0))[0]; if (t2) hurt(t2, guard(t2, hit * 0.6)) }
+    if (mech.has('larven') && hasCard('schaden', 'larven')) addFx('larvenfokus', act.atk * 0.35)
     if (mech.has('larven') && !hasCard('schaden', 'larven')) {
       const t = alive().find((s) => s.role === 'heiler') ?? alive().sort((a, b) => a.hull - b.hull)[0]
       if (t) hurt(t, guard(t, act.atk * 0.35))
     }
-    if (mech.has('gift')) for (const s of alive()) hurt(s, s.maxHull * (hasCard('seher', 'stoerfeld') ? 0.01 : 0.02))
+    if (mech.has('gift')) for (const s of alive()) { if (hasCard('seher', 'stoerfeld')) addFx('stoerfeld', s.maxHull * 0.01); hurt(s, s.maxHull * (hasCard('seher', 'stoerfeld') ? 0.01 : 0.02)) }
     if (mech.has('regen') && bossHp > 0) bossHp = Math.min(act.hp, bossHp + act.hp * 0.05)
     // Heilung
     for (const h of alive().filter((x) => x.role === 'heiler')) {
       const c = card(h)
-      if (c === 'dauerheilung') for (const a of alive()) { const v = Math.min(a.maxHull - a.hull, a.maxHull * 0.06 * h.healMult); a.hull += v; st(h).heal += v }
-      if (c === 'notfall') { const w = alive().sort((a, b) => a.hull / a.maxHull - b.hull / b.maxHull)[0]; if (w) { const v = Math.min(w.maxHull - w.hull, w.maxHull * 0.2 * h.healMult); w.hull += v; st(h).heal += v } }
+      if (c === 'dauerheilung') for (const a of alive()) { const v = Math.min(a.maxHull - a.hull, a.maxHull * 0.06 * h.healMult); a.hull += v; st(h).heal += v; addFx('dauerheilung', v) }
+      if (c === 'notfall') { const w = alive().sort((a, b) => a.hull / a.maxHull - b.hull / b.maxHull)[0]; if (w) { const v = Math.min(w.maxHull - w.hull, w.maxHull * 0.2 * h.healMult); w.hull += v; st(h).heal += v; addFx('notfall', v) } }
     }
   }
   const won = bossHp <= 0
   if (!won) log.push(slots.some((s) => s.alive) ? 'Die Zeit ist abgelaufen. Der Gegner steht noch.' : 'Die Gruppe ist gefallen.')
   for (const s of stats) { s.dmg = Math.round(s.dmg); s.heal = Math.round(s.heal); s.taken = Math.round(s.taken) }
-  return { won, rounds: round, log, stats, slots, used: fired, bossHpLeft: Math.max(0, Math.round(bossHp)) }
+  for (const k of Object.keys(fx)) fx[k] = Math.round(fx[k])
+  return { won, rounds: round, log, stats, slots, used: fired, bossHpLeft: Math.max(0, Math.round(bossHp)), fx }
 }
 
 /** Zwischen zwei Akten: Alle erholen sich um 30 %, Ausgefallene kehren mit 25 % zurück. */
@@ -274,6 +282,9 @@ const A3 = act('Die Brutwächterin', 'Sie ruft Larven und speit Gift. Lang darf 
 const B_NESSEL = act('Die Nesselkönigin', 'Was du ihr nimmst, wächst nach. Nur schneller Schaden zählt.', 2000, 300, ['regen', 'larven'])
 const B_KESSEL = act('Der Giftkessel', 'Der Nebel frisst an allen, und die Wut kommt früh.', 2200, 320, ['gift', 'wut', 'doppel'])
 const B_SCHLUND = act('Der Tiefenschlund', 'Ein gepanzerter Schlund, der sich selbst heilt.', 2300, 320, ['panzer', 'regen', 'gift'])
+const C_SPLITTER = act('Der Splitterschwarm', 'Er zerfällt in tausend Splitter, die zwei Schiffe zugleich treffen.', 1900, 300, ['doppel', 'larven'])
+const C_SCHATTEN = act('Der Schattenjäger', 'Er schlägt aus dem Dunkel zu und tobt früh, heilt sich aber nur langsam.', 1800, 300, ['wut', 'regen'])
+const MID = [B_NESSEL, B_KESSEL, B_SCHLUND, C_SPLITTER, C_SCHATTEN]
 const mutterMech = (depth: number): Mech[] => ['larven', 'gift', 'wut', ...(depth >= 3 ? (['doppel'] as Mech[]) : []), ...(depth >= 8 ? (['regen'] as Mech[]) : []), ...(depth >= 12 ? (['panzer'] as Mech[]) : [])]
 /** Anzahl Akte: Tiefe 1 und 2 haben 3, danach alle zwei Tiefen einen mehr, höchstens 8. */
 export const diveActCount = (depth: number) => Math.min(8, 3 + Math.floor((depth - 1) / 2))
@@ -288,7 +299,10 @@ export const DIVE_SCALE = { base: 0.6, perDepth: 0.05, atkBase: 0.7, atkPerDepth
 export function diveDef(depth: number, pm: number): DiveDef {
   const d = Math.max(1, Math.floor(depth))
   const n = diveActCount(d)
-  const seq = [A1, d >= 3 ? { ...A2, mech: ['panzer', 'doppel'] as Mech[] } : A2, B_NESSEL, B_KESSEL, B_SCHLUND]
+  // Ab Tiefe 3 wechselt die Reihenfolge der mittleren Gegner mit der Tiefe (Tiefe 3 wie bisher mit der Nesselkönigin).
+  const off = Math.max(0, d - 3)
+  const mids = MID.map((_, i) => MID[(i + off) % MID.length])
+  const seq = [A1, d >= 3 ? { ...A2, mech: ['panzer', 'doppel'] as Mech[] } : A2, ...mids]
   const boss = d === 1 ? A3 : act(d >= 8 ? 'Die Brutmutter' : 'Die Brutwächterin', d >= 8 ? 'Die Uralte selbst. Sie vereint alles, was du bisher gesehen hast.' : 'Sie ruft Larven und speit Gift. Lang darf der Kampf nicht dauern.', 2200, 330, mutterMech(d))
   const base = [...seq.slice(0, n - 1), boss]
   const f = Math.pow(pm, DIVE_SCALE.pmExp)
@@ -345,3 +359,109 @@ export function playDive(def: DiveDef, party: Slot[], ordersByAct: OrdersById[] 
 export const DIVE_ASSIST_MAX = 2
 /** Anteil der Marken, den das mittauchende Herdenmitglied bei einem Sieg bekommt. */
 export const allyMarkenShare = (marken: number) => Math.max(1, Math.floor(marken / 2))
+
+// ── Gegner-Katalog, Zonen, Hinweise, Ereignisse ──
+export interface FoeInfo { key: string; name: string; tag: string; img: string }
+export const FOES: Record<string, FoeInfo> = {
+  'Wächter der Brut': { key: 'brutwaechter', name: 'Wächter der Brut', tag: 'Ein starker Einzelgänger. Gut zum Aufwärmen.', img: 'brutwaechter' },
+  'Der Panzerschwarm': { key: 'panzerschwarm', name: 'Der Panzerschwarm', tag: 'Gepanzert: Leichte Schiffe prallen ab.', img: 'panzerschwarm' },
+  'Die Nesselkönigin': { key: 'nesselkoenigin', name: 'Die Nesselkönigin', tag: 'Sie wächst nach, ruft Larven und bestraft Zögern.', img: 'nesselkoenigin' },
+  'Der Giftkessel': { key: 'giftkessel', name: 'Der Giftkessel', tag: 'Sein Nebel zehrt an allen, die Wut kommt früh.', img: 'giftkessel' },
+  'Der Tiefenschlund': { key: 'tiefenschlund', name: 'Der Tiefenschlund', tag: 'Panzer, Gift und Selbstheilung in einem.', img: 'tiefenschlund' },
+  'Die Brutwächterin': { key: 'brutwaechterin', name: 'Die Brutwächterin', tag: 'Larven, Gift, Wut: Der Kampf muss kurz bleiben.', img: 'brutwaechterin' },
+  'Die Brutmutter': { key: 'brutmutter', name: 'Die Brutmutter', tag: 'Die Uralte. Sie vereint alles, was du bisher sahst.', img: 'brutmutter' },
+  'Der Splitterschwarm': { key: 'splitterschwarm', name: 'Der Splitterschwarm', tag: 'Trifft zwei Plätze zugleich und streut Larven.', img: 'splitterschwarm' },
+  'Der Schattenjäger': { key: 'schattenjaeger', name: 'Der Schattenjäger', tag: 'Tobt früh und heilt sich langsam.', img: 'schattenjaeger' },
+}
+export const FOE_ORDER = Object.keys(FOES)
+export const foeOf = (act: Pick<ActDef, 'name'>): FoeInfo => FOES[act.name] ?? { key: 'unbekannt', name: act.name, tag: '', img: 'brutwaechter' }
+/** Erste Tiefe, in der ein Gegner auftaucht (für das Lexikon). */
+export function foeFirstDepth(name: string): number | null {
+  for (let d = 1; d <= 30; d++) if (diveDef(d, 1).acts.some((a) => a.name === name)) return d
+  return null
+}
+/** Gegner, denen man in den Tiefen 1 bis `best` begegnet ist. */
+export const foesSeen = (best: number): string[] => FOE_ORDER.filter((n) => { const f = foeFirstDepth(n); return f != null && f <= best })
+
+export interface Zone { key: 'zone1' | 'zone2' | 'zone3' | 'zone4'; name: string; lore: string; from: number }
+export const ZONES: Zone[] = [
+  { key: 'zone1', name: 'Randzone', lore: 'Hell und noch ruhig. Hier lernst du den Riss kennen.', from: 1 },
+  { key: 'zone2', name: 'Brutkammern', lore: 'Das Licht wird grün. Die Brut nistet hier.', from: 3 },
+  { key: 'zone3', name: 'Der Schlund', lore: 'Strömungen und Stille. Alles schluckt Licht.', from: 6 },
+  { key: 'zone4', name: 'Der Abgrund', lore: 'Dort leuchtet nur noch die Brutmutter.', from: 10 },
+]
+export const zoneOf = (depth: number): Zone => [...ZONES].reverse().find((z) => depth >= z.from) ?? ZONES[0]
+
+/** Wie man jeder Mechanik begegnet (kurz und konkret, für den Moment der Entscheidung). */
+export const MECH_TIP: Record<Mech, string> = {
+  panzer: 'Schwere Schiffe wirken voll, leichte kaum. Der Sonar-Puls des Sehers hebt die Panzerung auf.',
+  larven: 'Larven treffen den Heiler. „Fokus Larven“ des Schadens-Platzes schaltet sie aus.',
+  gift: 'Das Gift trifft alle. Dauerheilung oder das Störfeld des Sehers halten die Gruppe oben.',
+  wut: 'Ab Runde 6 trifft der Gegner doppelt so hart. Früh fertig werden oder Störfeld und Sonar-Puls nutzen.',
+  regen: 'Er heilt sich jede Runde. Nur hoher Schaden zählt: Schwachstelle und Sternenstoß helfen.',
+  doppel: 'Zwei Plätze werden zugleich getroffen. Schildwall und Schildbarriere fangen das auf.',
+}
+/** Was der Gegner vorhat, Runde für Runde (Absichten, sichtbar vor dem Akt). */
+export function foeIntent(act: ActDef): string[] {
+  const out = [`Trifft jede Runde den Platz mit der meisten Aufmerksamkeit, Wächter ziehen sie an (${act.atk} Schaden je Treffer).`]
+  if (act.mech.includes('larven')) out.push('Jede Runde greifen Larven den Heiler an.')
+  if (act.mech.includes('doppel')) out.push('Trifft zusätzlich einen zweiten Platz mit 60 % Schaden.')
+  if (act.mech.includes('gift')) out.push('Giftnebel: Alle verlieren jede Runde 2 % Hülle.')
+  if (act.mech.includes('regen')) out.push('Heilt jede Runde 5 % seiner Lebenskraft.')
+  if (act.mech.includes('wut')) out.push(`Ab Runde ${WUT_ROUND} tobt er: doppelter Schaden.`)
+  if (act.mech.includes('panzer')) out.push('Panzerphase: Leichte Schiffe wirken nur zu 30 %.')
+  return out
+}
+export const FX_NAME: Record<string, string> = {
+  schildwall: 'Schildwall: Schaden verhindert', barriere: 'Schildbarriere: Schaden abgefangen', kuppel: 'Schildkuppel: Schaden abgefangen',
+  rueckzug: 'Rückzug: Plätze gerettet', schwaeche: 'Entdeckte Schwäche: Zusatzschaden', sternenstoss: 'Sternenstoß: Zusatzschaden',
+  larvenfokus: 'Fokus Larven: Larvenschaden verhindert', stoerfeld: 'Störfeld: Giftschaden verhindert',
+  dauerheilung: 'Dauerheilung: Hülle geheilt', notfall: 'Notfallreparatur: Hülle geheilt', lebensstrom: 'Lebensstrom: Hülle geheilt',
+}
+/** Warum der Akt verloren ging und was man ändern kann. */
+export function lossTip(act: ActDef, r: ActResult): string {
+  const left = r.bossHpLeft / Math.max(1, act.hp)
+  const dead = !r.slots.some((s) => s.alive)
+  if (dead && act.mech.includes('wut') && r.rounds >= WUT_ROUND) return 'Die Wut ab Runde 6 hat euch erwischt. Störfeld oder Sonar-Puls (Seher) schieben sie hinaus, schneller Schaden beendet den Kampf davor.'
+  if (dead && act.mech.includes('gift')) return 'Das Gift hat die Gruppe zermürbt. Dauerheilung oder Störfeld halten sie länger oben.'
+  if (dead && act.mech.includes('larven')) return 'Die Larven haben den Heiler ausgeschaltet. Ein Schadens-Platz mit „Fokus Larven“ nimmt ihnen den Druck.'
+  if (dead) return 'Die Gruppe fiel vor dem Gegner. Schildwall, Provokation und die Schildkuppel (Wächter) lenken Treffer auf den Stärksten.'
+  if (left > 0.5) return 'Nach 8 Runden war der Gegner kaum angekratzt. Mehr Schaden: Fokus-Karten, Sternenstoß in Runde 2, Schwachstelle. Eine stärkere Flotte hilft auch.'
+  return 'Der Gegner stand nur knapp. Ein anderer Befehl, ein früherer Sonar-Puls oder Sternenstoß reichen oft.'
+}
+/** Autopilot-Prognose für die Vorschau: wie weit käme die Gruppe ohne eigene Befehle? */
+export function forecast(def: DiveDef, party: Slot[]): { won: boolean; reached: number; total: number } {
+  const r = playDive(def, party)
+  return { won: r.won, reached: r.won ? def.acts.length : r.reachedAct, total: def.acts.length }
+}
+
+// ── Ereignisse zwischen den Akten ──
+export interface EventEffect { heal?: number; hullCost?: number; foeHp?: number; recharge?: boolean }
+export interface EventOption { key: string; name: string; desc: string; fx: EventEffect }
+export interface RiftEvent { key: string; name: string; text: string; options: [EventOption, EventOption] }
+export const RIFT_EVENTS: RiftEvent[] = [
+  { key: 'wrack', name: 'Wrack im Strom', text: 'Ein altes Schiff treibt vorbei. Noch ist etwas daran zu holen.', options: [
+    { key: 'a', name: 'Ersatzteile bergen', desc: 'Alle +20 % Hülle.', fx: { heal: 0.2 } },
+    { key: 'b', name: 'Waffen ausbauen', desc: 'Der nächste Gegner hat 10 % weniger Lebenskraft, alle verlieren 10 % Hülle.', fx: { foeHp: 0.9, hullCost: 0.1 } }] },
+  { key: 'stimme', name: 'Stimme im Rauschen', text: 'Ein Ruf aus der Tiefe. Er klingt vertraut und ist es nicht.', options: [
+    { key: 'a', name: 'Ruhe bewahren', desc: 'Alle +15 % Hülle.', fx: { heal: 0.15 } },
+    { key: 'b', name: 'Dem Ruf folgen', desc: 'Alle Fähigkeiten laden sich sofort auf, alle verlieren 15 % Hülle.', fx: { recharge: true, hullCost: 0.15 } }] },
+  { key: 'nest', name: 'Verlassenes Brutnest', text: 'Leere Kammern, noch warm. Etwas ist gerade erst fort.', options: [
+    { key: 'a', name: 'Vorsichtig umgehen', desc: 'Alle +10 % Hülle.', fx: { heal: 0.1 } },
+    { key: 'b', name: 'Das Nest ausräuchern', desc: 'Der nächste Gegner hat 15 % weniger Lebenskraft, alle verlieren 10 % Hülle.', fx: { foeHp: 0.85, hullCost: 0.1 } }] },
+]
+const hash32 = (n: number) => { let x = (n ^ 0x9e3779b9) >>> 0; x = Math.imul(x ^ (x >>> 16), 0x85ebca6b) >>> 0; x = Math.imul(x ^ (x >>> 13), 0xc2b2ae35) >>> 0; return (x ^ (x >>> 16)) >>> 0 }
+/** Welches Ereignis nach Akt `actIdx` wartet (festgelegt durch Start und Akt, ohne Zufall zur Laufzeit). */
+export const eventFor = (startedAt: number, actIdx: number): RiftEvent => RIFT_EVENTS[hash32(Math.floor(startedAt / 1000) + actIdx * 7919) % RIFT_EVENTS.length]
+export const eventOption = (ev: RiftEvent, opt?: string | null): EventOption => ev.options.find((o) => o.key === opt) ?? ev.options[0]
+/** Wendet eine Antwort an: verändert Hülle der Gruppe, Lebenskraft des nächsten Gegners und die verbrauchten Fähigkeiten. Schlüsselloser Aufruf wählt die sichere Antwort. */
+export function applyEvent(slots: Slot[], act: ActDef, used: Role[], o: EventOption): { slots: Slot[]; act: ActDef; used: Role[] } {
+  const f = o.fx
+  const ns = slots.map((s) => {
+    let hull = s.hull
+    if (f.heal) hull = Math.min(s.maxHull, hull + s.maxHull * f.heal)
+    if (f.hullCost) hull = Math.max(1, hull - s.maxHull * f.hullCost)
+    return { ...s, hull: Math.round(hull) }
+  })
+  return { slots: ns, act: f.foeHp ? { ...act, hp: Math.round(act.hp * f.foeHp) } : act, used: f.recharge ? [] : used }
+}

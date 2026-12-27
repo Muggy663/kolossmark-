@@ -12,7 +12,7 @@ watch(isOpen, (v) => localStorage.setItem(key, v ? '1' : '0'))
 
 <template>
   <div :class="['tipbox', { open: isOpen }]">
-    <button class="head" @click="isOpen = !isOpen">
+    <button class="head" :aria-expanded="isOpen" @click="isOpen = !isOpen">
       <span class="ico"><Lightbulb :size="14" /></span>
       <span class="ttl">{{ $t(title) }}</span>
       <span class="chev">{{ isOpen ? '▾' : '▸' }}</span>

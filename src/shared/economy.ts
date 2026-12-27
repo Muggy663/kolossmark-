@@ -15,6 +15,7 @@ import { CLOAK_PRODUCTION } from './protection'
 import { sternResearchMult, type Reputation } from './factions'
 import { rebirthMult } from './evolution'
 import { herzMarken } from './herzgate'
+import { requirementList, requirementsMet, buildingTarget, geneTarget, unitTarget } from './requirements'
 import {
   UNITS, MAX_ORDER, MAX_ORDERS, unitTime, emptyShips, emptyDefense, SHIP_KEYS,
   type Ships, type Defense, type UnitKey, type UnitOrder, type ShipKey, type DefenseKey,
@@ -440,36 +441,13 @@ export function buildingCap(b: BuildingKey, herz: number): number {
   return b === 'nervenzentrum' ? 30 : Math.min(BUILDINGS[b].maxLevel ?? Infinity, herz * 3 + 2)
 }
 /** Benötigte Kolossherz-Stufe, um ein Gebäude zu errichten. */
-/**
- * Voraussetzungen für eine Gebäudestufe: andere Gebäude müssen mitwachsen.
- * So entsteht ein Baum: einfache Gebäude zuerst, spezialisierte später.
- */
-export function buildingRequirements(b: BuildingKey, level: number): { building: BuildingKey; level: number }[] {
-  const r: { building: BuildingKey; level: number }[] = []
-  const add = (building: BuildingKey, lv: number) => { if (lv > 0) r.push({ building, level: lv }) }
-  switch (b) {
-    case 'plasmazapfer': add('kristallsieb', 2); if (level >= 6) add('lager', 2); break
-    case 'werft': add('erzbohrer', 2); if (level >= 4) add('genlabor', 2); if (level >= 6) add('plasmazapfer', 6); break
-    case 'genlabor': add('plasmazapfer', 1); if (level >= 4) add('kristallsieb', 8); break
-    case 'heilnest': add('werft', 3); add('genlabor', 1); break
-    case 'sonar': add('genlabor', 1); if (level >= 3) add('kristallsieb', 6); break
-    case 'erzbohrer': if (level >= 8) add('lager', 3); if (level >= 12) add('lager', 5); break
-    case 'kristallsieb': if (level >= 8) add('lager', 3); if (level >= 12) add('lager', 5); break
-    case 'lager': if (level >= 4) add('erzbohrer', 6); break
-    case 'tresor': add('lager', Math.max(1, level - 2)); break
-    case 'hangar': add('werft', 1); if (level >= 6) add('lager', 3); if (level >= 10) add('werft', 5); break
-    case 'replikator': add('kristallsieb', 5); add('genlabor', 2); if (level >= 5) add('plasmazapfer', 6); break
-    case 'traktor': add('lager', 3); add('werft', 3); if (level >= 5) add('replikator', 3); break
-    case 'warpkern': add('plasmazapfer', 5); add('werft', 3); if (level >= 5) add('subraum', 3); break
-    case 'subraum': add('sonar', 2); add('genlabor', 3); if (level >= 5) add('warpkern', 4); break
-    case 'deflektor': add('lager', 4); add('warpkern', 2); if (level >= 5) add('sonar', 4); break
-    case 'holokammer': add('werft', 4); add('subraum', 2); if (level >= 5) add('heilnest', 4); break
-  }
-  return r
+/** Voraussetzungen (Gebäude und Gene) für eine Gebäudestufe. Die Tabelle steht in requirements.ts. */
+export function buildingRequirements(b: BuildingKey, level: number) {
+  return requirementList(buildingTarget(b, level))
 }
 /** Erste fehlende Voraussetzung oder null. */
-export function missingRequirement(s: Pick<PlayerState, 'buildings'>, b: BuildingKey, level: number) {
-  return buildingRequirements(b, level).find((q) => (s.buildings[q.building] ?? 0) < q.level) ?? null
+export function missingRequirement(s: Pick<PlayerState, 'buildings' | 'genes'>, b: BuildingKey, level: number) {
+  return requirementsMet(s, buildingTarget(b, level)).missing[0] ?? null
 }
 export const BUILDING_UNLOCK: Partial<Record<BuildingKey, number>> = { genlabor: 2, heilnest: 3, sonar: 2, replikator: 3, traktor: 4, warpkern: 4, subraum: 5, deflektor: 5, holokammer: 6, tresor: 2 }
 /** Gebäude der Sternenfahrer-Technik (eigene Reihe in der Stadtansicht). */
@@ -784,7 +762,7 @@ export function hangarUsed(s: Pick<PlayerState, 'ships' | 'unitQueue'>, away?: P
   for (const o of s.unitQueue) if (UNITS[o.key].kind === 'ship') used += o.count * shipSpace(o.key as ShipKey)
   return used
 }
-export type UnitError = 'unknown' | 'count' | 'werft' | 'gene' | 'resources' | 'queue' | 'hangar'
+export type UnitError = 'unknown' | 'count' | 'werft' | 'gene' | 'req' | 'resources' | 'queue' | 'hangar'
 
 /**
  * Gibt einen Zuchtauftrag in Auftrag. Erwartet einen bereits auf `now` aufgelösten Zustand.
@@ -796,6 +774,7 @@ export function orderUnits(s: PlayerState, key: UnitKey, count: number, now: num
   if (!Number.isInteger(count) || count < 1 || count > MAX_ORDER) return 'count'
   if (s.buildings.werft < d.werft) return 'werft'
   if (d.gene && (s.genes[d.gene.key as GeneKey] ?? 0) < d.gene.level) return 'gene'
+  if (!requirementsMet(s, unitTarget(key)).ok) return 'req'
   if (s.unitQueue.length >= MAX_ORDERS) return 'queue'
   if (d.kind === 'ship' && hangarUsed(s, away) + count * shipSpace(key as ShipKey) > hangarCapacity(s.buildings.hangar)) return 'hangar'
   if (RESOURCE_KEYS.some((k) => s.res[k] < d.cost[k] * count)) return 'resources'
@@ -819,6 +798,7 @@ export function startResearch(s: PlayerState, g: GeneKey, now: number): PlayerSt
   if (!geneUnlocked(g, s.genes)) return 'req'
   const level = (s.genes[g] ?? 0) + 1
   if (level > geneCap(g, s.buildings.genlabor)) return 'max'
+  if (!requirementsMet(s, geneTarget(g, level)).ok) return 'req'
   const c = geneCost(g, level)
   if (RESOURCE_KEYS.some((k) => s.res[k] < c[k])) return 'resources'
   const n = cloneState(s)

@@ -85,6 +85,21 @@ admin.initializeApp({ projectId: 'kolossmark' })
 const libDorm = requireFn('./lib/functions/src/dormant.js')
 const libOp = requireFn('./lib/functions/src/outposts.js')   // vor der ersten Firestore-Nutzung laden (setzt die Firestore-Einstellungen)
 const adb = adminDb()
+const libReq = requireFn('./lib/src/shared/requirements.js')
+/** Hebt Gebäude und Gene mindestens auf die angegebenen Stufen (Testaufbau für Abhängigkeiten, senkt nie). */
+async function atLeast(uid, b = {}, g = {}) {
+  const x = (await adb.doc(`players/${uid}`).get()).data(); const u = {}
+  for (const [k, v] of Object.entries(b)) if ((x.buildings?.[k] ?? 0) < v) u[`buildings.${k}`] = v
+  for (const [k, v] of Object.entries(g)) if ((x.genes?.[k] ?? 0) < v) u[`genes.${k}`] = v
+  if (Object.keys(u).length) await adb.doc(`players/${uid}`).update(u)
+}
+/** Erfüllt alle Voraussetzungen eines Gebäudeausbaus (Gebäude und Gene). */
+async function unlockBuild(uid, building, level) {
+  const list = libReq.requirementList({ kind: 'building', key: building, level })
+  const b = {}, g = {}
+  for (const r of list) (libReq.isGeneKey(r.key) ? g : b)[r.key] = r.level
+  await atLeast(uid, b, g)
+}
 const uidB = auth.currentUser.uid
 await call('joinWorld', { name: `Kraal${rnd}`, colossusName: 'Dornrücken' })
 ok(true, 'Spieler B beigetreten')
@@ -99,7 +114,9 @@ await adb.doc(`players/${uidB}`).update({ defense: { stachel: 15, plasmawerfer: 
 await signOut(auth)
 await signInWithEmailAndPassword(auth, `a${rnd}@test.de`, 'geheim123')
 
+await atLeast(uidA, { plasmazapfer: 3 }, { panzerhaut: 1 })
 await call('buildUnits', { unit: 'lanze', count: 2 })
+await adb.doc(`players/${uidA}`).update({ 'genes.panzerhaut': 0 })
 const qa = (await getDoc(doc(db, 'players', uidA))).data()
 ok(qa.unitQueue.length === 1 && qa.unitQueue[0].key === 'lanze', 'Zuchtauftrag Lanzenkreuzer angelegt')
 await rejects(call('buildUnits', { unit: 'lanze', count: -3 }), 'negative Stückzahl abgelehnt', 'Anzahl')
@@ -268,6 +285,117 @@ const alone = lib.produce({ ...pReso, lastUpdate: t0 }, colA2, sysBelts, t0, pRe
 ok(Math.abs(pReso.res.erz - withAlly.erz) < 1 && withAlly.erz > alone.erz * 1.04,
   `Server rechnet Schwarmresonanz ein (${pReso.res.erz.toFixed(1)} Erz statt ${alone.erz.toFixed(1)})`)
 
+// ───────────── Herde: Sammelangriff, Herdenhilfe, Wochenziel (v0.100) ─────────────
+{
+const rallyShips = { jaeger: 0, frachter: 0, lanze: 300, spaeher: 0, wespe: 0, rochen: 0, tragwal: 0, leviathan: 0 }
+for (const u of [uidA, uidB]) await adb.doc(`players/${u}`).update({ ships: rallyShips, 'buildings.nervenzentrum': 2, queue: null, queue2: null, research: null, research2: null, lastUpdate: Date.now() })
+const lanzeOf = async (u) => (await adb.doc(`players/${u}`).get()).data().ships.lanze
+await asB()
+await rejects(call('openRally', { target: 'urkoloss', hours: 3 }), 'Sammeldauer muss eine Vorgabe sein', 'Sammeldauer')
+await rejects(call('openRally', { target: 'brutmutter', hours: 1 }), 'kein Sammelangriff auf die Brutmutter', 'Ziel')
+await rejects(call('openRally', { target: uidA, hours: 1 }), 'kein Sammelangriff auf Spieler', 'Ziel')
+const rl = await call('openRally', { target: 'urkoloss', hours: 1 })
+const rid = rl.data.rallyId
+await rejects(call('openRally', { target: 'urkoloss', hours: 1 }), 'nur ein offener Sammelangriff je Herde', 'sammelt schon')
+ok((await getDoc(doc(db, 'rallies', rid))).data().status === 'open', 'Mitglied liest den Sammelangriff der Herde')
+await rejects(call('joinRally', { rallyId: rid, ships: {} }), 'ohne Schiffe abgelehnt', 'mindestens')
+await rejects(call('joinRally', { rallyId: rid, ships: { lanze: 999 } }), 'mehr Schiffe als vorhanden abgelehnt', 'genug')
+await rejects(call('joinRally', { rallyId: 'gibtsnicht', ships: { lanze: 1 } }), 'unbekannter Sammelangriff abgelehnt', 'existiert')
+await call('joinRally', { rallyId: rid, ships: { lanze: 200 } })
+ok(await lanzeOf(uidB) === 100 && (await adb.doc(`rallies/${rid}`).get()).data().contrib[uidB].ships.lanze === 200, 'Organisator zahlt 200 Lanzen in den Sammelpunkt ein')
+await call('withdrawRally', { rallyId: rid })
+ok(await lanzeOf(uidB) === 300, 'Zurückholen gibt alle Schiffe zurück')
+await call('joinRally', { rallyId: rid, ships: { lanze: 120 } })
+await call('joinRally', { rallyId: rid, ships: { lanze: 30 } })
+ok((await adb.doc(`rallies/${rid}`).get()).data().contrib[uidB].ships.lanze === 150, 'Mehrfaches Einzahlen addiert sich')
+await asA()
+await rejects(call('cancelRally', { rallyId: rid }), 'einfaches Mitglied bricht nicht ab', 'Organisator')
+await call('joinRally', { rallyId: rid, ships: { lanze: 250 } })
+await rejects(call('launchRally', { rallyId: rid }), 'einfaches Mitglied startet nicht vor Ablauf', 'Sammelfensters')
+await asB()
+const lr = await call('launchRally', { rallyId: rid })
+ok(lr.data.launched === true, 'Organisator startet den Sammelangriff früh')
+const rfs = await adb.collection('fleets').where('rallyId', '==', rid).get()
+const rf = rfs.docs.map((d) => ({ id: d.id, ...d.data() }))
+const rLead = rf.find((f) => !f.jointId), rFol = rf.find((f) => f.jointId)
+ok(rf.length === 2 && rLead.owner === uidB && rFol.owner === uidA && rFol.jointId === rLead.id, 'zwei Flotten: Anführer (Organisator) und angeschlossene Flotte')
+ok(rLead.arriveAt === rFol.arriveAt && rLead.bossKey === `h-${herdId}` && rFol.bossKey === rLead.bossKey, 'gemeinsamer Einschlag, beide auf der Leiter der eigenen Herde')
+ok(await lanzeOf(uidA) === 50 && await lanzeOf(uidB) === 150, 'Schiffe verlassen den Bestand genau einmal')
+const rRaid = await adb.doc(`herds/${herdId}/raids/${rLead.id}`).get()
+ok(rRaid.exists && rRaid.data().members.includes(`Nova${rnd}`), 'Herdenangriff-Eintrag mit Beteiligten')
+const rDoc = (await adb.doc(`rallies/${rid}`).get()).data()
+ok(rDoc.status === 'launched' && rDoc.openUntil === undefined && rDoc.leaderId === rLead.id, 'Sammelangriff als gestartet markiert (kein Eintrag mehr im Zeitplan)')
+await rejects(call('launchRally', { rallyId: rid }), 'zweiter Start abgelehnt', 'schon gestartet')
+await rejects(call('withdrawRally', { rallyId: rid }), 'nach dem Start kein Zurückholen', 'gestartet')
+// Einschlag: Kampf mit beiden Flotten, Schaden für beide in der Herdenleiter
+await adb.doc(`fleets/${rLead.id}`).update({ arriveAt: Date.now() - 1000, nextAt: Date.now() - 1000 })
+await call('sync')
+const rBoss = (await adb.doc(`world/seraph7/boss/urkoloss__h-${herdId}`).get()).data()
+ok(rBoss && rBoss.damage[uidA] > 0 && rBoss.damage[uidB] > 0, `Sammelangriff: Schaden für beide Teilnehmer (${Math.round(rBoss?.damage[uidA] ?? 0)} / ${Math.round(rBoss?.damage[uidB] ?? 0)})`)
+
+// Start nach Ablauf durch ein einfaches Mitglied, Abbruch gibt Schiffe zurück
+for (const u of [uidA, uidB]) await adb.doc(`players/${u}`).update({ ships: rallyShips, lastUpdate: Date.now() })
+for (const f of (await adb.collection('fleets').where('rallyId', '==', rid).get()).docs) await f.ref.delete()
+const rl2 = await call('openRally', { target: 'urkoloss', hours: 0.5 })
+await asA()
+await call('joinRally', { rallyId: rl2.data.rallyId, ships: { lanze: 40 } })
+await rejects(call('openRally', { target: 'urkoloss', hours: 1 }), 'neuer Sammelangriff erst nach Ende des alten', 'sammelt schon')
+await adb.doc(`rallies/${rl2.data.rallyId}`).update({ closesAt: Date.now() - 1000, openUntil: Date.now() - 1000 })
+const dueL = await call('launchRally', { rallyId: rl2.data.rallyId })
+ok(dueL.data.launched === true && await lanzeOf(uidA) === 260, 'Nach Ablauf startet jedes Mitglied; allein fliegt die Flotte normal')
+for (const f of (await adb.collection('fleets').where('rallyId', '==', rl2.data.rallyId).get()).docs) await f.ref.delete()
+await asB()
+const rl3 = await call('openRally', { target: 'urkoloss', hours: 1 })
+await asA()
+await adb.doc(`players/${uidA}`).update({ ships: rallyShips })
+await call('joinRally', { rallyId: rl3.data.rallyId, ships: { lanze: 60 } })
+await asB()
+await call('cancelRally', { rallyId: rl3.data.rallyId })
+const rc = (await adb.doc(`rallies/${rl3.data.rallyId}`).get()).data()
+ok(rc.status === 'cancelled' && rc.openUntil === undefined && await lanzeOf(uidA) === 300, 'Abbruch: Schiffe aller Beteiligten zurück')
+ok((await adb.doc(`herds/${herdId}`).get()).data().log.some((e) => e.text.includes('Sammelangriff')), 'Herdenchronik nennt den Sammelangriff')
+// Flottenslot beim Start: Wer inzwischen alle Slots belegt hat, bekommt seine Schiffe zurück, der Rest fliegt
+for (const u of [uidA, uidB]) await adb.doc(`players/${u}`).update({ ships: rallyShips, lastUpdate: Date.now() })
+const rl4 = await call('openRally', { target: 'urkoloss', hours: 1 })
+await call('joinRally', { rallyId: rl4.data.rallyId, ships: { lanze: 40 } })
+await asA()
+await call('joinRally', { rallyId: rl4.data.rallyId, ships: { lanze: 40 } })
+const dummies = []
+for (let i = 0; i < 5; i++) { const d = adb.collection('fleets').doc(); await d.set({ owner: uidA, mission: 'attack', status: 'outbound', ships: {}, target: 'x', targetKind: 'wild' }); dummies.push(d) }
+await asB()
+const l4 = await call('launchRally', { rallyId: rl4.data.rallyId })
+const l4f = (await adb.collection('fleets').where('rallyId', '==', rl4.data.rallyId).get()).docs.map((d) => d.data())
+ok(l4.data.launched === true && l4f.length === 1 && l4f[0].owner === uidB && await lanzeOf(uidA) === 300, 'Sammelangriff: Mitglied ohne freien Flottenslot fliegt nicht mit, Schiffe zurück')
+for (const d of dummies) await d.delete()
+for (const f of (await adb.collection('fleets').where('rallyId', '==', rl4.data.rallyId).get()).docs) await f.ref.delete()
+for (const u of [uidA, uidB]) await adb.doc(`players/${u}`).update({ ships: rallyShips, lastUpdate: Date.now() })
+
+// Herdenhilfe
+await adb.doc(`players/${uidB}`).update({ queue: { building: 'erzbohrer', level: 9, startAt: Date.now() - 1000, finishAt: Date.now() + 3_600_000 }, lastUpdate: Date.now() })
+const qBefore = (await adb.doc(`players/${uidB}`).get()).data().queue.finishAt
+await asA()
+const hh = await call('herdHelp')
+const qAfter = (await adb.doc(`players/${uidB}`).get()).data()
+ok(hh.data.helped === 1 && qBefore - qAfter.queue.finishAt > 100_000 && qBefore - qAfter.queue.finishAt <= 300_000 && qAfter.helps.queue.includes(uidA), `Herdenhilfe verkürzt den Bau um ${Math.round((qBefore - qAfter.queue.finishAt) / 1000)} s`)
+await rejects(call('herdHelp'), 'derselbe Helfer hilft einem Auftrag nur einmal', 'nichts zu verkürzen')
+await asB()
+await rejects(call('herdHelp'), 'ohne Aufträge anderer nichts zu helfen', 'nichts zu verkürzen')
+
+// Wochenziel
+const hg = (await adb.doc(`herds/${herdId}`).get()).data().goal
+ok(hg && hg.pts >= 17 && hg.by[uidA] >= 9 && hg.by[uidB] >= 8, `Wochenziel zählt Spenden, Hilfe und Sammelangriff (${hg?.pts} Punkte)`)
+await asA()
+await rejects(call('claimHerdGoal'), 'Belohnung erst bei erreichtem Ziel', 'noch nicht')
+await adb.doc(`herds/${herdId}`).update({ goal: { week: hg.week, pts: 80, by: { [uidA]: 30, [uidB]: 40 } } })
+const chBefore = (await adb.doc(`players/${uidA}`).get()).data().chronit ?? 0
+const gcl = await call('claimHerdGoal')
+ok(((await adb.doc(`players/${uidA}`).get()).data().chronit ?? 0) === chBefore + 5, 'Belohnung des Wochenziels: +5 Chronit')
+ok(gcl.data.res && gcl.data.res.erz + gcl.data.res.kristall + gcl.data.res.plasma > 0, 'Belohnung des Wochenziels bringt auch Rohstoffe (zwei Tagesbelohnungen)')
+await rejects(call('claimHerdGoal'), 'Belohnung nur einmal je Woche', 'schon abgeholt')
+await adb.doc(`players/${uidB}`).update({ queue: null })
+await asA()
+}
+
 // Ränge, Führungswechsel, Austritt
 await rejects(call('kickHerdMember', { uid: uidB }), 'Mitglied kann Anführer nicht rauswerfen', 'Rang')
 await asB()
@@ -400,6 +528,10 @@ await rejects(call('claimQuest', { id: 'e1' }), 'doppeltes Einlösen abgelehnt',
 await adb.doc(`players/${uidA}`).update({ 'buildings.kristallsieb': 1, lastUpdate: Date.now() })
 await rejects(call('claimQuest', { id: 'e2' }), 'unerfüllte Mission abgelehnt', 'nicht erfüllt')
 await rejects(updateDoc(doc(db, 'players', uidA), { quests: ['e1', 'e2', 'e3'] }), 'Client kann Missionen nicht selbst abhaken', 'permission')
+await rejects(call('claimQuest', { id: 'c08_1' }), 'Story-Kapitel 8 vor Ende der Einweisung gesperrt', 'gesperrt')
+await rejects(call('chooseStory', { chapter: 12, key: 'a' }), 'Kapitel-Entscheidung außerhalb des Kapitels abgelehnt', 'nicht an')
+await rejects(call('chooseStory', { chapter: 3, key: 'a' }), 'Unbekannte Kapitel-Entscheidung abgelehnt', 'gibt es nicht')
+await rejects(updateDoc(doc(db, 'players', uidA), { storyStart: { 9: 1 } }), 'Client kann Kapitelzeiten nicht selbst setzen', 'permission')
 
 // ───────────── Tagesmissionen ─────────────
 const pd = (await getDoc(doc(db, 'players', uidA))).data()
@@ -509,6 +641,16 @@ ok(tr.data.got > 0 && Math.round(tA.res.erz - tA2.res.erz) >= 999, `Handel Erz �
 await rejects(call('trade', { station: 's0', from: 'urkern', to: 'erz', amount: 999 }), 'Handel ohne Bestand abgelehnt', 'nicht genug')
 await call('trade', { station: 's1', from: 'perlen', to: 'plasma', amount: 1 })
 ok((await getDoc(doc(db, 'players', uidA))).data().stats.trades === 2, 'Handelsstatistik gezählt')
+// „Ich brauche …“: Server rechnet den Einsatz aus und liefert mindestens die Wunschmenge, aber nicht mit einem Einsatz weniger
+{
+  const w0 = (await getDoc(doc(db, 'players', uidA))).data()
+  const tw = await call('trade', { station: 's0', from: 'erz', to: 'kristall', want: 50 })
+  const w1 = (await getDoc(doc(db, 'players', uidA))).data()
+  ok(tw.data.got >= 50 && tw.data.paid >= 1 && Math.round(w0.res.erz - w1.res.erz) >= tw.data.paid - 1, `Handel „Ich brauche“: ${tw.data.paid} Erz → ${tw.data.got} Kristall (Wunsch 50)`)
+  const t2 = await call('trade', { station: 's0', from: 'erz', to: 'kristall', amount: tw.data.paid - 1 }).catch(() => null)
+  ok(!t2 || t2.data.got < 50, 'Ein Erz weniger hätte nicht gereicht')
+  await rejects(call('trade', { station: 's0', from: 'erz', to: 'kristall', want: 0.5 }), 'Ungültige Wunschmenge abgelehnt', 'Ungültige Menge')
+}
 
 // Kolossherz begrenzt Gebäude
 await adb.doc(`players/${uidA}`).update({ 'buildings.erzbohrer': 5, 'buildings.nervenzentrum': 1, queue: null, lastUpdate: Date.now() })
@@ -516,6 +658,7 @@ await rejects(call('build', { building: 'erzbohrer' }), 'Ausbaugrenze durch Kolo
 
 // Chronit: Beschleunigen und Abbrechen
 await adb.doc(`players/${uidA}`).update({ 'buildings.nervenzentrum': 3, queue: null, chronit: 30, lastUpdate: Date.now() })
+await atLeast(uidA, { lager: 2 }, { tiefbohrung: 1 })
 await call('build', { building: 'erzbohrer' })
 const sp1 = await call('speedUpQueue', { kind: 'build' })
 const pSp = (await getDoc(doc(db, 'players', uidA))).data()
@@ -775,6 +918,7 @@ ok(afd?.status === 'returning' && !afd.reportId && afd.returnAt <= afd.launchAt 
 
 // ───────── Zweiter Bauplatz, Minispiel, Piratenschwarm, Sonar ─────────
 await adb.doc(`players/${uidA}`).update({ chronit: 40, queue: null, queue2: null, slot2Until: 0, res: { erz: 90000, kristall: 90000, plasma: 30000 }, lastUpdate: Date.now(), 'buildings.nervenzentrum': 4, 'buildings.werft': 3, 'genes.klingenkiefer': 0 })
+await atLeast(uidA, { lager: 5 }, { tiefbohrung: 2 })
 await call('build', { building: 'erzbohrer' })
 await rejects(call('build', { building: 'kristallsieb' }), 'ohne zweiten Bauplatz nur ein Bau', 'bereits')
 await call('buyBuildSlot')
@@ -1037,14 +1181,26 @@ ok(pa.relics.includes('gesang') && pa.fragments['frag:gesang:3'] === 1 && pa.fra
 ok(libRel.relicProd(pa.relics) > 1, 'Relikt-Bonus aktiv')
 // Fragmenttausch: doppelte gegen ein fehlendes Teil (Reste vollendeter Relikte zählen ganz)
 const fragsBefore = pa.fragments
-await adb.doc(`players/${uidA}`).update({ fragments: { 'frag:urpanzer:1': 3, 'frag:gesang:3': 1 } })
+await adb.doc(`players/${uidA}`).update({ fragments: { 'frag:urpanzer:1': 5, 'frag:gesang:3': 1 } })
 await rejects(call('swapFragments', { want: 'frag:gesang:2' }), 'Tausch für vollendetes Relikt abgelehnt', 'vollendet')
 await rejects(call('swapFragments', { want: 'frag:urpanzer:1' }), 'Tausch eines vorhandenen Teils abgelehnt', 'besitzt')
 await rejects(call('swapFragments', { want: 'frag:urpanzer:6' }), 'Seltenes Teil zu teuer abgelehnt', 'genug')
 await call('swapFragments', { want: 'frag:urpanzer:2' })
 pa = (await adb.doc(`players/${uidA}`).get()).data()
-ok(pa.fragments['frag:urpanzer:2'] === 1 && pa.fragments['frag:urpanzer:1'] === 1 && pa.fragments['frag:gesang:3'] === 0, `Fragmenttausch bezahlt mit 3 Doppelten (${JSON.stringify(pa.fragments)})`)
+ok(pa.fragments['frag:urpanzer:2'] === 1 && pa.fragments['frag:urpanzer:1'] === 1 && pa.fragments['frag:gesang:3'] === 0, `Fragmenttausch bezahlt mit 5 Doppelten (${JSON.stringify(pa.fragments)})`)
 await adb.doc(`players/${uidA}`).update({ fragments: fragsBefore })
+// Relikt-Stufen: Verbesserung mit doppelten Fragmenten desselben Relikts
+await rejects(call('upgradeRelic', { relic: 'quatsch' }), 'Unbekanntes Relikt bei Stufe abgelehnt', 'Unbekannt')
+await rejects(call('upgradeRelic', { relic: 'urpanzer' }), 'Stufe für unvollendetes Relikt abgelehnt', 'noch nicht')
+await rejects(call('upgradeRelic', { relic: 'gesang' }), 'Stufe ohne genug Doppelte abgelehnt', 'nicht genug')
+await adb.doc(`players/${uidA}`).update({ fragments: { 'frag:gesang:1': 4, 'frag:gesang:2': 3, 'frag:urpanzer:1': 9 } })
+await call('upgradeRelic', { relic: 'gesang' })
+pa = (await adb.doc(`players/${uidA}`).get()).data()
+ok(libRel.relicLevel(pa.relics, 'gesang') === 2 && pa.relics.includes('gesang'), `Relikt-Stufe 2 (${JSON.stringify(pa.relics)})`)
+ok(pa.fragments['frag:gesang:1'] + pa.fragments['frag:gesang:2'] === 1 && pa.fragments['frag:urpanzer:1'] === 9, 'Stufe 2 kostet 6 Doppelte desselben Relikts, fremde bleiben')
+ok(Math.abs(libRel.relicProd(pa.relics) - 1.072) < 1e-9, 'Stufenbonus wirkt (+7,2 % Produktion)')
+await rejects(call('upgradeRelic', { relic: 'gesang' }), 'Stufe 3 braucht 12 Doppelte', 'nicht genug')
+await adb.doc(`players/${uidA}`).update({ fragments: fragsBefore, relics: ['gesang'] })
 // Auktion: A versteigert ein Fragment, B bietet, A2 … Sofortkauf durch B
 const auc = await call('createOffer', { give: { key: 'frag:gesang:3', amount: 1 }, want: { key: 'erz', amount: 5000 }, auction: { minBid: 2000, hours: 6 } })
 await asB()
@@ -1068,7 +1224,7 @@ ok(pa.equipment.triebwerk === 1 && pa.goods.splitter === 4, 'Ausrüstungsmodul v
 await rejects(call('upgradeModule', { module: 'quatsch' }), 'unbekanntes Modul abgelehnt', 'Unbekannt')
 
 // Bauwarteschlange und Forschungsbaum
-await adb.doc(`players/${uidA}`).update({ queue: null, queue2: null, buildQueue: [], slot2Until: 0, res: { erz: 400000, kristall: 400000, plasma: 90000 }, 'buildings.nervenzentrum': 6, 'buildings.erzbohrer': 4, 'buildings.kristallsieb': 4, 'buildings.lager': 5, lastUpdate: Date.now() })
+await adb.doc(`players/${uidA}`).update({ queue: null, queue2: null, buildQueue: [], slot2Until: 0, res: { erz: 400000, kristall: 400000, plasma: 90000 }, 'buildings.nervenzentrum': 6, 'buildings.erzbohrer': 4, 'buildings.kristallsieb': 4, 'buildings.lager': 5, 'genes.tiefbohrung': 1, lastUpdate: Date.now() })
 await call('build', { building: 'erzbohrer' })
 await call('queueBuild', { building: 'kristallsieb' })
 await call('queueBuild', { building: 'erzbohrer' })
@@ -1080,8 +1236,23 @@ await adb.doc(`players/${uidA}`).update({ 'queue.finishAt': Date.now() - 1000 })
 await call('sync')
 pa = (await adb.doc(`players/${uidA}`).get()).data()
 ok(pa.queue?.building === 'erzbohrer' && pa.buildQueue.length === 0, 'Nächster Auftrag startet automatisch')
-await adb.doc(`players/${uidA}`).update({ research: null, research2: null, 'genes.stoffwechsel': 0, 'buildings.genlabor': 3 })
+await adb.doc(`players/${uidA}`).update({ research: null, research2: null, 'genes.stoffwechsel': 0, 'genes.tiefbohrung': 0, 'buildings.genlabor': 3 })
 await rejects(call('research', { gene: 'tiefbohrung' }), 'Forschungsbaum: Vorstufe nötig', 'Voraussetzung')
+// Tiefe Abhängigkeiten: Gebäude und Gene verlangen einander (Server lehnt mit Liste des Fehlenden ab)
+await adb.doc(`players/${uidA}`).update({ queue: null, queue2: null, buildQueue: [], research: null, research2: null, unitQueue: [], 'buildings.nervenzentrum': 6, 'buildings.erzbohrer': 4, 'buildings.lager': 1, 'buildings.genlabor': 3, 'genes.stoffwechsel': 2, 'genes.tiefbohrung': 0, 'genes.klingenkiefer': 0, 'buildings.hangar': 1, 'buildings.plasmazapfer': 5, res: { erz: 900000, kristall: 900000, plasma: 900000 }, lastUpdate: Date.now() })
+await rejects(call('build', { building: 'erzbohrer' }), 'Erzbohrer 5 braucht Lager 2 und Tiefbohrung 1', 'Tiefbohrung Stufe 1')
+await rejects(call('build', { building: 'erzbohrer' }), 'Fehlermeldung nennt das Frachtgewölbe', 'Frachtgewölbe Stufe 2')
+await adb.doc(`players/${uidA}`).update({ 'buildings.erzbohrer': 3 })
+await rejects(call('research', { gene: 'tiefbohrung' }), 'Gen Tiefbohrung braucht Erzbohrer 4', 'Erzbohrer Stufe 4')
+await adb.doc(`players/${uidA}`).update({ 'buildings.erzbohrer': 4 })
+await call('research', { gene: 'tiefbohrung' })
+ok((await adb.doc(`players/${uidA}`).get()).data().research?.gene === 'tiefbohrung', 'Forschung startet, sobald das Gebäude steht')
+await adb.doc(`players/${uidA}`).update({ research: null, 'genes.klingenkiefer': 2, 'buildings.werft': 3 })
+await rejects(call('buildUnits', { unit: 'rochen', count: 1 }), 'Stachelrochen braucht Schwarmhangar 2', 'Schwarmhangar Stufe 2')
+await adb.doc(`players/${uidA}`).update({ 'buildings.hangar': 2 })
+await call('buildUnits', { unit: 'rochen', count: 1 })
+ok((await adb.doc(`players/${uidA}`).get()).data().unitQueue.some((u) => u.key === 'rochen'), 'Zucht startet, sobald die Voraussetzungen stehen')
+await adb.doc(`players/${uidA}`).update({ unitQueue: [], 'genes.klingenkiefer': 0, 'genes.tiefbohrung': 0 })
 
 // Piraten herausfordern
 await adb.doc(`players/${uidA}`).update({ quests: ['e1', 'e2', 'e3', 'e4', 'e5', 'e6', 'e7', 'e8', 'e9', 'e10'], lastPirateAt: 0 })
@@ -1117,6 +1288,78 @@ await adb.doc(`players/${uidA}`).update({ 'tower.losses': 0, 'tower.best': 9, 's
 await call('towerFight', { count: 1 })
 const fameTw = (await adb.doc('world/seraph7/meta/fame').get()).data()
 ok(!!fameTw?.firsts?.['tower-10'], 'Ruhmeshalle: erste(r) auf Etage 10')
+
+// Kommandanten: Wechseln, Fähigkeiten neu verteilen, Ausrüstung anlegen, verstärken, schmieden, zerlegen
+{
+  const preG = (await adb.doc(`players/${uidA}`).get()).data()
+  ok((preG.gear?.mats?.schrott ?? 0) > 0, 'Ausrüstung: der Leerenturm hat Material gebracht (Server würfelt die Beute)')
+  const herzG = preG.buildings.nervenzentrum
+  const pA = () => adb.doc(`players/${uidA}`)
+  const rich = { erz: 900000, kristall: 900000, plasma: 400000 }
+  await pA().update({ 'buildings.nervenzentrum': 8, heroes: {}, heroSwapAt: 0, res: rich, 'goods.splitter': 80, lastUpdate: Date.now(),
+    gear: { mats: { schrott: 5000, kern: 200, essenz: 60, prisma: 20 }, seq: 10, inv: [
+      { id: 't1', slot: 'kompass', tier: 0, lv: 0 }, { id: 't2', slot: 'harpune', tier: 0, lv: 9 }, { id: 't3', slot: 'kompass', tier: 1, lv: 0 }, { id: 't4', slot: 'siegel', tier: 2, lv: 0 },
+    ] } })
+  await call('recruitHero', { hero: 'ass' })
+  await call('recruitHero', { hero: 'navi' })
+  await rejects(call('recruitHero', { hero: 'quarti' }), 'Kommandanten: ohne freien Platz kein dritter', 'keine weiteren Kommandanten')
+  // Wechseln: ins Quartier, Pause, Platz wird frei, Rückkehr nur mit freiem Platz
+  await call('setHeroActive', { hero: 'ass', active: false })
+  ok((await pA().get()).data().heroes.ass.bench === true, 'Kommandant ins Quartier geschickt, Erfahrung bleibt erhalten')
+  await rejects(call('setHeroActive', { hero: 'ass', active: true }), 'Wechsel hat eine Pause', 'Wechsel')
+  await pA().update({ heroSwapAt: 0, res: rich, 'goods.splitter': 80, lastUpdate: Date.now() })
+  await call('recruitHero', { hero: 'quarti' })
+  await rejects(call('setHeroActive', { hero: 'ass', active: true }), 'Zurückholen ohne freien Platz abgelehnt', 'Plätze')
+  await pA().update({ heroSwapAt: 0 })
+  await call('setHeroActive', { hero: 'quarti', active: false })
+  await pA().update({ heroSwapAt: 0 })
+  await call('setHeroActive', { hero: 'ass', active: true })
+  ok(!(await pA().get()).data().heroes.ass.bench, 'Kommandant wieder eingesetzt, anderer im Quartier getauscht')
+  // Fähigkeiten neu verteilen
+  await pA().update({ 'heroes.ass.xp': 20, res: rich, 'goods.splitter': 80, lastUpdate: Date.now() })
+  await call('choosePerk', { hero: 'ass', tier: 0, pick: 0 })
+  await rejects(call('choosePerk', { hero: 'ass', tier: 0, pick: 1 }), 'Fähigkeit ohne Zurücksetzen nicht änderbar', 'Neu verteilen')
+  const beforeRespec = (await pA().get()).data()
+  await call('respecPerks', { hero: 'ass' })
+  const afterRespec = (await pA().get()).data()
+  ok(!afterRespec.heroes.ass.perks && afterRespec.heroes.ass.respecAt > 0 && afterRespec.res.erz < beforeRespec.res.erz && afterRespec.heroes.ass.xp === 20, 'Neu verteilen: Fähigkeiten weg, Rohstoffe bezahlt, Erfahrung bleibt')
+  await call('choosePerk', { hero: 'ass', tier: 0, pick: 1 })
+  await rejects(call('respecPerks', { hero: 'ass' }), 'Neu verteilen hat eine Pause', 'erst in')
+  // Ausrüstung anlegen und tauschen
+  await call('equipGear', { hero: 'ass', itemId: 't1' })
+  let g = (await pA().get()).data()
+  ok(g.heroes.ass.gear.kompass.id === 't1' && !g.gear.inv.some((i) => i.id === 't1'), 'Ausrüstung angelegt, Stück aus dem Lager genommen')
+  await call('equipGear', { hero: 'ass', itemId: 't3' })
+  g = (await pA().get()).data()
+  ok(g.heroes.ass.gear.kompass.id === 't3' && g.gear.inv.some((i) => i.id === 't1'), 'Anlegen tauscht: altes Stück zurück ins Lager')
+  await rejects(call('equipGear', { hero: 'ass', itemId: 'gibtsnicht' }), 'Unbekanntes Stück abgelehnt', 'Lager')
+  // Verstärken
+  const matsA = g.gear.mats
+  const en = await call('enhanceGear', { hero: 'ass', slot: 'kompass', steps: 3 })
+  g = (await pA().get()).data()
+  ok(en.data.done === 3 && g.heroes.ass.gear.kompass.lv === 3 && g.gear.mats.schrott < matsA.schrott, 'Verstärken: drei Stufen, Material abgezogen')
+  await call('enhanceGear', { itemId: 't2' })
+  ok((await pA().get()).data().gear.inv.find((i) => i.id === 't2').lv === 10, 'Verstärken auch für Stücke im Lager')
+  await rejects(call('enhanceGear', { itemId: 't2' }), 'Auf Höchststufe nicht weiter verstärkbar', 'Höchststufe')
+  await rejects(call('forgeGear', { hero: 'ass', slot: 'kompass' }), 'Schmieden erst auf Höchststufe', 'Höchststufe')
+  // Schmieden
+  const mBefore = (await pA().get()).data().gear.mats
+  const fg = await call('forgeGear', { itemId: 't2' })
+  g = (await pA().get()).data()
+  ok(fg.data.tier === 1 && g.gear.inv.find((i) => i.id === 't2').tier === 1 && g.gear.mats.essenz < mBefore.essenz && g.gear.inv.find((i) => i.id === 't2').lv === 10, 'Schmieden: Seltenheit steigt, Stufe bleibt, Essenz bezahlt')
+  // Kein Material
+  await pA().update({ 'gear.mats': { schrott: 0, kern: 0, essenz: 0, prisma: 0 } })
+  await rejects(call('enhanceGear', { hero: 'ass', slot: 'kompass' }), 'Ohne Material kein Verstärken', 'Material')
+  // Zerlegen
+  const sv = await call('salvageGear', { itemIds: ['t4'] })
+  g = (await pA().get()).data()
+  ok(sv.data.got.schrott > 0 && !g.gear.inv.some((i) => i.id === 't4') && g.gear.mats.schrott === sv.data.got.schrott, 'Zerlegen: Stück weg, Material gutgeschrieben')
+  // Ablegen
+  await call('equipGear', { hero: 'ass', slot: 'kompass' })
+  g = (await pA().get()).data()
+  ok(!g.heroes.ass.gear?.kompass && g.gear.inv.some((i) => i.id === 't3'), 'Ablegen: Stück zurück ins Lager')
+  await pA().update({ 'buildings.nervenzentrum': herzG, heroes: {}, lastUpdate: Date.now() })
+}
 
 // Winterschlaf und Archiv
 {
@@ -1216,9 +1459,15 @@ ok(!!fameTw?.firsts?.['tower-10'], 'Ruhmeshalle: erste(r) auf Etage 10')
   await rejects(call('launchFleet', { target: 'wild0', ships: { jaeger: 1 } }), 'im Riss keine Flotten', 'Riss')
   await rejects(call('diveAct', { orders: { card: 'rammen_gibts_nicht', ability: false } }), 'falsche Karte abgelehnt', 'Karte')
   await call('diveAct', { orders: { card: 'schildwall', ability: false } })
-  await call('diveAct', { auto: true })
+  { const mid = (await adb.doc(`players/${uidA}`).get()).data().dive
+    ok(mid.act === 1 && ['wrack', 'stimme', 'nest'].includes(mid.event) && mid.acts[0].fx && typeof mid.acts[0].fx === 'object', 'Ereignis wartet nach dem ersten Akt, Wirkung der Befehle wird gespeichert: ' + mid.event) }
+  await rejects(call('diveAct', { auto: true, choice: 'x' }), 'unbekannte Ereignis-Antwort abgelehnt', 'Antwort')
+  await call('diveAct', { auto: true, choice: 'a' })
+  { const mid2 = (await adb.doc(`players/${uidA}`).get()).data().dive
+    ok(mid2.acts[1].event?.opt === 'a' && ['wrack', 'stimme', 'nest'].includes(mid2.acts[1].event.key), 'Antwort auf das Ereignis wird im Verlauf gespeichert') }
   const r3 = (await call('diveAct', { auto: true })).data
   const pd = (await adb.doc(`players/${uidA}`).get()).data()
+  ok(pd.dive.event == null && !!pd.dive.acts[2].event, 'Ohne Antwort gilt die sichere erste Antwort, nach dem Sieg wartet kein Ereignis')
   ok(r3.over === 'won' && pd.dive.over === 'won' && pd.dive.acts.length === 3, 'Prüfung mit dem Autopiloten bestanden: ' + pd.dive.acts.map((x) => x.rounds + ' Runden').join(', '))
   ok(pd.dive.reward.best && pd.marken === 12 + (pd.dive.reward.zeichen?.scrap ?? 0) && pd.chronit === 17 && pd.diveBest === 1 && pd.stats.diveBest === 1, 'Belohnung Tiefe 1: 12 Marken, 7 Chronit, Bestwert 1')
   { const z = pd.dive.reward.zeichen
@@ -1231,6 +1480,8 @@ ok(!!fameTw?.firsts?.['tower-10'], 'Ruhmeshalle: erste(r) auf Etage 10')
   await rejects(call('startDive', { depth: 1 }), 'höchstens zwei Tauchgänge pro Tag', 'schon 2')
   // Kolossherz ab Stufe 8 braucht Tiefenmarken (für Testkonten schon jetzt)
   await adb.doc(`players/${uidA}`).update({ 'buildings.nervenzentrum': 8, marken: 0, queue: null, queue2: null, buildQueue: [], 'res.erz': 1e9, 'res.kristall': 1e9, 'res.plasma': 1e9, lastUpdate: Date.now() })
+  const preHerz = (await adb.doc(`players/${uidA}`).get()).data()
+  await unlockBuild(uidA, 'nervenzentrum', 9)
   await rejects(call('build', { building: 'nervenzentrum' }), 'Kolossherz ohne Tiefenmarken abgelehnt', 'Tiefenmarken')
   await adb.doc(`players/${uidA}`).update({ marken: 500 })
   await call('build', { building: 'nervenzentrum' })
@@ -1238,6 +1489,7 @@ ok(!!fameTw?.firsts?.['tower-10'], 'Ruhmeshalle: erste(r) auf Etage 10')
   await rejects(call('queueBuild', { building: 'nervenzentrum' }), 'Kolossherz lässt sich nicht einreihen', 'Tiefenmarken')
   await call('cancelQueue', { kind: 'build', index: 0 })
   { const x = (await adb.doc(`players/${uidA}`).get()).data(); ok(x.marken === 500 && !x.queue, 'Abbruch erstattet die Tiefenmarken') }
+  await adb.doc(`players/${uidA}`).update({ buildings: { ...preHerz.buildings, nervenzentrum: 8 }, genes: preHerz.genes })
   await adb.doc(`players/${uidA}`).update({ 'buildings.nervenzentrum': 5, queue: null })
   // Zeitablauf, Berufungssperre und anfliegender Angriff
   await adb.doc(`players/${uidA}`).update({ diveDay: null })
@@ -1399,7 +1651,38 @@ ok(!!fameTw?.firsts?.['tower-10'], 'Ruhmeshalle: erste(r) auf Etage 10')
   await adb.doc(`world/seraph7/colossi/${uidA}`).update({ song: null })
   await adb.doc(`players/${uidA}`).update({ ships: p0.ships, 'buildings.nervenzentrum': p0.buildings.nervenzentrum, lastUpdate: Date.now() })
 }
-// Parken im freien All: Punkt anfliegen, dort warten, zurückrufen
+// Liederbuch: Lieder lernen und Meisterschaft (Regeln in src/shared/song.ts)
+{
+  const p0 = (await adb.doc(`players/${uidA}`).get()).data()
+  const cref = adb.doc(`world/seraph7/colossi/${uidA}`)
+  await cref.update({ song: null, cloakedSince: null, divingUntil: 0, shieldUntil: 0 })
+  await adb.doc(`players/${uidA}`).update({ 'buildings.nervenzentrum': 5, 'res.plasma': 90000, relics: [], songbook: {}, 'stats.songs': 0, 'stats.raidsWon': 0, 'stats.defends': 0, 'stats.bossHits': 0, 'stats.towerFloor': 0, 'stats.divesWon': 0, lastUpdate: Date.now() })
+  await rejects(call('singSong', { song: 'herd' }), 'Lied der Herde noch nicht gelernt', 'kennst du noch nicht')
+  await rejects(call('singSong', { song: 'lock' }), 'Lied der Lockung noch nicht gelernt', 'kennst du noch nicht')
+  const bk0 = (await call('getSongbook')).data.songs
+  ok(bk0.find((e) => e.key === 'ruf').learned && !bk0.find((e) => e.key === 'herd').learned, 'Liederbuch: Ruf bekannt, Herdenchor noch nicht')
+  await adb.doc(`players/${uidA}`).update({ 'stats.defends': 10 })
+  const g1 = await call('singSong', { song: 'herd' })
+  const c1 = (await cref.get()).data()
+  ok(g1.data.ok && c1.song?.key === 'herd' && c1.song.lvl === 1 && Math.round((c1.song.until - c1.song.from) / 3_600_000) === 4, 'Lied der Herde gelernt (10 Verstärkungen) und angestimmt, Stufe 1, 4 h')
+  ok((await adb.doc(`players/${uidA}`).get()).data().songbook?.herd === 1, 'Meisterschaft zählt das Singen')
+  await adb.doc(`players/${uidA}`).update({ 'songbook.herd': 5 })
+  await cref.update({ song: null })
+  const g2 = await call('singSong', { song: 'herd' })
+  ok(g2.data.level === 2 && (await cref.get()).data().song.lvl === 2, 'Meisterschaft Stufe 2 nach 5-mal Singen')
+  await adb.doc(`players/${uidA}`).update({ 'songbook.herd': 15 })
+  await cref.update({ song: null })
+  await call('singSong', { song: 'herd' })
+  const c3 = (await cref.get()).data()
+  ok(c3.song.lvl === 3 && Math.round((c3.song.until - c3.song.from) / 3_600_000) === 5, 'Meisterschaft Stufe 3: eine Stunde länger')
+  // alte Sänger behalten Verwirrung und Lockung
+  await adb.doc(`players/${uidA}`).update({ 'stats.defends': 0 })
+  await cref.update({ song: null })
+  await call('singSong', { song: 'lock' })
+  ok((await cref.get()).data().song.key === 'lock', 'Wer schon gesungen hat, kennt Lockung weiter')
+  await cref.update({ song: null })
+  await adb.doc(`players/${uidA}`).update({ 'buildings.nervenzentrum': p0.buildings.nervenzentrum, songbook: p0.songbook ?? {}, 'stats.songs': p0.stats?.songs ?? 0, 'stats.raidsWon': p0.stats?.raidsWon ?? 0, 'stats.defends': p0.stats?.defends ?? 0, 'stats.bossHits': p0.stats?.bossHits ?? 0, 'stats.towerFloor': p0.stats?.towerFloor ?? 0, 'stats.divesWon': p0.stats?.divesWon ?? 0, relics: p0.relics ?? [], lastUpdate: Date.now() })
+}// Parken im freien All: Punkt anfliegen, dort warten, zurückrufen
 {
   for (const d of (await adb.collection('fleets').where('owner', '==', uidA).get()).docs) await d.ref.delete()
   await adb.doc(`players/${uidA}`).update({ ships: { jaeger: 10 }, lastUpdate: Date.now() })
@@ -1446,6 +1729,93 @@ ok(!!fameTw?.firsts?.['tower-10'], 'Ruhmeshalle: erste(r) auf Etage 10')
   ok(((await adb.doc(`players/${uidA}`).get()).data().chronit ?? 0) === ch0 + 30, 'Wochensieger bekommt 30 Chronit, nur einmal')
   await adb.doc(`players/${uidA}`).update({ 'buildings.nervenzentrum': p0.buildings?.nervenzentrum ?? 1, weekly: null })
 }
+// ───────── Herden-Alarm: Angriff auf ein Mitglied, Alarm, Verstärken, gemeinsames Abfangen ─────────
+{
+  const mkUser = async (tag, name) => {
+    await signOut(auth)
+    const u = await createUserWithEmailAndPassword(auth, `${tag}${rnd}@test.de`, 'geheim123')
+    await call('joinWorld', { name: `${name}${rnd}`, colossusName: name })
+    return u.user.uid
+  }
+  const loginAs = async (tag) => { await signOut(auth); await signInWithEmailAndPassword(auth, `${tag}${rnd}@test.de`, 'geheim123') }
+  const shipsOf = (n) => ({ jaeger: n, frachter: 0, lanze: 0, spaeher: 0, wespe: 0, rochen: 0, tragwal: 0, leviathan: 0 })
+  const uidE = await mkUser('e', 'Alarm')
+  // Herdengründung kostet 1000 Erz und 500 Kristall: dem frischen Testspieler vorher geben
+  await adb.doc(`players/${uidE}`).update({ 'res.erz': 60000, 'res.kristall': 60000, 'res.plasma': 20000, lastUpdate: Date.now() })
+  const hcE = await call('createHerd', { name: `Wachbund ${rnd}`, tag: 'W' + rnd.slice(0, 3).toUpperCase(), open: true })
+  const alarmHerd = hcE.data.herdId
+  const uidF = await mkUser('f', 'Helfer')
+  await call('joinHerd', { herdId: alarmHerd })
+  const uidG = await mkUser('g', 'Dieb')
+  for (const u of [uidE, uidF, uidG]) await adb.doc(`world/seraph7/colossi/${u}`).update({ protectedUntil: 0, shieldUntil: 0, cloakedSince: null })
+  const setShips = async (u, n) => adb.doc(`players/${u}`).update({ ships: shipsOf(n), protectedUntil: 0, lastUpdate: Date.now() })
+  await setShips(uidE, 120); await setShips(uidF, 300); await setShips(uidG, 60)
+  await adb.doc(`players/${uidG}`).update({ [`foes.${uidE}`]: Date.now() })
+  const farAway = async (fid) => { const t = Date.now() + 6 * 3600_000; await adb.doc(`fleets/${fid}`).update({ arriveAt: t, nextAt: t }); await adb.doc(`herds/${alarmHerd}/alerts/${fid}`).update({ arriveAt: t }) }
+  const clearFleets = async (...us) => { for (const u of us) for (const d of (await adb.collection('fleets').where('owner', '==', u).get()).docs) await d.ref.delete() }
+
+  // 1) G greift E an: Alarm entsteht, nur Mitglieder lesen ihn, keine genauen Zahlen
+  await loginAs('g')
+  const atk1 = await call('launchFleet', { target: uidE, ships: { jaeger: 60 } })
+  const al1 = (await adb.doc(`herds/${alarmHerd}/alerts/${atk1.data.fleetId}`).get()).data()
+  ok(!!al1 && al1.victim === uidE && al1.kind === 'player' && al1.size === 1 && al1.attackerName === `Dieb${rnd}` && al1.interceptable === true, 'Angriff auf Herdenmitglied: Alarm mit Größenklasse')
+  ok(al1 && al1.ships === undefined && al1.arriveAt > Date.now(), 'Alarm verrät keine genaue Flottengröße')
+  await rejects(getDoc(doc(db, 'herds', alarmHerd, 'alerts', atk1.data.fleetId)), 'Nicht-Mitglied kann den Alarm nicht lesen', 'permission')
+  await loginAs('f')
+  ok((await getDoc(doc(db, 'herds', alarmHerd, 'alerts', atk1.data.fleetId))).exists(), 'Herdenmitglied liest den Alarm')
+  await rejects(addDoc(collection(db, 'herds', alarmHerd, 'alerts'), { x: 1 }), 'Alarm ist nicht beschreibbar', 'permission')
+
+  // 2) F fängt den Angriff ab: Kampf, Angreifer vernichtet, Alarm weg, Bericht für Beteiligte
+  await farAway(atk1.data.fleetId)
+  const ic1 = await call('launchFleet', { target: 'fl-' + atk1.data.fleetId, ships: { jaeger: 300 }, mission: 'attack' })
+  await adb.doc(`fleets/${ic1.data.fleetId}`).update({ arriveAt: Date.now() - 1000, nextAt: Date.now() - 1000 })
+  await call('sync')
+  ok(!(await adb.doc(`fleets/${atk1.data.fleetId}`).get()).exists, 'Abgefangener Angriff ist vernichtet')
+  ok(!(await adb.doc(`herds/${alarmHerd}/alerts/${atk1.data.fleetId}`).get()).exists, 'Alarm verschwindet nach dem Abfangen')
+  const icRep = (await adb.collection('reports').where('participants', 'array-contains', uidE).get()).docs.map((d) => d.data()).find((r) => r.intercept)
+  ok(!!icRep && icRep.participants.includes(uidF) && icRep.participants.includes(uidG), 'Abfangbericht geht an Abfangenden, Angreifer und Opfer')
+  await clearFleets(uidF, uidG)
+
+  // 3) Zwei Mitglieder fangen nacheinander denselben starken Angriff ab; Rückruf entfernt den Alarm
+  // Abfangende stark genug, dass der Angreifer Verluste hat (80 Jäger richten gegen 600 nichts aus)
+  await setShips(uidG, 600); await setShips(uidF, 300); await setShips(uidE, 300)
+  await loginAs('g')
+  const atk2 = await call('launchFleet', { target: uidE, ships: { jaeger: 600 } })
+  await farAway(atk2.data.fleetId)
+  await loginAs('f')
+  const icF = await call('launchFleet', { target: 'fl-' + atk2.data.fleetId, ships: { jaeger: 300 }, mission: 'attack' })
+  await loginAs('e')
+  const icE = await call('launchFleet', { target: 'fl-' + atk2.data.fleetId, ships: { jaeger: 300 }, mission: 'attack' })
+  await adb.doc(`fleets/${icF.data.fleetId}`).update({ arriveAt: Date.now() - 2000, nextAt: Date.now() - 2000 })
+  await adb.doc(`fleets/${icE.data.fleetId}`).update({ arriveAt: Date.now() - 1000, nextAt: Date.now() - 1000 })
+  await call('sync')
+  await loginAs('f'); await call('sync')
+  const alAfter = (await adb.doc(`herds/${alarmHerd}/alerts/${atk2.data.fleetId}`).get()).data()
+  const atkAfter = (await adb.doc(`fleets/${atk2.data.fleetId}`).get()).data()
+  ok(!!atkAfter && !!alAfter && alAfter.intercepted === 2 && atkAfter.ships.jaeger < 600, `Zwei Abfangflotten kämpfen nacheinander (Rest ${atkAfter?.ships.jaeger}, Alarm: ${alAfter?.intercepted}× abgefangen)`)
+  await loginAs('g')
+  await call('recallFleet', { fleetId: atk2.data.fleetId })
+  ok(!(await adb.doc(`herds/${alarmHerd}/alerts/${atk2.data.fleetId}`).get()).exists, 'Rückruf des Angriffs entfernt den Alarm')
+  await clearFleets(uidE, uidF, uidG)
+
+  // 4) Verstärkung vor dem Einschlag; zu späte Abfangflotte und Angriff auf Herdenfremde ohne Alarm
+  await setShips(uidG, 60); await setShips(uidF, 300)
+  const atk3 = await (async () => { await loginAs('g'); return call('launchFleet', { target: uidE, ships: { jaeger: 60 } }) })()
+  await farAway(atk3.data.fleetId)
+  await loginAs('f')
+  const rf = await call('launchFleet', { target: uidE, ships: { jaeger: 100 }, mission: 'defend', hours: 2 })
+  const rfDoc = (await adb.doc(`fleets/${rf.data.fleetId}`).get()).data()
+  ok(rfDoc.mission === 'defend' && rfDoc.target === uidE && rfDoc.arriveAt < Date.now() + 6 * 3600_000, 'Herdenmitglied verstärkt das Opfer vor dem Einschlag')
+  await adb.doc(`fleets/${atk3.data.fleetId}`).update({ arriveAt: Date.now() + 60_000, nextAt: Date.now() + 60_000 })
+  await rejects(call('launchFleet', { target: 'fl-' + atk3.data.fleetId, ships: { jaeger: 100 }, mission: 'attack' }), 'Abfangen zu spät abgelehnt', 'schlagen ein')
+  await clearFleets(uidE, uidF, uidG)
+  await loginAs('g')
+  await setShips(uidG, 60)
+  const outsiderHerd = (await adb.collection(`herds/${alarmHerd}/alerts`).get()).size
+  ok(outsiderHerd <= 1, 'Alarm-Liste bleibt klein (ein Eintrag je laufendem Angriff)')
+  await adb.collection(`herds/${alarmHerd}/alerts`).get().then((s) => Promise.all(s.docs.map((d) => d.ref.delete())))
+}
+await signOut(auth); await signInWithEmailAndPassword(auth, `a${rnd}@test.de`, 'geheim123')
 // Wal-Ringe: Nach Stufe 20 öffnet sich der nächste Ring (Stufen 21 bis 40, ohne Ende)
 {
   const libCol = requireFn('./lib/src/shared/colonies.js'), libWild = requireFn('./lib/src/shared/wild.js'), libVorrh = requireFn('./lib/src/shared/vorrh.js')
@@ -1458,6 +1828,7 @@ ok(!!fameTw?.firsts?.['tower-10'], 'Ruhmeshalle: erste(r) auf Etage 10')
 }
 // Koloss-Evolution und Wiedergeburt (zum Schluss – setzt A zurück)
 await adb.doc(`players/${uidA}`).update({ 'buildings.genlabor': 5, 'genes.panzerhaut': 6, 'res.erz': 1e6, 'res.kristall': 1e6, 'res.plasma': 1e6, research: null, research2: null, lastUpdate: Date.now() })
+await atLeast(uidA, { werft: 2 })
 await call('research', { gene: 'klingenkiefer' })
 const colEvo = (await adb.doc(`world/seraph7/colossi/${uidA}`).get()).data()
 ok(colEvo.form === 'kampf' && colEvo.formStage >= 1, `Gestalt sichtbar: ${colEvo.form} ${colEvo.formStage}`)
@@ -1466,11 +1837,72 @@ await rejects(call('rebirth', { confirm: 'NEU SCHLÜPFEN' }), 'Wiedergeburt erst
 const chRb = (await adb.doc(`players/${uidA}`).get()).data().chronit
 await adb.doc(`players/${uidA}`).update({ 'buildings.nervenzentrum': 15 })
 await rejects(call('rebirth', { confirm: 'ja' }), 'Wiedergeburt braucht Bestätigung', 'bestätige')
+// Außenposten: Der öffentliche Eintrag muss mit der Wiedergeburt verschwinden
+await adb.doc(`players/${uidA}`).update({ outposts: [{ belt: 'b1', level: 2, builtAt: Date.now() }] })
+await adb.doc(`world/seraph7/outposts/op:${uidA}:b1`).set({ id: `op:${uidA}:b1`, owner: uidA, ownerName: 'Nova', belt: 'b1', level: 2, pos: { x: 1, y: 1 }, builtAt: Date.now() })
 const rbirth = await call('rebirth', { confirm: 'NEU SCHLÜPFEN' })
+ok(!(await adb.doc(`world/seraph7/outposts/op:${uidA}:b1`).get()).exists, 'Wiedergeburt entfernt den öffentlichen Eintrag des Außenpostens')
 const pRb = (await adb.doc(`players/${uidA}`).get()).data()
 ok(rbirth.data.rebirths === 1 && pRb.buildings.nervenzentrum === 1 && pRb.rebirths === 1 && pRb.chronit >= chRb + 100, 'Wiedergeburt: neu geschlüpft, Chronit behalten, Bonus gespeichert')
 const fameDoc = (await adb.doc('world/seraph7/meta/fame').get()).data()
 ok(!!fameDoc?.firsts?.['rebirth-1'], 'Ruhmeshalle: erste Wiedergeburt eingetragen')
 
+// ───────────── Wipe „Neues Zeitalter“ (ganz zum Schluss, setzt die gesamte Emulator-Welt zurück) ─────────────
+{
+  const WIPE_AT = Date.UTC(2026, 11, 31, 22, 59), WIPE_WINDOW = 6 * 3_600_000
+  await asA()
+  await rejects(call('adminWipePreview'), 'Wipe-Vorschau nur für Admins', 'Admins')
+  await rejects(call('adminWipeConfig', { enabled: true }), 'Wipe-Schalter nur für Admins', 'Admins')
+  await rejects(call('adminWipeRunTest'), 'Wipe-Testlauf nur für Admins', 'Admins')
+  await signOut(auth)
+  await signInWithEmailAndPassword(auth, 'admin@kolossmark.test', 'geheim123')
+  const pv = (await call('adminWipePreview')).data
+  ok(pv.enabled === false && pv.writes === 0 && pv.reset.players >= 2 && pv.backup.total > 0 && pv.at === WIPE_AT, `Wipe-Vorschau: Schalter aus, ${pv.reset.players} Spieler, ${pv.backup.total} Dokumente würden gesichert, ${pv.deleteTotal} gelöscht`)
+  ok(pv.backup.counts['herds/messages'] !== undefined && pv.delete.fleets !== undefined, 'Wipe-Vorschau zählt Untersammlungen (Herdenchat) und Flotten')
+  const cfg0 = (await adb.doc('world/seraph7/meta/config').get()).data()?.wipe
+  ok(!cfg0?.enabled, 'Wipe-Schalter ist standardmäßig aus')
+  // Ohne Schalter tut der Kern nichts (Datumsschutz und Schalter)
+  const idle = (await call('adminWipeRunTest', { mode: 'guard', now: WIPE_AT + 1000 })).data
+  ok(idle.ran === false && idle.reason === 'disabled', 'Wipe ohne Schalter: Nichtstun')
+  if (Date.now() < WIPE_AT + WIPE_WINDOW) {
+    const on = await call('adminWipeConfig', { enabled: true })
+    ok(on.data.enabled === true && (await getDoc(doc(db, 'world', 'seraph7', 'meta', 'wipe'))).data().enabled === true, 'Admin aktiviert den Wipe (öffentlicher Hinweis lesbar)')
+    const early = (await call('adminWipeRunTest', { mode: 'guard', now: WIPE_AT - 60_000 })).data
+    ok(early.ran === false && early.reason === 'window', 'Wipe vor dem Zeitpunkt: Nichtstun')
+    const late = (await call('adminWipeRunTest', { mode: 'guard', now: WIPE_AT + WIPE_WINDOW + 1000 })).data
+    ok(late.ran === false && late.reason === 'window', 'Wipe nach dem Zeitfenster: Nichtstun')
+    ok((await call('adminWipeConfig', { enabled: false })).data.enabled === false, 'Admin schaltet den Wipe wieder aus')
+  } else {
+    await rejects(call('adminWipeConfig', { enabled: true }), 'Wipe lässt sich nach dem Zeitpunkt nicht mehr aktivieren', 'Vergangenheit')
+  }
+  // Echter Ablauf über den Testpfad (nur Emulator): alles zurück auf Start
+  const before = (await adb.doc(`players/${uidA}`).get()).data()
+  const colBefore = (await adb.doc(`world/seraph7/colossi/${uidA}`).get()).data()
+  await adb.doc(`players/${uidA}`).update({ 'buildings.nervenzentrum': 7, 'res.erz': 123456, pushTokens: ['x'.repeat(30)], tester: true })
+  await adb.collection('fleets').add({ owner: uidA, target: uidB, status: 'out' })
+  const nPlayers = (await adb.collection('players').get()).size
+  const run = (await call('adminWipeRunTest')).data
+  ok(run.ran === true && !run.paused && run.players === nPlayers, `Wipe läuft durch (${run.players} Spieler zurückgesetzt)`)
+  const after = (await adb.doc(`players/${uidA}`).get()).data()
+  ok(after.name === before.name && after.buildings.nervenzentrum === 1 && after.res.erz === 500 && !after.rebirths, 'Spieler: Name bleibt, Stand wie bei einem neuen Spieler')
+  ok(after.title === 'Pionier' && after.stats?.pionier === 1 && typeof after.wipeEpoch === 'number', 'Spieler bekommt den Titel Pionier und eine Wipe-Marke')
+  ok(Array.isArray(after.pushTokens) && after.pushTokens.length === 1 && after.tester === true, 'Konto-Felder (Push-Schlüssel, Testkonto) bleiben')
+  ok(!after.mentorName && !after.herdId && !(after.quests?.length) && after.joinedAt > before.joinedAt, 'Herde, Missionen und Mentor sind zurückgesetzt')
+  const colAfter = (await adb.doc(`world/seraph7/colossi/${uidA}`).get()).data()
+  ok(colAfter.name === colBefore.name && colAfter.owner === before.name && colAfter.title === 'Pionier' && colAfter.herz === 1, 'Koloss neu erzeugt (Name bleibt, Titel Pionier)')
+  ok((await adb.doc(`names/${before.name.toLowerCase()}`).get()).data()?.uid === uidA, 'Namensreservierung bleibt')
+  for (const c of ['fleets', 'herds', 'reports', 'market', 'rallies', 'herdTags', 'herdNames']) ok((await adb.collection(c).limit(1).get()).empty, `${c} ist leer`)
+  ok((await adb.collection('world/seraph7/boss').limit(1).get()).empty, 'Uralten-Leitern sind gelöscht')
+  ok((await adb.collection('world/seraph7/ticker').where('text', '==', '🌠 Ein neues Zeitalter beginnt').get()).size === 1, 'Ticker: „Ein neues Zeitalter beginnt“')
+  const fame1 = (await adb.doc('world/seraph7/meta/fameEra1').get()).data(), fame2 = (await adb.doc('world/seraph7/meta/fame').get()).data()
+  ok(fame1?.era === 1 && !!fame1.firsts?.['rebirth-1'] && Object.keys(fame2.firsts ?? {}).length === 0, 'Ruhmeshalle: Ära 1 archiviert, neue Halle leer')
+  const w = (await adb.doc('world/seraph7/meta/config').get()).data()
+  ok(w.wipe.status === 'done' && typeof w.wipe.doneAt === 'number' && w.wipe.enabled === false && !w.maintenance, 'Wipe-Zustand: erledigt, Schalter aus, keine Wartung')
+  ok((await adb.doc('world/seraph7').get()).data().playerCount === nPlayers, 'Weltzähler passt zur Spielerzahl')
+  ok((await adb.collection('adminLog').where('kind', '==', 'wipe').get()).size === 1, 'Admin-Protokoll-Eintrag geschrieben')
+  const again = (await call('adminWipeRunTest')).data
+  ok(again.ran === false && again.reason === 'done', 'Zweiter Lauf ist ein Nichtstun (idempotent)')
+  ok((await adb.collection('world/seraph7/colossi').get()).size === nPlayers, 'Genau ein Koloss je Spieler')
+}
 console.log(failed ? `\n${failed} Test(s) fehlgeschlagen` : '\nAlle E2E-Tests bestanden')
 process.exit(failed ? 1 : 0)

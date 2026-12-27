@@ -140,6 +140,8 @@ export async function wakeDormant(uid: string): Promise<'sleep' | 'archived' | n
     tx.update(playerRef(uid), {
       outposts: d.archivedOutposts ?? [], archivedOutposts: FieldValue.delete(),
       name: free, colonies: kept, cloakedSince: null, lastUpdate: now, protectedUntil: until,
+      // Letzte Sitzung zurückholen: Nur so kennt claimSession die Dauer der Pause (Willkommensgeschenk, Rückkehr-Bericht)
+      ...(d.archivedSession ? { session: d.archivedSession } : {}),
       dormant: FieldValue.delete(), archivedAt: FieldValue.delete(), archivedColossus: FieldValue.delete(), archivedColonies: FieldValue.delete(), archivedSession: FieldValue.delete(),
     })
     result = 'archived'

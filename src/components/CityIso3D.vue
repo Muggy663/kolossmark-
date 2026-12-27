@@ -15,8 +15,10 @@ import { ACCENT, glow, std } from '../city3d/models'
 import { createSky, type Sky } from '../skyBackdrop'
 import { winterLitPlots } from '../shared/winter'
 import { winterShown } from '../winterView'
+import { auth } from '../firebase'
+import { cityStyle, glowMat, hashSeed, makeDeco, makeSpores, setNight, disposeIndividual, type CityStyle } from '../city3d/individual'
 
-const props = defineProps<{ live: PlayerState; hue: number; now: number; storm?: boolean; winterLights?: number }>()
+const props = defineProps<{ live: PlayerState; hue: number; now: number; storm?: boolean; winterLights?: number; seed?: string }>()
 const emit = defineEmits<{ pick: [b: BuildingKey]; landmark: [id: Landmark]; tags: [tags: CityTag[]]; failed: [] }>()
 const host = ref<HTMLDivElement | null>(null)
 
@@ -119,6 +121,14 @@ function model(name: ModelName, accent = 0xffa033, size?: number) {
 }
 const at = (o: THREE.Object3D, x: number, y: number, z: number, ry = 0) => { o.position.set(x, y, z); o.rotation.y = ry; return o }
 
+/** Individuelle Stadt: Startwert aus der Spieler-ID, gleiche ID = gleiche Stadt. */
+let style: CityStyle = cityStyle('x')
+const isMobile = () => window.innerWidth <= 760 || window.innerHeight <= 520
+let roadMat: THREE.MeshStandardMaterial | null = null
+const decoGroups: THREE.Group[] = []
+let spores: { points: THREE.Points; update: (t: number) => void } | null = null
+/** 0 = Tag, 1 = Nacht (aus der Spielzeit, gleicher Verlauf wie das Umgebungslicht). */
+const nightAt = (now: number) => 0.5 - 0.5 * Math.sin((now / 86_400_000) * Math.PI * 2 - 1.2)
 let renderer: THREE.WebGLRenderer | null = null
 let scene: THREE.Scene, camera: THREE.PerspectiveCamera, world: THREE.Group, plotsGroup: THREE.Group | null = null
 let sun: THREE.DirectionalLight
@@ -302,10 +312,11 @@ function addOwnKoloss() {
 /** Leuchtende Wege als Bänder, die der Rückenwölbung folgen. */
 function makeRoads() {
   const mat = new THREE.MeshStandardMaterial({ color: 0x0a2230, emissive: 0x0f6f7c, emissiveIntensity: 0.4, roughness: 0.55, transparent: true, opacity: 0.88 })
-  const edge = glow(0x9fffe0, 0.9)
+  roadMat = mat
+  const edges = style.district.map((c) => new THREE.Color(c).lerp(new THREE.Color(0xffffff), 0.35).getHex()).map((c) => glow(c, 0.9))
   // Leuchtpunkte am Rand als eine Instanz-Gruppe (ein Draw-Call statt hunderter)
-  const dotsAt: THREE.Matrix4[] = []
-  for (const r of ROADS) {
+  const dotsBy: THREE.Matrix4[][] = [[], [], []]
+  for (const [ri, r] of ROADS.entries()) {
     const n = r.pts.length - 1, [x0, z0] = r.pts[0]
     // Band aus Querpaaren: Breite atmet leicht, die Mitte schlängelt sich etwas
     const pos = new Float32Array((n + 1) * 2 * 3), idx: number[] = [], uv = new Float32Array((n + 1) * 2 * 2)
@@ -329,14 +340,14 @@ function makeRoads() {
     for (let k = 0; k <= n; k += 2) {
       const { x: px, z: pz, ang } = roadAt(r, Math.min(r.cum[k] / r.len, 0.9999))
       for (const s of [-1, 1]) {
+        const dotsAt = dotsBy[Math.min(ri, 2)]
         const ox = -Math.sin(ang) * 0.48 * s, oz = Math.cos(ang) * 0.48 * s
         dotsAt.push(new THREE.Matrix4().compose(new THREE.Vector3(px + ox, topY(px + ox, pz + oz) + 0.05, pz + oz), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), -ang), new THREE.Vector3(1, 1, 1)))
       }
     }
   }
-  const dots = new THREE.InstancedMesh(new THREE.SphereGeometry(0.07, 8, 6), edge, dotsAt.length)
-  dotsAt.forEach((m, i) => dots.setMatrixAt(i, m))
-  world.add(dots)
+  const dotGeo = new THREE.SphereGeometry(0.07, 8, 6)
+  dotsBy.forEach((list, k) => { const dots = new THREE.InstancedMesh(dotGeo, edges[k], list.length); list.forEach((m, i) => dots.setMatrixAt(i, m)); world.add(dots) })
   makeFlora()
 }
 
@@ -347,12 +358,13 @@ function makeFlora() {
     for (const r of ROADS) for (let i = 1; i < r.pts.length; i++) { const [x0, z0] = r.pts[i - 1], dx = r.pts[i][0] - x0, dz = r.pts[i][1] - z0, t = Math.max(0, Math.min(1, ((x - x0) * dx + (z - z0) * dz) / (dx * dx + dz * dz || 1))); if (Math.hypot(x - (x0 + dx * t), z - (z0 + dz * t)) < 0.9) return false }
     return true
   }
-  let seed = 7; const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647 }
+  let seed = (hashSeed('flora:' + style.seed) % 2147483646) + 1; const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647 }
   const stalkGeo = new THREE.ConeGeometry(0.05, 1, 5).translate(0, 0.5, 0), budGeo = new THREE.SphereGeometry(0.1, 8, 6)
   const stalkMat = new THREE.MeshStandardMaterial({ color: 0x2f7a68, roughness: 0.6, emissive: 0x0d4a3c, emissiveIntensity: 0.6 })
-  const cols = [0x7dffb0, 0x9fe8ff, 0xff8ae0, 0xffd76a].map((c) => glow(c, 0.95))
+  const cols = style.flora.map((c) => glow(c, 0.95))
   const spots: [number, number, number][] = []
-  for (let tries = 0; tries < 400 && spots.length < 70; tries++) {
+  const maxSpots = Math.round((isMobile() ? 42 : 80) * style.floraDensity)
+  for (let tries = 0; tries < 500 && spots.length < maxSpots; tries++) {
     const x = (rnd() * 2 - 1) * (A - 1.5), z = (rnd() * 2 - 1) * (B - 1.2)
     if (topY(x, z) < 0.5 || !free(x, z)) continue
     spots.push([x, z, rnd()])
@@ -360,10 +372,10 @@ function makeFlora() {
   const stalks = new THREE.InstancedMesh(stalkGeo, stalkMat, spots.length)
   const buds = cols.map((m) => ({ m, list: [] as THREE.Matrix4[] }))
   spots.forEach(([x, z, r], i) => {
-    const h = 0.35 + r * 0.7, y = topY(x, z) - 0.02, q = new THREE.Quaternion().setFromEuler(new THREE.Euler((r - 0.5) * 0.5, r * 6, (0.5 - r) * 0.4))
+    const tall = (i % 9) === 4, h = (0.35 + r * 0.7) * (tall ? 1.9 : 1), y = topY(x, z) - 0.02, q = new THREE.Quaternion().setFromEuler(new THREE.Euler((r - 0.5) * 0.5, r * 6, (0.5 - r) * 0.4))
     stalks.setMatrixAt(i, new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), q, new THREE.Vector3(1, h, 1)))
     const tip = new THREE.Vector3(0, h, 0).applyQuaternion(q).add(new THREE.Vector3(x, y, z))
-    buds[i % buds.length].list.push(new THREE.Matrix4().compose(tip, new THREE.Quaternion(), new THREE.Vector3(1, 1, 1).multiplyScalar(0.7 + r * 0.8)))
+    buds[i % buds.length].list.push(new THREE.Matrix4().compose(tip, new THREE.Quaternion(), new THREE.Vector3(1, 1, 1).multiplyScalar((0.7 + r * 0.8) * (tall ? 1.6 : 1))))
   })
   world.add(stalks)
   for (const b of buds) { const im = new THREE.InstancedMesh(budGeo, b.m, b.list.length); b.list.forEach((m, i) => im.setMatrixAt(i, m)); world.add(im) }
@@ -563,11 +575,16 @@ function makeBuilding(b: BuildingKey, lv: number, A_: ((t: number) => void)[]): 
         o.scale.setScalar(3.2 / Math.max(box.x, box.z, 0.01)); o.position.y = 0.06; g.add(o)
         const heart = o.getObjectByName('KH_Heart'), base = 0.72 + Math.min(30, lv) / 30 * 0.55
         const halos = [o.getObjectByName('S15_Halo0'), o.getObjectByName('S15_Halo1')].filter(Boolean) as THREE.Object3D[]
+        const column = o.getObjectByName('S10_Lichtsaeule')
+        const lightRings = [0, 1, 2].map((i) => o.getObjectByName('S20_Lichtring' + i)).filter(Boolean) as THREE.Object3D[]
         const light = new THREE.PointLight(0xff5a8a, 2 + lv / 10, 6 + lv / 5); light.position.y = 1.6; g.add(light)
         A_.push((t) => {
           const ph = (t % 1300) / 1300, beat = Math.exp(-(((ph - 0.1) / 0.05) ** 2)) + 0.7 * Math.exp(-(((ph - 0.28) / 0.05) ** 2))
           heart?.scale.setScalar(base * (1 + beat * 0.08)); light.intensity = (2 + lv / 10) * (0.8 + beat * 0.6)
           halos.forEach((h, i) => { h.rotation.z = t / (i ? -1700 : 2300) })
+          // Lichtsäule pulsiert im Herzschlag, die Lichtringe kreisen und kippen leicht gegeneinander
+          if (column) column.scale.set(1 + beat * 0.6, 1 + Math.sin(t / 700) * 0.04, 1 + beat * 0.6)
+          lightRings.forEach((r, i) => { r.rotation.y = t / (i % 2 ? -1100 : 1500) * (1 + i * 0.3); r.rotation.x = Math.sin(t / 900 + i * 2) * 0.22; r.rotation.z = Math.cos(t / 1100 + i * 2) * 0.22 })
         })
         break
       }
@@ -840,9 +857,13 @@ function rebuildPlots() {
   plotAnims = []; pickables.length = 0; anchors.length = 0
   for (const f of fogSprites) f.removeFromParent()
   fogSprites.length = 0
-  for (const p of PLOTS) {
-    const y = topY(p.x, p.z)
-    const slot = new THREE.Group(); slot.position.set(p.x, y, p.z); plotsGroup.add(slot)
+  decoGroups.length = 0
+  const mobile = isMobile()
+  for (const [pi, p] of PLOTS.entries()) {
+    // Kleine Abweichung je Spieler (Lage und Drehung); das Kolossherz bleibt in der Mitte
+    const js = p.b === 'nervenzentrum' ? { dx: 0, dz: 0, spin: 0, rnd: style.plot(pi).rnd } : style.plot(pi)
+    const y = topY(p.x + js.dx, p.z + js.dz)
+    const slot = new THREE.Group(); slot.position.set(p.x + js.dx, y, p.z + js.dz); plotsGroup.add(slot)
     // Leicht zum Kolossherz gedreht, damit die Stadt nicht wie ein Schachbrett wirkt
     if (p.x || p.z) slot.rotation.y = Math.sin(Math.atan2(p.z, p.x) * 2) * 0.22 + (p.x > 0 ? 0.08 : -0.08) - bendAng(p.x) * 0.8
     const st = p.b ? roomState(p.b) : { lv: 1, q: null, lock: 0 }
@@ -866,8 +887,16 @@ function rebuildPlots() {
       slot.add(organicPad(p.size, acc, p.x * 0.7 + p.z))
       const glowRing = new THREE.Mesh(new THREE.RingGeometry(p.size * 0.46, p.size * 0.53, 56, 1), glow(acc, st.lv || st.q ? 0.7 : 0.3))
       glowRing.rotation.x = -Math.PI / 2; glowRing.position.y = 0.09; slot.add(glowRing)
+      // Bezirksfarbe: feiner Innenring (vordere Reihe, hintere Reihe, Mitte)
+      const dcol = style.district[p.z > 2.4 ? 0 : p.z < -2.4 ? 1 : 2]
+      const dring = new THREE.Mesh(new THREE.RingGeometry(p.size * 0.405, p.size * 0.425, 48, 1), glowMat(dcol))
+      dring.rotation.x = -Math.PI / 2; dring.position.y = 0.1; slot.add(dring)
+      if (st.lv > 0 || p.lm) {
+        const deco = makeDeco(js.rnd, p.size, p.lm ? 8 : st.lv, acc, dcol, style.flora, mobile, plotAnims)
+        slot.add(deco); decoGroups.push(deco)
+      }
       if (p.b && st.lv > 0) {
-        const m = makeBuilding(p.b, st.lv, plotAnims); slot.add(m)
+        const m = makeBuilding(p.b, st.lv, plotAnims); m.rotation.y += js.spin; slot.add(m)
         height = Math.max(1.2, new THREE.Box3().setFromObject(m).getSize(new THREE.Vector3()).y)
       } else if (p.lm) {
         height = makeLandmark(p.lm, slot)
@@ -888,6 +917,17 @@ function rebuildPlots() {
           const total = q.startAt ? q.finishAt - q.startAt : buildTime(q.building, q.level, props.live.buildings.nervenzentrum, props.live.genes)
           const pr = Math.max(0.04, Math.min(1, 1 - (q.finishAt - props.now) / total))
           holo.scale.y = full * pr
+        })
+        // Scanlinie läuft am Hologramm auf und ab, Fortschrittsring am Boden füllt sich
+        const scan = new THREE.Mesh(new THREE.RingGeometry(p.size * 0.2, p.size * 0.3, 40, 1), glow(0x9fe8ff, 0.55))
+        scan.rotation.x = -Math.PI / 2; slot.add(scan)
+        let arc = new THREE.Mesh(new THREE.RingGeometry(p.size * 0.56, p.size * 0.6, 56, 1, 0, 0.1), glow(0xffd76a, 0.9))
+        arc.rotation.x = -Math.PI / 2; arc.position.y = 0.11; slot.add(arc)
+        let bucket = -1
+        plotAnims.push((t) => {
+          scan.position.y = 0.1 + (0.5 + 0.5 * Math.sin(t / 700)) * 2.0
+          const bk = Math.round(holo.scale.y / full * 50)
+          if (bk !== bucket) { bucket = bk; arc.geometry.dispose(); arc.geometry = new THREE.RingGeometry(p.size * 0.56, p.size * 0.6, 56, 1, 0, Math.max(0.1, (bk / 50) * Math.PI * 2)) }
         })
         height = Math.max(height, 2.1)
       } else if (p.b && !st.lv) {
@@ -1085,6 +1125,10 @@ let lifeGroup: THREE.Group | null = null
 function makeLife() {
   if (lifeGroup) world.remove(lifeGroup)
   lifeGroup = new THREE.Group(); world.add(lifeGroup)
+  if (spores) { spores.points.geometry.dispose(); (spores.points.material as THREE.Material).dispose() }
+  spores = makeSpores(hashSeed('spore:' + style.seed), isMobile() ? 28 : 64, A * 0.8, B * 0.7, topY, style.flora[0] ?? 0x9fe8ff)
+  lifeGroup.add(spores.points)
+  plotAnims.push((t) => spores?.update(t))
   const built = PLOTS.filter((p) => p.b && (props.live.buildings[p.b] ?? 0) > 0).length
   const nWalk = Math.min(14, 3 + built)
   const lane = (r: Road, f: number, off: number) => { const p = roadAt(r, f); return [p.x - Math.sin(p.ang) * off, p.z + Math.cos(p.ang) * off, p.ang] }
@@ -1259,7 +1303,19 @@ function frame() {
   skinMat.emissiveIntensity = props.storm ? 0.8 + Math.random() * 0.5 : 0.55
   sky?.update(t, camera, { storm: props.storm, now: props.now })
   // Tageslauf: das Umgebungslicht schwankt sanft (aus der Spielzeit)
-  if (hemi && tagFrame % 30 === 0) hemi.intensity = 0.88 + 0.2 * Math.sin((props.now / 86_400_000) * Math.PI * 2 - 1.2)
+  if (hemi && tagFrame % 30 === 0) {
+    hemi.intensity = 0.88 + 0.2 * Math.sin((props.now / 86_400_000) * Math.PI * 2 - 1.2)
+    // Tag/Nacht: Lampen, Bauplatten und Wege leuchten nachts etwas stärker
+    const nk = nightAt(props.now)
+    setNight(nk)
+    for (const m of padMats.values()) m.disc.emissiveIntensity = 0.08 + 0.2 * nk
+    if (roadMat) roadMat.emissiveIntensity = 0.32 + 0.3 * nk
+    // Detailstufe: Zierrat nur in der Nähe zeigen (spart auf dem Handy Draw-Calls)
+    const near = dist < (isMobile() ? 26 : 38)
+    for (const d of decoGroups) d.visible = near
+  }
+  // Der Wal atmet: der Rücken hebt und senkt sich kaum merklich
+  world.position.y = Math.sin(t / 2600) * 0.035
   renderer.render(scene, camera)
   if (tagFrame % 7 === 0) emitTags()
 }
@@ -1370,6 +1426,7 @@ onMounted(async () => {
   makeBackdrop()
   world = new THREE.Group(); scene.add(world)
   fogTex = radialTexture('rgba(235,230,255,0.95)')
+  style = cityStyle(props.seed ?? auth.currentUser?.uid ?? 'gast' + Math.round(props.hue))
   makeBody(); makeRoads()
   ro = new ResizeObserver(() => resize()); ro.observe(host.value!)
   resize(); recenter(); tx = gx; tz = gz; dist = gdist
@@ -1392,6 +1449,8 @@ onBeforeUnmount(() => {
   window.removeEventListener('pointermove', pointerMove); window.removeEventListener('pointerup', pointerUp); window.removeEventListener('pointercancel', pointerUp)
   sky?.dispose(); sky = null
   clearWinter()
+  disposeIndividual()
+  if (spores) { spores.points.geometry.dispose(); (spores.points.material as THREE.Material).dispose(); spores = null }
   scene?.traverse((o) => { const m = o as THREE.Mesh; m.geometry?.dispose() })
   for (const m of tintCache.values()) m.dispose()
   envTex?.dispose(); envTex = null

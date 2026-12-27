@@ -33,6 +33,8 @@ export interface Herd {
   mothership?: { level: number; lastCollect: number } | null
   projects?: HerdProjects
   log?: HerdLogEntry[]
+  /** Wochenziel der Herde (Beiträge aller Mitglieder). */
+  goal?: HerdGoal
 }
 
 // ---- Herdenschatz und Herdenprojekte ----
@@ -108,3 +110,40 @@ export function motherPending(m: Herd['mothership'], now: number): HerdRes {
   const o = motherOutput(m.level)
   return { erz: Math.floor(o.erz * h), kristall: Math.floor(o.kristall * h), plasma: Math.floor(o.plasma * h) }
 }
+// ───────── Herdenhilfe ─────────
+/** Höchstens so viele Mitglieder können denselben Auftrag verkürzen. */
+export const HELP_MAX_PER_JOB = 5
+/** Aufträge, die ein Mitglied pro Tag verkürzen darf. */
+export const HELP_DAILY_MAX = 30
+/** Minimale und maximale Verkürzung je Hilfe. */
+export const HELP_MIN_MS = 30_000
+export const HELP_CAP_MS = 5 * 60_000
+/** Wie viel eine Hilfe von einem Auftrag abzieht: 4 % der Gesamtdauer (30 s bis 5 min), nie unter 10 s Restzeit. */
+export function helpCut(totalMs: number, remainingMs: number): number {
+  const cut = Math.min(HELP_CAP_MS, Math.max(HELP_MIN_MS, Math.round(totalMs * 0.04)))
+  return Math.max(0, Math.min(cut, remainingMs - 10_000))
+}
+
+// ───────── Herdenziel der Woche ─────────
+export interface HerdGoal { week: string; pts: number; by: Record<string, number> }
+export const GOAL_PER_MEMBER = 25
+export const GOAL_MEMBER_CAP = 40
+export const GOAL_CHRONIT = 5
+/** Zusätzlich zum Chronit: so viele Tagesbelohnungen an Rohstoffen (wächst mit dem Ausbau). */
+export const GOAL_RES_DAYS = 2
+export const GOAL_POINTS = { help: 1, rally: 8, donateMax: 5 } as const
+/** Zielwert: wächst mit der Herdengröße (2 bis 8 Mitglieder zählen). */
+export const goalTarget = (members: number) => GOAL_PER_MEMBER * Math.max(2, Math.min(8, members))
+/** Punkte für eine Spende (1 je 2.000 Rohstoffe, höchstens 5). */
+export const donatePoints = (total: number) => Math.min(GOAL_POINTS.donateMax, Math.floor(total / 2000))
+/** Aktuelles Ziel der Woche; ein altes Ziel beginnt neu. */
+export const goalOf = (g: HerdGoal | null | undefined, week: string): HerdGoal => g && g.week === week ? g : { week, pts: 0, by: {} }
+/** Schreibt Punkte gut (je Mitglied höchstens GOAL_MEMBER_CAP). */
+export function goalAdd(g: HerdGoal | null | undefined, week: string, uid: string, pts: number): HerdGoal {
+  const cur = goalOf(g, week)
+  const had = cur.by[uid] ?? 0
+  const add = Math.max(0, Math.min(pts, GOAL_MEMBER_CAP - had))
+  if (!add) return cur
+  return { week, pts: cur.pts + add, by: { ...cur.by, [uid]: had + add } }
+}
+export const goalDone = (g: HerdGoal | null | undefined, week: string, members: number) => !!g && g.week === week && g.pts >= goalTarget(members)

@@ -22,7 +22,7 @@ import ReportList from './ReportList.vue'
 import HerdTab from './HerdTab.vue'
 import { alliesInRange, RESONANCE_RANGE, type Herd } from '../shared/herds'
 import { productionFactors, outpostSupply } from '../shared/economy'
-import { OUTPOST_FIRST_HERZ, OUTPOST_BELT_BONUS, OUTPOST_STOCK_H, outpostSlots, outpostCap, outpostOutput, outpostCapStock, outpostCost, outpostBuildBlock, nextBeltPass } from '../shared/outposts'
+import { OUTPOST_FIRST_HERZ, OUTPOST_BELT_BONUS, OUTPOST_STOCK_H, outpostSlots, outpostCap, outpostOutput, outpostCapStock, outpostCost, outpostBuildBlock, beltReachBlock, nextBeltPass } from '../shared/outposts'
 import { productionMult, rangeBonus, stormResist, resGeneMult, GENES, GENE_KEYS } from '../shared/genome'
 import GenomeTab from './GenomeTab.vue'
 import type { BerufungKey } from '../shared/berufung'
@@ -38,6 +38,9 @@ import { tabVisible, buildingVisible, newlyVisible, isExpert, TAB_INFO } from '.
 import { tutFocus } from '../tutfocus'
 import { rebirthMult, evolutionOf, formLabel } from '../shared/evolution'
 import TipBox from './TipBox.vue'
+import ReqList from './ReqList.vue'
+import { BRANCHES } from '../shared/genome'
+import { requirementsMet, buildingTarget, type ReqCheck } from '../shared/requirements'
 import { webglOk, notify3dFailed } from '../webgl'
 import { planetsNear, traitOf } from '../shared/planets'
 import { relicBuild, relicProd } from '../shared/relics'
@@ -114,12 +117,12 @@ const tv = (t: Tab) => shownTabs.value.includes(t)
 const queueUi = computed(() => isExpert(props.live) || (props.quests ?? []).includes('e4'))
 const shownBuildings = computed(() => BUILDING_ORDER.filter((b) => buildingVisible(b, props.live)))
 const hiddenBuildings = computed(() => BUILDING_ORDER.length - shownBuildings.value.length)
-// Unterpunkte der Bauliste (das Kolossherz steht immer oben)
+// Unterpunkte der Bauliste (das Kolossherz steht nur unter „Forschung“)
 type BCat = 'rohstoffe' | 'kern' | 'flotte' | 'technik'
 const B_CATS: { key: BCat; name: string; list: BuildingKey[] }[] = [
   { key: 'rohstoffe', name: '⛏ Rohstoffe', list: ['erzbohrer', 'kristallsieb', 'plasmazapfer', 'lager', 'tresor'] },
   { key: 'flotte', name: '🚀 Flotte', list: ['werft', 'hangar', 'heilnest'] },
-  { key: 'kern', name: '🧬 Forschung', list: ['genlabor', 'sonar'] },
+  { key: 'kern', name: '🧬 Forschung', list: ['nervenzentrum', 'genlabor', 'sonar'] },
   { key: 'technik', name: '🖖 Technik', list: ['replikator', 'traktor', 'warpkern', 'subraum', 'deflektor', 'holokammer'] },
 ]
 const bcat = ref<BCat>((localStorage.getItem('km-bcat') as BCat) || 'rohstoffe')
@@ -128,11 +131,11 @@ const catOf = (b: BuildingKey) => B_CATS.find((c) => c.list.includes(b))?.key ??
 const visibleCats = computed(() => B_CATS.filter((c) => c.list.some((b) => shownBuildings.value.includes(b))))
 watch(visibleCats, (v) => { if (v.length && !v.some((c) => c.key === bcat.value)) bcat.value = v[0].key }, { immediate: true })
 // Einweisung: zum Unterpunkt des gesuchten Gebäudes springen (sonst sucht ein Neuling die Brutwerft unter „Rohstoffe“)
-watch(tutFocus, (f) => { if (f && f !== 'nervenzentrum' && f in BUILDINGS) bcat.value = catOf(f as BuildingKey) }, { immediate: true })
-/** Kolossherz immer oben, darunter der gewählte Unterpunkt. */
+watch(tutFocus, (f) => { if (f && f in BUILDINGS) bcat.value = catOf(f as BuildingKey) }, { immediate: true })
+/** Gebäude des gewählten Unterpunkts (das Kolossherz gehört nur zu „Forschung“). */
 // Einsteiger (Kolossherz 1): zuerst bezahlbare Gebäude wie der Erzbohrer, das Kolossherz ans Ende
 const catBuildings = computed(() => {
-  const l = shownBuildings.value.filter((b) => b === 'nervenzentrum' || catOf(b) === bcat.value)
+  const l = shownBuildings.value.filter((b) => catOf(b) === bcat.value)
   return props.live.buildings.nervenzentrum < 2 ? [...l.filter((b) => b !== 'nervenzentrum'), ...l.filter((b) => b === 'nervenzentrum')] : l
 })
 /** Läuft in diesem Unterpunkt gerade ein Bau? (Punkt auf dem Knopf) */
@@ -207,7 +210,8 @@ const passText = (beltId: string) => {
 const stockPct = (beltId: string, resource: 'erz' | 'kristall' | 'plasma') => { const o = props.live.outposts?.find((x) => x.belt === beltId); return o ? Math.min(100, ((o.stock ?? 0) / outpostCapStock(resource, o.level)) * 100) : 0 }
 // Außenposten
 const opOf = (beltId: string) => props.live.outposts?.find((o) => o.belt === beltId) ?? null
-const opBlock = (beltId: string) => outpostBuildBlock(props.live.outposts, beltId, props.live.buildings.nervenzentrum, props.belts)
+// Wie der Server: Außengürtel nur, wenn die eigene Bahn hindurchf?hrt (v0.100)
+const opBlock = (beltId: string) => { const bd = props.belts.find((x) => x.id === beltId); return outpostBuildBlock(props.live.outposts, beltId, props.live.buildings.nervenzentrum, props.belts) ?? (bd ? beltReachBlock(props.colossus, bd) : null) }
 const opAffordable = (level: number) => { const c = outpostCost(level); return RESOURCE_KEYS.every((k) => props.live.res[k] >= c[k]) }
 async function buildOp(belt: string) {
   error.value = ''; busy.value = true
@@ -237,12 +241,21 @@ function markReportsSeen() {
 // Erster Start auf diesem Gerät: alte Berichte nicht als neu zählen
 if (!localStorage.getItem(SEEN_KEY)) watch(() => props.reports.length, (n) => { if (n && !localStorage.getItem(SEEN_KEY)) markReportsSeen() }, { immediate: true })
 watch([tab, () => props.reports.length], () => { if (tab.value === 'berichte') markReportsSeen() })
+/** Voraussetzungen für den nächsten Ausbau eines Gebäudes. */
+const reqOf = (b: BuildingKey) => requirementsMet(props.live, buildingTarget(b, props.live.buildings[b] + 1))
+/** Fehlende Voraussetzung angetippt: Gebäude-Karte zeigen oder im Genom den Zweig öffnen. */
+function jumpReq(q: ReqCheck) {
+  if (q.kind === 'building') return onPick(q.key as BuildingKey)
+  const br = BRANCHES.find((x) => (x.genes as string[]).includes(q.key))
+  if (br) localStorage.setItem('km-branch', br.key)
+  pickTab('genom')
+}
 // Gebäude in der Stadtansicht angetippt: Karte in der Bauliste zeigen
 const pickedB = ref<BuildingKey | null>(null)
 async function onPick(b: BuildingKey) {
   tab.value = 'bau'
   if (compact.value) toggleCompact()
-  if (b !== 'nervenzentrum') bcat.value = catOf(b)
+  bcat.value = catOf(b)
   pickedB.value = b
   await nextTick()
   document.querySelector(`.blist li[data-b="${b}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'center' })
@@ -514,12 +527,10 @@ watch(() => UNIT_KEYS.map(unitCount), (now, old) => {
             <span v-if="needMarken(b)" class="marken" :style="{ opacity: (live.marken ?? 0) >= needMarken(b) ? 1 : 0.5 }" :title="$t('Tiefenmarken bekommst du im Riss (Tauchgänge)')">{{ $t(`🌀 ${fmt(needMarken(b))} Tiefenmarken`) }}</span>
             <span class="time">⏱ {{ fmtDur(buildTime(b, live.buildings[b] + 1, live.buildings.nervenzentrum, live.genes) * relicBuild(live.relics)) }}</span>
           </div>
-          <p v-if="buildingRequirements(b, live.buildings[b] + 1).length" class="reqs">
-            <span v-for="q in buildingRequirements(b, live.buildings[b] + 1)" :key="q.building" :class="{ ok: (live.buildings[q.building] ?? 0) >= q.level }">{{ (live.buildings[q.building] ?? 0) >= q.level ? '✓' : '🔒' }} {{ $t(BUILDINGS[q.building].name) }} {{ q.level }}</span>
-          </p>
+          <ReqList :checks="reqOf(b).all" jumpable @jump="jumpReq" />
           <p v-if="!lockedBy(b) && live.buildings[b] < capOf(b) && canStart(b) && !affordable(b)" class="lack">{{ $t(`Es fehlen: ${lackText(cost(b, live.buildings[b] + 1))}`) }}</p>
           <button v-if="lockedBy(b)" disabled>{{ $t(`🔒 Benötigt Kolossherz ${lockedBy(b)}`) }}</button>
-          <button v-else-if="missingRequirement(live, b, live.buildings[b] + 1) && !(live.queue?.building === b)" disabled>{{ $t(`🔒 Erst ${BUILDINGS[missingRequirement(live, b, live.buildings[b] + 1)!.building].name} Stufe ${missingRequirement(live, b, live.buildings[b] + 1)!.level}`) }}</button>
+          <button v-else-if="missingRequirement(live, b, live.buildings[b] + 1) && !(live.queue?.building === b)" disabled>{{ $t(`🔒 Erst ${missingRequirement(live, b, live.buildings[b] + 1)!.name} Stufe ${missingRequirement(live, b, live.buildings[b] + 1)!.level}`) }}</button>
           <button v-else-if="live.buildings[b] >= capOf(b)" disabled>{{ $t(`🔒 Kolossherz ausbauen (Grenze ${capOf(b)})`) }}</button>
           <button v-else-if="canStart(b) || !live.queue" :class="{ main: b === 'nervenzentrum' }" :disabled="busy || !canStart(b) || !affordable(b)" @click="doBuild(b)">
             {{ $t(`Ausbauen auf ${live.buildings[b] + 1}`) }}

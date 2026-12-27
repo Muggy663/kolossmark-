@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, defineAsyncComponent, ref } from 'vue'
-import { Castle, X, Swords, Coins, Crown, Play } from 'lucide-vue-next'
+import { Castle, X, Swords, Coins, Crown, Play, ScrollText, Flag } from 'lucide-vue-next'
 // 3D-Szene als eigener Teil des Pakets, damit der Turm-Dialog schnell aufgeht
 const TowerScene = defineAsyncComponent(() => import('./TowerScene.vue'))
 import { api, errMsg, failMsg } from '../firebase'
@@ -13,8 +13,40 @@ import { UNITS, type UnitKey } from '../shared/units'
 import type { PlayerState } from '../shared/economy'
 import type { Fleet, Report } from '../shared/types'
 import {
-  allShips, towerFloor, towerArmy, towerMods, towerState, floorReward, towerSold, soldReady, TOWER_TRIES, type TowerState,
+  allShips, towerFloor, towerArmy, towerMods, towerState, floorReward, towerSold, soldReady, TOWER_TRIES, FAME_FLOORS, isGuardian, type TowerState,
 } from '../shared/tower'
+import { towerChapter, towerFragment, towerFragments, CHAPTER_LEN } from '../shared/towerStory'
+
+// Geschichte: Kapitel der Etage, auf der du stehst, und alle freigeschalteten Fragmente
+const hex = (n: number) => '#' + n.toString(16).padStart(6, '0')
+const story = (parts: string[]) => parts.map((p) => tl(p)).join(' ')
+const chapter = computed(() => towerChapter(Math.max(1, t.value.best + 1)))
+const chapterStyle = computed(() => ({ '--ta': hex(chapter.value.theme.a), '--tc': hex(chapter.value.theme.accent) }))
+const fragments = computed(() => towerFragments(t.value.best))
+const SEEN_KEY = 'km-turm-gelesen'
+const seen = ref(0)
+try { seen.value = Number(localStorage.getItem(SEEN_KEY)) || 0 } catch { /* kein Speicher */ }
+const fresh = computed(() => fragments.value.filter((f) => f.floor > seen.value).length)
+function markSeen(e: Event) {
+  if (!(e.target as HTMLDetailsElement).open) return
+  seen.value = t.value.best
+  try { localStorage.setItem(SEEN_KEY, String(seen.value)) } catch { /* kein Speicher */ }
+}
+// Wegmarken im Kapitel: zehn Etagen, Wächter hervorgehoben
+const pips = computed(() => Array.from({ length: CHAPTER_LEN }, (_, i) => {
+  const floor = chapter.value.from + i
+  return { floor, done: floor <= t.value.best, next: floor === t.value.best + 1, guard: isGuardian(floor) }
+}))
+const nextGuard = computed(() => { let f = next.value.floor; while (!isGuardian(f)) f++; return towerFloor(f) })
+const nextFame = computed(() => FAME_FLOORS.find((f) => f > t.value.best) ?? 0)
+const guardLine = computed(() => tl(`Nächster Wächter mit Fragment: Etage ${nextGuard.value.floor} · ${tl(nextGuard.value.rule.name)}`))
+// Ergebnis: neue Fragmente und Kapitelwechsel der letzten Runde
+const lastFrags = computed(() => (last.value?.cleared ?? []).map((f) => towerFragment(f)).filter((f): f is NonNullable<typeof f> => !!f))
+const lastChapter = computed(() => {
+  const c = last.value?.cleared ?? []
+  const hit = c.find((f) => f === 1 || (f - 1) % CHAPTER_LEN === 0)
+  return hit ? towerChapter(hit) : null
+})
 
 const props = defineProps<{ live: PlayerState; tower?: TowerState | null; now: number; myName: string; fleets?: Fleet[]; myId?: string }>()
 const emit = defineEmits<{ close: []; replay: [Report] }>()
@@ -84,6 +116,17 @@ function watchFight() {
       <p class="lead" v-html="$tr('Ein Turm aus geronnener Leere. Jede Etage spiegelt eine stärkere Echo-Flotte. Deine Schiffe kämpfen gegen Spiegelbilder und gehen dabei <b>nicht verloren</b>. Siege kosten nichts, jede Niederlage verbraucht einen Versuch.')" />
 
       <TowerScene :best="t.best" :busy="busy" :result-key="resultKey" :result="last ? { won: last.won, cleared: last.cleared, floor: last.floor } : null" />
+      <section class="chap" :style="chapterStyle">
+        <h3><span class="cno">{{ $t(`Kapitel ${chapter.no}`) }}</span> {{ $t(chapter.title) }}</h3>
+        <p class="story">{{ story(chapter.parts) }}</p>
+        <ol class="track" :aria-label="$t('Fortschritt im Kapitel')">
+          <li v-for="p in pips" :key="p.floor" :class="{ done: p.done, next: p.next, guard: p.guard }" :title="$t(`Etage ${p.floor}`)"><span>{{ p.floor }}</span></li>
+        </ol>
+        <p class="ahead">
+          <span><Flag :size="12" /> {{ guardLine }}</span>
+          <span v-if="nextFame"><Crown :size="12" /> {{ $t(`Ruhmeshalle: Etage ${nextFame}`) }}</span>
+        </p>
+      </section>
       <div class="chips">
         <span class="chip gold"><Crown :size="14" /> {{ $t('Höchste Etage') }} <b>{{ t.best }}</b></span>
         <span :class="['chip', { low: tries <= 1 }]"><Swords :size="14" /> {{ $t('Versuche heute') }} <b>{{ tries }} / {{ TOWER_TRIES }}</b></span>
@@ -136,8 +179,18 @@ function watchFight() {
             ? `+${fmt(last.reward.erz)} Erz · +${fmt(last.reward.kristall)} Kristall · +${fmt(last.reward.plasma)} Plasma · +${last.reward.chronit} Chronit`
             : `+${fmt(last.reward.erz)} Erz · +${fmt(last.reward.kristall)} Kristall · +${fmt(last.reward.plasma)} Plasma`) }}</p>
         <p v-if="!last.won">{{ $t(`Das Echo von Etage ${last.floor} war zu stark. Stärke deine Flotte oder versuche es noch einmal – jeder Kampf verläuft etwas anders.`) }}</p>
+        <p v-if="lastChapter" class="newchap">{{ $t(`Neues Kapitel: ${lastChapter.title}`) }}</p>
+        <p v-for="fr in lastFrags" :key="fr.floor" class="newfrag"><ScrollText :size="13" /> <span><b>{{ $t(`Fragment von Etage ${fr.floor}`) }}:</b> {{ story(fr.parts) }}</span></p>
+        <p v-if="!last.won" class="muted">{{ tries ? $t(tries === 1 ? 'Noch 1 Versuch heute.' : `Noch ${tries} Versuche heute.`) : $t('Alle Versuche für heute sind verbraucht. Morgen öffnet sich der Turm wieder.') }}</p>
         <button @click="watchFight">{{ $t('Letzten Kampf ansehen') }}</button>
       </div>
+
+      <details v-if="fragments.length" class="log" @toggle="markSeen">
+        <summary><ScrollText :size="14" /> {{ $t('Fragmente aus dem Turm') }} <span class="cnt">{{ fragments.length }}</span><span v-if="fresh" class="new">{{ $t('neu') }}</span></summary>
+        <ol>
+          <li v-for="fr in fragments" :key="fr.floor"><b>{{ fr.floor }}</b><span>{{ story(fr.parts) }}</span></li>
+        </ol>
+      </details>
       <p v-if="error" class="err">{{ error }}</p>
       <p class="foot">{{ $t('Etagen 10, 25, 50, 75 und 100: Wer sie als Erste(r) erreicht, kommt in die Ruhmeshalle. Rangliste unter Ranglisten → Leerenturm.') }}</p>
     </div>
@@ -184,6 +237,29 @@ small, .muted { color: var(--muted); font-size: 11px; margin: 0; }
 .result p { margin: 0; }
 .result.win { border: 1px solid rgba(125,255,176,0.45); background: rgba(20,70,50,0.3); }
 .result.loss { border: 1px solid rgba(255,120,120,0.4); background: rgba(80,20,30,0.3); }
+.chap { --ta: #6a58ff; --tc: #9fe8ff; margin: 0 0 8px; padding: 9px 12px; border-radius: 14px; background: linear-gradient(160deg, color-mix(in srgb, var(--ta) 22%, rgba(12,14,36,0.7)), rgba(8,11,28,0.6)); border: 1px solid color-mix(in srgb, var(--ta) 45%, transparent); }
+.chap h3 { margin: 0 0 3px; font-size: 15px; }
+.cno { font: 600 11px var(--font); letter-spacing: 0.06em; text-transform: uppercase; color: var(--tc); }
+.story { margin: 0 0 8px; font-size: 12.5px; line-height: 1.5; color: #e4dcff; font-style: italic; }
+.track { list-style: none; margin: 0 0 6px; padding: 0; display: grid; grid-template-columns: repeat(10, 1fr); gap: 3px; }
+.track li { height: 20px; display: grid; place-items: center; border-radius: 6px; font-size: 10px; color: var(--muted); background: rgba(20,26,60,0.55); border: 1px solid rgba(150,180,255,0.14); }
+.track li.done { background: color-mix(in srgb, var(--ta) 55%, rgba(20,26,60,0.6)); color: #fff; border-color: color-mix(in srgb, var(--tc) 50%, transparent); }
+.track li.guard { border-color: rgba(255,120,200,0.55); }
+.track li.guard.done { background: rgba(200,50,150,0.55); }
+.track li.next { color: #fff; border-color: var(--tc); box-shadow: 0 0 10px color-mix(in srgb, var(--tc) 60%, transparent); }
+.ahead { margin: 0; display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 11px; color: var(--muted); }
+.ahead span { display: inline-flex; align-items: center; gap: 4px; }
+.newchap { color: var(--violet, #b48cff); font-weight: 600; }
+.newfrag { display: flex; gap: 6px; align-items: flex-start; font-style: italic; color: #e4dcff; }
+.newfrag svg { flex: none; margin-top: 2px; color: var(--violet, #b48cff); }
+.log { margin-top: 10px; border-radius: 14px; background: rgba(20,26,60,0.45); border: 1px solid rgba(150,180,255,0.16); }
+.log summary { cursor: pointer; padding: 8px 12px; font-size: 12.5px; display: flex; align-items: center; gap: 6px; list-style: none; }
+.log summary::-webkit-details-marker { display: none; }
+.cnt { color: var(--muted); font-size: 11px; }
+.new { padding: 1px 7px; border-radius: 999px; font-size: 10px; background: rgba(125,255,176,0.16); color: var(--mint); border: 1px solid rgba(125,255,176,0.45); }
+.log ol { list-style: none; margin: 0; padding: 0 12px 10px; display: grid; gap: 6px; max-height: 220px; overflow-y: auto; }
+.log li { display: grid; grid-template-columns: 34px 1fr; gap: 8px; font-size: 12px; line-height: 1.45; color: #d6ccff; }
+.log li b { font-family: var(--display); color: var(--pink, #ff7ad0); }
 .err { color: #ff8a8a; margin: 8px 0 0; font-size: 12px; }
 .foot { margin: 10px 0 0; font-size: 11px; color: var(--muted); }
 @media (max-width: 760px) {
@@ -198,5 +274,6 @@ small, .muted { color: var(--muted); font-size: 11px; margin: 0; }
 @media (max-height: 520px) and (orientation: landscape) {
   .modal { max-height: calc(100dvh - 12px); padding: 10px 14px; }
   .lead { display: none; }
+  .story { font-size: 11.5px; margin-bottom: 5px; }
 }
 </style>

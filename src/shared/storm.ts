@@ -1,14 +1,14 @@
 // Leerensturm: Ein Sturmkeil fegt regelmäßig durch das System.
 // Wer drin ist, verliert Erz/Kristall-Produktion, erntet aber Plasma.
 // Herdenmitglieder in der Nähe schirmen sich gegenseitig ab.
-import { rng, HOUR, type Vec } from './world'
+import { rng, HOUR, SYSTEM_RADIUS, type Vec } from './world'
 
 export const STORM_PERIOD = 6 * HOUR       // alle 6 Stunden ein Sturm
 export const STORM_DURATION = 1.5 * HOUR   // er tobt 90 Minuten
 export const STORM_WIDTH = (55 * Math.PI) / 180
 export const STORM_SWEEP = Math.PI * 0.9   // so weit dreht sich der Keil während des Sturms
 export const STORM_INNER = 160
-export const STORM_OUTER = 1000
+export const STORM_OUTER = SYSTEM_RADIUS   // der Keil fegt durch das ganze System (früher bis 1000)
 export const STORM_MALUS = 0.6             // −60 % Erz und Kristall
 export const STORM_PLASMA = 2.5            // ×2,5 Plasma (Sturmernte)
 export const STORM_SHELTER_PER_ALLY = 0.25 // jeder nahe Verbündete fängt 25 % des Malus ab

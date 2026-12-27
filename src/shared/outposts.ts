@@ -1,7 +1,7 @@
 // Außenposten in den Gürteln von Seraph-7: je Gürtel einer, liefert rund um die Uhr dessen Rohstoff.
 // Der Außenposten sammelt einen Vorrat (bis OUTPOST_STOCK_H Stunden) und liefert ihn, sobald der eigene Koloss durch den Gürtel zieht.
 // Dort steigt zusätzlich der Gürtelbonus (Versorgung). So zählt die Flugbahn des Kolosses.
-import { colossusPos, HOUR, type Belt, type Colossus } from './world'
+import { colossusPos, HOUR, SYSTEM_INNER, type Belt, type Colossus } from './world'
 
 export interface Outpost {
   /** Gürtel-ID (b0 Erz, b1 Kristall, b2 Plasma). */
@@ -71,6 +71,14 @@ export function outpostPos(uid: string, beltId: string, belts: Belt[]): { x: num
   for (const ch of uid + beltId) h = Math.imul(h ^ ch.charCodeAt(0), 16777619)
   const a = ((h >>> 0) / 4294967296) * Math.PI * 2, r = (b.inner + b.outer) / 2
   return { x: Math.cos(a) * r, y: Math.sin(a) * r }
+}
+/** Zieht die Bahn des Kolosses (Mittelradius ± Schwankung) durch den Gürtel? */
+export const beltOnOrbit = (c: Pick<Colossus, 'baseRadius' | 'wobble'>, belt: Pick<Belt, 'inner' | 'outer'>) =>
+  c.baseRadius + c.wobble >= belt.inner && c.baseRadius - c.wobble <= belt.outer
+/** Gürtel im Außenreich liefern nur Kolossen, deren Bahn hindurchführt (der Vorrat kommt beim Durchzug). Innere Gürtel bleiben wie immer für alle offen. */
+export function beltReachBlock(c: Pick<Colossus, 'baseRadius' | 'wobble'>, belt: Pick<Belt, 'inner' | 'outer'>): string | null {
+  if (belt.inner < SYSTEM_INNER || beltOnOrbit(c, belt)) return null
+  return 'Die Bahn deines Kolosses führt nicht durch diesen Gürtel, der Vorrat käme nie an'
 }
 /** Warum ein Außenposten nicht gebaut werden kann (oder null). */
 export function outpostBuildBlock(list: Outpost[] | null | undefined, beltId: string, herz: number, belts: Belt[]): string | null {

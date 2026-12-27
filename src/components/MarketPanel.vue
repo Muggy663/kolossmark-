@@ -7,13 +7,14 @@ import { GOOD_KEYS, TRADE_KEYS, type GoodKey } from '../shared/frontier'
 import type { PlayerState, ResourceKey } from '../shared/economy'
 import {
   MARKET_FEE, MARKET_MAX_OPEN, AUCTION_HOURS, offerRatio, offerValid, nextMinBid, marketLabel,
-  MARKET_RATIO_MIN, MARKET_RATIO_MAX, type MarketOffer,
+  MARKET_RATIO_MIN, MARKET_RATIO_MAX, marketUnitPrice, suggestWantAmount, suggestGiveAmount, type MarketOffer,
 } from '../shared/market'
 import { RELIC_KEYS, RELIC_PIECES, fragKey, parseFrag } from '../shared/relics'
 import { fmt, fmtDur } from '../format'
 import { toast } from '../toast'
 import { sfx } from '../sound'
 import { Store, Gavel } from 'lucide-vue-next'
+import { t } from '../i18n'
 
 const props = defineProps<{ live: PlayerState; now: number }>()
 const me = computed(() => auth.currentUser?.uid ?? '')
@@ -43,6 +44,11 @@ const hours = ref(24)
 const ratio = computed(() => offerRatio({ key: give.value as never, amount: giveN.value || 0 }, { key: want.value as never, amount: wantN.value || 0 }))
 const valid = computed(() => giveN.value > 0 && wantN.value > 0 && offerValid({ key: give.value as never, amount: giveN.value }, { key: want.value as never, amount: wantN.value })
   && (!isAuction.value || (minBid.value >= 1 && minBid.value < wantN.value)))
+// Preishilfe: Vorschlag aus offenen Angeboten desselben Paars, sonst nach Grundwert
+const priceInfo = computed(() => marketUnitPrice(give.value, want.value, open.value))
+const hint = computed(() => priceInfo.value.basis === 'angebote' ? t(`nach ${priceInfo.value.n} offenen Angeboten`) : t('nach dem üblichen Wert'))
+function fairWant() { if (giveN.value > 0) wantN.value = suggestWantAmount(give.value, Math.floor(giveN.value), want.value, open.value) }
+function fairGive() { if (wantN.value > 0) giveN.value = suggestGiveAmount(give.value, want.value, Math.floor(wantN.value), open.value) }
 const bids = reactive<Record<string, number>>({})
 const busy = ref(false)
 const error = ref('')
@@ -113,6 +119,11 @@ const cancel = (o: MarketOffer) => run(() => api.cancelOffer({ id: o.id }), 'Ang
       <template v-if="isAuction">
         <label>{{ $t('Mindestgebot') }}<input v-model.number="minBid" type="number" min="1" inputmode="numeric" /><select v-model.number="hours"><option v-for="h in AUCTION_HOURS" :key="h" :value="h">{{ $t(`${h} Stunden`) }}</option></select></label>
       </template>
+      <div class="helper">
+        <button type="button" :disabled="give === want" @click="fairWant">{{ $t('💡 Fairer Preis für meine Menge') }}</button>
+        <button type="button" :disabled="give === want" @click="fairGive">{{ $t('💡 Ich brauche die Menge – was muss ich bieten?') }}</button>
+        <small>{{ $t('Vorschlag') }}: {{ hint }}</small>
+      </div>
       <p :class="['ratio', { bad: !valid }]">{{ $t(`Preis: ${(ratio * 100).toFixed(0)} % des üblichen Werts (erlaubt ${MARKET_RATIO_MIN * 100}–${MARKET_RATIO_MAX * 100} %) · du hast ${fmt(have(give))}`) }}</p>
       <button class="go" :disabled="busy || !valid || have(give) < giveN || mine.length >= MARKET_MAX_OPEN" @click="create">{{ isAuction ? $t('Auktion starten') : $t('Angebot einstellen') }}</button>
     </div>
@@ -147,6 +158,7 @@ h5 { margin: 6px 0 0; font-size: 12px; color: #9fb4ff; }
 .form label { display: grid; grid-template-columns: 70px 1fr 1fr; gap: 5px; align-items: center; font-size: 12px; }
 .form label.chk { display: flex; gap: 6px; }
 .form input, .form select { min-width: 0; background: #0d1430; color: #fff; border: 1px solid #3a4a8a; border-radius: 8px; padding: 5px; font: inherit; }
+.helper { display: grid; gap: 4px; } .helper button { border-radius: 9px; padding: 6px 8px; font-size: 11.5px; } .helper small { font-size: 10.5px; color: var(--muted); }
 .ratio { margin: 0; font-size: 11px; color: #9fe8ff; } .ratio.bad { color: #ff8a8a; }
 .go { border-radius: 10px; padding: 7px; font-weight: 700; color: #1a1204; border: none; background: linear-gradient(100deg, #ffd76a, #ffb36a); }
 .go:disabled { color: var(--text); background: rgba(40,52,110,0.6); }

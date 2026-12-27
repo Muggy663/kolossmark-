@@ -3,10 +3,12 @@ import { FieldValue } from 'firebase-admin/firestore'
 import { onCall, HttpsError } from 'firebase-functions/v2/https'
 import { RESOURCE_KEYS } from '../../src/shared/economy'
 import { SHIP_KEYS } from '../../src/shared/units'
-import { QUEST_BY_ID, canClaim, currentTutorial, emptyStats, type PlayerStats } from '../../src/shared/quests'
+import { QUEST_BY_ID, canClaim, currentStory, currentTutorial, emptyStats, type PlayerStats } from '../../src/shared/quests'
+import { CHAPTER_BY_NO, CHAPTER_COUNT, FIRST_GATED_CHAPTER, STORY_TITLE_BY_ID, chapterNoOf, chapterOfId, chosenOption, isFinaleId, nextChapterStart } from '../../src/shared/storyChapters'
 import { wildMaxOf } from '../../src/shared/wild'
 import { DAILY_BONUS, WEEKLY_BONUS, canClaimDaily, canClaimWeekly, canReroll, dailyReward, dailyChronit, dailyState, isWeeklyId, weeklyChronit, weeklyReward } from '../../src/shared/daily'
 import { db, playerRef, colossusRef, requireAuth, stateFields, loadPlayer } from './common'
+import { gearDropWrite } from './heroes'
 import { TITLE_BY_ID, titleEarned } from '../../src/shared/titles'
 import { CAREER_BY_ID, careerReady, careerReward, careerTier } from '../../src/shared/careers'
 
@@ -15,7 +17,10 @@ const ERR: Record<string, string> = {
   claimed: 'Belohnung bereits abgeholt.',
   locked: 'Diese Mission ist noch gesperrt. Schließe zuerst die Einweisung der Reihe nach ab.',
   notDone: 'Die Mission ist noch nicht erfüllt.',
+  wait: 'Dieses Kapitel hat noch nicht begonnen. Die Geschichte braucht Zeit.',
+  choice: 'Triff zuerst deine Entscheidung für dieses Kapitel.',
 }
+type StoryFields = { storyStart?: Record<string, number>; storyChoices?: Record<string, string> }
 
 export const claimQuest = onCall(async (req) => {
   const uid = requireAuth(req)
@@ -23,15 +28,50 @@ export const claimQuest = onCall(async (req) => {
   await db.runTransaction(async (tx) => {
     const now = Date.now()
     const { doc, state } = await loadPlayer(tx, uid, now, req)
-    const d = doc as typeof doc & { stats?: PlayerStats }
+    const d = doc as typeof doc & { stats?: PlayerStats } & StoryFields
     const claimed = d.quests ?? []
-    const err = canClaim(id, claimed, { s: state, stats: { ...emptyStats(), ...(d.stats ?? {}) }, inHerd: !!doc.herdId, wild: wildMaxOf((doc as typeof doc & { wildWins?: Record<string, number> }).wildWins), berufung: (doc as typeof doc & { berufung?: string }).berufung ?? null, now })
+    const err = canClaim(id, claimed, { s: state, stats: { ...emptyStats(), ...(d.stats ?? {}) }, inHerd: !!doc.herdId, wild: wildMaxOf((doc as typeof doc & { wildWins?: Record<string, number> }).wildWins), berufung: (doc as typeof doc & { berufung?: string }).berufung ?? null, now, storyStart: d.storyStart ?? null, choices: d.storyChoices ?? null })
     if (err) throw new HttpsError('failed-precondition', ERR[err])
     const r = QUEST_BY_ID.get(id)!.reward
-    for (const k of RESOURCE_KEYS) state.res[k] += r[k] ?? 0       // darf das Lager überschreiten
+    const chapter = chapterOfId(id)
+    // Kapitelfinale: Bonus der gewählten Option
+    const bonus = chapter && isFinaleId(id) ? chosenOption(chapter, d.storyChoices)?.bonus : undefined
+    for (const k of RESOURCE_KEYS) state.res[k] += (r[k] ?? 0) + (bonus?.[k] ?? 0)       // darf das Lager überschreiten
     for (const k of SHIP_KEYS) state.ships[k] += r.ships?.[k] ?? 0
-    state.chronit += r.chronit ?? 0
-    tx.update(playerRef(uid), { ...stateFields(state), quests: FieldValue.arrayUnion(id) })
+    state.chronit += (r.chronit ?? 0) + (bonus?.chronit ?? 0)
+    const upd: Record<string, unknown> = { ...stateFields(state), quests: FieldValue.arrayUnion(id) }
+    if (chapter) {
+      // Neue Kapitel (ab 8) merken sich ihren Beginn bei der ersten Mission; ältere Spielstände bleiben ohne Zeitschranke.
+      if (chapter.no >= FIRST_GATED_CHAPTER && !d.storyStart?.[chapter.no]) upd[`storyStart.${chapter.no}`] = now
+      // Kapitelabschluss: Das nächste Kapitel beginnt frühestens nach der Mindestdauer dieses Kapitels.
+      if (isFinaleId(id) && chapter.no < CHAPTER_COUNT) {
+        const own = d.storyStart?.[chapter.no] ?? (chapter.no >= FIRST_GATED_CHAPTER ? now : undefined)
+        upd[`storyStart.${chapter.no + 1}`] = nextChapterStart(chapter.no, own ? { [chapter.no]: own } : null, now)
+      }
+    }
+    tx.update(playerRef(uid), upd as never)
+  })
+  return { ok: true }
+})
+
+/** Entscheidung eines Kapitels treffen (einmalig, nur im aktuellen und begonnenen Kapitel). */
+export const chooseStory = onCall(async (req) => {
+  const uid = requireAuth(req)
+  const no = Math.floor(Number(req.data?.chapter))
+  const key = String(req.data?.key ?? '')
+  const ch = CHAPTER_BY_NO.get(no)
+  if (!ch?.choice || !ch.choice.options.some((o) => o.key === key)) throw new HttpsError('invalid-argument', 'Diese Entscheidung gibt es nicht.')
+  await db.runTransaction(async (tx) => {
+    const now = Date.now()
+    const { doc } = await loadPlayer(tx, uid, now, req)
+    const d = doc as typeof doc & StoryFields
+    const claimed = doc.quests ?? []
+    if (d.storyChoices?.[no]) throw new HttpsError('failed-precondition', 'Du hast dich schon entschieden.')
+    const cur = currentStory(claimed)
+    if (!cur || chapterNoOf(cur.id) !== no) throw new HttpsError('failed-precondition', 'Diese Entscheidung steht gerade nicht an.')
+    const start = d.storyStart?.[no]
+    if (start && now < start) throw new HttpsError('failed-precondition', ERR.wait)
+    tx.update(playerRef(uid), { [`storyChoices.${no}`]: key })
   })
   return { ok: true }
 })
@@ -89,6 +129,7 @@ export const claimDaily = onCall(async (req) => {
     for (const k of RESOURCE_KEYS) state.res[k] += r[k]
     state.chronit += weekly ? weeklyChronit(id === WEEKLY_BONUS) : dailyChronit(id === DAILY_BONUS)
     if (weekly) daily.wclaimed!.push(id); else daily.claimed.push(id)
+    gearDropWrite(tx, uid, doc, weekly ? 'weekly' : 'daily', { now })
     tx.update(playerRef(uid), { ...stateFields(state), daily })
   })
   return { ok: true }
@@ -98,10 +139,18 @@ export const setTitle = onCall(async (req) => {
   const uid = requireAuth(req)
   const id = String(req.data?.id ?? '')
   const def = id ? TITLE_BY_ID.get(id) : null
-  if (id && !def) throw new HttpsError('invalid-argument', 'Unbekannter Titel.')
+  const story = id ? STORY_TITLE_BY_ID.get(id) : null
+  if (id && !def && !story) throw new HttpsError('invalid-argument', 'Unbekannter Titel.')
   await db.runTransaction(async (tx) => {
     const { doc, state } = await loadPlayer(tx, uid, Date.now(), req)
     const d = doc as typeof doc & { stats?: PlayerStats }
+    if (story) {
+      // Kapiteltitel: verdient, sobald das Finale des Kapitels abgeholt ist
+      if (!(doc.quests ?? []).includes(story.finale)) throw new HttpsError('failed-precondition', `Den Titel „${story.name}“ bekommst du mit dem Finale von Kapitel ${story.chapter}.`)
+      tx.update(playerRef(uid), { title: story.name })
+      tx.update(colossusRef(uid), { title: story.name })
+      return
+    }
     if (def && !titleEarned(def, { s: state, stats: { ...emptyStats(), ...(d.stats ?? {}) }, inHerd: !!doc.herdId, wild: wildMaxOf((doc as typeof doc & { wildWins?: Record<string, number> }).wildWins) })) {
       throw new HttpsError('failed-precondition', `Den Titel „${def.name}“ hast du noch nicht verdient (${def.desc}).`)
     }

@@ -119,6 +119,14 @@ export function effectiveBoss(s: BossState | null | undefined, now: number, id: 
   return s
 }
 export const isBossAlive = (s: BossState) => !s.killedAt
+/** Herden-Uralte (eigene Leiter je Herde), ohne die Brutmutter. */
+export const HERD_BOSS_IDS = BOSS_IDS.filter((id) => BOSSES[id].herdOnly)
+/** Wie viele Stufen dieser Uralte auf seiner Leiter schon besiegt wurde (Stufe 1 erlegt = 1). */
+export const bossTierOf = (s: Pick<BossState, 'generation' | 'killedAt'> | null | undefined) =>
+  s ? Math.max(0, Math.floor(s.generation ?? 0) + (s.killedAt ? 1 : 0)) : 0
+/** Summe der bezwungenen Stufen über alle Herden-Uralten einer Herde (Grundlage der Herdenwertung). */
+export const herdBossTier = (states: (Pick<BossState, 'generation' | 'killedAt'> | null | undefined)[]) =>
+  states.reduce((a, s) => a + bossTierOf(s), 0)
 
 /** Wert einer Armee in Rohstoffpunkten (für Schaden und Lebensbalken). */
 export function armyValue(a: Army): number {

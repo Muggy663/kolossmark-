@@ -14,6 +14,7 @@ import { dailyReward } from './daily'
 export const SEASON_MIN_HERZ = 8
 export type SeasonStat = 'raidsWon' | 'pvpWon' | 'bossHits' | 'swarmWins' | 'vorrhRaids' | 'expeditions' | 'scouts' | 'trades'
   | 'piratesRepelled' | 'donated' | 'defends' | 'divesWon' | 'weeklyPoints' | 'towerFloor' | 'diveBest' | 'battles'
+  | 'rallies' | 'relicUps' | 'helps'
 export interface SeasonGoal { id: string; stat: SeasonStat; name: string; desc: string; unit: string; targets: [number, number, number] }
 export interface SeasonDef { name: string; lore: string; goals: SeasonGoal[] }
 
@@ -26,6 +27,7 @@ export const SEASON_POOL: SeasonDef[] = [
     g('swarm', 'swarmWins', 'Piratenbrecher', 'Besiege Wellen des Piraten-Mutterschiffs.', 'Wellen', [2, 5, 10]),
     g('weekly', 'weeklyPoints', 'Wochenwal-Held', 'Sammle Punkte gegen den Wochenwal.', 'Punkte', [300, 800, 1600]),
     g('tower', 'towerFloor', 'Turmstürmer', 'Steige im Leerenturm höher.', 'Etagen', [2, 5, 10]),
+    g('rally', 'rallies', 'Gemeinsame Jagd', 'Fliege Sammelangriffe mit deiner Herde (mindestens 10 Schiffe).', 'Sammelangriffe', [1, 3, 6]),
   ] },
   { name: 'Tiefenmond', lore: 'Der Riss ist weit offen. In der Tiefe warten Zeichen, die kein Wal je trug.', goals: [
     g('dives', 'divesWon', 'Tiefentaucher', 'Gewinne Tauchgänge im Riss.', 'Siege', [5, 15, 30]),
@@ -33,6 +35,7 @@ export const SEASON_POOL: SeasonDef[] = [
     g('exped', 'expeditions', 'Leerenwanderer', 'Schicke Expeditionen in die Leere.', 'Flüge', [5, 15, 30]),
     g('vorrh', 'vorrhRaids', 'Jenseits des Tores', 'Gewinne Raubzüge in Vorrh-12.', 'Siege', [5, 15, 30]),
     g('pirates', 'piratesRepelled', 'Bollwerk', 'Wehre Piratenüberfälle ab.', 'Abwehren', [3, 8, 15]),
+    g('relic', 'relicUps', 'Reliktschmied', 'Verbessere deine Relikte mit doppelten Fragmenten.', 'Stufen', [1, 2, 3]),
   ] },
   { name: 'Bündnismond', lore: 'Die Herden rücken zusammen. Wer teilt, schützt und handelt, wird gefeiert.', goals: [
     g('defends', 'defends', 'Schild der Herde', 'Schicke Verstärkung zu Verbündeten.', 'Verstärkungen', [3, 8, 15]),
@@ -40,6 +43,7 @@ export const SEASON_POOL: SeasonDef[] = [
     g('trades', 'trades', 'Nomadenfreund', 'Handle mit den Nomaden.', 'Geschäfte', [10, 30, 60]),
     g('scouts', 'scouts', 'Schattenauge', 'Spioniere Ziele aus.', 'Flüge', [10, 30, 60]),
     g('pvp', 'pvpWon', 'Kriegsherr', 'Besiege andere Kommandanten.', 'Siege', [2, 5, 10]),
+    g('help', 'helps', 'Helfende Hand', 'Verkürze mit der Herdenhilfe die Aufträge deiner Mitglieder.', 'Hilfen', [20, 60, 150]),
   ] },
 ]
 /** Eigene Monate (überschreiben die Rotation). */
@@ -57,7 +61,7 @@ export const SEASON_TIER_NAMES = ['Bronze', 'Silber', 'Gold']
 export const SEASON_CHRONIT = [15, 30, 60]
 export const SEASON_MARKEN = [10, 25, 50]
 export const SEASON_RES = [1, 2, 4]
-/** Wertungspunkte je eingelöster Stufe. Höchstens 6 je Ziel, 30 im Monat. */
+/** Wertungspunkte je eingelöster Stufe. Höchstens 6 je Ziel, 36 im Monat. */
 export const SEASON_POINTS = [1, 2, 3]
 /** Chronit für Platz 1 bis 3 der Monatswertung. */
 export const SEASON_PRIZES = [60, 40, 25]

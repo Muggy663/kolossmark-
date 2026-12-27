@@ -57,6 +57,26 @@ export class Mg3D {
   private key: THREE.DirectionalLight
   private rim: THREE.DirectionalLight
   shakeX = 0; shakeY = 0
+  /** Kamera-Ruck bei Treffern (0 bis 1), klingt von selbst ab. */
+  private punch = 0
+  /** Schweifgeschwindigkeit der Sternenebenen (1 = normal). */
+  warp = 1
+  private bg = new THREE.Group()
+  private layers: { pts: THREE.Points; speed: number; n: number }[] = []
+  private nebulae: THREE.Sprite[] = []
+  private pts!: THREE.Points
+  private static readonly PMAX = 420
+  private pPos = new Float32Array(Mg3D.PMAX * 3)
+  private pCol = new Float32Array(Mg3D.PMAX * 4)
+  private pBase = new Float32Array(Mg3D.PMAX * 3)
+  private pVel = new Float32Array(Mg3D.PMAX * 3)
+  private pLife = new Float32Array(Mg3D.PMAX)
+  private pMaxLife = new Float32Array(Mg3D.PMAX)
+  private pHead = 0
+  private shocks: { m: THREE.Mesh; t0: number; life: number; r: number }[] = []
+  private lastT = 0
+  private dotTex: THREE.Texture | null = null
+  private ownGeo: THREE.BufferGeometry[] = []
 
   constructor(canvas: HTMLCanvasElement, rimColor = '#7fa8ff') {
     this.renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true, powerPreference: 'low-power' })
@@ -66,6 +86,116 @@ export class Mg3D {
     this.scene.add(new THREE.HemisphereLight(0xcfd8ff, 0x2a2050, 1.0))
     this.key = new THREE.DirectionalLight(0xfff0d8, 2.6); this.key.position.set(-300, 500, 700); this.scene.add(this.key)
     this.rim = new THREE.DirectionalLight(new THREE.Color(rimColor), 1.6); this.rim.position.set(500, -200, -300); this.scene.add(this.rim)
+    this.initFx()
+  }
+  // ───── Hintergrund (Parallax-Sterne, Nebel), Partikel, Schockwellen ─────
+  private dot() {
+    if (!this.dotTex) {
+      const c = document.createElement('canvas'); c.width = c.height = 64
+      const x = c.getContext('2d')!, g = x.createRadialGradient(32, 32, 0, 32, 32, 32)
+      g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.35, 'rgba(255,255,255,0.55)'); g.addColorStop(1, 'rgba(255,255,255,0)')
+      x.fillStyle = g; x.fillRect(0, 0, 64, 64)
+      this.dotTex = new THREE.CanvasTexture(c)
+    }
+    return this.dotTex
+  }
+  private initFx() {
+    this.scene.add(this.bg)
+    // drei Sternenebenen in unterschiedlicher Tiefe: je tiefer, desto langsamer (Parallax)
+    const defs = [{ z: -1500, n: 70, size: 26, speed: 10 }, { z: -900, n: 50, size: 30, speed: 24 }, { z: -420, n: 28, size: 38, speed: 52 }]
+    for (const d of defs) {
+      const geo = new THREE.BufferGeometry(), arr = new Float32Array(d.n * 3)
+      for (let i = 0; i < d.n; i++) { arr[i * 3] = (Math.random() - 0.5) * 2400; arr[i * 3 + 1] = (Math.random() - 0.5) * 2400; arr[i * 3 + 2] = d.z }
+      geo.setAttribute('position', new THREE.BufferAttribute(arr, 3)); this.ownGeo.push(geo)
+      const pts = new THREE.Points(geo, new THREE.PointsMaterial({ size: d.size, map: this.dot(), color: 0xdfe8ff, transparent: true, opacity: 0.9, depthWrite: false, blending: THREE.AdditiveBlending, sizeAttenuation: true }))
+      pts.frustumCulled = false
+      this.bg.add(pts); this.layers.push({ pts, speed: d.speed, n: d.n })
+    }
+    for (let i = 0; i < 2; i++) {
+      const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: radialTex('rgba(120,140,255,0.5)'), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.5, fog: false }))
+      s.position.set(i ? 420 : -380, i ? -520 : 560, -1700); s.scale.setScalar(2600)
+      this.bg.add(s); this.nebulae.push(s)
+    }
+    // Partikel (ein Draw-Call für alle)
+    const geo = new THREE.BufferGeometry()
+    geo.setAttribute('position', new THREE.BufferAttribute(this.pPos, 3)); geo.setAttribute('color', new THREE.BufferAttribute(this.pCol, 4)); this.ownGeo.push(geo)
+    for (let i = 0; i < Mg3D.PMAX; i++) this.pPos[i * 3 + 2] = -99999
+    this.pts = new THREE.Points(geo, new THREE.PointsMaterial({ size: 32, map: this.dot(), vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, sizeAttenuation: true }))
+    this.pts.frustumCulled = false; this.scene.add(this.pts)
+    const ringGeo = new THREE.TorusGeometry(1, 0.03, 6, 64); this.ownGeo.push(ringGeo)
+    for (let i = 0; i < 6; i++) {
+      const m = new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false }))
+      m.visible = false; this.scene.add(m); this.shocks.push({ m, t0: 0, life: 1, r: 1 })
+    }
+  }
+  /** Farbstimmung des Spiels: Nebelfarben und Sternfarbe. */
+  setTheme(a: string, b: string, star: string) {
+    const [ca, cb] = [new THREE.Color(a).lerp(new THREE.Color('#6a7cff'), 0.55), new THREE.Color(b).lerp(new THREE.Color('#ff6ad5'), 0.5)]
+    ;[ca, cb].forEach((c, i) => { this.nebulae[i].material.map?.dispose(); this.nebulae[i].material.map = radialTex(hexToRgba('#' + c.getHexString(), 0.55)); this.nebulae[i].material.needsUpdate = true })
+    const [r, g, bl] = star.split(',').map((v) => Number(v) / 255)
+    for (const l of this.layers) (l.pts.material as THREE.PointsMaterial).color.setRGB(r, g, bl)
+  }
+  /** Funken-Explosion an einer Pixelposition (y nach unten). */
+  burst(x: number, y: number, color: string, n = 14, speed = 160, life = 0.7) {
+    const c = new THREE.Color(color), hw = this.W / 2, hh = this.H / 2
+    for (let k = 0; k < n; k++) {
+      const i = this.pHead; this.pHead = (this.pHead + 1) % Mg3D.PMAX
+      const a = Math.random() * Math.PI * 2, sp = speed * (0.35 + Math.random() * 0.8)
+      this.pPos[i * 3] = x - hw; this.pPos[i * 3 + 1] = hh - y; this.pPos[i * 3 + 2] = 4 + Math.random() * 20
+      this.pVel[i * 3] = Math.cos(a) * sp; this.pVel[i * 3 + 1] = Math.sin(a) * sp; this.pVel[i * 3 + 2] = (Math.random() - 0.5) * 60
+      this.pBase[i * 3] = c.r; this.pBase[i * 3 + 1] = c.g; this.pBase[i * 3 + 2] = c.b
+      this.pLife[i] = this.pMaxLife[i] = life * (0.6 + Math.random() * 0.6)
+    }
+  }
+  /** Leuchtender Schweif-Punkt (kurzlebig, wenig Tempo). */
+  trail(x: number, y: number, color: string, vx = 0, vy = 0) {
+    const c = new THREE.Color(color), hw = this.W / 2, hh = this.H / 2, i = this.pHead; this.pHead = (this.pHead + 1) % Mg3D.PMAX
+    this.pPos[i * 3] = x - hw; this.pPos[i * 3 + 1] = hh - y; this.pPos[i * 3 + 2] = -6
+    this.pVel[i * 3] = vx; this.pVel[i * 3 + 1] = -vy; this.pVel[i * 3 + 2] = 0
+    this.pBase[i * 3] = c.r * 0.7; this.pBase[i * 3 + 1] = c.g * 0.7; this.pBase[i * 3 + 2] = c.b * 0.7
+    this.pLife[i] = this.pMaxLife[i] = 0.35
+  }
+  /** Expandierender Lichtring. */
+  shock(x: number, y: number, color: string, r = 90, life = 0.55) {
+    const s = this.shocks.reduce((a, b) => (b.t0 < a.t0 ? b : a))
+    s.t0 = this.lastT || performance.now(); s.life = life * 1000; s.r = r
+    ;(s.m.material as THREE.MeshBasicMaterial).color.set(color)
+    s.m.position.set(x - this.W / 2, this.H / 2 - y, 6); s.m.visible = true
+  }
+  /** Kurzer Kamera-Ruck (Zoom) für Treffer-Feedback. */
+  kick(a = 0.6) { this.punch = Math.min(1, Math.max(this.punch, a)) }
+  private updateFx(t: number) {
+    const dt = this.lastT ? Math.min(0.05, (t - this.lastT) / 1000) : 0.016
+    this.lastT = t
+    const wob = t / 1000
+    this.bg.position.set(Math.sin(wob / 6) * 26, Math.cos(wob / 8) * 18, 0)
+    this.nebulae[0].material.rotation = wob / 40; this.nebulae[1].material.rotation = -wob / 55
+    const lim = 1250
+    for (const l of this.layers) {
+      const a = l.pts.geometry.attributes.position as THREE.BufferAttribute
+      for (let i = 0; i < l.n; i++) { let y = a.getY(i) - l.speed * this.warp * dt; if (y < -lim) y += lim * 2; a.setY(i, y) }
+      a.needsUpdate = true
+    }
+    for (let i = 0; i < Mg3D.PMAX; i++) {
+      const L = this.pLife[i]
+      if (L <= 0) { this.pCol[i * 4 + 3] = 0; continue }
+      this.pLife[i] = L - dt
+      const k = Math.max(0, L / this.pMaxLife[i]), kk = k * k
+      this.pVel[i * 3] *= 0.97; this.pVel[i * 3 + 1] = this.pVel[i * 3 + 1] * 0.97 - 140 * dt
+      this.pPos[i * 3] += this.pVel[i * 3] * dt; this.pPos[i * 3 + 1] += this.pVel[i * 3 + 1] * dt; this.pPos[i * 3 + 2] += this.pVel[i * 3 + 2] * dt
+      this.pCol[i * 4] = Math.min(1, this.pBase[i * 3] * 1.3); this.pCol[i * 4 + 1] = Math.min(1, this.pBase[i * 3 + 1] * 1.3); this.pCol[i * 4 + 2] = Math.min(1, this.pBase[i * 3 + 2] * 1.3); this.pCol[i * 4 + 3] = kk
+    }
+    ;(this.pts.geometry.attributes.position as THREE.BufferAttribute).needsUpdate = true
+    ;(this.pts.geometry.attributes.color as THREE.BufferAttribute).needsUpdate = true
+    for (const s of this.shocks) {
+      if (!s.m.visible) continue
+      const k = (t - s.t0) / s.life
+      if (k >= 1) { s.m.visible = false; continue }
+      s.m.scale.setScalar(Math.max(1, s.r * (1 - Math.pow(1 - k, 3))))
+      ;(s.m.material as THREE.MeshBasicMaterial).opacity = 0.9 * (1 - k)
+    }
+    this.punch *= Math.pow(0.001, dt)
+    return dt
   }
 
   resize(W: number, H: number, dpr: number) {
@@ -203,11 +333,18 @@ export class Mg3D {
   /** Zeichnet alle Objekte dieses Bildes. */
   render(items: Item3D[], t: number) {
     const cam = this.camera, D = (this.H / 2) / Math.tan((FOV * Math.PI / 180) / 2)
-    cam.position.set(this.shakeX, this.shakeY, D); cam.lookAt(this.shakeX, this.shakeY, 0)
+    const dt = this.updateFx(t)
+    cam.position.set(this.shakeX, this.shakeY, D * (1 - this.punch * 0.03)); cam.lookAt(this.shakeX, this.shakeY, 0)
     for (const p of this.pools.values()) { p.used = 0; for (const o of p.objs) o.visible = false }
     const hw = this.W / 2, hh = this.H / 2
     for (const it of items) {
       const o = this.acquire(it.type), P = o.userData.parts!
+      // Leuchtschweife
+      if (dt > 0 && Math.random() < 0.55) {
+        if (it.type === 'ship') this.trail(it.x + (Math.random() - 0.5) * 6, it.y + it.s * 0.9, Math.random() < 0.5 ? '#ffb36a' : '#7fe3ff', 0, 70)
+        else if (it.vx != null && (it.type === 'crystal' || it.type === 'gold' || it.type === 'giant' || it.type === 'jelly' || it.type === 'streak'))
+          this.trail(it.x, it.y, it.type === 'gold' ? '#ffd76a' : it.type === 'jelly' ? '#ff6ad5' : it.type === 'streak' ? '#ffe39a' : (it.color ?? '#7fe3ff'), -(it.vx ?? 0) * 0.05, (it.vy ?? 0) * -0.05)
+      }
       const zz = ((it.z ?? 1) - 1) * 45
       o.position.set(it.x - hw, hh - it.y, zz)
       o.scale.setScalar(it.s)
@@ -293,6 +430,12 @@ export class Mg3D {
 
   dispose() {
     this.scene.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) { m.geometry?.dispose?.(); const mat = m.material as THREE.Material | THREE.Material[]; (Array.isArray(mat) ? mat : [mat]).forEach((x) => { (x as THREE.MeshStandardMaterial).map?.dispose?.(); x.dispose() }) } })
+    for (const g of this.ownGeo) g.dispose()
+    for (const l of this.layers) (l.pts.material as THREE.Material).dispose()
+    ;(this.pts.material as THREE.Material).dispose()
+    for (const n of this.nebulae) { n.material.map?.dispose(); n.material.dispose() }
+    for (const s of this.shocks) (s.m.material as THREE.Material).dispose()
+    this.dotTex?.dispose()
     for (const g of this.geo.values()) g.dispose()
     for (const m of this.mats.values()) m.dispose()
     for (const m of this.halo.values()) m.dispose()

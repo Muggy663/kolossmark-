@@ -44,6 +44,18 @@ export function tradeQuote(stationId: string, from: TradeKey, to: TradeKey, amou
   const net = gross * (atBazaar ? 1 : 1 - TRADE_FEE) * 0.95
   return GOOD_KEYS.includes(to as GoodKey) ? Math.floor(net) : Math.floor(net)
 }
+/** Umkehrung von tradeQuote: kleinster Einsatz (1..max), der mindestens `want` Einheiten bringt. `got` muss mit dem Server-Tausch identisch und nicht fallend sein.
+ * Gibt null zur?ck, wenn selbst der gr??te Einsatz nicht reicht. */
+export function tradeNeed(want: number, got: (amount: number) => number, max = 10_000_000): number | null {
+  if (!Number.isFinite(want) || want < 1) return null
+  if (got(max) < want) return null
+  let lo = 1, hi = max
+  while (lo < hi) {
+    const mid = Math.floor((lo + hi) / 2)
+    if (got(mid) >= want) hi = mid; else lo = mid + 1
+  }
+  return lo
+}
 export function nearestStation(c: Colossus, stations: Station[], t: number) {
   const p = colossusPos(c, t)
   return stations.map((s) => ({ s, d: dist(p, s.pos) })).sort((a, b) => a.d - b.d)[0]

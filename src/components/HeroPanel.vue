@@ -1,13 +1,17 @@
 <script setup lang="ts">
 // Kommandanten: anwerben, Stufe und Erfahrung sehen. Eingesetzt werden sie beim Flottenstart im Zielfenster.
-import { computed, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { doc, onSnapshot } from 'firebase/firestore'
 import { Crosshair, Compass, Package, ShieldPlus, Lock } from 'lucide-vue-next'
-import { api, failMsg } from '../firebase'
+import { api, auth, db, failMsg } from '../firebase'
 import { toast } from '../toast'
 import { fmt, RES_LABEL } from '../format'
 import { RESOURCE_KEYS, type PlayerState } from '../shared/economy'
-import { HEROES, HERO_KEYS, HERO_MAX, HERO_UNLOCK_HERZ, HERO_XP, PERKS, PERK_LEVELS, LOGBOOK, heroLevel, heroProgress, heroSlots, recruitCost, canPay, heroEffect, openPerk, perkText, type HeroKey } from '../shared/heroes'
-import { myHeroes, busyHeroes } from '../heroStore'
+import { HEROES, HERO_KEYS, HERO_MAX, HERO_UNLOCK_HERZ, HERO_XP, PERKS, PERK_LEVELS, LOGBOOK, heroLevel, heroProgress, heroSlots, recruitCost, canPay, heroEffect, openPerk, perkText, isActiveHero, activeCount, recruitedCount, respecCost, HERO_SWAP_COOLDOWN_MS, RESPEC_COOLDOWN_MS, type HeroKey } from '../shared/heroes'
+import { myHeroes, busyHeroes, gearState, heroSwapAt } from '../heroStore'
+import type { GearState } from '../shared/gear'
+import GearLager from './GearLager.vue'
+import HeroGear from './HeroGear.vue'
 import { useConfirmFx } from '../confirmFx'
 import { t } from '../i18n'
 
@@ -17,8 +21,33 @@ const busy = ref('')
 const { fx, fire, on } = useConfirmFx()
 const owned = computed(() => HERO_KEYS.filter((k) => myHeroes.value[k]))
 const slots = computed(() => heroSlots(props.live.buildings.nervenzentrum))
-const cost = computed(() => recruitCost(owned.value.length))
-const free = computed(() => owned.value.length < slots.value)
+const activeN = computed(() => activeCount(myHeroes.value))
+const cost = computed(() => recruitCost(recruitedCount(myHeroes.value)))
+const free = computed(() => activeN.value < slots.value)
+// Ausrüstungslager und Wechselpause live aus dem Spielerdokument
+const now = ref(Date.now())
+let unsub: (() => void) | null = null, tick = 0
+onMounted(() => {
+  tick = window.setInterval(() => { now.value = Date.now() }, 20000)
+  const uid = auth.currentUser?.uid
+  if (uid) unsub = onSnapshot(doc(db, 'players', uid), (s) => { const d = s.data() as { gear?: GearState; heroSwapAt?: number } | undefined; gearState.value = d?.gear ?? {}; heroSwapAt.value = d?.heroSwapAt ?? 0 }, () => {})
+})
+onBeforeUnmount(() => { unsub?.(); window.clearInterval(tick) })
+const swapLeft = computed(() => Math.max(0, heroSwapAt.value + HERO_SWAP_COOLDOWN_MS - now.value))
+const respecLeft = (k: HeroKey) => Math.max(0, (myHeroes.value[k]?.respecAt ?? 0) + RESPEC_COOLDOWN_MS - now.value)
+const hasPerks = (k: HeroKey) => !!myHeroes.value[k]?.perks?.some((p) => p === 0 || p === 1)
+const benched = (k: HeroKey) => !isActiveHero(myHeroes.value[k])
+const gearOpen = ref<HeroKey | ''>('')
+const respecOpen = ref<HeroKey | ''>('')
+const fmtLeft = (ms: number) => (ms >= 3600000 ? Math.ceil(ms / 3600000) + ' ' + t('Std.') : Math.max(1, Math.ceil(ms / 60000)) + ' ' + t('Min.'))
+async function setActive(k: HeroKey, active: boolean) {
+  busy.value = k
+  try { await api.setHeroActive({ hero: k, active }); heroSwapAt.value = Date.now(); toast(active ? `🎖 ${HEROES[k].name} ist eingesetzt` : `🛏 ${HEROES[k].name} ruht im Quartier`, active ? t('Wähle sie beim nächsten Flottenstart aus.') : t('Erfahrung, Fähigkeiten und Ausrüstung bleiben erhalten.'), 'success', 4000) } catch (e) { failMsg(e) } finally { busy.value = '' }
+}
+async function respec(k: HeroKey) {
+  busy.value = k
+  try { await api.respecPerks({ hero: k }); respecOpen.value = ''; toast(`✦ ${HEROES[k].name}: Fähigkeiten zurückgesetzt`, t('Wähle sie neu aus.'), 'success', 4000) } catch (e) { failMsg(e) } finally { busy.value = '' }
+}
 const affordable = computed(() => canPay(props.live.res, props.live.goods.splitter, cost.value))
 /** Nächste Kolossherz-Stufe mit einem weiteren Platz. */
 const nextSlotHerz = computed(() => [HERO_UNLOCK_HERZ, 8, 11, 14].find((h) => heroSlots(h) > slots.value) ?? null)
@@ -50,9 +79,11 @@ async function recruit(k: HeroKey) {
 <template>
   <div class="heroes">
     <p class="lead">{{ $t(`Kommandanten begleiten eine Flotte und verstärken sie. Auf jedem Einsatz sammeln sie Erfahrung, bis Stufe ${HERO_MAX}. Wähle sie im Zielfenster beim Start aus.`) }}</p>
-    <p class="slots"><span v-html="$tr(`Plätze: <b>${owned.length} / ${slots}</b>`)" /><template v-if="nextSlotHerz"> · {{ $t(`weiterer Platz ab Kolossherz ${nextSlotHerz}`) }}</template></p>
+    <p class="lead">{{ $t('Wechseln: Kommandanten lassen sich jederzeit ins Quartier schicken und gegen andere tauschen, sobald sie zu Hause sind. Erfahrung, Fähigkeiten und Ausrüstung bleiben erhalten. Nach einem Wechsel ruht der Tausch 6 Stunden.') }}</p>
+    <p class="slots"><span v-html="$tr(`Plätze: <b>${activeN} / ${slots}</b>`)" /><template v-if="nextSlotHerz"> · {{ $t(`weiterer Platz ab Kolossherz ${nextSlotHerz}`) }}</template></p>
+    <GearLager v-if="owned.length" />
     <ul class="hlist">
-      <li v-for="k in HERO_KEYS" :key="k" :class="{ own: !!myHeroes[k], 'fx-on': on('h:' + k) }" :style="{ '--hc': HEROES[k].color }">
+      <li v-for="k in HERO_KEYS" :key="k" :class="{ own: !!myHeroes[k], bench: !!myHeroes[k] && benched(k), 'fx-on': on('h:' + k) }" :style="{ '--hc': HEROES[k].color }">
         <span v-if="on('h:' + k)" :key="fx!.id" class="fx-float">{{ fx!.text }}</span>
         <div class="por"><component :is="ICON[k]" :size="22" /><span v-if="myHeroes[k]" class="lv">{{ heroLevel(xp(k)) }}</span></div>
         <div class="body">
@@ -61,7 +92,21 @@ async function recruit(k: HeroKey) {
           <template v-if="myHeroes[k]">
             <p class="eff">{{ $t(heroEffect(k, heroLevel(xp(k)))) }}<template v-if="heroLevel(xp(k)) < HERO_MAX">&nbsp;<span class="ar">➜</span>&nbsp;<b>{{ $t(heroEffect(k, heroLevel(xp(k)) + 1)) }}</b></template></p>
             <div class="xp" :title="heroLevel(xp(k)) < HERO_MAX ? $t(`${xp(k)} / ${HERO_XP[heroLevel(xp(k))]} Erfahrung`) : $t('Höchste Stufe')"><i :style="{ width: heroProgress(xp(k)) * 100 + '%' }" /></div>
-            <p class="state">{{ busyHeroes.includes(k) ? $t('✈ mit einer Flotte unterwegs') : $t('✓ bereit') }}</p>
+            <p class="state">{{ benched(k) ? $t('💤 im Quartier') : busyHeroes.includes(k) ? $t('✈ mit einer Flotte unterwegs') : $t('✓ bereit') }}</p>
+            <div class="acts">
+              <button v-if="benched(k)" :disabled="!!busy || !free || swapLeft > 0" @click="setActive(k, true)">{{ $t('Einsetzen') }}</button>
+              <button v-else :disabled="!!busy || busyHeroes.includes(k) || swapLeft > 0" :title="busyHeroes.includes(k) ? $t('Erst nach der Heimkehr der Flotte') : ''" @click="setActive(k, false)">{{ $t('Ins Quartier') }}</button>
+              <button v-if="!benched(k)" :class="{ on: gearOpen === k }" @click="gearOpen = gearOpen === k ? '' : k">{{ $t('Ausrüstung') }}</button>
+              <button v-if="hasPerks(k)" :disabled="!!busy" @click="respecOpen = respecOpen === k ? '' : k">{{ $t('Fähigkeiten neu verteilen') }}</button>
+            </div>
+            <p v-if="swapLeft > 0" class="hint">{{ $t('Nächster Wechsel in') }} {{ fmtLeft(swapLeft) }}</p>
+            <p v-else-if="benched(k) && !free" class="hint">{{ $t('Alle Plätze belegt: schicke zuerst einen anderen Kommandanten ins Quartier.') }}</p>
+            <div v-if="respecOpen === k" class="respec">
+              <p>{{ $t('Alle gewählten Fähigkeiten werden zurückgesetzt, du wählst sie danach neu. Das kostet Rohstoffe und Splitter, kein Chronit. Danach 3 Tage Pause für diesen Kommandanten.') }}</p>
+              <p class="cost"><span v-for="r in RESOURCE_KEYS" :key="r" :class="[r, { no: live.res[r] < respecCost(heroLevel(xp(k))).res[r] }]">{{ $t(RES_LABEL[r]) }} {{ fmt(respecCost(heroLevel(xp(k))).res[r]) }}</span><span :class="{ no: live.goods.splitter < respecCost(heroLevel(xp(k))).splitter }">✴ {{ respecCost(heroLevel(xp(k))).splitter }}</span></p>
+              <button :disabled="!!busy || respecLeft(k) > 0 || !canPay(live.res, live.goods.splitter, respecCost(heroLevel(xp(k))))" @click="respec(k)">{{ respecLeft(k) > 0 ? $t('Pause noch') + ' ' + fmtLeft(respecLeft(k)) : $t('Jetzt neu verteilen') }}</button>
+            </div>
+            <HeroGear v-if="gearOpen === k && !benched(k)" :hero="k" />
             <!-- Fähigkeiten: auf Stufe 3, 6 und 9 je eine von zwei -->
             <div class="perks">
               <template v-for="(pair, i) in PERKS[k]" :key="i">
@@ -133,5 +178,13 @@ li:not(.own) .por { filter: grayscale(0.6); opacity: 0.7; }
 .log li { display: block; padding: 6px 8px; border-radius: 10px; background: rgba(4,6,18,0.5); border-left: 2px solid var(--hc); font-size: 11.5px; }
 .log li.locked { opacity: 0.5; border-left-color: rgba(170,190,255,0.3); }
 .log p { margin: 2px 0 0; color: #c8d0ec; line-height: 1.45; }
+.acts { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 2px; }
+.acts button { padding: 4px 10px !important; border-radius: 999px !important; font-size: 11.5px; }
+.acts button.on { border-color: var(--hc) !important; }
+.hint { margin: 0; font-size: 11px; color: var(--muted); }
+.respec { display: grid; gap: 5px; padding: 8px; border-radius: 10px; border: 1px solid rgba(255,138,224,0.35); background: rgba(255,138,224,0.06); }
+.respec p { margin: 0; font-size: 11.5px; color: #c8d0ec; line-height: 1.45; }
+.respec button { justify-self: start; padding: 6px 12px; border-radius: 10px; font-size: 12px; }
+li.bench .por { filter: grayscale(0.5); opacity: 0.8; }
 .lock { margin: 2px 0 0; display: inline-flex; align-items: center; gap: 4px; font-size: 11.5px; color: var(--muted); }
 </style>

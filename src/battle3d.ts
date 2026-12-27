@@ -234,7 +234,16 @@ export async function createBattle3D(canvas: HTMLCanvasElement, units: B3Unit[],
     cell: new THREE.SphereGeometry(0.62, 18, 12),
     nucleus: new THREE.SphereGeometry(0.24, 14, 10),
     halo: new THREE.TorusGeometry(0.55, 0.025, 6, 28),
+    pad: new THREE.TorusGeometry(0.66, 0.022, 4, 6).rotateX(Math.PI / 2),
+    band: new THREE.TorusGeometry(0.16, 0.016, 5, 14).rotateX(Math.PI / 2),
+    mote: new THREE.SphereGeometry(0.05, 6, 4),
+    lattice: new THREE.IcosahedronGeometry(0.7, 1),
+    fang: new THREE.ConeGeometry(0.06, 0.55, 5),
   }
+  const latticeMat = new THREE.MeshBasicMaterial({ color: 0x9fffd0, wireframe: true, transparent: true, opacity: 0.35, depthWrite: false })
+  /** Leuchtender Sechseck-Ring am Fuß in der Farbe des Turmtyps (wie die Plattformen der Stadt). */
+  const padOf = (g: THREE.Object3D, col: number, r = 1) => { const p = part(g, G.pad, gl(col), 0, 0.03, 0); p.scale.setScalar(r); return p }
+  const glowFlat = (c: number) => gl(c)
   const mem = new THREE.MeshStandardMaterial({ color: 0x4cffb0, roughness: 0.15, metalness: 0, transparent: true, opacity: 0.28, emissive: 0x2ad98a, emissiveIntensity: 0.6, depthWrite: false })
   const part = (g: THREE.Object3D, geo: THREE.BufferGeometry, mat: THREE.Material, x = 0, y = 0, z = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); g.add(m); return m }
   const DEF: Partial<Record<UnitKey, () => THREE.Object3D>> = {
@@ -245,15 +254,21 @@ export async function createBattle3D(canvas: HTMLCanvasElement, units: B3Unit[],
       part(g, G.collar, fleshMat, 0, 0.5, 0)
       for (let i = 0; i < 3; i++) { const a = (i / 3) * Math.PI * 2, t = part(g, G.thorn, boneMat, Math.cos(a) * 0.3, 0.72, Math.sin(a) * 0.3); t.rotation.set(Math.sin(a) * 0.9, 0, -Math.cos(a) * 0.9) }
       const tip = part(g, G.tip, gl(0x7fe3ff), -0.24, 2.3, 0)
-      g.userData.anim = (t: number, hit: boolean) => { const k = 0.85 + 0.25 * Math.sin(t / 260) + (hit ? 0.6 : 0); tip.scale.setScalar(k) }
+      padOf(g, 0x7fe3ff)
+      // Zwei kleine Nebenhörner und leuchtende Adern entlang des Horns
+      for (const s of [1, -1]) { const f = part(g, G.fang, boneMat, 0.38 * s, 0.5, 0.1 * s); f.rotation.z = -0.5 * s; f.rotation.x = 0.2 * s; part(g, G.mote, gl(0x7fe3ff), 0.5 * s, 0.76, 0.16 * s).scale.setScalar(0.7) }
+      const veins = [0.95, 1.4, 1.8].map((y, i) => { const b = part(g, G.band, gl(0x7fe3ff), -0.07 * (y / 1.2), y, 0); b.scale.setScalar(1.0 - i * 0.28); return b })
+      g.userData.anim = (t: number, hit: boolean) => { const k = 0.85 + 0.25 * Math.sin(t / 260) + (hit ? 0.6 : 0); tip.scale.setScalar(k); veins.forEach((v, i) => { v.visible = Math.sin(t / 300 - i * 1.1) > -0.4 || hit }) }
       return g
     },
     // Nesselfeld: Wulst mit Büschel aus biegsamen Fäden, die in der Strömung wogen
     nessel: () => {
       const g = new THREE.Group(); part(g, G.root, fleshMat).scale.set(1.2, 0.8, 1.2)
       const fils: THREE.Group[] = []
-      for (let i = 0; i < 9; i++) {
-        const a = (i / 9) * Math.PI * 2 + (i % 2) * 0.3, r = 0.14 + (i % 3) * 0.1, p = new THREE.Group()
+      padOf(g, 0xb4ff7a, 1.1)
+      part(g, G.cell, glowFlat(0x9fffe0), 0, 0.18, 0).scale.set(0.35, 0.18, 0.35)
+      for (let i = 0; i < 13; i++) {
+        const a = (i / 13) * Math.PI * 2 + (i % 2) * 0.3, r = 0.14 + (i % 3) * 0.1, p = new THREE.Group()
         p.position.set(Math.cos(a) * r, 0.25, Math.sin(a) * r); p.rotation.set(Math.sin(a) * 0.35, 0, -Math.cos(a) * 0.35); p.userData.base = [p.rotation.x, p.rotation.z, i]
         part(p, G.fil, fleshMat).scale.setScalar(0.8 + (i % 3) * 0.18); part(p, G.bulb, gl(i % 2 ? 0x9fffe0 : 0xd2ffa8), 0, (0.8 + (i % 3) * 0.18) * 1.4, 0); g.add(p); fils.push(p)
       }
@@ -266,28 +281,34 @@ export async function createBattle3D(canvas: HTMLCanvasElement, units: B3Unit[],
       part(g, G.pod, boneMat, 0, 0.25, 0)
       part(g, G.coil, fleshMat, 0, 0.5, 0).scale.set(1.08, 1, 1.08); part(g, G.coil, fleshMat, 0, 0.85, 0).scale.set(0.8, 1, 0.8)
       const core = part(g, G.core, gl(0xff8ae0), 0, 1.3, 0)
+      padOf(g, 0xff8ae0)
+      const motes = [0, 1, 2].map((i) => part(g, G.mote, gl(i % 2 ? 0xffd2f4 : 0xff8ae0), 0, 1.3, 0))
       const bar = part(g, G.barrel, boneMat, 0.4, 1.0, 0); bar.rotation.z = -1.2; bar.scale.setScalar(0.7)
-      g.userData.anim = (t: number, hit: boolean) => { core.scale.setScalar(0.85 + 0.2 * Math.sin(t / 200) + (hit ? 0.5 : 0)) }
+      g.userData.anim = (t: number, hit: boolean) => { core.scale.setScalar(0.85 + 0.2 * Math.sin(t / 200) + (hit ? 0.5 : 0)); motes.forEach((m, i) => { const a = t / (380 + i * 90) + i * 2.1; m.position.set(Math.cos(a) * 0.55, 1.3 + Math.sin(a * 1.3) * 0.2, Math.sin(a) * 0.55) }) }
       return g
     },
     // Sporenkanone: breiter Mörserkörper, geschwungenes Rohr mit Rippen, grüner Sporensack dahinter
     sporenkanone: () => {
       const g = new THREE.Group(); part(g, G.mortar, boneMat)
       const sack = part(g, G.sack, gl(0xa0ff8c), -0.5, 0.55, 0); sack.scale.set(1, 0.8, 1)
+      padOf(g, 0xa0ff8c, 1.15)
+      const spores = [0, 1, 2, 3].map(() => part(g, G.mote, gl(0xd8ffa8), -0.5, 0.9, 0))
       const grp = new THREE.Group(); grp.position.set(0.1, 0.7, 0); grp.rotation.z = -0.9; g.add(grp)
       part(grp, G.barrel, boneMat).scale.set(1.5, 1.7, 1.5)
       for (let i = 0; i < 3; i++) { const r = part(grp, G.rib, fleshMat, 0, 0.5 + i * 0.5, 0); r.rotation.x = Math.PI / 2; r.scale.setScalar(1.5) }
       const fl = part(grp, G.flare, gl(0xa0ff8c), 0, 2.2, 0); fl.rotation.x = Math.PI / 2; fl.scale.setScalar(1.4)
-      g.userData.anim = (t: number, hit: boolean) => { sack.scale.set(1 + 0.12 * Math.sin(t / 300) + (hit ? 0.3 : 0), 0.8 + 0.1 * Math.sin(t / 300), 1 + 0.12 * Math.sin(t / 300)); fl.scale.setScalar(1.4 + (hit ? 0.8 : 0.1 * Math.sin(t / 150))) }
+      g.userData.anim = (t: number, hit: boolean) => { spores.forEach((sp, i) => { const k = (t / 1800 + i / 4) % 1; sp.position.set(-0.5 + Math.sin(k * 6 + i) * 0.18, 0.8 + k * 0.9, Math.cos(k * 5 + i) * 0.18); sp.scale.setScalar(1 - k * 0.8) }); sack.scale.set(1 + 0.12 * Math.sin(t / 300) + (hit ? 0.3 : 0), 0.8 + 0.1 * Math.sin(t / 300), 1 + 0.12 * Math.sin(t / 300)); fl.scale.setScalar(1.4 + (hit ? 0.8 : 0.1 * Math.sin(t / 150))) }
       return g
     },
     // Membran: durchscheinende Zelle mit pulsierendem Kern und kreisenden Ringen
     membran: () => {
       const g = new THREE.Group(); const body = part(g, G.cell, mem, 0, 0.75, 0); body.scale.set(1, 1.1, 1)
       const nuc = part(g, G.nucleus, gl(0x7dffb0), 0, 0.75, 0)
+      padOf(g, 0x7dffb0, 1.1)
+      const lat = part(g, G.lattice, latticeMat, 0, 0.75, 0); lat.scale.y = 1.12
       const h1 = part(g, G.halo, gl(0x9fffd0), 0, 0.75, 0), h2 = part(g, G.halo, gl(0x7dffb0), 0, 0.75, 0)
       part(g, G.root, fleshMat).scale.set(0.9, 0.7, 0.9)
-      g.userData.anim = (t: number, hit: boolean) => { nuc.scale.setScalar(0.9 + 0.2 * Math.sin(t / 340) + (hit ? 0.5 : 0)); h1.rotation.set(t / 900, 0, 0.4); h2.rotation.set(0.5, t / 700, t / 1300) }
+      g.userData.anim = (t: number, hit: boolean) => { nuc.scale.setScalar(0.9 + 0.2 * Math.sin(t / 340) + (hit ? 0.5 : 0)); h1.rotation.set(t / 900, 0, 0.4); h2.rotation.set(0.5, t / 700, t / 1300); lat.rotation.y = t / 2600 }
       return g
     },
   }

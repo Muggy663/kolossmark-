@@ -3,6 +3,8 @@ import { FieldValue } from 'firebase-admin/firestore'
 import { onCall, HttpsError } from 'firebase-functions/v2/https'
 import { newPlayerState } from '../../src/shared/economy'
 import { REBIRTH_HERZ, REBIRTH_CHRONIT } from '../../src/shared/evolution'
+import { outpostRef } from './outposts'
+import { outpostId } from '../../src/shared/outposts'
 import { db, worldRef, playerRef, colossusRef, requireAuth, stateFields, loadPlayer } from './common'
 
 const fameRef = worldRef.collection('meta').doc('fame')
@@ -40,6 +42,8 @@ export const rebirth = onCall(async (req) => {
     fresh.colonies = (state.colonies ?? []).map((c) => ({ ...c, level: 1, modules: {} }))
     fresh.rebirths = n
     fresh.boostUntil = 0
+    // Die Außenposten gehen mit dem alten Leben verloren: auch die öffentlichen Einträge entfernen (sonst blieben Geister-Posten auf der Karte)
+    for (const o of state.outposts ?? []) tx.delete(outpostRef(outpostId(uid, o.belt)))
     tx.update(playerRef(uid), { ...stateFields(fresh), 'stats.rebirths': FieldValue.increment(1) })
     tx.update(colossusRef(uid), { form: 'jung', formStage: 0, rebirths: n })
   })

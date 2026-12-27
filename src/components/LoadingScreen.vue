@@ -46,6 +46,12 @@ async function preload() {
   assetFrac.value = 1
   emit('assets')
 }
+// Hängt der Start länger als 20 s, erscheint ein Neu-laden-Knopf
+const slow = ref(false)
+let slowTimer = 0
+const reload = () => window.location.reload()
+onMounted(() => { slowTimer = window.setTimeout(() => { slow.value = true }, 20000) })
+onBeforeUnmount(() => clearTimeout(slowTimer))
 onMounted(() => { void preload(); raf = requestAnimationFrame(tick); timer = window.setInterval(() => { tip.value = (tip.value + 1) % TIPS.length }, 4200) })
 onBeforeUnmount(() => { cancelAnimationFrame(raf); clearInterval(timer) })
 </script>
@@ -60,6 +66,10 @@ onBeforeUnmount(() => { cancelAnimationFrame(raf); clearInterval(timer) })
       <div class="bar" :aria-valuenow="Math.round(shown)" aria-valuemin="0" aria-valuemax="100" role="progressbar"><i :style="{ width: shown + '%' }" /></div>
       <p class="phase">{{ label }}</p>
       <transition name="tp" mode="out-in"><p :key="tip" class="tip">{{ $t(TIPS[tip]) }}</p></transition>
+    </div>
+    <div v-if="slow" class="slow">
+      <span>{{ $t('Das dauert länger als gewöhnlich. Prüfe deine Verbindung.') }}</span>
+      <button type="button" @click="reload">{{ $t('Neu laden') }}</button>
     </div>
     <p class="ver">{{ $t(`Version ${APP_VERSION}`) }}</p>
   </div>
@@ -79,6 +89,8 @@ h1 { margin: 10px 0 0; font: 700 26px var(--display); letter-spacing: 6px; backg
 .phase { margin: 8px 0 0; font-size: 12.5px; color: #bdf4ff; letter-spacing: 0.4px; }
 .tip { margin: 16px 0 0; min-height: 3.2em; font-size: 13px; line-height: 1.45; color: #dfe7ff; padding: 10px 14px; border-radius: 14px; background: linear-gradient(160deg, rgba(20,26,60,0.55), rgba(8,11,28,0.6)); border: 1px solid rgba(150,180,255,0.16); backdrop-filter: blur(10px); }
 .ver { position: absolute; z-index: 2; bottom: calc(14px + env(safe-area-inset-bottom)); margin: 0; font-size: 11px; color: var(--muted); letter-spacing: 0.5px; }
+.slow { position: absolute; z-index: 2; bottom: calc(44px + env(safe-area-inset-bottom)); display: grid; justify-items: center; gap: 6px; padding: 0 20px; font-size: 12.5px; color: #ffd9a8; text-align: center; }
+.slow button { padding: 6px 16px; border-radius: 10px; }
 .tp-enter-active, .tp-leave-active { transition: opacity .35s cubic-bezier(.2,.8,.3,1), transform .35s cubic-bezier(.2,.8,.3,1); }
 .tp-enter-from { opacity: 0; transform: translateY(6px); } .tp-leave-to { opacity: 0; transform: translateY(-6px); }
 @keyframes float { 50% { transform: translateY(-5px); } }

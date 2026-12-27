@@ -3,10 +3,23 @@
 import type { BuildingKey } from './shared/economy'
 
 export const BUILDING_STAGES: Record<BuildingKey, number[]> = {
-  erzbohrer: [1, 3, 6, 10, 15], kristallsieb: [1, 3, 6, 10, 15], plasmazapfer: [1, 3, 6, 10, 15], lager: [1, 3, 6, 9, 12, 15, 18],
-  nervenzentrum: [1, 5, 10, 15, 20, 25], genlabor: [1, 5, 10, 15], heilnest: [1, 3, 6, 10, 15], werft: [1, 3, 6, 10, 15],
-  hangar: [1, 3, 5, 6, 10, 15], sonar: [1, 4, 8, 12], replikator: [1, 4, 8, 12, 16], traktor: [1, 4, 8, 12],
-  warpkern: [1, 5, 10, 15], subraum: [1, 4, 8, 12, 14], deflektor: [1, 4, 8, 12], holokammer: [1, 4, 8, 12], tresor: [1, 3, 6, 10, 15],
+  erzbohrer: [1, 3, 6, 8, 10, 12, 15],
+  kristallsieb: [1, 3, 6, 7, 9, 10, 15, 18],
+  plasmazapfer: [1, 3, 6, 8, 9, 10, 15, 18],
+  lager: [1, 3, 5, 6, 9, 12, 15, 18],
+  nervenzentrum: [1, 5, 10, 15, 20, 25],
+  genlabor: [1, 5, 7, 9, 10, 15, 18],
+  heilnest: [1, 3, 6, 8, 9, 10, 15, 18],
+  werft: [1, 3, 6, 8, 9, 10, 15, 18],
+  hangar: [1, 3, 4, 5, 6, 9, 10, 15, 18],
+  sonar: [1, 4, 6, 8, 9, 12, 18],
+  replikator: [1, 4, 6, 8, 9, 12, 16, 18],
+  traktor: [1, 4, 6, 8, 9, 12, 18],
+  warpkern: [1, 5, 8, 9, 10, 15, 18],
+  subraum: [1, 4, 6, 8, 9, 12, 14, 18],
+  deflektor: [1, 4, 6, 8, 9, 12, 18],
+  holokammer: [1, 4, 6, 8, 9, 12, 18],
+  tresor: [1, 3, 5, 6, 9, 10, 15, 18],
 }
 /** Bild passend zur Stufe (nicht gebaut: das Bild von Stufe 1). */
 export function buildingImage(b: BuildingKey, level: number) {

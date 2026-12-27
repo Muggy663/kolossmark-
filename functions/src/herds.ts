@@ -7,8 +7,11 @@ import {
   HERD_PROJECTS, HERD_PROJECT_KEYS, HERD_PROJECT_MAX, HERD_LOG_MAX, DONATE_MAX, herdProjectCost,
   type HerdProjectKey, type HerdRes, type HerdLogEntry,
   MOTHER_MAX, motherCost, motherPending,
+  HELP_MAX_PER_JOB, HELP_DAILY_MAX, helpCut, goalAdd, goalDone, donatePoints, GOAL_POINTS, GOAL_CHRONIT, GOAL_RES_DAYS,
 } from '../../src/shared/herds'
-import { db, herdRef, playerRef, colossusRef, requireAuth, stateFields, loadPlayer, checkSession, type PlayerDoc } from './common'
+import { dailyReward } from '../../src/shared/daily'
+import { weekId } from '../../src/shared/sternenruf'
+import { db, herdRef, playerRef, colossusRef, usageDay, requireAuth, stateFields, loadPlayer, checkSession, type PlayerDoc } from './common'
 
 const herds = db.collection('herds')
 const tagRef = (tag: string) => db.doc(`herdTags/${tag}`)
@@ -268,7 +271,7 @@ function parseRes(raw: unknown): HerdRes {
   if (r.erz + r.kristall + r.plasma <= 0) throw new HttpsError('invalid-argument', 'Gib eine Menge an.')
   return r
 }
-function pushLog(h: Herd, text: string, now: number): HerdLogEntry[] {
+export function pushLog(h: Herd, text: string, now: number): HerdLogEntry[] {
   return [{ at: now, text }, ...(h.log ?? [])].slice(0, HERD_LOG_MAX)
 }
 /** Herdenschatz inklusive der seit dem letzten Abholen angefallenen Mutterschiff-Produktion. */
@@ -293,9 +296,87 @@ export const donateToHerd = onCall(async (req) => {
     const tr = treasuryOf(h, now)
     for (const k of RESOURCE_KEYS) { state.res[k] -= give[k]; tr[k] += give[k] }
     tx.update(playerRef(uid), { ...stateFields(state), 'stats.donated': FieldValue.increment(give.erz + give.kristall + give.plasma) })
-    tx.update(herdRef(h.id), { treasury: tr, mothership: motherAfter(h, now), log: pushLog(h, `${doc.name} spendet ${resText(give)}`, now) })
+    tx.update(herdRef(h.id), {
+      treasury: tr, mothership: motherAfter(h, now), log: pushLog(h, `${doc.name} spendet ${resText(give)}`, now),
+      goal: goalAdd(h.goal, weekId(now), uid, donatePoints(give.erz + give.kristall + give.plasma)),
+    })
   })
   return { ok: true }
+})
+
+/**
+ * Herdenhilfe: verkürzt laufende Bau- und Forschungsaufträge der anderen Mitglieder ein wenig.
+ * Je Auftrag helfen höchstens HELP_MAX_PER_JOB verschiedene Mitglieder, je Helfer und Tag höchstens HELP_DAILY_MAX Aufträge.
+ */
+export const herdHelp = onCall(async (req) => {
+  const uid = requireAuth(req)
+  let helped = 0, savedMs = 0
+  await db.runTransaction(async (tx) => {
+    helped = 0; savedMs = 0
+    const now = Date.now()
+    const me = (await tx.get(playerRef(uid))).data() as (PlayerDoc & { helpDay?: { day: string; n: number } }) | undefined
+    if (!me?.herdId) throw new HttpsError('failed-precondition', 'Du bist in keiner Herde.')
+    checkSession(me, req)
+    const h = await getHerd(tx, me.herdId)
+    const day = usageDay(now)
+    let used = me.helpDay?.day === day ? me.helpDay.n : 0
+    if (used >= HELP_DAILY_MAX) throw new HttpsError('resource-exhausted', `Du hast heute schon ${HELP_DAILY_MAX} Aufträge verkürzt. Morgen geht es weiter.`)
+    const others = h.members.filter((m) => m !== uid)
+    if (!others.length) throw new HttpsError('failed-precondition', 'Deine Herde hat noch keine anderen Mitglieder.')
+    const snaps = await tx.getAll(...others.map((m) => playerRef(m)))
+    type Job = { building?: string; level?: number; gene?: string; finishAt: number; startAt?: number }
+    const writes: { uid: string; upd: Record<string, number | string[]> }[] = []
+    for (const s of snaps) {
+      const t = s.data() as (PlayerDoc & { queue?: Job | null; queue2?: Job | null; research?: Job | null; research2?: Job | null; helps?: Record<string, string[]> }) | undefined
+      if (!t) continue
+      const upd: Record<string, number | string[]> = {}
+      const helps = { ...(t.helps ?? {}) }
+      for (const slot of ['queue', 'queue2', 'research', 'research2'] as const) {
+        const j = t[slot]
+        if (!j || j.finishAt <= now + 10_000 || used >= HELP_DAILY_MAX) continue
+        const jobKey = `${slot}:${j.building ?? j.gene}:${j.level}`
+        const by = helps[slot]?.[0] === jobKey ? helps[slot].slice(1) : []
+        if (by.includes(uid) || by.length >= HELP_MAX_PER_JOB) continue
+        const total = j.startAt ? j.finishAt - j.startAt : j.finishAt - now
+        const cut = helpCut(total, j.finishAt - now)
+        if (cut <= 0) continue
+        upd[`${slot}.finishAt`] = j.finishAt - cut
+        helps[slot] = [jobKey, ...by, uid]
+        upd[`helps.${slot}`] = helps[slot]
+        used++; helped++; savedMs += cut
+      }
+      if (Object.keys(upd).length) writes.push({ uid: s.id, upd })
+    }
+    if (!helped) throw new HttpsError('failed-precondition', 'Gerade gibt es nichts zu verkürzen. Aufträge der Mitglieder, denen du schon geholfen hast, zählen nicht doppelt.')
+    for (const w of writes) tx.update(playerRef(w.uid), w.upd)
+    tx.update(playerRef(uid), { helpDay: { day, n: used }, 'stats.helps': FieldValue.increment(helped) })
+    tx.update(herdRef(h.id), { goal: goalAdd(h.goal, weekId(now), uid, helped * GOAL_POINTS.help) })
+  })
+  return { ok: true, helped, savedMs }
+})
+
+/** Belohnung für das Wochenziel der Herde abholen (wer mindestens einen Punkt beigetragen hat, einmal je Woche). */
+export const claimHerdGoal = onCall(async (req) => {
+  const uid = requireAuth(req)
+  const got = { erz: 0, kristall: 0, plasma: 0 }
+  await db.runTransaction(async (tx) => {
+    const now = Date.now()
+    const { doc: pd, state } = await loadPlayer(tx, uid, now, req)
+    const doc = pd as PlayerDoc & { goalClaimed?: string }
+    if (!doc.herdId) throw new HttpsError('failed-precondition', 'Du bist in keiner Herde.')
+    const h = await getHerd(tx, doc.herdId)
+    const wk = weekId(now)
+    if (!goalDone(h.goal, wk, h.memberCount)) throw new HttpsError('failed-precondition', 'Das Wochenziel ist noch nicht erreicht.')
+    if ((h.goal!.by[uid] ?? 0) < 1) throw new HttpsError('failed-precondition', 'Für die Belohnung musst du etwas zum Wochenziel beitragen.')
+    if (doc.goalClaimed === wk) throw new HttpsError('failed-precondition', 'Du hast die Belohnung dieser Woche schon abgeholt.')
+    // Chronit und dazu Rohstoffe in Höhe von zwei Tagesbelohnungen (wächst mit dem Ausbau, ohne Lagergrenze zu sprengen)
+    const base = dailyReward(state)
+    const cap = capacity(state.buildings.lager)
+    for (const k of RESOURCE_KEYS) { const after = Math.max(state.res[k], Math.min(cap, state.res[k] + Math.round(base[k] * GOAL_RES_DAYS))); got[k] = after - state.res[k]; state.res[k] = after }
+    state.chronit += GOAL_CHRONIT
+    tx.update(playerRef(uid), { ...stateFields(state), goalClaimed: wk })
+  })
+  return { ok: true, chronit: GOAL_CHRONIT, res: got }
 })
 
 /** Anführer oder Offiziere bauen ein Herdenprojekt aus dem Schatz aus. */

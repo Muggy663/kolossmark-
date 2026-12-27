@@ -13,7 +13,7 @@ describe('Kapitel 7 · Erbe der Uralten', () => {
   it('folgt auf Kapitel 6 und endet mit der Tiefe 10 im Riss', () => {
     const ids = STORY.map((q) => q.id)
     expect(ids.slice(ids.indexOf('s24'), ids.indexOf('s24') + 8)).toEqual(['s24', 's26', 's27', 's28', 's29', 's30', 's31', 's25'])
-    expect(ids[ids.length - 1]).toBe('s25')
+    expect(ids[ids.indexOf('s25') + 1]).toBe('c08_1')
     for (const id of ['s26', 's27', 's28', 's29', 's30', 's31', 's25']) expect(QUEST_BY_ID.get(id)!.chapter).toBe('Kapitel 7 · Erbe der Uralten')
   })
   it('die erste Mission kommt direkt nach „Tiefer hinab“ und braucht Kolossherz 9', () => {

@@ -6,7 +6,7 @@ import { onMounted, onBeforeUnmount, ref, computed, watch, defineAsyncComponent 
 import type { MapFrame } from './Map3D.vue'
 import { webglOk, notify3dFailed } from '../webgl'
 import { gameNow } from '../clock'
-import { GATE_SERAPH,
+import { GATE_SERAPH, SYSTEM_INNER, SYSTEM_RADIUS, zoneOfRadius, type Zone,
   generateSystem, planetPos, colossusPos, intercept, rng, dist, HOUR, WORLD_SEED,
   type Colossus, type Vec, type Planet,
 } from '../shared/world'
@@ -32,7 +32,7 @@ import { kolossTier } from '../shared/economy'
 import { WILD_IDS, wildVisible, wildUnlocked, wildAbove, wildNextLevel, wildRingOf, wildEff, WILD_TANK_H } from '../shared/wild'
 import { eliteToday } from '../shared/elite'
 import { dayOf } from '../shared/daily'
-import { Crosshair, Telescope, CloudLightning, Target, Anchor } from 'lucide-vue-next'
+import { Crosshair, Telescope, CloudLightning, Target, Anchor, Compass } from 'lucide-vue-next'
 import { PARK_RADIUS } from '../shared/parking'
 import { WEEKLY_ID, weeklyColossusW } from '../shared/weekly'
 import { weekIndex } from '../shared/sternenruf'
@@ -148,7 +148,7 @@ function infoAt(wp: Vec): { title: string; lines: string[] } | null {
   const r = Math.hypot(wp.x, wp.y)
   if (r < 70) return { title: tl('☀ Sonne Seraph'), lines: [tl('Alle Kolosse ziehen auf ihren Bahnen um die Sonne.'), tl('Aus ihr brechen die Sonnenstürme: Im Sturmkeil sinken Erz und Kristall, dafür gibt es viel mehr Plasma.')] }
   const b = sys.belts.find((x) => r >= x.inner - 12 && r <= x.outer + 12)
-  if (b) return { title: `🪨 ${tl(b.name)}`, lines: [tl(`Solange dein Koloss durch diesen Gürtel zieht, liefern deine ${RES_NAME[b.resource]}-Gebäude dreimal so viel.`), tl(`Ab Kolossherz 6 kannst du hier einen Außenposten bauen. Er sammelt ${RES_NAME[b.resource]} und erhöht den Gürtelbonus auf das Vierfache.`)] }
+  if (b) return { title: `🪨 ${tl(b.name)}`, lines: [tl(`Solange dein Koloss durch diesen Gürtel zieht, liefern deine ${RES_NAME[b.resource]}-Gebäude dreimal so viel.`), tl(`Ab Kolossherz 6 kannst du hier einen Außenposten bauen. Er sammelt ${RES_NAME[b.resource]} und erhöht den Gürtelbonus auf das Vierfache.`), ...(b.inner >= SYSTEM_INNER ? [tl('Dieser Gürtel liegt im Außenreich: Einen Außenposten baut nur ein Koloss, dessen Bahn durch den Gürtel führt.')] : [])] }
   return null
 }
 // Parken: Punkt im freien All w?hlen, an dem eine Flotte wartet
@@ -220,7 +220,7 @@ const dust = Array.from({ length: 40 }, () => ({ x: starRand(), y: starRand(), s
 // Asteroiden in Gürteln
 const asteroidRand = rng(7)
 const asteroids = sys.belts.flatMap((b) =>
-  Array.from({ length: 260 }, () => ({
+  Array.from({ length: b.inner >= SYSTEM_INNER ? 420 : 260 }, () => ({
     belt: b,
     r: b.inner + asteroidRand() * (b.outer - b.inner),
     a: asteroidRand() * Math.PI * 2,
@@ -738,6 +738,50 @@ function drawRoute(ctx: CanvasRenderingContext2D, c: Colossus, t: number, w: num
   ctx.setLineDash([])
 }
 
+// ───── Reiche und Reisezeit-Ringe ─────
+const travelRings = ref(localStorage.getItem('km-rings') === '1')
+function toggleTravelRings() { travelRings.value = !travelRings.value; localStorage.setItem('km-rings', travelRings.value ? '1' : '0') }
+/** Reisezeit-Ringe: so weit fliegt eine Flotte mit dem Vorschau-Tempo (fleetSpeed) in 1, 3 und 8 Stunden. */
+const TRAVEL_HOURS = [1, 3, 8]
+const myZone = ref<Zone>('inner')
+/** Grenze des Innenreichs und Außenrand als dünne gestrichelte Ringe, beschriftet nahe der Bildmitte. */
+function drawZones(ctx: CanvasRenderingContext2D, sun: Vec, w: number, h: number) {
+  const mp = colossusPos(meRef.value, simTime), z = zoneOfRadius(Math.hypot(mp.x, mp.y))
+  if (z !== myZone.value) myZone.value = z
+  ctx.save()
+  ctx.lineWidth = 1; ctx.setLineDash([5, 11])
+  const camLen = Math.hypot(cam.x, cam.y), ang = camLen > 40 ? Math.atan2(cam.y, cam.x) : -Math.PI / 2
+  for (const [r, col, name] of [[SYSTEM_INNER, '255,208,120', 'Grenze zum Außenreich'], [SYSTEM_RADIUS, '150,180,255', 'Rand des Systems']] as const) {
+    const rad = r * cam.zoom
+    if (rad < 24) continue
+    ctx.strokeStyle = `rgba(${col},0.2)`
+    ctx.beginPath(); ctx.ellipse(sun.x, sun.y, rad, rad * tk(), 0, 0, Math.PI * 2); ctx.stroke()
+    const lx = sun.x + Math.cos(ang) * rad, ly = sun.y + Math.sin(ang) * rad * tk()
+    if (lx < 30 || ly < 70 || lx > w - 30 || ly > h - 30) continue
+    const nm = tl(name).toUpperCase()
+    queueLabel(3, () => ({ x: lx - nm.length * 3.2, y: ly - 10, w: nm.length * 6.4, h: 12, draw: () => {
+      ctx.fillStyle = `rgba(${col},0.6)`; ctx.font = '600 9px "Inter", system-ui'; ctx.textAlign = 'center'
+      ctx.fillText(nm, lx, ly)
+    } }))
+  }
+  ctx.restore()
+}
+function drawTravelRings(ctx: CanvasRenderingContext2D, w: number, h: number) {
+  const c = toScreen(colossusPos(meRef.value, simTime), w, h)
+  ctx.save()
+  ctx.lineWidth = 1.2; ctx.setLineDash([2, 6]); ctx.textAlign = 'center'
+  for (const hr of TRAVEL_HOURS) {
+    const rad = fleetSpeed * hr * cam.zoom
+    if (rad < 18 || rad > 12000) continue
+    ctx.strokeStyle = 'rgba(125,255,176,0.38)'
+    ctx.beginPath(); ctx.ellipse(c.x, c.y, rad, rad * tk(), 0, 0, Math.PI * 2); ctx.stroke()
+    const ly = c.y - rad * tk()
+    if (ly < 70 || ly > h - 10 || c.x < 10 || c.x > w - 10) continue
+    const txt = `${hr} h`
+    queueLabel(4, () => ({ x: c.x - 12, y: ly - 10, w: 24, h: 12, draw: () => { ctx.fillStyle = 'rgba(141,255,192,0.8)'; ctx.font = '600 10px "Inter", system-ui'; ctx.fillText(txt, c.x, ly) } }))
+  }
+  ctx.restore()
+}
 /** Sturmkeil mit wirbelnden Schlieren und Blitzen. */
 function drawStorm(ctx: CanvasRenderingContext2D, angle: number, sun: Vec, now: number) {
   const r0 = STORM_INNER * cam.zoom, r1 = STORM_OUTER * cam.zoom
@@ -858,9 +902,10 @@ function frame(now: number) {
   }
 
   // Sterne: runde Lichtpunkte in drei Tiefenebenen, die hellsten mit Glanz
+  const starZoom = Math.max(cam.zoom, 0.3)   // weit herausgezoomt (großes System) rücken die Sterne nicht zusammen
   for (const st of stars) {
-    const sx = (st.x - cam.x * st.d) * cam.zoom * st.d + w / 2
-    const sy = (st.y - cam.y * st.d) * cam.zoom * st.d + h / 2
+    const sx = (st.x - cam.x * st.d) * starZoom * st.d + w / 2
+    const sy = (st.y - cam.y * st.d) * starZoom * st.d + h / 2
     if (sx < -4 || sy < -4 || sx > w + 4 || sy > h + 4) continue
     const tw = 0.55 + Math.sin(now / 1300 + st.tw) * 0.35
     ctx.globalAlpha = tw * (0.4 + st.d)
@@ -1004,6 +1049,8 @@ function frame(now: number) {
   }
   ctx.globalAlpha = 1
   ctx.globalCompositeOperation = 'source-over'
+  drawZones(ctx, sun, w, h)
+  if (travelRings.value) drawTravelRings(ctx, w, h)
   // Leerensturm
   const storm = stormAt(simTime)
   if (storm.active) drawStorm(ctx, storm.angle, sun, now)
@@ -1314,7 +1361,9 @@ function onUp(e: PointerEvent) {
   }
   drag = null
 }
-const clampZoom = (z: number) => Math.min(3, Math.max(0.15, z))
+/** Kleinster Zoom: Das ganze System (Durchmesser 4000) passt auch auf ein schmales Handy (390 px). */
+const MIN_ZOOM = 0.07
+const clampZoom = (z: number) => Math.min(3, Math.max(MIN_ZOOM, z))
 function onWheel(e: WheelEvent) {
   e.preventDefault()
   cam.zoom = clampZoom(cam.zoom * (e.deltaY < 0 ? 1.12 : 0.89))
@@ -1487,6 +1536,8 @@ const fmtTime = (t: number) => new Date(t).toLocaleString(intlLocale(), { weekda
       <p class="hn">{{ wildNextLevel(wildMax ?? 0) > seraphTop ? $t(`Besiegt bis Stufe ${wildMax ?? 0}. Nächstes Ziel: Stufe ${wildNextLevel(wildMax ?? 0)} (in Vorrh-12). Höhere Wale erscheinen, sobald du sie freischaltest.`) : $t(`Besiegt bis Stufe ${wildMax ?? 0}. Nächstes Ziel: Stufe ${wildNextLevel(wildMax ?? 0)}. Höhere Wale erscheinen, sobald du sie freischaltest.`) }}</p>
     </div>
     <button class="gps" :title="$t('Zu meinem Koloss')" @click="focusMe"><Crosshair :size="22" /></button>
+    <button :class="['ringbtn', { on: travelRings }]" :title="$t(`Reisezeit-Ringe: so weit fliegt eine Flotte in 1, 3 und 8 Stunden (Tempo ${fleetSpeed} E/h)`)" @click="toggleTravelRings"><Compass :size="20" /></button>
+    <div class="hud zonechip" :title="$t(`Innenreich bis ${SYSTEM_INNER}, Außenreich bis ${SYSTEM_RADIUS} Einheiten von der Sonne. Das Außenreich hat eigene Planeten, Gürtel und Wale.`)"><span :class="['zi', { me: myZone === 'inner' }]"><i class="zd in" />{{ $t('Innenreich') }}</span><span :class="['zi', { me: myZone === 'outer' }]"><i class="zd out" />{{ $t('Außenreich') }}</span></div>
     <button class="mapmode" :title="map3dOn ? $t('Karte in 2D (spart Akku)') : $t('Karte in 3D')" @click="toggleMap3d">{{ map3dOn ? '2D' : '3D' }}</button>
     <div class="hud hint">{{ $t('Ziehen = verschieben · Mausrad/Zwei Finger = zoomen · Klick auf Koloss = Route & Abfangkurs') }}</div>
   </div>
@@ -1506,6 +1557,16 @@ canvas { width: 100%; height: 100%; display: block; touch-action: none; cursor: 
 .huntmenu .lvs { display: flex; flex-wrap: wrap; gap: 4px; }
 .huntmenu .lvs button { width: 32px; text-align: center; padding: 6px 0; }
 .huntmenu .hn { margin: 2px 0 0; font-size: 11px; color: var(--muted); }
+.ringbtn { position: absolute; right: 166px; bottom: 18px; z-index: 3; width: 40px; height: 36px; border-radius: 12px; display: grid; place-items: center; background: rgba(8,12,30,0.75) !important; border-color: rgba(170,200,255,0.45) !important; color: #b9c8ee !important; }
+.ringbtn.on { border-color: rgba(125,255,176,0.6) !important; color: #8dffc0 !important; box-shadow: 0 0 12px rgba(125,255,176,0.35); }
+.zonechip { position: absolute; left: 12px; bottom: 12px; top: auto; right: auto; z-index: 2; display: inline-flex; gap: 10px; align-items: center; padding: 4px 10px; border-radius: 20px; font-size: 11.5px; background: rgba(8,12,30,0.6); border: 1px solid rgba(170,200,255,0.2); pointer-events: auto; }
+.zonechip .zi { display: inline-flex; align-items: center; gap: 5px; opacity: 0.55; }
+/* Handy: unten liegt die Reiterleiste der Basis, die Grenzringe auf der Karte zeigen die Zonen auch (v0.100) */
+@media (max-width: 760px), (max-height: 520px) { .zonechip { display: none; } }
+.zonechip .zi.me { opacity: 1; font-weight: 700; }
+.zonechip .zd { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+.zonechip .zd.in { background: #ffd078; }
+.zonechip .zd.out { background: #96b4ff; }
 .mapmode { position: absolute; right: 70px; bottom: 18px; z-index: 3; width: 40px; height: 36px; border-radius: 12px; font-weight: 700; font-size: 12px; background: rgba(8,12,30,0.75) !important; border-color: rgba(170,200,255,0.45) !important; }
 .hud { position: absolute; color: var(--text); font: 13px var(--font);
   background: linear-gradient(160deg, rgba(20,26,60,0.62), rgba(8,11,28,0.72));
@@ -1551,7 +1612,7 @@ canvas { width: 100%; height: 100%; display: block; touch-action: none; cursor: 
 .hint { bottom: 12px; right: 124px; opacity: 0.65; font-size: 11.5px; }
 @media (max-width: 1699px) { .hint { display: none; } }
 .wrap.offmap > canvas, .wrap.offmap .gps, .wrap.offmap .mapmode, .wrap.offmap .hint, .wrap.offmap .preview, .wrap.offmap .prev { display: none !important; }
-@media (max-width: 760px), (max-height: 520px) { .wrap.picking .gps, .wrap.picking .mapmode, .wrap.picking .huntbtn, .wrap.picking .huntmenu { display: none; } }
+@media (max-width: 760px), (max-height: 520px) { .wrap.picking .gps, .wrap.picking .zonechip, .wrap.picking .ringbtn, .wrap.picking .mapmode, .wrap.picking .huntbtn, .wrap.picking .huntmenu { display: none; } }
 .wrap.offmap .huntbtn, .wrap.offmap .huntmenu { display: none !important; }
 .gps { position: absolute; right: 14px; bottom: 12px; width: 48px; height: 48px; border-radius: 50%; display: grid; place-items: center; z-index: 3;
   color: #fff !important; border: 1px solid rgba(160,200,255,0.6) !important;
@@ -1585,6 +1646,7 @@ select { background: rgba(22,30,70,0.7); color: var(--text); border: 1px solid r
   .gps { bottom: auto; top: 56px; right: 8px; width: 40px; height: 40px; }
   .mapmode { bottom: auto; top: 102px; right: 8px; width: 40px; height: 32px; font-size: 11px; }
   .huntbtn { bottom: auto; top: 140px; right: 8px; width: 40px; height: 32px; }
+  .ringbtn { bottom: auto; top: 178px; right: 8px; width: 40px; height: 32px; }
   .huntmenu { bottom: auto; top: 140px; right: 56px; width: 210px; }
 }
 /* Schmale Handys (360 px und darunter): Leiste enger, damit auch mit Angriffsalarm alles passt */
@@ -1615,6 +1677,7 @@ select { background: rgba(22,30,70,0.7); color: var(--text); border: 1px solid r
   .gps { top: calc(56px + var(--bar2)); }
   .mapmode { top: calc(102px + var(--bar2)); }
   .huntbtn { top: calc(140px + var(--bar2)); }
+  .ringbtn { top: calc(178px + var(--bar2)); }
   .huntmenu { top: calc(140px + var(--bar2)); }
 }
 /* ───────── Handy quer: Panels links/rechts statt übereinander ───────── */
@@ -1626,6 +1689,7 @@ select { background: rgba(22,30,70,0.7); color: var(--text); border: 1px solid r
   .gps { top: auto; bottom: 6px; right: 6px; width: 44px; height: 44px; }
   .mapmode { top: auto; bottom: 10px; right: 58px; width: 38px; height: 34px; }
   .huntbtn { bottom: 10px; right: 100px; width: 38px; height: 34px; }
+  .ringbtn { top: auto; bottom: 10px; right: 142px; width: 38px; height: 34px; }
   .huntmenu { bottom: 52px; right: 100px; width: 200px; }
   .preview { top: 46px; }
 }

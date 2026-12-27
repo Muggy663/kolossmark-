@@ -1,15 +1,16 @@
 <script setup lang="ts">
 // Kolossgesang: ab Kolossherz 5 einmal am Tag eines von drei Liedern anstimmen (Regeln in shared/song.ts).
-import { computed, ref } from 'vue'
-import { Megaphone, Tornado, Music } from 'lucide-vue-next'
-import { SONGS, SONG_KEYS, SONG_MIN_HERZ, songCost, songActive, songReady, type SongKey, type SongState } from '../shared/song'
+import { computed, ref, onMounted, onBeforeUnmount } from 'vue'
+import { Megaphone, Tornado, Music, Users } from 'lucide-vue-next'
+import { SONGS, SONG_KEYS, SONG_MIN_HERZ, MASTERY_NAMES, songCost, songActive, songReady, songEffectText, type SongKey, type SongState } from '../shared/song'
+import SongBook, { type BookEntry } from './SongBook.vue'
 import { api, failMsg } from '../firebase'
 import { toast } from '../toast'
 import { fmt, fmtDur } from '../format'
 import { sfx } from '../sound'
 
 const props = defineProps<{ herz: number; plasma: number; song?: SongState | null; now: number }>()
-const ICONS = { ruf: Megaphone, wirr: Tornado, lock: Music }
+const ICONS = { ruf: Megaphone, wirr: Tornado, lock: Music, herd: Users }
 const busy = ref(false)
 const error = ref('')
 const unlocked = computed(() => props.herz >= SONG_MIN_HERZ)
@@ -17,12 +18,32 @@ const cost = computed(() => songCost(props.herz))
 const holder = computed(() => ({ song: props.song ?? null }))
 const active = computed(() => (songActive(holder.value, props.now) ? SONGS[props.song!.key] : null))
 const ready = computed(() => songReady(holder.value, props.now))
+const book = ref<BookEntry[]>([])
+const showBook = ref(false)
+const stage = ref<{ key: SongKey; lines: string[] } | null>(null)
+let stageTimer: ReturnType<typeof setTimeout> | null = null
+const BARS = Array.from({ length: 21 }, (_, i) => i)
+const entryOf = (k: SongKey) => book.value.find((e) => e.key === k)
+const learned = (k: SongKey) => entryOf(k)?.learned ?? k === 'ruf'
+const lvlOf = (k: SongKey) => entryOf(k)?.level ?? 1
+const known = computed(() => SONG_KEYS.filter((k) => learned(k)))
+async function loadBook() {
+  try { const r = await api.getSongbook(); book.value = r.data.songs as BookEntry[] } catch { /* Liederbuch bleibt leer, Gesang geht trotzdem */ }
+}
+onMounted(loadBook)
+onBeforeUnmount(() => { if (stageTimer) clearTimeout(stageTimer) })
 async function sing(k: SongKey) {
   busy.value = true; error.value = ''
   try {
+    const before = lvlOf(k)
     await api.singSong({ song: k })
     sfx('reward')
+    stage.value = { key: k, lines: SONGS[k].verse }
+    if (stageTimer) clearTimeout(stageTimer)
+    stageTimer = setTimeout(() => { stage.value = null }, 5200)
     toast(`🎵 ${SONGS[k].name}`, SONGS[k].desc, 'epic', 5000)
+    await loadBook()
+    if (lvlOf(k) > before) toast(`🎶 ${SONGS[k].name}`, `Meisterschaft: ${MASTERY_NAMES[lvlOf(k) - 1]}`, 'epic', 5000)
   } catch (e) { error.value = failMsg(e) } finally { busy.value = false }
 }
 </script>
@@ -38,16 +59,26 @@ async function sing(k: SongKey) {
     </header>
     <p v-if="!unlocked" class="hint">{{ $t('Ab Kolossherz 5 singt dein Koloss einmal am Tag ein Lied: schnellere Flotten, verwirrte Angreifer oder mehr Beute bei wilden Walen. Alle sehen auf der Karte, wer gerade singt.') }}</p>
     <p v-else-if="active" class="hint">{{ $t(active.desc) }}</p>
+    <div v-if="active" class="wave" aria-hidden="true"><i v-for="i in BARS" :key="i" :style="{ '--i': i }" /></div>
     <div v-if="unlocked && ready && !active" class="grid">
-      <button v-for="k in SONG_KEYS" :key="k" type="button" :class="['opt', k]" :style="{ '--sc': SONGS[k].color }" :disabled="busy || plasma < cost" @click="sing(k)">
+      <button v-for="k in known" :key="k" type="button" :class="['opt', k]" :style="{ '--sc': SONGS[k].color }" :disabled="busy || plasma < cost" @click="sing(k)">
         <span class="ic"><component :is="ICONS[k]" :size="18" /></span>
         <b>{{ $t(SONGS[k].name) }}</b>
-        <small>{{ $t(SONGS[k].desc) }}</small>
-        <em>{{ $t(`${SONGS[k].hours} h · ${fmt(cost)} Plasma`) }}</em>
+        <small>{{ $t(songEffectText(k, lvlOf(k))) }}</small>
+        <em>{{ $t(MASTERY_NAMES[lvlOf(k) - 1]) }} · {{ $t(`${fmt(cost)} Plasma`) }}</em>
       </button>
     </div>
     <p v-if="unlocked && ready && !active && plasma < cost" class="hint warn">{{ $t(`Ein Lied kostet ${fmt(cost)} Plasma.`) }}</p>
     <p v-if="error" class="err">{{ error }}</p>
+    <button v-if="unlocked" type="button" class="bookbtn" :aria-expanded="showBook" @click="showBook = !showBook">{{ showBook ? $t('Liederbuch schließen') : $t('Liederbuch öffnen') }}</button>
+    <SongBook v-if="unlocked && showBook" :entries="book" />
+    <Teleport to="body">
+      <div v-if="stage" class="songstage" role="status" :style="{ '--sc': SONGS[stage.key].color }" @click="stage = null">
+        <div class="wave big" aria-hidden="true"><i v-for="i in BARS" :key="i" :style="{ '--i': i }" /></div>
+        <b>{{ $t(SONGS[stage.key].name) }}</b>
+        <p v-for="(line, i) in stage.lines" :key="i">{{ $t(line) }}</p>
+      </div>
+    </Teleport>
   </div>
 </template>
 
@@ -72,4 +103,21 @@ header b { font-family: var(--display); color: #dff6ff; }
 .opt:not(:disabled):hover { border-color: color-mix(in srgb, var(--sc) 55%, transparent) !important; }
 .opt:disabled { opacity: 0.55; }
 .err { color: #ff8a8a; margin: 6px 0 0; font-size: 12px; }
+.bookbtn { margin-top: 10px; font-size: 12px; padding: 6px 12px !important; }
+.wave { display: flex; align-items: center; justify-content: center; gap: 3px; height: 28px; margin-top: 8px; }
+.wave i { display: block; width: 3px; height: 100%; border-radius: 3px; background: var(--sc); box-shadow: 0 0 8px color-mix(in srgb, var(--sc) 60%, transparent);
+  transform-origin: center; transform: scaleY(0.25); animation: songwave 1.6s cubic-bezier(.4,0,.6,1) infinite; animation-delay: calc(var(--i) * -0.11s); }
+.wave.big { height: 64px; gap: 4px; }
+.wave.big i { width: 4px; }
+.songstage { position: fixed; inset: 0; z-index: 9000; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 16px; text-align: center;
+  background: radial-gradient(ellipse at center, color-mix(in srgb, var(--sc) 22%, rgba(4,5,12,0.82)), rgba(4,5,12,0.88) 70%); animation: songstagein 5.2s ease both; cursor: pointer; }
+.songstage b { font-family: var(--display); font-size: 20px; color: var(--sc); text-shadow: 0 0 18px color-mix(in srgb, var(--sc) 55%, transparent); margin-top: 10px; }
+.songstage p { margin: 0; font-size: 15px; font-style: italic; color: #eef8ff; max-width: 90vw; }
+@keyframes songwave { 0%, 100% { transform: scaleY(0.2); } 50% { transform: scaleY(1); } }
+@keyframes songstagein { 0% { opacity: 0; } 12% { opacity: 1; } 85% { opacity: 1; } 100% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .wave i { animation: none; transform: scaleY(0.55); }
+  .songstage { animation: none; }
+}
+@media (max-height: 520px) { .wave.big { height: 36px; } .songstage b { font-size: 16px; } .songstage p { font-size: 13px; } }
 </style>

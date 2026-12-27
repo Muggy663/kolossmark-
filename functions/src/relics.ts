@@ -1,7 +1,8 @@
 // Relikte vollenden: je ein Fragment aller sechs Teile wird verbraucht.
 // Fragmente tauschen: doppelte Teile gegen ein fehlendes Teil (ohne Marktpartner).
+import { FieldValue } from 'firebase-admin/firestore'
 import { onCall, HttpsError } from 'firebase-functions/v2/https'
-import { RELICS, RELIC_KEYS, RELIC_PIECES, fragKey, hasAllPieces, swapFragment, type RelicKey } from '../../src/shared/relics'
+import { RELICS, RELIC_KEYS, RELIC_PIECES, fragKey, hasAllPieces, swapFragment, upgradeRelic as upgradeRelicPure, type RelicKey } from '../../src/shared/relics'
 import { db, playerRef, requireAuth, stateFields, loadPlayer } from './common'
 
 export const completeRelic = onCall(async (req) => {
@@ -45,4 +46,29 @@ export const swapFragments = onCall(async (req) => {
     tx.update(playerRef(uid), written)
   })
   return { ok: true, paid, state: written }
+})
+
+const UPGRADE_MSG = {
+  unknown: 'Unbekanntes Relikt.',
+  missing: 'Dieses Relikt hast du noch nicht vollendet.',
+  max: 'Dieses Relikt hat schon die höchste Stufe.',
+  poor: 'Dafür hast du nicht genug doppelte Fragmente dieses Relikts.',
+} as const
+/** Relikt-Stufe erhöhen: bezahlt mit doppelten Fragmenten desselben Relikts (transaktional, Server rechnet). */
+export const upgradeRelic = onCall(async (req) => {
+  const uid = requireAuth(req)
+  const key = String(req.data?.relic ?? '')
+  let written: ReturnType<typeof stateFields> | null = null
+  let level = 0, paid = 0
+  await db.runTransaction(async (tx) => {
+    const { state } = await loadPlayer(tx, uid, Date.now(), req)
+    const r = upgradeRelicPure(state.fragments, state.relics, key)
+    if ('error' in r) throw new HttpsError(r.error === 'unknown' ? 'invalid-argument' : 'failed-precondition', UPGRADE_MSG[r.error])
+    state.fragments = r.fragments
+    state.relics = r.relics
+    level = r.level; paid = r.paid
+    written = stateFields(state)
+    tx.update(playerRef(uid), { ...written, 'stats.relicUps': FieldValue.increment(1) })
+  })
+  return { ok: true, level, paid, state: written }
 })

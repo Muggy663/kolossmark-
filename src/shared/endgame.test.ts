@@ -21,7 +21,7 @@ describe('Saison', () => {
   })
   it('jeder Monat hat ein Thema mit fünf Zielen in drei steigenden Stufen', () => {
     const names = new Set<string>()
-    for (let m = 0; m < 6; m++) { const id = seasonId(Date.UTC(2027, m, 10)); const d = seasonDef(id); names.add(d.name); expect(d.goals).toHaveLength(5); for (const g of d.goals) expect(g.targets[0] < g.targets[1] && g.targets[1] < g.targets[2]).toBe(true) }
+    for (let m = 0; m < 6; m++) { const id = seasonId(Date.UTC(2027, m, 10)); const d = seasonDef(id); names.add(d.name); expect(d.goals).toHaveLength(6); for (const g of d.goals) expect(g.targets[0] < g.targets[1] && g.targets[1] < g.targets[2]).toBe(true) }
     expect(names.size).toBe(SEASON_POOL.length)
   })
   it('zählt nur, was seit dem Monatsstart dazukam, und löst Stufe für Stufe ein', () => {

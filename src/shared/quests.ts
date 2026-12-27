@@ -35,6 +35,8 @@ export interface PlayerStats {
   songs?: number
   /** Sternenwinter: gefangene Winterlichter (je Winter ein eigener Schlüssel, z. B. winter2026). */
   [winter: `winter${number}`]: number | undefined
+  /** Ehrentitel „Pionier“ (1 = beim Wipe zum neuen Zeitalter dabei). */
+  pionier?: number
 }
 export const emptyStats = (): PlayerStats => ({
   raidsWon: 0, pvpWon: 0, bossHits: 0, battles: 0, scouts: 0, expeditions: 0, trades: 0, piratesRepelled: 0, donated: 0, defends: 0, swarmWins: 0,
@@ -50,6 +52,10 @@ export interface QuestContext {
   berufung?: string | null
   /** Zeitpunkt (für zeitgebundene Missionen wie das Neujahrsgeschenk; der Server setzt ihn selbst). */
   now?: number
+  /** Story: Startzeit je Kapitelnummer (der Server setzt sie beim Abschluss des vorigen Kapitels). */
+  storyStart?: Record<string, number> | null
+  /** Story: gewählte Option je Kapitelnummer. */
+  choices?: Record<string, string> | null
 }
 
 export interface Quest {
@@ -76,6 +82,7 @@ const genes = (c: QuestContext) => Object.values(c.s.genes ?? {}).reduce((a, b) 
 const ships = (c: QuestContext) => c.s.ships.jaeger + c.s.ships.frachter + c.s.ships.lanze + (c.s.ships.spaeher ?? 0)
 
 import { DIVE_PUBLIC } from './herzgate'
+import { NEW_STORY_QUESTS, chapterNoOf, chapterOfId, isFinaleId } from './storyChapters'
 export { DIVE_PUBLIC }
 export const QUESTS: Quest[] = [
   // ── Einweisung (Pflicht, der Reihe nach) ──
@@ -219,6 +226,8 @@ export const QUESTS: Quest[] = [
   { id: 's25', chain: 'story', dive: true, chapter: 'Kapitel 7 · Erbe der Uralten', title: 'Herr der Tiefe', desc: 'Erreiche im Riss die Tiefe 10.',
     lore: 'Ganz unten im Riss liegt, was die Uralten zurückließen: ihr Erbe. Die Brutmutter bewacht es. Wer sie bezwingt, kehrt als Legende zurück.',
     hint: 'Menü → Tauchgänge → tiefer tauchen', progress: (c) => [Math.min(c.stats.diveBest ?? 0, 10), 10], reward: { erz: 150000, kristall: 110000, plasma: 60000, chronit: 120 } },
+  // ── Kapitel 8–30 (neu, siehe storyChapters.ts) ──
+  ...NEW_STORY_QUESTS,
   // ── Freie Missionen (beliebige Reihenfolge, nach der Einweisung) ──
   { id: 'f_erz5', chain: 'frei', title: 'Tiefbohrung', desc: 'Erzbohrer Stufe 5.', progress: lvl('erzbohrer', 5), reward: { erz: 3000, kristall: 1000 } },
   { id: 'f_kri5', chain: 'frei', title: 'Kristallwald', desc: 'Kristallsieb Stufe 5.', progress: lvl('kristallsieb', 5), reward: { erz: 1500, kristall: 1900 } },
@@ -292,7 +301,7 @@ export function currentTutorial(claimed: string[]): Quest | null {
   return TUTORIAL.find((q) => !claimed.includes(q.id)) ?? null
 }
 
-export type ClaimError = 'unknown' | 'claimed' | 'locked' | 'notDone'
+export type ClaimError = 'unknown' | 'claimed' | 'locked' | 'notDone' | 'wait' | 'choice'
 
 /** Darf die Mission jetzt eingelöst werden? */
 export function canClaim(id: string, claimed: string[], c: QuestContext): ClaimError | null {
@@ -303,7 +312,16 @@ export function canClaim(id: string, claimed: string[], c: QuestContext): ClaimE
   if (q.chain === 'einweisung' && cur?.id !== id) return 'locked'
   if (q.chain === 'frei' && cur) return 'locked'
   if (q.chain === 'story' && (cur || currentStory(claimed)?.id !== id)) return 'locked'
+  // Story: Das Kapitel muss begonnen haben (Zeitschranke), und Kapitelfinale mit Entscheidung braucht die Wahl
+  if (q.chain === 'story') {
+    const no = chapterNoOf(id), start = no ? c.storyStart?.[no] : undefined
+    if (start && c.now !== undefined && c.now < start) return 'wait'
+  }
   if (!isDone(q, c)) return 'notDone'
+  if (q.chain === 'story' && isFinaleId(id)) {
+    const ch = chapterOfId(id)
+    if (ch?.choice && !ch.choice.options.some((o) => o.key === c.choices?.[ch.no])) return 'choice'
+  }
   return null
 }
 

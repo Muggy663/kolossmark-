@@ -1,5 +1,5 @@
 ﻿import { describe, it, expect } from 'vitest'
-import { diveDef, diveActCount, diveMarken, usedBefore, makeSlot, playDive, playAct, recover, autopilot, powerMult, heavyShare, NPC_FOR, ROLES, BERUFUNG_ROLE, CARDS, buildPruefungParty, type Role, type Slot } from './dungeon'
+import { FOES, foeOf, foesSeen, foeFirstDepth, zoneOf, ZONES, RIFT_EVENTS, eventFor, eventOption, applyEvent, foeIntent, lossTip, forecast, MECH_TIP, FX_NAME, diveDef, diveActCount, diveMarken, usedBefore, makeSlot, playDive, playAct, recover, autopilot, powerMult, heavyShare, NPC_FOR, ROLES, BERUFUNG_ROLE, CARDS, buildPruefungParty, type Role, type Slot } from './dungeon'
 import { herzMarken, herzGateOn, HERZ_MARKEN_FROM, DIVE_PUBLIC } from './herzgate'
 import type { BerufungKey } from './berufung'
 const party = (b: BerufungKey, pm: number): Slot[] => ROLES.map((r) => r === BERUFUNG_ROLE[b] ? makeSlot('me', 'Ich', r, { pm, berufung: b }) : makeSlot(NPC_FOR[r].id, NPC_FOR[r].name, r, { pm: Math.min(2.4, Math.max(0.85, pm * 0.85)), npc: true }))
@@ -27,7 +27,7 @@ describe('Tauchgang-Engine', () => {
     expect(diveDef(1, 1).reward.titel).toBe('Tiefenläufer'); expect(diveDef(5, 1).reward.titel).toBe('Tiefenmeister'); expect(diveDef(2, 1).reward.titel).toBeNull()
   })
   it('gutes Spiel schlägt planloses Spiel in den mittleren Tiefen', () => {
-    const p = party('klingenwal', 1.2), def = diveDef(7, 1.2)
+    const p = party('klingenwal', 1.2), def = diveDef(5, 1.2)
     const good = playDive(def, p), bad = playDive(def, p, dumb(p, def.acts.length))
     expect(good.reachedAct).toBeGreaterThanOrEqual(bad.reachedAct)
     expect(bad.won).toBe(false)

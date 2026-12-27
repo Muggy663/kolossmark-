@@ -20,7 +20,7 @@ describe('Genom', () => {
   it('braucht ein Genlabor, Stufe begrenzt durch Laborstufe', () => {
     const s = rich()
     expect(startResearch(s, 'stoffwechsel', T0)).toBe('lab')
-    s.buildings.genlabor = 1
+    s.buildings.genlabor = 1; s.buildings.erzbohrer = 3
     s.genes.stoffwechsel = 2
     expect(startResearch(s, 'stoffwechsel', T0)).toBe('max')
     s.buildings.genlabor = 2
@@ -201,6 +201,8 @@ describe('Tiefe: Klassen, Membran, Bauplatz, Planeten, Minispiel', () => {
     s.res = { erz: 1e6, kristall: 1e6, plasma: 1e6 }; s.buildings.werft = 3
     expect(orderUnits(s, 'rochen', 1, 0)).toBe('gene')
     s.genes.klingenkiefer = 2
+    expect(orderUnits(s, 'rochen', 1, 0)).toBe('req')
+    s.buildings.hangar = 2; s.buildings.plasmazapfer = 5
     expect(typeof orderUnits(s, 'rochen', 1, 0)).toBe('object')
   })
   it('Minispiel-Belohnung ist gedeckelt', async () => {
@@ -318,6 +320,8 @@ describe('Forschungsbaum und Bauwarteschlange', () => {
     s.res = { erz: 1e6, kristall: 1e6, plasma: 1e6 }; s.buildings.genlabor = 3
     expect(startResearch(s, 'tiefbohrung', 0)).toBe('req')
     s.genes.stoffwechsel = 2
+    expect(startResearch(s, 'tiefbohrung', 0)).toBe('req') // Erzbohrer 4 fehlt
+    s.buildings.erzbohrer = 4
     expect(typeof startResearch(s, 'tiefbohrung', 0)).toBe('object')
   })
   it('Warteschlange: Aufschlag steigt, Aufträge starten nacheinander', async () => {

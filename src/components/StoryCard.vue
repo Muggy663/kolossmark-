@@ -1,0 +1,45 @@
+<script setup lang="ts">
+// Kapitelkarte: ruhiger Vollbild-Moment beim Beginn eines Kapitels (intro) oder an seinem Ende (epilogue).
+import { computed, onBeforeUnmount, onMounted } from 'vue'
+import { BookOpen } from 'lucide-vue-next'
+import { introWithEchoes, chosenOption, type ChapterDef } from '../shared/story'
+const props = defineProps<{ chapter: ChapterDef; mode: 'intro' | 'epilogue'; choices?: Record<string, string> | null }>()
+const emit = defineEmits<{ close: [] }>()
+const paras = computed(() => props.mode === 'intro' ? introWithEchoes(props.chapter, props.choices) : [props.chapter.epilogue])
+const chosen = computed(() => props.mode === 'epilogue' ? chosenOption(props.chapter, props.choices) : null)
+const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' || e.key === 'Enter') emit('close') }
+onMounted(() => window.addEventListener('keydown', onKey))
+onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
+</script>
+<template>
+  <Teleport to="body">
+    <div class="sc-back" @click.self="emit('close')">
+      <div class="sc-card" role="dialog" aria-modal="true">
+        <div class="sc-no"><BookOpen :size="14" /> {{ $t(`Kapitel ${chapter.no}`) }}<template v-if="mode === 'epilogue'"> · {{ $t('Ende') }}</template></div>
+        <h2>{{ $t(chapter.title) }}</h2>
+        <p v-for="(p, i) in paras" :key="i" class="sc-p" :style="{ animationDelay: 0.25 + i * 0.35 + 's' }">{{ $t(p) }}</p>
+        <p v-if="chosen" class="sc-choice"><b>{{ $t(chosen.label) }}.</b> {{ $t(chosen.text) }}</p>
+        <p v-if="mode === 'epilogue' && chapter.honor" class="sc-honor">{{ $t(`Ehrentitel freigeschaltet: ${chapter.honor}. Du findest ihn im Tagebuch.`) }}</p>
+        <button class="sc-go" @click="emit('close')">{{ mode === 'intro' ? $t('Die Geschichte beginnt') : $t('Weiter') }}</button>
+      </div>
+    </div>
+  </Teleport>
+</template>
+<style scoped>
+.sc-back { position: fixed; inset: 0; z-index: 400; display: grid; place-items: center; padding: 10px; background: radial-gradient(ellipse at 50% 40%, rgba(40,28,90,0.55), rgba(2,3,10,0.88)); backdrop-filter: blur(6px); animation: scIn .5s cubic-bezier(.2,.8,.3,1); }
+.sc-card { width: min(520px, 100%); max-height: calc(100vh - 20px); overflow-y: auto; padding: 22px 24px; border-radius: 20px; text-align: center;
+  background: linear-gradient(160deg, rgba(20,26,60,0.82), rgba(8,11,28,0.92)); backdrop-filter: blur(18px) saturate(1.5); -webkit-backdrop-filter: blur(18px) saturate(1.5);
+  border: 1px solid rgba(201,182,255,0.35); box-shadow: 0 18px 50px rgba(0,0,0,0.45), 0 0 40px rgba(160,130,255,0.18); }
+.sc-no { display: inline-flex; align-items: center; gap: 6px; font-size: 11px; letter-spacing: .14em; text-transform: uppercase; color: var(--violet, #c9b6ff); }
+h2 { margin: 6px 0 12px; font-family: var(--display); font-size: 26px; font-weight: 600; color: var(--text, #eef); }
+.sc-p { margin: 0 0 10px; font-size: 14px; line-height: 1.6; color: #dcd6f5; opacity: 0; animation: scFade .8s cubic-bezier(.2,.8,.3,1) forwards; }
+.sc-choice { margin: 4px 0 10px; padding: 8px 10px; border-radius: 12px; font-size: 12.5px; line-height: 1.5; color: #e4dcff; background: rgba(160,130,255,0.1); border: 1px solid rgba(201,182,255,0.25); }
+.sc-honor { margin: 4px 0 10px; font-size: 12.5px; color: var(--gold, #ffd76a); }
+.sc-go { margin-top: 6px; padding: 9px 22px; }
+@keyframes scIn { from { opacity: 0 } to { opacity: 1 } }
+@keyframes scFade { from { opacity: 0; transform: translateY(6px) } to { opacity: 1; transform: none } }
+@media (max-width: 760px), (max-height: 520px) {
+  .sc-card { padding: 14px 14px; } h2 { font-size: 21px; margin-bottom: 8px; } .sc-p { font-size: 13px; line-height: 1.5; margin-bottom: 7px; }
+}
+@media (prefers-reduced-motion: reduce) { .sc-p, .sc-back { animation: none; opacity: 1; } }
+</style>

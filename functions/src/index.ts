@@ -1,11 +1,14 @@
+import './options'
 import { FieldValue, type Transaction } from 'firebase-admin/firestore'
 import {
   BOSSES, isBossId, type BossId, effectiveBoss, isBossAlive, armyValue, bossHealth, bossReward, bossKey, bossInstanceId, bossBonus,
   type BossState,
 } from '../../src/shared/boss'
 import { herdBreedMult, herdSpeedMult, motherBossMult } from '../../src/shared/herds'
-import { relicSpeed, relicHull, rollFragment } from '../../src/shared/relics'
+import { relicSpeed, relicHull, rollFragment, FRAGMENT_CHANCE } from '../../src/shared/relics'
 import { HEROES, isHeroKey, heroMult, heroXpGain, type HeroKey, type Heroes } from '../../src/shared/heroes'
+import { gearDropWrite } from './heroes'
+import type { GearDrop } from '../../src/shared/gear'
 import { eliteToday, ELITE_FRAGMENT_CHANCE } from '../../src/shared/elite'
 import { WILD_IDS, wildMaxOf, wildUnlocked, wildBelow, wildRingOf, wildEff, wildKey, wildRingMult, wildRepeatCount, wildRepeatMult, wildDayCount, WILD_DAY_SOFT, firstClearReward, type WildHit, type WildDay } from '../../src/shared/wild'
 import { wildLevel } from '../../src/shared/colonies'
@@ -16,14 +19,14 @@ import { GENES, towerHullMult, towerAttackMult, rebuildBonus, hullMult, attackMu
 import { onCall, HttpsError } from 'firebase-functions/v2/https'
 import { onSchedule } from 'firebase-functions/v2/scheduler'
 import { VORRH_COLOSSI, GATE_WARPKERN, isVorrhId, planGateFlight, planGateReturn } from '../../src/shared/vorrh'
-import { setGlobalOptions } from 'firebase-functions/v2'
 import * as logger from 'firebase-functions/logger'
 import { makePlayerColossus, colossusPos, dist, HOUR, WORLD_SEED, type Colossus, type Vec } from '../../src/shared/world'
 import { TECH_BUILDINGS, warpSpeed, tractorCargo, lootableRes,
   newPlayerState, startBuild, orderUnits, startResearch, BUILDING_KEYS, RESOURCE_KEYS, resolve, isOverloaded,
-  cancelBuild, cancelResearch, cancelUnits, speedUp, speedCost, repairedShips, buySlot2, SLOT2_COST, buyLab2, LAB2_COST, sonarRange, chronitCost, enqueueBuild, dequeueBuild, missingRequirement, BUILDINGS, type SpeedKind,
+  cancelBuild, cancelResearch, cancelUnits, speedUp, speedCost, repairedShips, buySlot2, SLOT2_COST, buyLab2, LAB2_COST, sonarRange, chronitCost, enqueueBuild, dequeueBuild, missingRequirement, plannedLevel, BUILDINGS, type SpeedKind,
   type BuildingKey, type PlayerState, type Resources,
 } from '../../src/shared/economy'
+import { requirementsMet, requirementMessage, buildingTarget, geneTarget, unitTarget } from '../../src/shared/requirements'
 import {
   db, system, worldRef, colossusRef, playerRef, herdRef, requireAuth, stateFields, loadPlayer, checkSession,
   type PlayerDoc,
@@ -33,7 +36,7 @@ import { berufungAttack, berufungHull, berufungHealLevels, berufungSonar } from 
 import { parseOutpostId, outpostPos, outpostBaseDefense, OUTPOST_GUARD_MS, type Outpost } from '../../src/shared/outposts'
 import { isShielded, isCloaked, strengthBlock, pruneFoes } from '../../src/shared/protection'
 import { playerScore } from '../../src/shared/ranking'
-import { songSpeed, songActive, SONG_WIRR_ATTACK, SONG_LOCK_LOOT } from '../../src/shared/song'
+import { songSpeed, songActive, songWirrMult, songLockMult, songHerdMult } from '../../src/shared/song'
 import { winterStatAt, WINTER_GAIN } from '../../src/shared/winter'
 /** Sternenwinter: Winterlichter für eine Tat (zum Zeitpunkt t, nur im Ereigniszeitraum). */
 const winterLights = (t: number, n: number): Record<string, FirebaseFirestore.FieldValue> => { const k = winterStatAt(t); return k ? { [k]: FieldValue.increment(n) } : {} }
@@ -60,9 +63,11 @@ import {
 } from '../../src/shared/missions'
 
 // App Check: Aufrufe nur aus der echten App (reCAPTCHA Enterprise). Im Emulator aus, damit die Tests ohne Token laufen.
-setGlobalOptions({ region: 'europe-west3', maxInstances: 10, enforceAppCheck: process.env.FUNCTIONS_EMULATOR !== 'true' })
+// Globale Optionen (Region, App Check) stehen in ./options und werden als erstes Modul geladen
 
 export * from './herds'
+export * from './rally'
+import { rallySweep } from './rally'
 export * from './community'
 export * from './quests'
 export * from './admin'
@@ -90,12 +95,15 @@ export * from './comeback'
 export * from './weekly'
 export * from './season'
 export * from './song'
+export * from './wipe'
 export { registerPush } from './push'
 
 /** Herdenangriff: höchstens so viele Flotten, angeschlossene warten so lange auf die Anführer-Flotte. */
 const JOINT_MAX = 5
 const JOINT_FALLBACK_MS = 10 * 60_000
 const raidRef = (herdId: string, id: string) => herdRef(herdId).collection('raids').doc(id)
+/** Herden-Alarm: Angriff auf ein Herdenmitglied (siehe src/shared/herdAlerts.ts). */
+const alertRef = (herdId: string, id: string) => herdRef(herdId).collection('alerts').doc(id)
 const fieldRef = (id: string) => worldRef.collection('fields').doc(id)
 /** Ereignis-Ticker: kurze Meldungen für alle (nach 48 h gelöscht). */
 const tickerAdd = (tx: Transaction, text: string, at: number) => tx.set(worldRef.collection('ticker').doc(), { text, at })
@@ -135,6 +143,8 @@ interface FleetDoc {
   exitAt?: number              // Austritt in Vorrh-12 (Hinflug)
   returnGateAt?: number        // Austritt in Seraph-7 (Rückflug)
   targetOwner?: string         // Besitzer des Ziels (bei Außenposten), damit er anrückende Flotten sieht
+  alertHerd?: string           // Herde des Angegriffenen: dort liegt der Herden-Alarm zu dieser Flotte
+  intercepted?: boolean
   jointId?: string             // Herdenangriff: ID der Anführer-Flotte, der sich diese Flotte angeschlossen hat
   hero?: HeroKey               // begleitender Kommandant
   originName?: string
@@ -154,6 +164,7 @@ import { evolutionOf } from '../../src/shared/evolution'
 import { fameFirst } from './fame'
 import { cometAt, cometPos, planToField, harvest, debrisOf, fieldValue, COMET_POOL, DEBRIS_MIN, DEBRIS_MS, type FieldDoc } from '../../src/shared/fields'
 import { REP, pirateCooldownMult, type Reputation } from '../../src/shared/factions'
+import { alertSize, ALERT_PUSH_GAP_MS, INTERCEPT_STAT_MIN_UNITS } from '../../src/shared/herdAlerts'
 const NAME_RE = /^[A-Za-z0-9ÄÖÜäöüß _-]{3,20}$/
 
 /** Spieler betritt die Welt: Name reservieren, Koloss erzeugen, Startzustand anlegen. */
@@ -201,7 +212,7 @@ export const build = onCall(async (req) => {
     if (r === 'unknown') throw new HttpsError('invalid-argument', 'Unbekanntes Gebäude.')
     if (r === 'cap') throw new HttpsError('failed-precondition', 'Baue zuerst das Kolossherz aus – es begrenzt die Stufe aller Gebäude.')
     if (r === 'locked') throw new HttpsError('failed-precondition', 'Dieses Gebäude schaltet erst ein höheres Kolossherz frei.')
-    if (r === 'req') { const m = missingRequirement(state, b, state.buildings[b] + 1)!; throw new HttpsError('failed-precondition', `Zuerst muss ${BUILDINGS[m.building].name} Stufe ${m.level} stehen.`) }
+    if (r === 'req') throw new HttpsError('failed-precondition', requirementMessage(`${BUILDINGS[b].name} Stufe ${state.buildings[b] + 1}`, requirementsMet(state, buildingTarget(b, state.buildings[b] + 1)).missing))
     // Sternenfahrer ehren, wer ihre Technik baut
     if (TECH_BUILDINGS.includes(b)) r.rep = { ...(r.rep ?? {}), sternenfahrer: (r.rep?.sternenfahrer ?? 0) + REP.techBuild }
     tx.update(playerRef(uid), { ...(written = stateFields(r)), daily: bumpDaily(doc.daily, now, 'builds') })
@@ -215,6 +226,7 @@ const UNIT_ERRORS: Record<string, string> = {
   count: 'Ungültige Anzahl (1–500).',
   werft: 'Deine Brutwerft ist dafür zu klein.',
   gene: 'Dafür fehlt noch eine Genstufe (siehe Voraussetzung).',
+  req: 'Dafür fehlt noch ein Gebäude oder Gen (siehe Voraussetzung).',
   resources: 'Nicht genug Rohstoffe.',
   queue: 'Die Zuchtschleife ist voll (max. 5 Aufträge).',
   hangar: 'Der Schwarmhangar ist voll – baue ihn aus (Schiffe unterwegs und in der Zucht zählen mit).',
@@ -234,6 +246,7 @@ export const buildUnits = onCall(async (req) => {
     for (const d of (await tx.get(fleets.where('owner', '==', uid))).docs) for (const k of SHIP_KEYS) away[k] += (d.data() as FleetDoc).ships[k] ?? 0
     const { state, doc, herd } = await loadPlayer(tx, uid, now, req)
     const r = orderUnits(state, key, count, now, herdBreedMult(herd?.projects) * eventBreedMult(now), away)
+    if (r === 'req') throw new HttpsError('failed-precondition', requirementMessage(UNITS[key].name, requirementsMet(state, unitTarget(key)).missing))
     if (typeof r === 'string') throw new HttpsError('failed-precondition', UNIT_ERRORS[r])
     tx.update(playerRef(uid), { ...(written = stateFields(r)), daily: bumpDaily(doc.daily, now, 'units', count) })
     rufBump(tx, uid, doc.name, 'units', count, now)
@@ -286,6 +299,7 @@ export const queueBuild = onCall(async (req) => {
   await db.runTransaction(async (tx) => {
     const { state, doc } = await loadPlayer(tx, uid, Date.now(), req)
     const r = enqueueBuild(state, b, herzGateOn((doc as { tester?: boolean }).tester))
+    if (r === 'req') throw new HttpsError('failed-precondition', requirementMessage(`${BUILDINGS[b].name} Stufe ${plannedLevel(state, b)}`, requirementsMet(state, buildingTarget(b, plannedLevel(state, b))).missing))
     if (typeof r === 'string') throw new HttpsError('failed-precondition', QUEUE_ERRORS[r])
     tx.update(playerRef(uid), (written = stateFields(r)))
   })
@@ -360,6 +374,7 @@ export const research = onCall(async (req) => {
     const now = Date.now()
     const { state, doc } = await loadPlayer(tx, uid, now, req)
     const r = startResearch(state, gene, now)
+    if (r === 'req') { const m = requirementsMet(state, geneTarget(gene, (state.genes[gene] ?? 0) + 1)).missing; if (m.length) throw new HttpsError('failed-precondition', requirementMessage(`${GENES[gene].name} Stufe ${(state.genes[gene] ?? 0) + 1}`, m)) }
     if (typeof r === 'string') throw new HttpsError('failed-precondition', RESEARCH_ERRORS[r])
     if (GENES[gene].branch === 'technik') r.rep = { ...(r.rep ?? {}), sternenfahrer: (r.rep?.sternenfahrer ?? 0) + REP.techGene }
     // Gestalt des Kolosses (für alle sichtbar auf der Karte)
@@ -418,6 +433,7 @@ export const launchFleet = onCall(async (req) => {
   const fleetRef = fleets.doc()
   let incoming: Push | null = null
   let herdAlarm: { herdId: string; text: string } | null = null
+  let alertPush: { herdId: string; victim: string; text: string } | null = null
   await db.runTransaction(async (tx) => {
     const now = Date.now()
     // Slots und Kommandant in der Transaktion prüfen: parallele Starts sehen sonst beide noch einen freien Slot
@@ -500,6 +516,7 @@ export const launchFleet = onCall(async (req) => {
     const droneOnly = SHIP_KEYS.every((k) => k === 'spaeher' || !ships[k])
     const myHeroes = ((doc as typeof doc & { heroes?: Heroes }).heroes ?? {}) as Heroes
     if (hero && !myHeroes[hero]) throw new HttpsError('failed-precondition', 'Diesen Kommandanten hast du noch nicht angeworben.')
+    if (hero && myHeroes[hero]?.bench) throw new HttpsError('failed-precondition', 'Dieser Kommandant ist im Quartier. Setze ihn zuerst wieder ein.')
     const hxp = hero ? myHeroes[hero] : undefined
     let sMult = fleetSpeedMult(state.genes, droneOnly) * herdSpeedMult(herd?.projects) * relicSpeed(state.relics) * equipSpeed(state.equipment) * warpSpeed(state.buildings.warpkern) * heroMult(hero, hxp, 'speed')
     // Kolossgesang „Ruf“: eigene Flotten schneller, Verstärkung zu einem rufenden Verbündeten noch schneller
@@ -667,6 +684,25 @@ export const launchFleet = onCall(async (req) => {
     // Herden-Mutterschiff stärkt Angriffe auf den Urkoloss
     if (isBoss && herd?.mothership?.level) fleet.attackMult = (fleet.attackMult ?? 1) * motherBossMult(herd.mothership.level)
     if (isBoss && bossK) fleet.bossKey = bossK
+    // Herden-Alarm: eine Schreibung je Angriff auf ein Herdenmitglied (Spieler oder Außenposten), Größenklasse statt genauer Zahlen
+    if (mission === 'attack' && (isPlayer || !!opT) && !isFleetT) {
+      if (leader) {
+        if (leader.alertHerd) tx.set(alertRef(leader.alertHerd, joinId), { joined: FieldValue.increment(1) }, { merge: true })
+      } else {
+        const vCol = (isPlayer ? targetCol?.data() : opColSnap?.data()) as { herdId?: string | null } | undefined
+        const vName = ((isPlayer ? tgtPlayerSnap?.data() : opOwnerSnap?.data()) as { name?: string } | undefined)?.name ?? '?'
+        const vUid = opT ? opT.uid : targetId
+        if (vCol?.herdId && vCol.herdId !== doc.herdId) {
+          fleet.alertHerd = vCol.herdId
+          tx.set(alertRef(vCol.herdId, fleetRef.id), {
+            fleetId: fleetRef.id, victim: vUid, victimName: vName, kind: opT ? 'outpost' : 'player', attackerName: doc.name,
+            size: alertSize(countUnits(ships)), from: fleet.from ?? colossusPos(colossus, now), point: fleet.point,
+            launchAt: now, arriveAt: fleet.arriveAt, joined: 0, intercepted: 0, interceptable: fleet.system !== 'vorrh', createdAt: now,
+          })
+          alertPush = { herdId: vCol.herdId, victim: vUid, text: opT ? `${vName}s Außenposten wird von ${doc.name} angegriffen.` : `${vName} wird von ${doc.name} angegriffen.` }
+        }
+      }
+    }
     for (const k of SHIP_KEYS) state.ships[k] -= ships[k]
     tx.set(fleetRef, fleet)
     // Herdenangriff ankündigen bzw. Beitritt eintragen (für die Herde sichtbar)
@@ -717,6 +753,8 @@ export const launchFleet = onCall(async (req) => {
   if (incoming) await sendPushes([incoming])
   // Herdenwarnung im Chat, damit Verbündete reagieren können
   const alarm = herdAlarm as { herdId: string; text: string } | null   // im Callback gesetzt
+  const aPush = alertPush as { herdId: string; victim: string; text: string } | null
+  if (aPush) await pushHerdAlert(aPush.herdId, aPush.victim, uid, aPush.text).catch((e) => logger.warn('Herden-Alarm-Push fehlgeschlagen', e))
   if (alarm) {
     await herdRef(alarm.herdId).collection('messages').add({ uid: 'system', name: 'Herdenwarnung', text: alarm.text, createdAt: FieldValue.serverTimestamp() })
       .catch((e) => logger.warn('Herdenwarnung fehlgeschlagen', e))
@@ -775,7 +813,12 @@ async function resolveIntercept(tx: Transaction, ref: FirebaseFirestore.Document
   if (wiped) {
     tx.delete(tRef)
     if (tf.ownerHerd && !tf.jointId) tx.delete(raidRef(tf.ownerHerd, tRef.id))
-  } else tx.update(tRef, { ships: theirLeft, intercepted: true })
+    if (tf.alertHerd) tx.delete(alertRef(tf.alertHerd, tRef.id))
+  } else {
+    tx.update(tRef, { ships: theirLeft, intercepted: true })
+    // Mehrere Abfangflotten der Herde kämpfen nacheinander gegen den Rest der Angreifer; der Alarm zeigt die neue Größe
+    if (tf.alertHerd) tx.set(alertRef(tf.alertHerd, tRef.id), { size: alertSize(countUnits(theirLeft)), intercepted: FieldValue.increment(1) }, { merge: true })
+  }
   const victim = tf.targetKind === 'outpost' ? parseOutpostId(tf.target)?.uid ?? null : tf.target
   const npcT = isNpc(tf.owner)
   const reportRef = reports.doc()
@@ -786,12 +829,22 @@ async function resolveIntercept(tx: Transaction, ref: FirebaseFirestore.Document
     targetKind: 'fleet', battle, loot: { erz: 0, kristall: 0, plasma: 0 }, goods: null, boss: null,
     ...(f.hero ? { hero: f.hero } : {}),
   })
-  tx.set(playerRef(f.owner), { stats: { battles: FieldValue.increment(1), ...(wiped ? { intercepts: FieldValue.increment(1) } : {}) } }, { merge: true })
+  tx.set(playerRef(f.owner), { stats: { battles: FieldValue.increment(1), ...(wiped && countUnits(tf.ships) >= INTERCEPT_STAT_MIN_UNITS ? { intercepts: FieldValue.increment(1) } : {}) } }, { merge: true })
   sendHome(tx, ref, f, home, mineLeft, null, null, reportRef.id)
   const verdict = wiped ? 'Angriff gestoppt' : battle.winner === 'attacker' ? 'Angreifer geschwächt' : 'Abfangen gescheitert'
   out.push({ uid: f.owner, title: `⚔ Abfangkampf: ${verdict}`, body: `Gegen ${npcT ? 'Piraten' : tf.ownerName}`, tag: 'report' })
   if (!npcT) out.push({ uid: tf.owner, title: '💥 Deine Flotte wurde abgefangen', body: `${f.ownerName} hat sie unterwegs gestellt${wiped ? '. Der Angriff ist vorbei.' : '. Die Überlebenden fliegen weiter.'}`, tag: 'report' })
   if (victim && victim !== f.owner && !npcT) out.push({ uid: victim, title: '🛡 Die Herde hat dich geschützt', body: `${f.ownerName} hat einen Angriff auf dich abgefangen.`, tag: 'report' })
+}
+
+/** Push an die Herde (außer Opfer und Angreifer): höchstens alle ALERT_PUSH_GAP_MS, nur wer Push eingerichtet hat (Tokens). */
+async function pushHerdAlert(herdId: string, victim: string, attacker: string, text: string) {
+  const hs = await herdRef(herdId).get()
+  const h = hs.data() as { members?: string[]; alertPushAt?: number } | undefined
+  const now = Date.now()
+  if (!h?.members || now - (h.alertPushAt ?? 0) < ALERT_PUSH_GAP_MS) return
+  await herdRef(herdId).update({ alertPushAt: now })
+  await sendPushes(h.members.filter((m) => m !== victim && m !== attacker).map((m) => ({ uid: m, title: '🛡 Herde unter Angriff', body: `${text} Öffne die Herde-Ansicht: abfangen oder verstärken.`, tag: 'herdalert' })))
 }
 
 /** Spionage auswerten. */
@@ -956,6 +1009,7 @@ export const recallFleet = onCall(async (req) => {
     if (!home) throw new HttpsError('failed-precondition', 'Kein Heimatkoloss.')
     // Herdenangriff abgesagt: Ankündigung entfernen (angeschlossene Flotten kämpfen dann allein)
     if (f.ownerHerd && !f.jointId) tx.delete(raidRef(f.ownerHerd, id))
+    if (f.alertHerd) tx.delete(alertRef(f.alertHerd, id))
     const start = f.from ?? colossusPos(home, f.launchAt)
     const travelEnd = f.mission === 'expedition' ? f.arriveAt - (f.hours ?? 0) * HOUR : f.arriveAt
     const k = Math.min(1, Math.max(0, (now - f.launchAt) / Math.max(1, travelEnd - f.launchAt)))
@@ -1040,8 +1094,8 @@ async function resolveExpedition(tx: Transaction, ref: FirebaseFirestore.Documen
   if (o.kind === 'delay') extraMs = o.extraH * HOUR
   if (o.kind === 'void') ships = emptyShips()
 
-  // Relikt-Fragment aus der Leere (40 %, nicht im Strudel)
-  const expFrag = o.kind !== 'void' ? rollFragment(fleetId, 0.4) : null
+  // Relikt-Fragment aus der Leere (FRAGMENT_CHANCE.expedition, nicht im Strudel)
+  const expFrag = o.kind !== 'void' ? rollFragment(fleetId, FRAGMENT_CHANCE.expedition) : null
   if (expFrag) tx.set(playerRef(f.owner), { fragments: { [expFrag]: FieldValue.increment(1) } }, { merge: true })
   const reportRef = reports.doc()
   tx.set(reportRef, {
@@ -1107,7 +1161,7 @@ async function processFleet(fleetId: string, nested = false) {
     const attackShares: Record<string, number> = {}
     const attackNames: Record<string, string> = {}
     for (const x of group) { attackShares[x.f.owner] = (attackShares[x.f.owner] ?? 0) + fv(x.f) / groupValue; attackNames[x.f.owner] = x.f.ownerName }
-    const closeRaid = () => { if (f.ownerHerd && !f.jointId) tx.delete(raidRef(f.ownerHerd, fleetId)) }
+    const closeRaid = () => { if (f.ownerHerd && !f.jointId) tx.delete(raidRef(f.ownerHerd, fleetId)); if (f.alertHerd) tx.delete(alertRef(f.alertHerd, fleetId)) }
     /** Kampf fällt aus: alle angeschlossenen Flotten kehren unversehrt heim. */
     const releaseMembers = (reportId: string) => { for (const m of members) sendHome(tx, m.ref, m.f, m.home, { ...emptyShips(), ...m.f.ships }, null, null, reportId) }
     let defenderArmy: Army
@@ -1131,6 +1185,7 @@ let firstClear: { level: number; chronit: number; splitter: number; perlen: numb
     /** Vor Plünderung geschützte Vorräte des Verteidigers (Tresorkammer, Deflektorgitter). */
     let safeRes: Resources | null = null
     let fragment: string | null = null
+    let gearNote: GearDrop | null = null
     let swarmGoods: Partial<Goods> | null = null
     let guards: { ref: FirebaseFirestore.DocumentReference; f: FleetDoc; after: Partial<Ships> }[] = []
 
@@ -1307,7 +1362,7 @@ let firstClear: { level: number; chronit: number; splitter: number; perlen: numb
         return
       }
       defenderName = `${d.colossus.name} (${d.doc.name})`
-      if (songActive(d.colossus, f.arriveAt, 'wirr')) songAttack = SONG_WIRR_ATTACK
+      if (songActive(d.colossus, f.arriveAt, 'wirr')) songAttack = songWirrMult(d.colossus.song)
       const ownArmy = armyOf(d.state)
       defenderArmy = { ...ownArmy }
       for (const g of guards) for (const k of SHIP_KEYS) if (g.f.ships[k]) defenderArmy[k] = (defenderArmy[k] ?? 0) + g.f.ships[k]
@@ -1315,7 +1370,7 @@ let firstClear: { level: number; chronit: number; splitter: number; perlen: numb
       defenderRes = lootableRes(d.state.res, d.state.buildings)
       safeRes = { erz: Math.floor(d.state.res.erz - defenderRes.erz), kristall: Math.floor(d.state.res.kristall - defenderRes.kristall), plasma: Math.floor(d.state.res.plasma - defenderRes.plasma) }
       defenderHull = hullMult(d.state.genes) * relicHull(d.state.relics) * equipHull(d.state.equipment) * berufungHull((d.doc as { berufung?: string }).berufung)
-      defenderAttack = attackMult(d.state.genes) * equipAttack(d.state.equipment)
+      defenderAttack = attackMult(d.state.genes) * equipAttack(d.state.equipment) * (songActive(d.colossus, f.arriveAt, 'herd') ? songHerdMult(d.colossus.song) : 1)
       defenderShield = shieldMult(d.state.genes)
       towerMods = { defenderTowerHull: towerHullMult(d.state.genes), defenderTowerAttack: towerAttackMult(d.state.genes), defenderRebuild: rebuildBonus(d.state.genes) }
       applyDefender = (end, rebuilt, loot, winner) => {
@@ -1376,11 +1431,11 @@ let firstClear: { level: number; chronit: number; splitter: number; perlen: numb
     let loot = battle.winner === 'attacker' ? plunder(defenderRes, cargoAll) : { erz: 0, kristall: 0, plasma: 0 }
     const lootTotal = { ...loot }
     // Kolossgesang „Lockung“: jeder Kommandant, der selbst singt, bekommt auf seinen Anteil 25 % mehr
-    const lockOf = (i: number) => f.targetKind === 'wild' && battle.winner === 'attacker' && songActive(group[i]?.home, f.arriveAt, 'lock') ? SONG_LOCK_LOOT : 1
+    const lockOf = (i: number) => f.targetKind === 'wild' && battle.winner === 'attacker' && songActive(group[i]?.home, f.arriveAt, 'lock') ? songLockMult(group[i]?.home?.song) : 1
     const lootShare = (i: number): Resources => { const s = (cargoAll ? cargos[i] / cargoAll : i === 0 ? 1 : 0) * lockOf(i); return { erz: Math.floor(lootTotal.erz * s), kristall: Math.floor(lootTotal.kristall * s), plasma: Math.floor(lootTotal.plasma * s) } }
     applyDefender(battle.defenderEnd, battle.defenderRebuilt, loot, battle.winner)
     if (members.length) loot = lootShare(0)
-    else if (lockOf(0) > 1) loot = { erz: Math.floor(loot.erz * SONG_LOCK_LOOT), kristall: Math.floor(loot.kristall * SONG_LOCK_LOOT), plasma: Math.floor(loot.plasma * SONG_LOCK_LOOT) }
+    else if (lockOf(0) > 1) loot = { erz: Math.floor(loot.erz * lockOf(0)), kristall: Math.floor(loot.kristall * lockOf(0)), plasma: Math.floor(loot.plasma * lockOf(0)) }
     if (swarmLoot) loot = swarmLoot   // Schwarm-Belohnung wird nicht vom Laderaum begrenzt
     const songLock = group.some((_, i) => lockOf(i) > 1)
 
@@ -1395,8 +1450,8 @@ let firstClear: { level: number; chronit: number; splitter: number; perlen: numb
       tx.set(playerRef(f.owner), {
         stats: { battles: FieldValue.increment(1), ...(statKey ? { [statKey]: FieldValue.increment(1) } : {}), ...(statKey === 'raidsWon' ? winterLights(f.arriveAt, WINTER_GAIN.raid) : {}) },
       }, { merge: true })
-      // Relikt-Fragment: 35 % bei Siegen über wilde Kolosse, 60 % bei Piratenschwarm-Wellen
-      fragment = won && (f.targetKind === 'wild' || f.targetKind === 'swarm') ? rollFragment(fleetId, f.targetKind === 'swarm' ? 0.6 : wildInfo?.elite ? ELITE_FRAGMENT_CHANCE : 0.35) : null
+      // Relikt-Fragment: FRAGMENT_CHANCE (Raubzug, Piratenschwarm, Elite)
+      fragment = won && (f.targetKind === 'wild' || f.targetKind === 'swarm') ? rollFragment(fleetId, f.targetKind === 'swarm' ? FRAGMENT_CHANCE.swarm : wildInfo?.elite ? ELITE_FRAGMENT_CHANCE : FRAGMENT_CHANCE.raid) : null
       if (won && f.targetKind === 'wild') tx.set(playerRef(f.owner), { wildWins: { [wildKey(f.target, wildRing)]: FieldValue.increment(1) }, ...(isVorrhId(f.target) ? { stats: { vorrhRaids: FieldValue.increment(1) }, rep: { sternenfahrer: FieldValue.increment(REP.vorrhWin) } } : {}) }, { merge: true })
       if (f.targetKind === 'wild') {
         const wd = attackerDoc as (PlayerDoc & { wildHits?: Record<string, WildHit>; wildDay?: WildDay; wildWins?: Record<string, number> }) | undefined
@@ -1409,6 +1464,8 @@ let firstClear: { level: number; chronit: number; splitter: number; perlen: numb
         }
       }
       if (fragment) tx.set(playerRef(f.owner), { fragments: { [fragment]: FieldValue.increment(1) } }, { merge: true })
+      // Kommandanten-Ausrüstung: Beute aus Raubzügen, Uralten und Piratenschwärmen (nur mit angeworbenem Kommandanten)
+      if (won && (f.targetKind === 'wild' || f.targetKind === 'swarm') && Object.keys((attackerDoc as { heroes?: Heroes } | undefined)?.heroes ?? {}).length) gearNote = gearDropWrite(tx, f.owner, attackerDoc, f.targetKind === 'swarm' ? 'swarm' : wildInfo?.elite ? 'ancient' : 'raid', { now: f.arriveAt, power: Math.min(1, (wildInfo?.level ?? 0) / 60) })
       let daily = bumpDaily(attackerDoc?.daily, now, 'battles')
       if (statKey === 'raidsWon') daily = bumpDaily(daily, now, 'raids')
       if (statKey === 'bossHits') daily = bumpDaily(daily, now, 'boss')
@@ -1462,6 +1519,7 @@ let firstClear: { level: number; chronit: number; splitter: number; perlen: numb
       ...(safeRes && won && safeRes.erz + safeRes.kristall + safeRes.plasma > 0 ? { safe: safeRes } : {}),
       goods: goods ?? defenderGoods,
       ...(fragment ? { fragment } : {}),
+      ...(gearNote ? { gear: gearNote } : {}),
       boss: bossNote,
       ...(Object.keys(repaired).length ? { repaired } : {}),
       ...(guards.length ? { allies: guards.map((g) => ({ name: g.f.ownerName, before: g.f.ships, after: g.after })) } : {}),
@@ -1512,6 +1570,8 @@ export const sync = onCall(async (req) => {
 export const tick = onSchedule({ schedule: 'every 1 minutes', region: 'europe-west3' }, async () => {
   const n = await processDue(fleets)
   if (n) logger.info(`tick: ${n} Flotten verarbeitet`)
+  // Abgelaufene Sammelangriffe der Herden starten (eine Abfrage, meist leer)
+  await rallySweep().catch((e) => logger.warn('rallySweep fehlgeschlagen', e))
 })
 
 // ───────── Piraten ─────────

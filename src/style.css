@@ -143,3 +143,92 @@ html.km-base-tall .wrap .mapmode, html.km-base-tall .wrap .gps, html.km-base-tal
 html:not([lang=de]) aside.base .tabs button { font-size: 8.6px; letter-spacing: -0.15px; }
 /* Mittlere Breiten: nur Symbole in der oberen Leiste (in allen Sprachen, seit dem Winter-Knopf wird es sonst zu eng) */
 @media (min-width: 761px) and (max-width: 1000px) { header.top .tb .lbl { display: none; } }
+
+/* ───────── Fenster (v0.100): einheitliches Schließen-X, Scroll-Hinweis, Tiefe und Bewegung ─────────
+   Gilt für alle Modalfenster (.overlay > .modal, Konto, Rechtstexte, Minispiel). Die Fenster scrollen selbst:
+   das X ist darum "sticky" und bleibt beim Scrollen oben sichtbar. Nur transform/opacity werden animiert. */
+div.overlay[class], div.acc-back[class], div.legal-back[class], div.mg-back[class] {
+  padding: max(10px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-right)) max(10px, env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left));
+  animation: kmBackIn .28s cubic-bezier(.2,.8,.3,1) backwards;
+}
+div.overlay[class] > div.modal[class], div.acc-back[class] > div.acc[class] {
+  max-height: calc(100dvh - 20px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  overscroll-behavior: contain;
+}
+@supports not (height: 100dvh) {
+  div.overlay[class] > div.modal[class], div.acc-back[class] > div.acc[class] { max-height: calc(100vh - 20px); }
+}
+/* Schließen-Knopf: 40 px Tippfläche, bleibt oben, Titel weicht ihm aus */
+div.overlay[class] > .modal > :is(.x, .close):first-child,
+div.acc-back[class] > .acc > .x:first-child {
+  position: sticky; top: -8px; right: auto; flex: none; left: auto; z-index: 8;
+  display: grid; place-items: center; box-sizing: border-box; width: 40px; height: 40px; min-width: 40px; padding: 0 !important;
+  margin: -8px -6px -32px auto; font-size: 22px; line-height: 1; border-radius: 13px; color: #fff !important; cursor: pointer;
+  background: linear-gradient(160deg, rgba(44,56,122,0.88), rgba(14,18,44,0.9)) !important;
+  border: 1px solid rgba(160,185,255,0.4) !important;
+  box-shadow: 0 6px 16px rgba(0,0,0,0.42), inset 0 1px 0 rgba(255,255,255,0.18) !important;
+}
+div.overlay[class] > .modal > :is(.x, .close):first-child:hover, div.acc-back[class] > .acc > .x:first-child:hover { border-color: rgba(200,220,255,0.8) !important; }
+div.overlay[class] > .modal > :is(.x, .close):first-child:active, div.acc-back[class] > .acc > .x:first-child:active { transform: translateY(1px) scale(0.94); box-shadow: 0 2px 6px rgba(0,0,0,0.4), inset 0 1px 3px rgba(0,0,0,0.35) !important; }
+div.overlay[class] > .modal > :is(.x, .close):first-child + :is(h1, h2, h3, h4),
+div.acc-back[class] > .acc > .x:first-child + :is(h1, h2, h3, h4) { padding-right: 44px; }
+/* Köpfe mit eigenem X (Rechtstexte, Minispiel): mindestens 40 px zum Tippen */
+.legal-back .legal > header .x, .mg-back header .x { display: grid; place-items: center; min-width: 40px; min-height: 40px; padding: 0 !important; }
+/* Tiefe: Schichtschatten, feine Lichtkante oben, Eintritt mit leichter Perspektive */
+div.overlay[class] > div.modal[class]:not(.tower), div.acc-back[class] > div.acc[class], div.legal-back[class] > div.legal[class], div.mg-back[class] > div {
+  box-shadow: 0 1px 0 rgba(255,255,255,0.1) inset, 0 -1px 0 rgba(120,150,255,0.14) inset, 0 34px 90px rgba(0,0,0,0.6), 0 10px 28px rgba(40,60,170,0.22);
+  transform-origin: 50% 70%;
+  animation: kmWinIn .38s cubic-bezier(.2,.8,.3,1) backwards;
+}
+div.overlay[class] > div.modal[class]:not(.tower):not(.dive) {
+  transform: perspective(1100px) rotateX(var(--ky, 0deg)) rotateY(var(--kx, 0deg));
+  transition: transform .3s cubic-bezier(.2,.8,.3,1);
+}
+/* Lichtkante: einmaliger Glanz beim Öffnen (nur opacity) */
+div.overlay[class] > div.modal[class]:not(.tower):not(.dive)::after, div.acc-back[class] > div.acc[class]::after {
+  content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; z-index: 7;
+  background: linear-gradient(118deg, rgba(255,255,255,0.14), rgba(255,255,255,0.03) 22%, transparent 42%);
+  animation: kmGlint .9s ease-out both;
+}
+/* Inhalt rückt gestaffelt nach */
+div.overlay[class] > .modal > :nth-child(n+2), div.acc-back[class] > .acc > :nth-child(n+2) { animation: kmRise .42s cubic-bezier(.2,.8,.3,1) backwards; }
+div.overlay[class] > .modal > :nth-child(3), div.acc-back[class] > .acc > :nth-child(3) { animation-delay: .04s; }
+div.overlay[class] > .modal > :nth-child(4), div.acc-back[class] > .acc > :nth-child(4) { animation-delay: .08s; }
+div.overlay[class] > .modal > :nth-child(5), div.acc-back[class] > .acc > :nth-child(5) { animation-delay: .12s; }
+div.overlay[class] > .modal > :nth-child(6), div.acc-back[class] > .acc > :nth-child(6) { animation-delay: .16s; }
+div.overlay[class] > .modal > :nth-child(n+7), div.acc-back[class] > .acc > :nth-child(n+7) { animation-delay: .2s; }
+/* Knopfdruck mit Tiefe im Fenster: Unterkante, beim Drücken eingedrückt */
+div.overlay[class] .modal button:not(:disabled):not(.x):not(.close):active, .acc button:not(:disabled):not(.x):active { transform: translateY(2px) scale(0.985); filter: brightness(0.94); }
+@keyframes kmBackIn { from { opacity: 0; } }
+@keyframes kmWinIn { from { opacity: 0; transform: perspective(900px) translateY(22px) rotateX(9deg) scale(0.96); } }
+@keyframes kmRise { from { opacity: 0; transform: translateY(10px); } }
+@keyframes kmGlint { 0% { opacity: 0; } 25% { opacity: 1; } 100% { opacity: 0; } }
+/* Scroll-Hinweis (src/windowfx.ts): erscheint nur, wenn unter dem sichtbaren Teil noch Inhalt liegt */
+.km-scrollhint {
+  position: fixed; z-index: 450; display: grid; place-items: center; width: 44px; height: 44px; padding: 0; margin: 0 0 0 -22px;
+  border-radius: 50%; color: #fff; background: linear-gradient(160deg, rgba(60,76,170,0.92), rgba(24,30,78,0.94));
+  border: 1px solid rgba(180,200,255,0.5); box-shadow: 0 8px 22px rgba(0,0,0,0.5), 0 0 18px rgba(127,227,255,0.22), inset 0 1px 0 rgba(255,255,255,0.2);
+  opacity: 0; transform: translateY(8px) scale(0.85); pointer-events: none; transition: opacity .25s cubic-bezier(.2,.8,.3,1), transform .25s cubic-bezier(.2,.8,.3,1);
+}
+.km-scrollhint.on { opacity: 0.94; transform: none; pointer-events: auto; }
+.km-scrollhint i { width: 10px; height: 10px; margin-top: -5px; border-right: 2.6px solid currentColor; border-bottom: 2.6px solid currentColor; border-radius: 1px; transform: rotate(45deg); }
+.km-scrollhint.on i { animation: kmNudge 1.8s ease-in-out infinite; }
+@keyframes kmNudge { 0%, 100% { transform: translateY(-1px) rotate(45deg); } 50% { transform: translateY(3px) rotate(45deg); } }
+@media (prefers-reduced-motion: reduce) {
+  div.overlay[class], div.acc-back[class], div.legal-back[class], div.mg-back[class], div.modal[class], div.acc[class], div.legal[class], .mg-back > div,
+  div.overlay[class] > .modal > *, div.acc-back[class] > .acc > *, .km-scrollhint.on i, div.modal[class]::after, div.acc[class]::after { animation: none !important; }
+  div.overlay[class] > div.modal[class]:not(.tower):not(.dive) { transform: none; transition: none; }
+}
+
+/* ===== Verbesserungen v0.100 (verb2) ===== */
+/* Tastaturfokus sichtbar für Links, Felder, Auswahl und Karten mit tabindex */
+:where(a, input, select, textarea, summary, [tabindex="0"], [role="button"], [role="tab"]):focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
+:where(input, select, textarea):focus-visible { outline-offset: 0; }
+/* iPhone zoomt beim Tippen in Felder unter 16 px: auf Touchgeräten 16 px erzwingen */
+@media (pointer: coarse) {
+  input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=button]), select, textarea { font-size: 16px; }
+}
+/* Bewegung reduzieren, wenn das Gerät es wünscht */
+@media (prefers-reduced-motion: reduce) {
+  .tk-enter-active, .tk-leave-active, .tp-enter-active, .tp-leave-active { transition: none; }
+}

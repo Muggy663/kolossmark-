@@ -205,7 +205,7 @@ function makeRocks(inner: number, outer: number, tint: number) {
   const pos = geo.attributes.position as THREE.BufferAttribute
   for (let i = 0; i < pos.count; i++) { const k = 0.72 + 0.5 * Math.abs(Math.sin(pos.getX(i) * 5.1 + pos.getY(i) * 3.7 + pos.getZ(i) * 4.3)); pos.setXYZ(i, pos.getX(i) * k, pos.getY(i) * k, pos.getZ(i) * k) }
   geo = geo.toNonIndexed(); geo.computeVertexNormals()
-  const n = mobile ? 70 : 170
+  const n = Math.round((mobile ? 70 : 170) * Math.max(1, (inner + outer) / 2 / 600))   // weiter außen liegende Gürtel sind länger
   const mat = new THREE.MeshStandardMaterial({ color: new THREE.Color(0x7a7480).lerp(new THREE.Color(tint), 0.25), roughness: 0.95, metalness: 0.05, flatShading: true })
   const inst = new THREE.InstancedMesh(geo, mat, n)
   const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), v = new THREE.Vector3(), sc = new THREE.Vector3()
@@ -275,7 +275,7 @@ onMounted(() => {
   renderer.domElement.style.width = '100%'; renderer.domElement.style.height = '100%'
   host.value!.appendChild(renderer.domElement)
   scene = new THREE.Scene(); scene.background = new THREE.Color(0x03040c)
-  camera = new THREE.OrthographicCamera(-1, 1, 1, -1, -2000, 2000); camera.position.z = 1000
+  camera = new THREE.OrthographicCamera(-1, 1, 1, -1, -4000, 9000); camera.position.z = 1000
   mobile = window.innerWidth <= 760 || window.innerHeight <= 520
   glowTex = makeGlow(); bodyGeo = makeBodyGeo(); finGeo = new THREE.ConeGeometry(0.5, 1.1, 3)
   void loadWhale()
@@ -290,7 +290,7 @@ onMounted(() => {
   for (const [c, s, o] of (isVorrh ? [[0xbdf4ff, 170, 0.9], [0x5ab8ff, 420, 0.45], [0x3a6aff, 900, 0.18]] : [[0xffd08a, 180, 0.9], [0xff9a40, 420, 0.45], [0xff6a30, 900, 0.18]]) as [number, number, number][]) { const sp = sprite(c, s, o); sp.userData.base = s; scene.add(sp); sunCorona.push(sp) }
   // Asteroidengürtel als funkelnde Punktringe in ihrer Rohstofffarbe
   for (const b of isVorrh ? VORRH.belts : generateSystem(WORLD_SEED).belts) {
-    const n = 900, pts = new Float32Array(n * 3)
+    const n = Math.min(1800, Math.round(900 * Math.max(1, (b.inner + b.outer) / 2 / 600))), pts = new Float32Array(n * 3)   // große Ringe außen bekommen mehr Punkte
     for (let i = 0; i < n; i++) { const a = Math.random() * Math.PI * 2, r = b.inner + Math.random() * (b.outer - b.inner); pts.set([Math.cos(a) * r, Math.sin(a) * r, (Math.random() - 0.5) * 8], i * 3) }
     const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(pts, 3))
     const col = b.resource === 'erz' ? 0xffb36a : b.resource === 'kristall' ? 0x7fe3ff : 0xff8ae0

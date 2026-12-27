@@ -1,7 +1,7 @@
 ﻿<script setup lang="ts">
 import { onBeforeUnmount, reactive, ref } from 'vue'
 import { collection, doc, getDoc, limit, onSnapshot, orderBy, query } from 'firebase/firestore'
-import { api, db, errMsg, type AdminHerdChat } from '../firebase'
+import { api, db, errMsg, type AdminHerdChat, type WipePreview } from '../firebase'
 import { FEEDBACK_CATEGORIES, FEEDBACK_STATUS } from '../shared/community'
 import { FUNNEL_STEPS } from '../shared/funnel'
 
@@ -46,6 +46,15 @@ const limitInput = ref(300000)
 const grant = reactive({ name: '', erz: 0, kristall: 0, plasma: 0, chronit: 0, reason: '' })
 const tickerText = ref('')
 const testerMail = ref('')
+// ── Wipe (Neues Zeitalter)
+const wipe = ref<WipePreview | null>(null)
+const wipeBusy = ref(false)
+async function loadWipe() { wipeBusy.value = true; await run(async () => { wipe.value = (await api.adminWipePreview()).data }); wipeBusy.value = false }
+async function setWipe(on: boolean) {
+  if (on && !window.confirm('Wipe wirklich AKTIVIEREN? Am 31.12.2026 um 23:59 Uhr werden alle Spielstände zurückgesetzt (vorher Sicherung).')) return
+  await run(async () => { await api.adminWipeConfig({ enabled: on }); wipe.value = (await api.adminWipePreview()).data }, on ? 'Wipe ist AKTIV.' : 'Wipe ist AUS.')
+}
+const wipeAtText = (t: number) => new Date(t).toLocaleString('de-DE', { timeZone: 'Europe/Berlin', dateStyle: 'medium', timeStyle: 'short' })
 // ── Einsteiger
 type Funnel = Awaited<ReturnType<typeof api.adminFunnel>>['data']
 const funnel = ref<Funnel | null>(null)
@@ -160,6 +169,22 @@ const date = (t: number) => new Date(t).toLocaleString('de-DE', { day: '2-digit'
           <button @click="run(() => api.adminSetTester({ email: testerMail, on: true }), 'Tauchgänge freigeschaltet.')">Freischalten</button>
           <button @click="run(() => api.adminSetTester({ email: testerMail, on: false }), 'Tauchgänge wieder gesperrt.')">Sperren</button>
         </div>
+        <h3>🌠 Wipe: Neues Zeitalter</h3>
+        <p class="hint">Setzt am 31.12.2026 um 23:59 Uhr alle Spielstände zurück. Vorher wird alles nach Cloud Storage gesichert. Der Schalter ist standardmäßig AUS.</p>
+        <div class="row">
+          <button :disabled="wipeBusy" @click="loadWipe()">Trockenlauf / Stand laden</button>
+          <button v-if="wipe && !wipe.enabled && !wipe.doneAt" @click="setWipe(true)">Wipe aktivieren</button>
+          <button v-if="wipe && wipe.enabled && !wipe.doneAt" @click="setWipe(false)">Wipe abschalten</button>
+        </div>
+        <div v-if="wipe" class="wipebox">
+          <p><b>{{ wipe.doneAt ? 'Erledigt ' + wipeAtText(wipe.doneAt) : wipe.enabled ? 'AKTIV' : 'AUS' }}</b> · Zeitpunkt {{ wipeAtText(wipe.at) }}<span v-if="wipe.status"> · Status {{ wipe.status }}</span></p>
+          <p v-if="wipe.error" class="err">Letzter Fehler: {{ wipe.error }}</p>
+          <p>Sicherung: {{ wipe.backup.path }} ({{ wipe.backup.total }} Dokumente, Bucket {{ wipe.backup.bucket.ok ? 'gefunden' : 'NICHT gefunden' }}<span v-if="wipe.backup.bucket.note"> – {{ wipe.backup.bucket.note }}</span>)</p>
+          <p>Zurückgesetzt: {{ wipe.reset.players }} Spieler, {{ wipe.reset.colossi }} Kolosse (Neustart mit Titel „Pionier“)</p>
+          <p>Gelöscht ({{ wipe.deleteTotal }} Dokumente): <span v-for="(n, k) in wipe.delete" :key="k">{{ k }} {{ n }} · </span></p>
+          <p>Bleibt: {{ wipe.keep.join('; ') }}</p>
+          <p>Geschätzte Schreibvorgänge: {{ wipe.estimatedWrites }} (Trockenlauf selbst schreibt nichts)</p>
+        </div>
         <h3>📣 Meldung im Ticker</h3>
         <div class="row">
           <input v-model="tickerText" maxlength="160" placeholder="z. B. Heute Abend Wartung ab 22 Uhr" />
@@ -171,6 +196,8 @@ const date = (t: number) => new Date(t).toLocaleString('de-DE', { day: '2-digit'
 </template>
 
 <style scoped>
+.wipebox { font-size: 12px; line-height: 1.5; border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; margin-top: 6px; }
+.wipebox p { margin: 2px 0; }
 .overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.75); z-index: 26; display: flex; align-items: center; justify-content: center; padding: 10px; }
 .modal { position: relative; width: min(900px, 100%); max-height: 100%; overflow-y: auto; background: #0a0f24; border: 1px solid #ff8a3a;
   border-radius: 12px; padding: 18px; color: #dfe7ff; font: 13px var(--font); box-sizing: border-box; }

@@ -74,7 +74,7 @@ describe('Kolossherz', () => {
     s.buildings.erzbohrer = buildingCap('erzbohrer', 1)
     expect(startBuild(s, 'erzbohrer', 0)).toBe('cap')
     expect(startBuild(s, 'genlabor', 0)).toBe('locked')
-    s.buildings.nervenzentrum = 2
+    s.buildings.nervenzentrum = 2; s.buildings.lager = 2; s.genes.tiefbohrung = 1
     expect(typeof startBuild(s, 'erzbohrer', 0)).toBe('object')
     expect(startBuild(s, 'genlabor', 0)).toBe('req')
     s.buildings.plasmazapfer = 1

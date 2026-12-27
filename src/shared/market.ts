@@ -56,3 +56,28 @@ export const offerValid = (give: MarketSide, want: MarketSide) => {
 /** Mindestbetrag für das nächste Gebot. */
 export const nextMinBid = (o: Pick<MarketOffer, 'auction'>) =>
   o.auction?.bid ? Math.ceil(o.auction.bid.amount * (1 + BID_STEP)) + 1 : (o.auction?.minBid ?? 1)
+
+/** Preisvorschlag für den Spielermarkt: Menge von `want` je 1 `give`.
+ * Grundlage sind offene Festpreis-Angebote desselben Paars (Median, auch in Gegenrichtung), sonst der Grundwert.
+ * Das Ergebnis liegt immer im erlaubten Bereich (MARKET_RATIO_MIN..MAX um den Grundwert). */
+export function marketUnitPrice(give: string, want: string, offers: Pick<MarketOffer, 'give' | 'want' | 'auction'>[]): { price: number; basis: 'angebote' | 'grundwert'; n: number } {
+  const base = marketValue(give) / marketValue(want)
+  const samples: number[] = []
+  for (const o of offers) {
+    if (o.auction || o.give.amount <= 0 || o.want.amount <= 0) continue
+    if (o.give.key === give && o.want.key === want) samples.push(o.want.amount / o.give.amount)
+    else if (o.give.key === want && o.want.key === give) samples.push(o.give.amount / o.want.amount)
+  }
+  samples.sort((a, b) => a - b)
+  const clamp = (p: number) => Math.min(base * MARKET_RATIO_MAX * 0.98, Math.max(base * MARKET_RATIO_MIN * 1.02, p))
+  if (!samples.length) return { price: base, basis: 'grundwert', n: 0 }
+  const mid = samples.length >> 1
+  const med = samples.length % 2 ? samples[mid] : (samples[mid - 1] + samples[mid]) / 2
+  return { price: clamp(med), basis: 'angebote', n: samples.length }
+}
+/** Fairer Gegenwert (Menge von `want`) für `giveAmount` von `give`. */
+export const suggestWantAmount = (give: string, giveAmount: number, want: string, offers: Parameters<typeof marketUnitPrice>[2]) =>
+  Math.max(1, Math.round(giveAmount * marketUnitPrice(give, want, offers).price))
+/** „Ich brauche X“: Wie viel `give` muss ich bieten, damit `wantAmount` von `want` ein fairer Preis ist? */
+export const suggestGiveAmount = (give: string, want: string, wantAmount: number, offers: Parameters<typeof marketUnitPrice>[2]) =>
+  Math.max(1, Math.ceil(wantAmount / marketUnitPrice(give, want, offers).price))

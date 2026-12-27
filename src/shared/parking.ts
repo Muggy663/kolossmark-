@@ -4,7 +4,7 @@ import type { Vec } from './world'
 export const PARK_PREFIX = 'pt:'
 export const PARK_MAX_MS = 24 * 3_600_000
 /** Weiter als so viele Einheiten von der Sonne entfernt kann man nicht parken. */
-export const PARK_RADIUS = 1500
+export const PARK_RADIUS = 2200   // Außenrand des Systems (2000) plus Platz zum Warten
 
 export const parkId = (p: Vec) => `${PARK_PREFIX}${Math.round(p.x)},${Math.round(p.y)}`
 

@@ -201,7 +201,7 @@ function toggle3D() {
             <p v-if="selInfo.now || selInfo.next" class="eff"><span v-if="selInfo.now">{{ selInfo.now }}</span><template v-if="selInfo.next"><span v-if="selInfo.now" class="ar">➜</span><b>{{ selInfo.next }}</b></template></p>
             <template v-if="selInfo.lv < selInfo.cap && !selQueue">
               <p class="costs"><span v-for="k in RESOURCE_KEYS" v-show="selInfo.cost[k]" :key="k" :class="[k, { no: live.res[k] < selInfo.cost[k] }]">{{ $t(RES_LABEL[k]) }} {{ fmt(selInfo.cost[k]) }}</span><span class="tm">⏱ {{ fmtDur(selInfo.time) }}</span></p>
-              <p v-if="selInfo.req" class="warn">{{ $t(`🔒 Erst ${$t(BUILDINGS[selInfo.req.building].name)} Stufe ${selInfo.req.level}`) }}</p>
+              <p v-if="selInfo.req" class="warn">{{ $t(`🔒 Erst ${$t(selInfo.req.name)} Stufe ${selInfo.req.level}`) }}</p>
               <p v-else-if="selInfo.slotFree && selInfo.lack" class="warn">{{ $t(`Es fehlen: ${selInfo.lack}`) }}</p>
               <p v-else-if="selInfo.queueFull" class="muted">{{ $t('Bauplatz und Warteschlange sind belegt.') }}</p>
               <p v-else-if="!selInfo.slotFree && !selInfo.canQueue" class="muted">{{ $t('Der Bauplatz ist gerade belegt.') }}</p>

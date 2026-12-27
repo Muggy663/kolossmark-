@@ -11,6 +11,18 @@ export function shouldRemind(p: ComebackInfo, now: number): boolean {
   if (idle < COMEBACK_FROM || idle >= COMEBACK_UNTIL) return false
   return (p.remindedAt ?? 0) < seen
 }
+/** Zweite, späte Erinnerung kurz vor dem Winterschlaf (ab 14 Tagen): zwischen 5 und 6 Tagen Pause, wenn das Willkommensgeschenk wartet. */
+export const COMEBACK_LATE_FROM = 5 * 24 * HOUR
+export const COMEBACK_LATE_UNTIL = 6 * 24 * HOUR
+export interface ComebackLateInfo extends ComebackInfo { remindedLateAt?: number }
+export function shouldRemindLate(p: ComebackLateInfo, now: number): boolean {
+  const seen = p.sessionAt ?? 0
+  if (!seen || !(p.tokens && p.tokens > 0) || p.dormant || p.cloaked) return false
+  const idle = now - seen
+  if (idle < COMEBACK_LATE_FROM || idle >= COMEBACK_LATE_UNTIL) return false
+  return (p.remindedLateAt ?? 0) < seen
+}
+export const LATE_TEXT = 'Dein Wal vermisst dich. Wenn du zurückkommst, wartet ein Willkommensgeschenk mit Rohstoffen und Chronit.'
 const TEXTS = [
   'Deine Wale haben Neuigkeiten: Lager füllen sich, Bauten warten auf neue Befehle.',
   'Ein ruhiger Moment? Dein Koloss wartet im All auf dich.',

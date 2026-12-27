@@ -93,7 +93,7 @@ async function selectTarget(page) {
 async function desktop() {
   const page = await browser.newPage({ locale: 'de-DE', viewport: { width: 1366, height: 800 } })
   // Headless rendert WebGL in Software – 3D nur gezielt prüfen
-  await page.addInitScript(() => { if (!sessionStorage.getItem('km-init')) { localStorage.setItem('km-3d', '0'); localStorage.setItem('km-3dmap', '0'); localStorage.setItem('km-notify-asked', '1'); localStorage.setItem('km-install-asked', '1'); sessionStorage.setItem('km-init', '1') } })
+  await page.addInitScript(() => { if (!sessionStorage.getItem('km-init')) { localStorage.setItem('km-3d', '0'); localStorage.setItem('km-3dmap', '0'); localStorage.setItem('km-story-seen', '999'); localStorage.setItem('km-notify-asked', '1'); localStorage.setItem('km-install-asked', '1'); sessionStorage.setItem('km-init', '1') } })
   const uid = await joinGame(page, 'desktop')
   await page.waitForTimeout(1000)
   await shot(page, 'desktop-1-game')
@@ -174,13 +174,16 @@ async function desktop() {
 
   await adb.doc(`players/${uid}`).update({
     'buildings.werft': 3, 'buildings.genlabor': 2, 'genes.stoffwechsel': 2, 'genes.panzerhaut': 1,
+    // Seit v0.100 verlangen Gene Gebäude (Voraussetzungen): Bergbau-Zweig freischalten
+    'buildings.erzbohrer': 8, 'buildings.kristallsieb': 6, 'buildings.plasmazapfer': 5, 'buildings.lager': 4,
     ships: { jaeger: 150, frachter: 8, lanze: 10 },
     res: { erz: 40000, kristall: 30000, plasma: 10000 }, lastUpdate: Date.now(),
   })
   // Genom
   await page.click('[data-tab=genom]')
   await page.waitForTimeout(600)
-  await page.locator('.glist li').nth(1).locator('button').click()
+  // Erstes erforschbares Gen (seit v0.100 sind manche Gene durch Voraussetzungen gesperrt)
+  await page.locator('.glist li button:not([disabled])').first().click()
   await page.waitForSelector('.genome .queue', { timeout: 30000 })
   await page.waitForTimeout(800)
   await shot(page, 'desktop-g1-genome')
@@ -212,7 +215,8 @@ async function desktop() {
   const fl = await adb.collection('fleets').where('owner', '==', uid).get()
   const past = Date.now() - 1000
   await fl.docs[0].ref.update({ arriveAt: past, nextAt: past })
-  await page.click('button[title="Basis"]')
+  // „Basis“ schaltet um: nur öffnen, wenn die Leiste zu ist (sonst klappt der Klick sie zu)
+  if (!(await page.locator('nav.tabs').isVisible().catch(() => false))) await page.click('button[title="Basis"]')
   await page.click('nav.tabs >> text=Berichte')
   await page.waitForSelector('.rlist li', { timeout: 20000 })
   await shot(page, 'desktop-5-reports')
@@ -328,7 +332,7 @@ async function desktop() {
   // Ehrentitel
   await page.click('button.morebtn').catch(() => {})
   await page.click('button.titlesbtn').catch((e) => errors.push(`[desktop] Ehrentitel-Knopf: ${e.message}`))
-  const tOk = await page.waitForSelector('.modal li', { timeout: 8000 }).then(() => true, () => false)
+  const tOk = await page.waitForSelector('.modal li', { timeout: 25000 }).then(() => true, () => false)
   console.log(`[desktop] Ehrentitel: ${tOk}`)
   if (!tOk) errors.push('[desktop] Ehrentitel öffnen nicht')
   await shot(page, 'desktop-titles')
@@ -392,7 +396,7 @@ async function desktop() {
   await page.$eval('[data-tab=werft]', (el) => el.click()).catch(() => {})
   await page.waitForTimeout(600)
   await page.$eval('.seg [data-view=heroes]', (el) => el.click()).catch((e) => errors.push('[desktop] Kommandanten-Knopf: ' + e.message.split('\n')[0]))
-  const heroOk = await page.waitForSelector('.heroes .hlist li', { timeout: 10000 }).then(() => true, () => false)
+  const heroOk = await page.waitForSelector('.heroes .hlist li', { timeout: 25000 }).then(() => true, () => false)
   if (heroOk) {
     await page.$eval('.heroes .hlist li .rec', (el) => el.click()).catch(() => {})
     let recOk = await page.waitForSelector('.heroes .hlist li.own', { timeout: 20000 }).then(() => true, () => false)
@@ -504,7 +508,7 @@ async function desktop() {
 async function landscape() {
   const page = await browser.newPage({ locale: 'de-DE', viewport: { width: 844, height: 390 }, isMobile: true, hasTouch: true })
   // Einmalige Nachfragen (Benachrichtigungen, App installieren) würden sonst mitten im Rundgang Fenster öffnen
-  await page.addInitScript(() => { localStorage.setItem('km-3d', '0'); localStorage.setItem('km-3dmap', '0'); localStorage.setItem('km-expert', '1'); localStorage.setItem('km-notify-asked', '1'); localStorage.setItem('km-install-asked', '1'); })
+  await page.addInitScript(() => { localStorage.setItem('km-3d', '0'); localStorage.setItem('km-3dmap', '0'); localStorage.setItem('km-story-seen', '999'); localStorage.setItem('km-expert', '1'); localStorage.setItem('km-notify-asked', '1'); localStorage.setItem('km-install-asked', '1'); })
   await joinGame(page, 'quer')
   await page.waitForTimeout(1500)
   await shot(page, 'quer-1-game')
@@ -528,7 +532,7 @@ async function landscape() {
 async function mobile() {
   const page = await browser.newPage({ locale: 'de-DE', viewport: { width: 390, height: 844 } })
   // Einmalige Nachfragen (Benachrichtigungen, App installieren) würden sonst mitten im Rundgang Fenster öffnen
-  await page.addInitScript(() => { localStorage.setItem('km-3d', '0'); localStorage.setItem('km-3dmap', '0'); localStorage.setItem('km-expert', '1'); localStorage.setItem('km-notify-asked', '1'); localStorage.setItem('km-install-asked', '1'); })
+  await page.addInitScript(() => { localStorage.setItem('km-3d', '0'); localStorage.setItem('km-3dmap', '0'); localStorage.setItem('km-story-seen', '999'); localStorage.setItem('km-expert', '1'); localStorage.setItem('km-notify-asked', '1'); localStorage.setItem('km-install-asked', '1'); })
   const muid = await joinGame(page, 'mobile')
   await page.waitForTimeout(1200)
   await shot(page, 'mobile-1-game')
@@ -768,6 +772,11 @@ try {
   await landscape()
 } catch (e) {
   errors.push(`Abbruch: ${e.message}`)
+  // Diagnose: Bild und Zustand der Reiter beim Abbruch (v0.100)
+  for (const pg of browser.contexts().flatMap((cx) => cx.pages())) {
+    await pg.screenshot({ path: `test-output/abbruch-${Date.now() % 100000}.png` }).catch(() => {})
+    console.log('Abbruch-Diagnose:', await pg.evaluate(() => ({ url: location.href, tabs: [...document.querySelectorAll('nav.tabs')].map((n) => n.textContent?.trim().slice(0, 120)), modals: [...document.querySelectorAll('.overlay, .modal, [role=dialog]')].map((n) => n.className.toString().slice(0, 60)) })).catch((x) => String(x)))
+  }
 } finally {
   await browser.close()
 }

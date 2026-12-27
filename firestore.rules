@@ -34,6 +34,11 @@ service cloud.firestore {
     function me() { return get(/databases/$(database)/documents/players/$(request.auth.uid)).data; }
     function inHerd(herdId) { return signedIn() && me().get('herdId', null) == herdId; }
 
+    // Sammelangriffe der Herde: nur Mitglieder lesen, Änderungen nur über Functions
+    match /rallies/{rallyId} {
+      allow read: if signedIn() && inHerd(resource.data.herdId);
+      allow write: if false;
+    }
     // Herden sind öffentlich sichtbar (Liste zum Beitreten); Änderungen nur über Functions
     match /herds/{herdId} {
       allow read: if signedIn();
@@ -49,6 +54,11 @@ service cloud.firestore {
 
       // Herdenangriffe: angekündigte gemeinsame Angriffe, nur für Mitglieder sichtbar
       match /raids/{raidId} {
+        allow read: if inHerd(herdId);
+        allow write: if false;
+      }
+      // Herden-Alarm: Angriffe auf Mitglieder (nur Größenklasse), nur für Mitglieder sichtbar
+      match /alerts/{alertId} {
         allow read: if inHerd(herdId);
         allow write: if false;
       }

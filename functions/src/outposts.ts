@@ -1,7 +1,7 @@
 // Außenposten in den Gürteln: bauen und ausbauen (sofort, gegen Rohstoffe).
 import { onCall, HttpsError } from 'firebase-functions/v2/https'
 import { RESOURCE_KEYS } from '../../src/shared/economy'
-import { outpostBuildBlock, outpostCap, outpostCost, outpostId, outpostPos, type Outpost, type OutpostPublic } from '../../src/shared/outposts'
+import { outpostBuildBlock, beltReachBlock, outpostCap, outpostCost, outpostId, outpostPos, type Outpost, type OutpostPublic } from '../../src/shared/outposts'
 import { db, system, worldRef, playerRef, requireAuth, stateFields, loadPlayer } from './common'
 
 export const outpostRef = (id: string) => worldRef.collection('outposts').doc(id)
@@ -33,8 +33,9 @@ export const buildOutpost = onCall(async (req) => {
   let written: ReturnType<typeof stateFields> | null = null
   await db.runTransaction(async (tx) => {
     const now = Date.now()
-    const { doc, state } = await loadPlayer(tx, uid, now, req)
-    const block = outpostBuildBlock(state.outposts, belt, state.buildings.nervenzentrum, system.belts)
+    const { doc, state, colossus } = await loadPlayer(tx, uid, now, req)
+    const beltDef = system.belts.find((b) => b.id === belt)
+    const block = outpostBuildBlock(state.outposts, belt, state.buildings.nervenzentrum, system.belts) ?? (beltDef ? beltReachBlock(colossus, beltDef) : null)
     if (block) throw new HttpsError('failed-precondition', block + '.')
     const cost = outpostCost(1)
     if (RESOURCE_KEYS.some((k) => state.res[k] < cost[k])) throw new HttpsError('failed-precondition', 'Nicht genug Rohstoffe.')

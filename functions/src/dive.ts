@@ -6,13 +6,14 @@ import { getAuth } from 'firebase-admin/auth'
 import * as logger from 'firebase-functions/logger'
 import { isBerufung, type BerufungKey } from '../../src/shared/berufung'
 import {
-  DIVE_ID, DIVE_MIN_HERZ, DIVE_MAX_MS, DIVE_MAX_PER_DAY, DIVE_ASSIST_MAX, BERUFUNG_ROLE, CARDS, autopilot, usedBefore, buildPruefungParty, diveDef, powerMult, playAct, recover, allyMarkenShare,
+  DIVE_ID, DIVE_MIN_HERZ, DIVE_MAX_MS, DIVE_MAX_PER_DAY, DIVE_ASSIST_MAX, BERUFUNG_ROLE, CARDS, autopilot, usedBefore, buildPruefungParty, diveDef, powerMult, playAct, recover, allyMarkenShare, RIFT_EVENTS, eventFor, eventOption, applyEvent,
   type DiveState, type Orders, type OrdersById, type Role, type PartyMember,
 } from '../../src/shared/dungeon'
 import { DIVE_PUBLIC } from '../../src/shared/herzgate'
 import { rollZeichen, zeichenBetter, zeichenName, ZEICHEN_SCRAP, type ZeichenSet } from '../../src/shared/walzeichen'
 import { isAdmin } from './admin'
 import { loadPlayer, playerRef, colossusRef, requireAuth, stateFields, usageDay, herdRef } from './common'
+import { gearDropWrite } from './heroes'
 import { sendPushes, type Push } from './push'
 import type { Herd } from '../../src/shared/herds'
 
@@ -119,11 +120,24 @@ export const diveAct = onCall(async (req) => {
     const orders: OrdersById = {}
     for (const s of dive.slots) orders[s.id] = autopilot(s.role, act, dive.act)
     const own = req.data?.auto === true ? null : cleanOrders(mine.role, req.data?.orders)
-    const used: Role[] = usedBefore(def, dive.act, dive.used)
+    let used: Role[] = usedBefore(def, dive.act, dive.used)
     const ownOrders = own ?? orders[uid]
     orders[uid] = ownOrders
-    const r = playAct(dive.slots, act, orders, used)
-    dive.acts.push({ ...r, orders: ownOrders, actName: act.name })
+    // Ereignis vor diesem Akt: Antwort anwenden (ohne Angabe gilt die erste, sichere Antwort)
+    let actNow = act, slotsNow = dive.slots
+    let eventRec: { key: string; opt: string } | undefined
+    const ev = dive.event ? RIFT_EVENTS.find((e) => e.key === dive.event) : null
+    if (ev) {
+      const choice = typeof req.data?.choice === 'string' ? req.data.choice : null
+      if (choice && !ev.options.some((o) => o.key === choice)) throw new HttpsError('invalid-argument', 'Diese Antwort gibt es nicht.')
+      const opt = eventOption(ev, choice)
+      const a = applyEvent(dive.slots, act, used, opt)
+      slotsNow = a.slots; actNow = a.act; used = a.used
+      eventRec = { key: ev.key, opt: opt.key }
+    }
+    dive.event = null
+    const r = playAct(slotsNow, actNow, orders, used)
+    dive.acts.push({ ...r, orders: ownOrders, actName: act.name, ...(eventRec ? { event: eventRec } : {}) })
     dive.used = [...used, ...r.used]
     let reward: DiveState['reward'] = null
     if (!r.won) { dive.over = 'lost'; dive.slots = r.slots }
@@ -133,7 +147,7 @@ export const diveAct = onCall(async (req) => {
       // Neue Bestleistung: volle Belohnung. Wiederholungen darunter bringen ein Drittel der Marken und kein Chronit.
       reward = { chronit: best ? def.reward.chronit : 0, marken: best || dive.depth === (d.diveBest ?? 0) ? def.reward.marken : Math.max(1, Math.floor(def.reward.marken / 3)), titel: best ? def.reward.titel : null, first: best, best }
       dive.reward = reward
-    } else { dive.slots = recover(r.slots); dive.act++ }
+    } else { dive.slots = recover(r.slots); dive.act++; dive.event = eventFor(dive.startedAt, dive.act).key }
     const upd: Record<string, unknown> = { dive }
     if (reward) {
       // Walzeichen: persönliche Beute mit Pech-Schutz. Besser als das angelegte wird angelegt, sonst eingeschmolzen.
@@ -156,6 +170,7 @@ export const diveAct = onCall(async (req) => {
       }
       dive.reward = reward
       state.chronit += reward.chronit
+      gearDropWrite(tx, uid, d, 'dive', { now, power: Math.min(1, dive.depth / 20) })
       Object.assign(upd, stateFields(state), { marken: FieldValue.increment(reward.marken + scrap), 'stats.divesWon': FieldValue.increment(1), ...(reward.best ? { diveBest: dive.depth, 'stats.diveBest': dive.depth } : {}) })
       if (found) logger.info(`Walzeichen für ${uid}: ${zeichenName(found)} (${reward.zeichen?.equipped ? 'angelegt' : 'eingeschmolzen'})`)
     }

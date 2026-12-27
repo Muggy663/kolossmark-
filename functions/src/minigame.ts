@@ -6,8 +6,9 @@ import { dayOf } from '../../src/shared/daily'
 import {
   MINIGAME_COOLDOWN_MS, MINIGAME_MAX_SCORE, minigameReward, playsLeft, type MinigameState,
 } from '../../src/shared/minigame'
-import { rollFragment } from '../../src/shared/relics'
+import { rollFragment, firstFragmentSure, FRAGMENT_CHANCE } from '../../src/shared/relics'
 import { db, playerRef, requireAuth, stateFields, loadPlayer } from './common'
+import { gearDropWrite } from './heroes'
 
 export const claimMinigame = onCall(async (req) => {
   const uid = requireAuth(req)
@@ -15,6 +16,7 @@ export const claimMinigame = onCall(async (req) => {
   if (!Number.isFinite(score) || score < 0 || score > MINIGAME_MAX_SCORE * 4) throw new HttpsError('invalid-argument', 'Ungültige Punktzahl.')
   let out: ReturnType<typeof minigameReward> | null = null
   let frag: string | null = null
+  let firstSure = false
   let written: ReturnType<typeof stateFields> | null = null
   await db.runTransaction(async (tx) => {
     const now = Date.now()
@@ -31,14 +33,19 @@ export const claimMinigame = onCall(async (req) => {
     out = minigameReward(score, prod)
     for (const k of RESOURCE_KEYS) state.res[k] += out.res[k]
     state.chronit += out.chronit
-    // Ab 20 Punkten gibt es ein Relikt-Fragment
+    // Ab 20 Punkten kann ein Relikt-Fragment fallen. Das allererste ist sicher (damit man das System früh kennenlernt).
+    const fragSeen = (doc as typeof doc & { fragFirst?: boolean }).fragFirst
     if (score >= 20) {
-      frag = rollFragment(`${uid}:${now}`, 1)
+      const sure = firstFragmentSure(state.fragments, state.relics, fragSeen)
+      frag = rollFragment(`${uid}:${now}`, sure ? 1 : FRAGMENT_CHANCE.minigame)
+      if (sure) firstSure = true
       if (frag) state.fragments = { ...(state.fragments ?? {}), [frag]: ((state.fragments ?? {})[frag] ?? 0) + 1 }
     }
     written = stateFields(state)
+    if (score >= 20) gearDropWrite(tx, uid, doc, 'minigame', { now })
     tx.update(playerRef(uid), {
       ...written,
+      ...(firstSure ? { fragFirst: true } : {}),
       minigame: { day: today, plays: (m?.day === today ? m.plays : 0) + 1, lastAt: now },
     })
     // Tagesbestenliste (beste Runde je Kommandant, Top 10)

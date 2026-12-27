@@ -1,6 +1,7 @@
 // Kommandanten: vier Helden, die je eine Flotte begleiten. Sie sammeln Erfahrung auf Einsätzen (nie für Chronit)
 // und verstärken mit jeder Stufe einen Wert ihrer Flotte. Freigeschaltet ab Kolossherz 5, weitere Plätze später.
 import { RESOURCE_KEYS, type Resources } from './economy'
+import { gearBonus, type Worn } from './gear'
 
 export type HeroKey = 'ass' | 'navi' | 'quarti' | 'schild'
 export type HeroStat = 'attack' | 'speed' | 'cargo' | 'hull'
@@ -16,9 +17,10 @@ export const HEROES: Record<HeroKey, HeroDef> = {
     lore: 'Wuchs in einem Heilnest auf. Ihre Schwärme kehren heim, wo andere zerbrechen.' },
 }
 export const HERO_KEYS = Object.keys(HEROES) as HeroKey[]
+export const isActiveHero = (h: HeroState | undefined) => !!h && !h.bench
 export const isHeroKey = (k: unknown): k is HeroKey => typeof k === 'string' && (HERO_KEYS as string[]).includes(k)
 /** Erfahrung und gewählte Fähigkeiten (je Stufe 3, 6, 9 eine von zwei: 0 oder 1). */
-export type HeroState = { xp: number; perks?: number[] }
+export type HeroState = { xp: number; perks?: number[]; gear?: Worn; bench?: boolean; respecAt?: number }
 export type Heroes = Partial<Record<HeroKey, HeroState>>
 
 /** Stufen, auf denen man eine Fähigkeit wählt. */
@@ -98,7 +100,7 @@ export const canPay = (res: Resources, splitter: number, c: { res: Resources; sp
 export function heroMult(key: HeroKey | null | undefined, h: HeroState | number | undefined, stat: HeroStat): number {
   if (!key) return 1
   const st: HeroState = typeof h === 'number' ? { xp: h } : h ?? { xp: 0 }
-  let m = HEROES[key].stat === stat ? 1 + HEROES[key].per * heroLevel(st.xp) : 1
+  let m = (HEROES[key].stat === stat ? 1 + HEROES[key].per * heroLevel(st.xp) : 1) * (1 + gearBonus(st.gear, HEROES[key].stat, stat))
   // Gewählte Fähigkeiten (nur, wenn die Stufe erreicht ist)
   const lv = heroLevel(st.xp)
   PERK_LEVELS.forEach((l, i) => { const c = st.perks?.[i]; if (lv >= l && (c === 0 || c === 1)) { const p = PERKS[key][i][c]; if (p.stat === stat) m *= 1 + p.val } })
@@ -114,3 +116,16 @@ export function heroXpGain(f: { mission?: string; loot?: Resources | null }): nu
   if (m === 'attack') return f.loot && RESOURCE_KEYS.some((k) => (f.loot![k] ?? 0) > 0) ? 3 : 2
   return 1
 }
+
+// ---- Wechseln und Neuverteilen -----------------------------------------------------------------------------------
+/** Pause nach jedem Wechsel (Einsetzen oder Auswechseln), damit nicht ständig getauscht wird. */
+export const HERO_SWAP_COOLDOWN_MS = 6 * 3600_000
+/** Pause, bevor ein Kommandant seine Fähigkeiten erneut neu verteilen darf. */
+export const RESPEC_COOLDOWN_MS = 3 * 86400_000
+/** Kosten, die Fähigkeiten eines Kommandanten neu zu wählen: wächst mit seiner Stufe, kein Chronit. */
+export function respecCost(lv: number): { res: Resources; splitter: number } {
+  return { res: { erz: 3000 * lv, kristall: 2200 * lv, plasma: 1200 * lv }, splitter: 2 + lv }
+}
+/** Wie viele Kommandanten schon angeworben sind (auch ausgewechselte). */
+export const recruitedCount = (h: Heroes) => HERO_KEYS.filter((k) => h[k]).length
+export const activeCount = (h: Heroes) => HERO_KEYS.filter((k) => isActiveHero(h[k])).length

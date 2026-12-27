@@ -10,6 +10,7 @@ import {
 } from '../../src/shared/tower'
 import { db, playerRef, requireAuth, stateFields, loadPlayer } from './common'
 import { fameFirst } from './fame'
+import { gearDropWrite } from './heroes'
 
 /** Höchstens so viele Etagen in einem Sturmlauf. */
 const MAX_RUN = 10
@@ -52,6 +53,7 @@ export const towerFight = onCall(async (req) => {
       } else { t.losses++; lost = true }
     }
     best = t.best
+    if (cleared.length) gearDropWrite(tx, uid, doc, 'tower', { now, power: Math.min(1, t.best / 150), count: Math.min(3, Math.ceil(cleared.length / 2)) })
     const daily: DailyState | undefined = cleared.length ? bumpDaily(doc.daily, now, 'tower', cleared.length) : undefined
     tx.update(playerRef(uid), {
       ...(cleared.length ? (written = stateFields(state)) : {}),

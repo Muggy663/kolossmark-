@@ -82,6 +82,13 @@ export const api = {
   grantFromHerd: fn<{ to: string; res: Record<string, number> }, { ok: true }>('grantFromHerd'),
   build: fn<{ building: string }, { ok: true }>('build'),
   research: fn<{ gene: string }, { ok: true }>('research'),
+  openRally: fn<{ target: string; hours: number }, { ok: true; rallyId: string }>('openRally'),
+  joinRally: fn<{ rallyId: string; ships: Record<string, number> }, { ok: true }>('joinRally'),
+  withdrawRally: fn<{ rallyId: string }, { ok: true }>('withdrawRally'),
+  cancelRally: fn<{ rallyId: string }, { ok: true }>('cancelRally'),
+  launchRally: fn<{ rallyId: string }, { ok: true; launched: boolean; note: string }>('launchRally'),
+  herdHelp: fn<void, { ok: true; helped: number; savedMs: number }>('herdHelp'),
+  claimHerdGoal: fn<void, { ok: true; chronit: number }>('claimHerdGoal'),
   inviteToHerd: fn<{ name: string }, { ok: true }>('inviteToHerd'),
   answerInvite: fn<{ herdId: string; accept: boolean }, { ok: true }>('answerInvite'),
   registerPush: fn<{ token: string }, { ok: true }>('registerPush'),
@@ -92,17 +99,18 @@ export const api = {
   speedUpQueue: fn<{ kind: string }, { ok: true; paid: number }>('speedUpQueue'),
   claimCareer: fn<{ id: string }, { ok: true; tier: number }>('claimCareer'),
   claimQuest: fn<{ id: string }, { ok: true }>('claimQuest'),
+  chooseStory: fn<{ chapter: number; key: string }, { ok: true }>('chooseStory'),
   claimDaily: fn<{ id: string }, { ok: true }>('claimDaily'),
   startDive: fn<{ depth?: number; ally?: string }, { ok: true }>('startDive'),
   diveAllies: fn<void, { ok: true; allies: { uid: string; name: string; berufung: string | null; herz: number; pm: number; why: string | null }[] }>('diveAllies'),
   claimSeason: fn<{ goal: string }, { ok: true; tier: number; gold: boolean; tierName: string }>('claimSeason'),
-  diveAct: fn<{ act?: number; orders?: { card: string; ability: boolean }; auto?: boolean }, { ok: true; won: boolean; over: string | null }>('diveAct'),
+  diveAct: fn<{ act?: number; orders?: { card: string; ability: boolean }; auto?: boolean; choice?: string }, { ok: true; won: boolean; over: string | null }>('diveAct'),
   leaveDive: fn<void, { ok: true }>('leaveDive'),
   adminSetTester: fn<{ email: string; on?: boolean }, { ok: true; uid: string }>('adminSetTester'),
   adminStatus: fn<void, { admin: boolean; needsVerify?: boolean }>('adminStatus'),
   adminSpawnPirates: fn<{ uid?: string }, { ok: boolean }>('adminSpawnPirates'),
   rerollDaily: fn<void, { ok: true }>('rerollDaily'),
-  trade: fn<{ station: string; from: string; to: string; amount: number }, { ok: true; got: number }>('trade'),
+  trade: fn<{ station: string; from: string; to: string; amount?: number; want?: number }, { ok: true; got: number; paid: number }>('trade'),
   refreshRankings: fn<void, { ok: true; players: number }>('refreshRankings'),
   adminFunnel: fn<void, { total: number; counts: Record<string, number>; rows: { name: string; joinedAt: number; lastAt: number; source: string | null; reached: string; dormant: string | null }[] }>('adminFunnel'),
   adminSetFeedback: fn<{ id: string; status: string; reply?: string }, { ok: true }>('adminSetFeedback'),
@@ -121,10 +129,17 @@ export const api = {
   launchFleet: fn<{ target?: string; ships: Record<string, number>; mission?: 'attack' | 'scout' | 'expedition' | 'defend' | 'harvest'; hours?: number; from?: string; joinFleet?: string; hero?: string; boost?: boolean }, { ok: true; fleetId: string }>('launchFleet'),
   recruitHero: fn<{ hero: string }, { ok: true }>('recruitHero'),
   choosePerk: fn<{ hero: string; tier: number; pick: number }, { ok: true; perk: string }>('choosePerk'),
+  setHeroActive: fn<{ hero: string; active: boolean }, { ok: true; at: number }>('setHeroActive'),
+  respecPerks: fn<{ hero: string }, { ok: true }>('respecPerks'),
+  equipGear: fn<{ hero: string; itemId?: string; slot?: string }, { ok: true }>('equipGear'),
+  enhanceGear: fn<{ itemId?: string; hero?: string; slot?: string; steps?: number }, { ok: true; lv: number; tier: number; done: number }>('enhanceGear'),
+  forgeGear: fn<{ itemId?: string; hero?: string; slot?: string }, { ok: true; tier: number; name: string }>('forgeGear'),
+  salvageGear: fn<{ itemIds: string[] }, { ok: true; got: Record<string, number> }>('salvageGear'),
   recallFleet: fn<{ fleetId: string }, { ok: true }>('recallFleet'),
   deleteMyAccount: fn<{ confirm: string }, { ok: true }>('deleteMyAccount'),
   chooseBerufung: fn<{ berufung: string }, { ok: true; berufung: string }>('chooseBerufung'),
-  singSong: fn<{ song: string }, { ok: true; name: string }>('singSong'),
+  singSong: fn<{ song: string }, { ok: true; name: string; level: number; count: number }>('singSong'),
+  getSongbook: fn<void, { ok: true; songs: { key: string; learned: boolean; count: number; level: number }[] }>('getSongbook'),
   exportMyData: fn<void, Record<string, unknown>>('exportMyData'),
   speedUpFleet: fn<{ fleetId: string }, { ok: true; paid: number }>('speedUpFleet'),
   deleteReports: fn<{ id?: string; all?: boolean }, { ok: true; removed: number }>('deleteReports'),
@@ -138,6 +153,8 @@ export const api = {
   upgradeColonyModule: fn<{ id: string; module: string }, { ok: true }>('upgradeColonyModule'),
   adminUsage: fn<void, { config: { maintenance: boolean; dailyCallLimit: number; brakeDay: string | null }; days: { day: string; total: number; users: number; calls: Record<string, number> }[] }>('adminUsage'),
   adminConfig: fn<{ maintenance?: boolean; dailyCallLimit?: number; releaseBrake?: boolean }, { ok: true }>('adminConfig'),
+  adminWipePreview: fn<void, WipePreview>('adminWipePreview'),
+  adminWipeConfig: fn<{ enabled?: boolean }, { ok: true; enabled: boolean; at: number; status: string | null; doneAt: number | null }>('adminWipeConfig'),
   adminGrant: fn<{ name: string; erz: number; kristall: number; plasma: number; chronit: number; reason?: string }, { ok: true }>('adminGrant'),
   adminTicker: fn<{ text: string }, { ok: true }>('adminTicker'),
   rebirth: fn<{ confirm: string }, { ok: true; rebirths: number }>('rebirth'),
@@ -153,6 +170,7 @@ export const api = {
   bidOffer: fn<{ id: string; amount: number }, { ok: true }>('bidOffer'),
   completeRelic: fn<{ relic: string }, { ok: true }>('completeRelic'),
   swapFragments: fn<{ want: string }, { ok: true; paid: Record<string, number> }>('swapFragments'),
+  upgradeRelic: fn<{ relic: string }, { ok: true; level: number; paid: number }>('upgradeRelic'),
   upgradeModule: fn<{ module: string }, { ok: true }>('upgradeModule'),
   queueBuild: fn<{ building: string }, { ok: true }>('queueBuild'),
   challengePirates: fn<void, { ok: boolean }>('challengePirates'),
@@ -165,6 +183,12 @@ export const api = {
   voteFeedback: fn<{ id: string }, { ok: true; voted: boolean }>('voteFeedback'),
 }
 
+export interface WipePreview {
+  now: number; at: number; enabled: boolean; status: string | null; doneAt: number | null; error: string | null; windowOpen: boolean
+  backup: { path: string; bucket: { name: string; ok: boolean; note?: string }; total: number; counts: Record<string, number> }
+  reset: { players: number; colossi: number }
+  delete: Record<string, number>; deleteTotal: number; keep: string[]; writes: number; estimatedWrites: number
+}
 export interface AdminHerdChat {
   id: string; name: string; tag: string; members: number
   messages: { id: string; uid: string; name: string; text: string; at: number }[]

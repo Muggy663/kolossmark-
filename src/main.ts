@@ -10,6 +10,8 @@ import '@fontsource/space-grotesk/latin-700.css'
 import './style.css'
 import { initLegalHash } from './legal'
 initLegalHash()
+import { initWindowFx } from './windowfx'
+initWindowFx()
 import { initPwa } from './pwa'
 initPwa()
 import { captureInvite } from './invite'

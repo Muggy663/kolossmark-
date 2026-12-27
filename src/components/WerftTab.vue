@@ -4,6 +4,8 @@ import { UNITS, SHIP_KEYS, DEFENSE_KEYS, MAX_ORDER, unitTime, CLASS_NAME, type U
 import { tractorCargo, holoBreed, hangarUsed, hangarCapacity, shipSpace, RESOURCE_KEYS, WORLD_SPEED, speedCost, refundShare, type PlayerState } from '../shared/economy'
 import QueueActions from './QueueActions.vue'
 import TipBox from './TipBox.vue'
+import ReqList from './ReqList.vue'
+import { requirementsMet, unitTarget } from '../shared/requirements'
 import { toast } from '../toast'
 import { breedMult, attackMult, hullMult, shieldMult, cargoMult, GENES, type GeneKey } from '../shared/genome'
 import { Rocket, Shield, Wrench, Medal } from 'lucide-vue-next'
@@ -83,7 +85,8 @@ const hull = computed(() => hullMult(props.live.genes) * equipHull(props.live.eq
 const shd = computed(() => shieldMult(props.live.genes))
 const cargo = computed(() => cargoMult(props.live.genes) * equipCargo(props.live.equipment) * tractorCargo(props.live.buildings.traktor))
 const geneMissing = (k: UnitKey) => { const g = UNITS[k].gene; return !!g && (props.live.genes[g.key as GeneKey] ?? 0) < g.level }
-const available = (k: UnitKey) => props.live.buildings.werft >= UNITS[k].werft && !geneMissing(k)
+const unitReq = (k: UnitKey) => requirementsMet(props.live, unitTarget(k))
+const available = (k: UnitKey) => props.live.buildings.werft >= UNITS[k].werft && !geneMissing(k) && unitReq(k).ok
 function vsText(k: UnitKey) {
   const v = UNITS[k].vs
   if (!v) return ''
@@ -173,8 +176,10 @@ const hCap = computed(() => hangarCapacity(props.live.buildings.hangar))
         </div>
         <p v-if="live.buildings.werft < UNITS[k].werft" class="req">{{ $t(`🔒 Benötigt Brutwerft Stufe ${UNITS[k].werft}`) }}</p>
         <p v-else-if="geneMissing(k)" class="req">{{ $t(`🔒 Benötigt Gen ${GENES[UNITS[k].gene!.key as GeneKey].name} Stufe ${UNITS[k].gene!.level}`) }}</p>
+        <ReqList v-if="!(live.buildings.werft < UNITS[k].werft) && !geneMissing(k)" :checks="unitReq(k).all" />
         <p v-else-if="maxAffordable(k) < 1" class="lack">{{ $t(`Es fehlen: ${lackOf(live.res, UNITS[k].cost)}`) }}</p>
-        <div v-if="!(live.buildings.werft < UNITS[k].werft) && !geneMissing(k)" class="row">
+        <p v-if="!(live.buildings.werft < UNITS[k].werft) && !geneMissing(k) && maxAffordable(k) < 1 && unitReq(k).ok" class="lack">{{ $t(`Es fehlen: ${lackOf(live.res, UNITS[k].cost)}`) }}</p>
+        <div v-if="!(live.buildings.werft < UNITS[k].werft) && !geneMissing(k) && unitReq(k).ok" class="row">
           <input v-model.number="amount[k]" type="number" min="1" :max="MAX_ORDER" placeholder="1" inputmode="numeric" />
           <button class="mini" @click="amount[k] = Math.max(1, maxAffordable(k))">{{ $t(`max ${maxAffordable(k)}`) }}</button>
           <button :disabled="busy || maxAffordable(k) < 1" @click="order(k)">{{ $t('Züchten') }}</button>

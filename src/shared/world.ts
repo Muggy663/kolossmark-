@@ -60,6 +60,19 @@ export interface Colossus {
 
 export const HOUR = 3_600_000
 const TAU = Math.PI * 2
+// ── Größe des Systems ──
+// Seraph-7 hat zwei Reiche: das Innenreich (bis 1000 Einheiten, so groß war das ganze System früher) und das Außenreich (1000 bis 2000).
+// Die Bahnen und Flugzeiten des Innenreichs sind unverändert. Alles Neue liegt außen und wird hinter den alten Werten erzeugt (eigener Zufallsstrom),
+// damit Planeten, Gürtel und wilde Wale von früher dieselben Bahnen und IDs behalten.
+/** Grenze zwischen Innen- und Außenreich (der frühere Außenrand des Systems). */
+export const SYSTEM_INNER = 1000
+/** Äußerster Bahnradius (Mittelradius plus Schwankung) aller Bahnen im Außenreich. */
+export const SYSTEM_RADIUS = 2000
+export type Zone = 'inner' | 'outer'
+/** In welchem Reich liegt ein Punkt mit Abstand r zur Sonne? */
+export const zoneOfRadius = (r: number): Zone => (r < SYSTEM_INNER ? 'inner' : 'outer')
+/** Liegt die Bahn (Mittelradius) im Außenreich? */
+export const isOuterOrbit = (c: { baseRadius: number }) => c.baseRadius >= SYSTEM_INNER
 
 /** Kleiner, deterministischer Zufallsgenerator (mulberry32). */
 export function rng(seed: number) {
@@ -153,6 +166,41 @@ export function generateSystem(seed: number) {
     }
   })
 
+  // ── Außenreich (neu): eigener Zufallsstrom, damit alles oben unverändert bleibt ──
+  const ro = rng(seed * 13 + 20261)
+  const outerPlanets: Planet[] = [
+    { name: 'Ysmere', color: '#7fd6e8', base: 1180 }, { name: 'Kaldrun', color: '#d9a05a', base: 1650 },
+  ].map((o, j) => ({
+    id: `p${6 + j}`,
+    name: o.name,
+    orbitRadius: o.base + ro() * 60,
+    periodH: 24 * (2 + (6 + j) * 1.6),
+    phase: ro() * TAU,
+    size: 9 + ro() * 8,
+    color: o.color,
+  }))
+  planets.push(...outerPlanets)
+  belts.push(
+    { id: 'b3', name: 'Kristallsturz Ilth', inner: 1330, outer: 1380, resource: 'kristall' },
+    { id: 'b4', name: 'Plasmawirbel Orrun', inner: 1780, outer: 1830, resource: 'plasma' },
+  )
+  // 20 wilde Wale mit den Stufen 1 bis 9 (Stufe 10 und höher bleiben Vorrh-12 vorbehalten). So findet jeder Koloss im Außenreich Wale seiner Stufe in der Nähe.
+  // Die Stufe folgt aus der Größe (siehe wildLevel). Die Bahnen verteilen sich gleichmäßig von 1050 bis 1880.
+  for (let i = 0; i < 20; i++) {
+    const level = (i % 9) + 1, slot = (i * 7) % 20, dir = ro() < 0.7 ? 1 : -1
+    colossi.push({
+      name: syll[Math.floor(ro() * syll.length)] + syll[Math.floor(ro() * syll.length)].toLowerCase() + 'oth',
+      id: `wild${16 + i}`,
+      owner: '',
+      baseRadius: 1050 + slot * 40 + ro() * 30,
+      wobble: 50 + ro() * 110,
+      wobblePeriodH: 6 + ro() * 18,
+      periodH: dir * (120 + ro() * 180),
+      phase: ro() * TAU,
+      size: 10 + (level - 1) / 0.9 + (ro() - 0.5) * 0.4,
+      hue: Math.floor(ro() * 360),
+    })
+  }
   return { planets, belts, stations, colossi }
 }
 
@@ -166,14 +214,19 @@ export const GATE_VORRH: Vec = { x: -880, y: 300 }
 export const JUMP_MS = 15 * 60_000
 export const WORLD_SEED = 1337
 
+/** Ab dieser Anmeldenummer zieht jeder zweite neue Koloss im Außenreich (die ersten 120 und alle bestehenden bleiben innen). */
+export const OUTER_SPAWN_FROM = 120
+/** Neuer Koloss auf einer Außenbahn? */
+export const spawnsOuter = (index: number) => index >= OUTER_SPAWN_FROM && index % 2 === 1
 /** Erzeugt die Bahn eines neuen Spieler-Kolosses. Index = laufende Nummer der Anmeldung. */
 export function makePlayerColossus(index: number, id: string, name: string, owner: string): Colossus {
   const r = rng(WORLD_SEED * 31 + index * 7919)
+  const outer = spawnsOuter(index)
   return {
     id,
     name,
     owner,
-    baseRadius: 230 + r() * 600,
+    baseRadius: outer ? 1100 + r() * 700 : 230 + r() * 600,   // innen 230–830 wie immer, außen 1100–1800 (mit Schwankung höchstens 1960)
     wobble: 60 + r() * 100,
     wobblePeriodH: 8 + r() * 16,
     periodH: (r() < 0.75 ? 1 : -1) * (60 + r() * 100),

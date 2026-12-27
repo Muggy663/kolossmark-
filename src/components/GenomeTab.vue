@@ -5,10 +5,13 @@ import { GENES, BRANCHES, geneCost, geneTime, geneCap, geneUnlocked, type GeneKe
 import { relayResearch, RESOURCE_KEYS, WORLD_SPEED, speedCost, speedFree, refundShare, hasLab2, LAB2_COST, type PlayerState } from '../shared/economy'
 import QueueActions from './QueueActions.vue'
 import TipBox from './TipBox.vue'
+import ReqList from './ReqList.vue'
+import { requirementsMet, geneTarget, type ReqCheck } from '../shared/requirements'
 import { api, errMsg, failMsg } from '../firebase'
 import { RES_LABEL, fmt, fmtDur, lackOf } from '../format'
 import { useConfirmFx } from '../confirmFx'
 import { t } from '../i18n'
+import { toast } from '../toast'
 import BerufungCard from './BerufungCard.vue'
 import SongCard from './SongCard.vue'
 import type { SongState } from '../shared/song'
@@ -18,6 +21,16 @@ const props = defineProps<{ live: PlayerState; now: number; berufung?: BerufungK
 const busy = ref(false)
 const error = ref('')
 const lab = computed(() => props.live.buildings.genlabor)
+/** Alle Voraussetzungen für die nächste Stufe (Vorstufe im Baum, Gebäude und andere Gene). */
+const reqOf = (g: GeneKey) => requirementsMet(props.live, geneTarget(g, props.live.genes[g] + 1))
+const geneOpen = (g: GeneKey) => geneUnlocked(g, props.live.genes) && reqOf(g).ok
+/** Fehlendes Gen: Zweig wechseln und Karte zeigen. Fehlendes Gebäude: Hinweis. */
+function jumpReq(q: ReqCheck) {
+  if (q.kind !== 'gene') { toast(t(`Baue ${q.name} auf Stufe ${q.level} aus (Tab Bauen).`)); return }
+  const b = BRANCHES.find((x) => (x.genes as string[]).includes(q.key))
+  if (b) branch.value = b.key
+  setTimeout(() => document.querySelector(`.glist li[data-g="${q.key}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 60)
+}
 const { fx, fire, on } = useConfirmFx()
 
 function canAfford(g: GeneKey) {
@@ -79,12 +92,10 @@ const progress = computed(() => {
     </div>
     <p class="blead">{{ $t(BRANCHES.find((b) => b.key === branch)?.desc ?? '') }} {{ $t('Gene weiter unten im Zweig brauchen eine Vorstufe.') }}</p>
     <ul class="glist tree">
-      <li v-for="(g, gi) in BRANCHES.find((b) => b.key === branch)!.genes" :key="g"
-        :class="{ active: live.research?.gene === g || live.research2?.gene === g, locked: !geneUnlocked(g, live.genes), child: !!GENES[g].requires, root: gi === 0, 'fx-on': on('g:' + g) }">
+      <li v-for="(g, gi) in BRANCHES.find((b) => b.key === branch)!.genes" :key="g" :data-g="g"
+        :class="{ active: live.research?.gene === g || live.research2?.gene === g, locked: !geneOpen(g), child: !!GENES[g].requires, root: gi === 0, 'fx-on': on('g:' + g) }">
         <span v-if="on('g:' + g)" :key="fx!.id" class="fx-float">{{ fx!.text }}</span>
-        <p v-if="GENES[g].requires" :class="['reqline', { ok: geneUnlocked(g, live.genes) }]">
-          {{ geneUnlocked(g, live.genes) ? '✓' : '🔒' }} {{ $t(`benötigt ${GENES[GENES[g].requires!.gene].name} Stufe ${GENES[g].requires!.level}`) }}
-        </p>
+        <ReqList v-if="live.genes[g] < GENES[g].maxLevel" :checks="reqOf(g).all" jumpable @jump="jumpReq" />
         <img class="gimg" :src="`/img/g/${g}.webp`" :alt="$t(GENES[g].name)" width="76" height="76" loading="lazy" decoding="async" />
         <div class="head">
           <span class="ic">{{ GENES[g].icon }}</span>
@@ -105,9 +116,9 @@ const progress = computed(() => {
           </template>
           <span>⏱ {{ fmtDur(geneTime(g, live.genes[g] + 1, Math.max(1, lab), WORLD_SPEED) * relayResearch(live.buildings.subraum) * (GENES[g].branch === 'technik' ? sternResearchMult(live.rep) : 1)) }}</span>
         </div>
-        <p v-if="geneUnlocked(g, live.genes) && live.genes[g] < GENES[g].maxLevel && live.genes[g] < geneCap(g, lab) && lackOf(live.res, geneCost(g, live.genes[g] + 1))" class="lack">{{ $t(`Es fehlen: ${lackOf(live.res, geneCost(g, live.genes[g] + 1))}`) }}</p>
-        <button :disabled="busy || !geneUnlocked(g, live.genes) || !canResearch(g) || !lab || live.genes[g] >= geneCap(g, lab) || !canAfford(g)" @click="go(g)">
-          {{ !geneUnlocked(g, live.genes) ? $t('Gesperrt') : live.genes[g] >= GENES[g].maxLevel ? $t('Voll entwickelt')
+        <p v-if="geneOpen(g) && live.genes[g] < GENES[g].maxLevel && live.genes[g] < geneCap(g, lab) && lackOf(live.res, geneCost(g, live.genes[g] + 1))" class="lack">{{ $t(`Es fehlen: ${lackOf(live.res, geneCost(g, live.genes[g] + 1))}`) }}</p>
+        <button :disabled="busy || !geneOpen(g) || !canResearch(g) || !lab || live.genes[g] >= geneCap(g, lab) || !canAfford(g)" @click="go(g)">
+          {{ !geneOpen(g) ? $t('Gesperrt') : live.genes[g] >= GENES[g].maxLevel ? $t('Voll entwickelt')
             : live.genes[g] >= geneCap(g, lab) ? $t(`Genlabor ${Math.ceil((live.genes[g] + 1) / 2)} nötig`)
             : $t('Erforschen') }}
         </button>

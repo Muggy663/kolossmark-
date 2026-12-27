@@ -1,5 +1,5 @@
 // Flottenmissionen: wilde Kolosse, Flugzeiten, Neulingsschutz.
-import { colossusPos, intercept, rng, HOUR, GATE_SERAPH, type Colossus, type Vec } from './world'
+import { colossusPos, intercept, rng, HOUR, GATE_SERAPH, isOuterOrbit, type Colossus, type Vec } from './world'
 import { hashSeed, type Army } from './combat'
 import { fleetSpeed, type Ships } from './units'
 import type { Resources } from './economy'
@@ -38,10 +38,12 @@ export function wildDefense(c: Colossus, ring = 0): Army {
 export const WILD_LOOT_G = 1.55
 export const WILD_LOOT_G_LATE = 1.3
 const lootScale = (L: number) => L <= 9 ? Math.pow(WILD_LOOT_G, L - 1) : Math.pow(WILD_LOOT_G, 8) * Math.pow(WILD_LOOT_G_LATE, L - 9)
+/** Fernbonus: Wale im Außenreich tragen mehr Beute (der Weg ist weiter). Die Verteidigung bleibt gleich. */
+export const OUTER_LOOT = 1.25
 /** Rohstoffe, die ein wilder Koloss seit dem letzten Raub angesammelt hat (Tank füllt sich in 24 h). */
 export function wildResources(c: Colossus, lastRaidAt: number, now: number, ring = 0): Resources {
   const L = wildEff(wildLevel(c), ring)
-  const max = 3500 * lootScale(L)                          // Stufe 1: 3.500 Erz, Stufe 9: rund 118.000, Stufe 20: rund 2 Mio.
+  const max = 3500 * lootScale(L) * (isOuterOrbit(c) ? OUTER_LOOT : 1)   // Stufe 1: 3.500 Erz, Stufe 9: rund 118.000, Stufe 20: rund 2 Mio. Im Außenreich +25 %
   const perH = max / 24
   const amount = Math.min(max, ((now - lastRaidAt) / HOUR) * perH)
   return { erz: amount, kristall: amount * 0.6, plasma: amount * 0.25 }
