@@ -36,8 +36,12 @@ await rejects(call('joinWorld', { name: 'Anon', colossusName: 'Anon' }), 'joinWo
 // Spieler A
 const a = await createUserWithEmailAndPassword(auth, `a${rnd}@test.de`, 'geheim123')
 const uidA = a.user.uid
+await rejects(call('build', { building: 'lager' }), 'Aktion ohne Spielstand: klare Meldung', 'Spielstand wurde nicht gefunden')
 await rejects(call('joinWorld', { name: 'x', colossusName: 'Gut' }), 'zu kurzer Name abgelehnt')
 await rejects(call('joinWorld', { name: '<script>', colossusName: 'Gut' }), 'Sonderzeichen im Namen abgelehnt')
+await rejects(call('joinWorld', { name: 'Admin', colossusName: 'Gut' }), 'reservierter Name (Admin) abgelehnt', 'reserviert')
+await rejects(call('joinWorld', { name: '4dm1n', colossusName: 'Gut' }), 'reservierter Name mit Ziffern-Tausch abgelehnt', 'reserviert')
+await rejects(call('joinWorld', { name: '___', colossusName: 'Gut' }), 'Name ohne Buchstaben abgelehnt', 'mindestens zwei')
 await call('joinWorld', { name: `Nova${rnd}`, colossusName: 'Ankerherz', source: 'e2e-test' })
 ok(true, 'Spieler A beigetreten')
 await rejects(call('joinWorld', { name: `Nova${rnd}x`, colossusName: 'Zweiter' }), 'doppelter Beitritt abgelehnt')
@@ -228,6 +232,7 @@ await addDoc(collection(db, 'herds', herdId, 'messages'), { uid: uidA, name: `No
 ok(true, 'A schreibt in den Herdenchat')
 await rejects(addDoc(collection(db, 'herds', herdId, 'messages'), { uid: uidA, name: 'Fake', text: 'x', createdAt: serverTimestamp() }), 'falscher Absendername abgelehnt', 'permission')
 await rejects(addDoc(collection(db, 'herds', herdId, 'messages'), { uid: uidA, name: `Nova${rnd}`, text: 'x'.repeat(301), createdAt: serverTimestamp() }), 'zu lange Nachricht abgelehnt', 'permission')
+await rejects(addDoc(collection(db, 'herds', herdId, 'messages'), { uid: uidA, name: `Nova${rnd}`, text: '     ', createdAt: serverTimestamp() }), 'Chatnachricht nur aus Leerzeichen abgelehnt', 'permission')
 const chat = await getDocs(collection(db, 'herds', herdId, 'messages'))
 ok(chat.size === 1 && chat.docs[0].data().text === 'Hallo Herde!', 'Mitglied liest den Chat')
 
@@ -655,6 +660,8 @@ ok(tr.data.got > 0 && Math.round(tA.res.erz - tA2.res.erz) >= 999, `Handel Erz �
 await rejects(call('trade', { station: 's0', from: 'urkern', to: 'erz', amount: 999 }), 'Handel ohne Bestand abgelehnt', 'nicht genug')
 await call('trade', { station: 's1', from: 'perlen', to: 'plasma', amount: 1 })
 ok((await getDoc(doc(db, 'players', uidA))).data().stats.trades === 2, 'Handelsstatistik gezählt')
+await call('trade', { station: 's0', from: 'erz', to: 'kristall', amount: 10 })
+ok((await getDoc(doc(db, 'players', uidA))).data().stats.trades === 2, 'Staubhandel (unter 200 Erz Wert) zählt nicht für die Statistik')
 // „Ich brauche …“: Server rechnet den Einsatz aus und liefert mindestens die Wunschmenge, aber nicht mit einem Einsatz weniger
 {
   const w0 = (await getDoc(doc(db, 'players', uidA))).data()
@@ -818,11 +825,25 @@ await adb.doc(`players/${uidB}`).update({ 'buildings.nervenzentrum': 4 })
 await asA()
 await rejects(call('claimMentor'), 'Kolossherz 4 des Schützlings reicht nicht', 'nichts fällig')
 await adb.doc(`players/${uidB}`).update({ 'buildings.nervenzentrum': 5 })
+await rejects(call('claimMentor'), 'Mentor-Belohnung erst für Schützlinge ab 3 Tagen Kontoalter', 'zu neu')
+const joinedB0 = (await adb.doc(`players/${uidB}`).get()).data().joinedAt
+await adb.doc(`players/${uidB}`).update({ joinedAt: Date.now() - 4 * 86_400_000 })
 const cm = await call('claimMentor')
+await adb.doc(`players/${uidB}`).update({ joinedAt: joinedB0 })
 ok(cm.data.chronit === 25, `Mentor-Belohnung für Kolossherz 5 des Schützlings: +${cm.data.chronit} Chronit`)
 await rejects(call('claimMentor'), 'Meilenstein nur einmal', 'nichts fällig')
 await adb.doc(`players/${uidA}`).update({ 'buildings.nervenzentrum': herzA0 })
 await adb.doc(`players/${uidB}`).update({ 'buildings.nervenzentrum': herzB0 })
+{
+  const tokX = `tok-${rnd}-` + 'x'.repeat(30)
+  await call('registerPush', { token: tokX })
+  await asB()
+  await call('registerPush', { token: tokX })
+  const pushA = ((await adb.doc(`players/${uidA}`).get()).data().pushTokens ?? []), pushB = ((await adb.doc(`players/${uidB}`).get()).data().pushTokens ?? [])
+  ok(!pushA.includes(tokX) && pushB.includes(tokX), 'Push-Schlüssel wandert beim Kontowechsel am selben Gerät zum neuen Konto')
+  await rejects(call('registerPush', { token: 'kurz' }), 'zu kurzer Push-Schlüssel abgelehnt', 'Token')
+  await asA()
+}
 
 // Tagesmissionen neu würfeln (heute schon eingelöst → nicht mehr möglich)
 await rejects(call('rerollDaily'), 'Neu würfeln nach Einlösen gesperrt', 'nicht mehr')
@@ -1135,6 +1156,11 @@ ok((await adb.doc(`world/seraph7/colossi/${uidA}`).get()).data().title === null,
 // Spielermarkt: A bietet Erz gegen Kristall, B nimmt an
 pa = (await adb.doc(`players/${uidA}`).get()).data()
 await rejects(call('createOffer', { give: { key: 'kristall', amount: 50000 }, want: { key: 'erz', amount: 1 } }), 'Verschenken abgelehnt', 'unrealistisch')
+await rejects(call('createOffer', { give: { key: 'erz', amount: 10000 }, want: { key: 'kristall', amount: 3000 } }), 'Neues Konto verschenkt keinen Wert per Dumpingpreis', 'Neue Konten')
+await rejects(call('acceptOffer', { id: '' }), 'Angebot ohne Kennung abgelehnt (kein interner Fehler)', 'invalid-argument')
+await rejects(call('bidOffer', { id: 'a/b', amount: 5 }), 'Angebotskennung mit Schrägstrich abgelehnt', 'invalid-argument')
+await rejects(call('cancelOffer', { id: '../x' }), 'Kennung mit Punkten abgelehnt', 'invalid-argument')
+await rejects(call('launchFleet', { target: 'x'.repeat(3000), ships: { jaeger: 1 } }), 'Flottenziel mit überlanger Kennung abgelehnt', 'Ungültiges Ziel')
 const of = await call('createOffer', { give: { key: 'erz', amount: 10000 }, want: { key: 'kristall', amount: 6000 } })
 const erzAfterOffer = (await adb.doc(`players/${uidA}`).get()).data().res.erz
 await rejects(call('acceptOffer', { id: of.data.id }), 'eigenes Angebot nicht annehmbar', 'Eigene')
@@ -1219,7 +1245,7 @@ ok(Math.abs(libRel.relicProd(pa.relics) - 1.072) < 1e-9, 'Stufenbonus wirkt (+7,
 await rejects(call('upgradeRelic', { relic: 'gesang' }), 'Stufe 3 braucht 12 Doppelte', 'nicht genug')
 await adb.doc(`players/${uidA}`).update({ fragments: fragsBefore, relics: ['gesang'] })
 // Auktion: A versteigert ein Fragment, B bietet, A2 … Sofortkauf durch B
-const auc = await call('createOffer', { give: { key: 'frag:gesang:3', amount: 1 }, want: { key: 'erz', amount: 5000 }, auction: { minBid: 2000, hours: 6 } })
+const auc = await call('createOffer', { give: { key: 'frag:gesang:3', amount: 1 }, want: { key: 'erz', amount: 3500 }, auction: { minBid: 2000, hours: 6 } })
 await asB()
 await adb.doc(`players/${uidB}`).update({ session: null, res: { erz: 20000, kristall: 5000, plasma: 1000 }, lastUpdate: Date.now() })
 await rejects(call('bidOffer', { id: auc.data.id, amount: 1500 }), 'Gebot unter Mindestgebot abgelehnt', 'mindestens')
@@ -1477,12 +1503,13 @@ ok(!!fameTw?.firsts?.['tower-10'], 'Ruhmeshalle: erste(r) auf Etage 10')
   await rejects(call('diveAct', { orders: { card: 'rammen_gibts_nicht', ability: false } }), 'falsche Karte abgelehnt', 'Karte')
   await call('diveAct', { orders: { card: 'schildwall', ability: false } })
   { const mid = (await adb.doc(`players/${uidA}`).get()).data().dive
-    ok(mid.act === 1 && ['wrack', 'stimme', 'nest'].includes(mid.event) && mid.acts[0].fx && typeof mid.acts[0].fx === 'object', 'Ereignis wartet nach dem ersten Akt, Wirkung der Befehle wird gespeichert: ' + mid.event) }
+    ok(mid.act === 1 && ['wrack', 'stimme', 'nest', 'strom', 'bake', 'schrein', 'flotte'].includes(mid.event) && mid.acts[0].fx && typeof mid.acts[0].fx === 'object' && Array.isArray(mid.acts[0].tl), 'Ereignis wartet nach dem ersten Akt, Wirkung der Befehle wird gespeichert: ' + mid.event) }
   await rejects(call('diveAct', { auto: true, choice: 'x' }), 'unbekannte Ereignis-Antwort abgelehnt', 'Antwort')
   await call('diveAct', { auto: true, choice: 'a' })
   { const mid2 = (await adb.doc(`players/${uidA}`).get()).data().dive
-    ok(mid2.acts[1].event?.opt === 'a' && ['wrack', 'stimme', 'nest'].includes(mid2.acts[1].event.key), 'Antwort auf das Ereignis wird im Verlauf gespeichert') }
+    ok(mid2.acts[1].event?.opt === 'a' && ['wrack', 'stimme', 'nest', 'strom', 'bake', 'schrein', 'flotte'].includes(mid2.acts[1].event.key), 'Antwort auf das Ereignis wird im Verlauf gespeichert') }
   const r3 = (await call('diveAct', { auto: true })).data
+  ok('gear' in r3, 'diveAct liefert die Beute (gear) in der Antwort')
   const pd = (await adb.doc(`players/${uidA}`).get()).data()
   ok(pd.dive.event == null && !!pd.dive.acts[2].event, 'Ohne Antwort gilt die sichere erste Antwort, nach dem Sieg wartet kein Ereignis')
   ok(r3.over === 'won' && pd.dive.over === 'won' && pd.dive.acts.length === 3, 'Prüfung mit dem Autopiloten bestanden: ' + pd.dive.acts.map((x) => x.rounds + ' Runden').join(', '))

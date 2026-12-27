@@ -49,6 +49,17 @@ export interface MarketOffer {
 export function offerRatio(give: MarketSide, want: MarketSide) {
   return (marketValue(want.key) * want.amount) / Math.max(1e-9, marketValue(give.key) * give.amount)
 }
+/** Neue Konten (unter 3 Tagen) handeln nur zu fairen Preisen. So lässt sich kein Wert über Zweitkonten verschieben (Verschenken per Wucherpreis). */
+export const MARKET_NEWBIE_MS = 3 * 86_400_000
+export const MARKET_NEWBIE_MIN = 0.6
+export const MARKET_NEWBIE_MAX = 1.6
+/** Wer verschenkt hier Wert? Bei zu niedrigem Preis der Verkäufer, bei zu hohem der Käufer. Gesperrt, wenn dieses Konto neu ist. */
+export function newbieTransfer(ratio: number, sellerAgeMs: number, buyerAgeMs: number): 'seller' | 'buyer' | null {
+  if (ratio < MARKET_NEWBIE_MIN && sellerAgeMs < MARKET_NEWBIE_MS) return 'seller'
+  if (ratio > MARKET_NEWBIE_MAX && buyerAgeMs < MARKET_NEWBIE_MS) return 'buyer'
+  return null
+}
+export const NEWBIE_MARKET_TEXT = 'Neue Konten (unter 3 Tagen) handeln nur zu Preisen zwischen 60 % und 160 % des üblichen Werts.'
 export const offerValid = (give: MarketSide, want: MarketSide) => {
   const r = offerRatio(give, want)
   return give.key !== want.key && r >= MARKET_RATIO_MIN && r <= MARKET_RATIO_MAX

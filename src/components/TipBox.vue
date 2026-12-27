@@ -5,19 +5,20 @@ import { Lightbulb } from 'lucide-vue-next'
 
 const props = defineProps<{ id: string; title: string; open?: boolean }>()
 const key = `km-tip-${props.id}`
-const stored = localStorage.getItem(key)
+let stored: string | null = null
+try { stored = localStorage.getItem(key) } catch { /* privater Modus */ }
 const isOpen = ref(stored === null ? !!props.open : stored === '1')
-watch(isOpen, (v) => localStorage.setItem(key, v ? '1' : '0'))
+watch(isOpen, (v) => { try { localStorage.setItem(key, v ? '1' : '0') } catch { /* egal */ } })
 </script>
 
 <template>
   <div :class="['tipbox', { open: isOpen }]">
-    <button class="head" :aria-expanded="isOpen" @click="isOpen = !isOpen">
+    <button class="head" :aria-expanded="isOpen" :aria-controls="key" @click="isOpen = !isOpen">
       <span class="ico"><Lightbulb :size="14" /></span>
       <span class="ttl">{{ $t(title) }}</span>
       <span class="chev">{{ isOpen ? '▾' : '▸' }}</span>
     </button>
-    <ul v-if="isOpen" class="body"><slot /></ul>
+    <ul v-if="isOpen" :id="key" class="body"><slot /></ul>
   </div>
 </template>
 
@@ -30,6 +31,7 @@ watch(isOpen, (v) => localStorage.setItem(key, v ? '1' : '0'))
 .ico { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 7px; background: rgba(255,215,106,0.14); }
 .ttl { flex: 1; }
 .chev { opacity: 0.7; }
+.head { min-height: 36px; }
 .body { margin: 0; padding: 0 12px 10px 30px; display: grid; gap: 5px; font-size: 12px; color: #dfe4f7; line-height: 1.45; }
 .body :deep(b) { color: var(--gold); font-weight: 600; }
 </style>

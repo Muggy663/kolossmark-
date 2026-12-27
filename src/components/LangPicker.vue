@@ -9,7 +9,7 @@ const pick = (l: Lang) => { if (l !== lang.value) void setLang(l) }
 <template>
   <div :class="['langpick', { compact }]" role="group" :aria-label="$t('Sprache')" @click.stop>
     <Globe :size="15" class="gl" aria-hidden="true" />
-    <button v-for="l in LANGS" :key="l.key" type="button" :class="{ on: lang === l.key }" :title="l.label" :aria-pressed="lang === l.key" @click="pick(l.key)">
+    <button v-for="l in LANGS" :key="l.key" type="button" :class="{ on: lang === l.key }" :title="l.label" :lang="l.key" :aria-label="l.label" :aria-pressed="lang === l.key" @click="pick(l.key)">
       {{ compact ? l.short : l.label }}
     </button>
   </div>

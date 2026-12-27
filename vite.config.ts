@@ -24,6 +24,9 @@ export default defineConfig({
       output: {
         // Firebase, Vue und Icons ändern sich selten: eigene Dateien, die der Browser länger behält. three bleibt im nachgeladenen 3D-Paket.
         manualChunks(id) {
+          // Eigene Daten, die sich selten aendern: Geschichten-Kapitel (stabil) und Changelog (aendert sich je Release, soll aber den Haupt-Chunk nicht mitaendern)
+          if (id.includes('/src/shared/storyChapters')) return 'story'
+          if (id.endsWith('/src/shared/community.ts')) return 'changelog'
           if (!id.includes('node_modules')) return
           if (id.includes('/firebase/') || id.includes('/@firebase/')) return 'firebase'
           if (id.includes('/@vue/') || id.includes('/vue/')) return 'vue'

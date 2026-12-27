@@ -6,7 +6,8 @@ import { relayResearch, RESOURCE_KEYS, WORLD_SPEED, speedCost, speedFree, refund
 import QueueActions from './QueueActions.vue'
 import TipBox from './TipBox.vue'
 import ReqList from './ReqList.vue'
-import { requirementsMet, geneTarget, type ReqCheck } from '../shared/requirements'
+import { requirementsMet, geneTarget } from '../shared/requirements'
+import { jumpFocus, isJumpHl, requestJump } from '../reqJump'
 import { api, errMsg, failMsg } from '../firebase'
 import { RES_LABEL, fmt, fmtDur, lackOf } from '../format'
 import { useConfirmFx } from '../confirmFx'
@@ -24,15 +25,17 @@ const error = ref('')
 const lab = computed(() => props.live.buildings.genlabor)
 /** Alle Voraussetzungen für die nächste Stufe (Vorstufe im Baum, Gebäude und andere Gene). */
 const reqOf = (g: GeneKey) => requirementsMet(props.live, geneTarget(g, props.live.genes[g] + 1))
-const geneOpen = (g: GeneKey) => geneUnlocked(g, props.live.genes) && reqOf(g).ok
-/** Fehlendes Gen: Zweig wechseln und Karte zeigen. Fehlendes Gebäude: Hinweis. */
-function jumpReq(q: ReqCheck) {
-  if (q.kind !== 'gene') { toast(t(`Baue ${q.name} auf Stufe ${q.level} aus (Tab Bauen).`)); return }
-  const b = BRANCHES.find((x) => (x.genes as string[]).includes(q.key))
-  onlyOpen.value = false
-  if (b) branch.value = b.key
-  setTimeout(() => document.querySelector(`.glist li[data-g="${q.key}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 60)
+/** Gesperrtes Gen: erste fehlende Voraussetzung zeigen. Gen am Labor-Limit: zum Genlabor. */
+function jumpFirst(g: GeneKey) {
+  const m = reqOf(g).missing[0]
+  if (m) requestJump({ kind: m.kind, key: m.key, level: m.level })
 }
+/** Zustand des Knopfes: gesperrt (Wegweiser), am Labor-Limit (Wegweiser), voll, erforschbar. */
+const gState = (g: GeneKey) => !geneOpen(g) ? 'lock' : props.live.genes[g] >= GENES[g].maxLevel ? 'max' : props.live.genes[g] >= geneCap(g, lab.value) ? 'cap' : 'go'
+const jumpLab = () => requestJump({ kind: 'building', key: 'genlabor' })
+/** Anzahl jetzt erforschbarer Gene je Zweig (für den Punkt am Zweigknopf). */
+const openIn = (b: (typeof BRANCHES)[number]) => (b.genes as GeneKey[]).filter((g) => geneOpen(g) && props.live.genes[g] < GENES[g].maxLevel && props.live.genes[g] < geneCap(g, lab.value)).length
+const geneOpen = (g: GeneKey) => geneUnlocked(g, props.live.genes) && reqOf(g).ok
 const { fx, fire, on } = useConfirmFx()
 
 function canAfford(g: GeneKey) {
@@ -51,6 +54,14 @@ function pickBranch(e: Event, k: BranchKey) { keepAnchor((e.currentTarget as HTM
 // Filter „nur erforschbar“ (pro Gerät gemerkt): blendet gesperrte und fertige Gene aus
 const onlyOpen = ref(localStorage.getItem('km-gopen') === '1')
 watch(onlyOpen, (v) => localStorage.setItem('km-gopen', v ? '1' : '0'))
+// Sprung zu einem Gen (aus einer fehlenden Voraussetzung): Zweig des Gens öffnen, Filter ausschalten, der es verstecken könnte
+watch(() => jumpFocus.value?.id, () => {
+  const j = jumpFocus.value
+  if (!j || j.kind !== 'gene') return
+  const b = BRANCHES.find((x) => (x.genes as string[]).includes(j.key))
+  if (b) branch.value = b.key
+  onlyOpen.value = false
+}, { immediate: true })
 const branchGenes = computed(() => {
   const l = BRANCHES.find((b) => b.key === branch.value)!.genes as GeneKey[]
   return onlyOpen.value ? l.filter((g) => geneOpen(g) && props.live.genes[g] < GENES[g].maxLevel) : l
@@ -100,17 +111,17 @@ const progress = computed(() => {
 
     <div class="branches" role="group" :aria-label="$t('Genzweige')">
       <button v-for="b in BRANCHES" :key="b.key" :class="{ on: branch === b.key }" :aria-pressed="branch === b.key" @click="pickBranch($event, b.key)">
-        <span class="bi">{{ b.icon }}</span>{{ $t(b.name) }}<small>{{ b.genes.reduce((a, g) => a + (live.genes[g] ?? 0), 0) }}</small>
+        <span class="bi">{{ b.icon }}</span>{{ $t(b.name) }}<i v-if="openIn(b)" class="bopen" :title="$t('Hier ist etwas erforschbar')" /><small>{{ b.genes.reduce((a, g) => a + (live.genes[g] ?? 0), 0) }}</small>
       </button>
     </div>
     <p class="blead">{{ $t(BRANCHES.find((b) => b.key === branch)?.desc ?? '') }} {{ $t('Gene weiter unten im Zweig brauchen eine Vorstufe.') }}</p>
     <button type="button" class="gfilter" :aria-pressed="onlyOpen" @click="onlyOpen = !onlyOpen">{{ onlyOpen ? '☑' : '☐' }} {{ $t('Nur erforschbare Gene zeigen') }}</button>
-    <p v-if="!branchGenes.length" class="gempty">{{ $t('Hier ist nichts erforschbar: Schalte den Filter aus, um alle Gene des Zweigs zu sehen.') }}</p>
+    <p v-if="!branchGenes.length" class="gempty">{{ $t('Hier ist nichts erforschbar: Schalte den Filter aus, um alle Gene des Zweigs zu sehen.') }} <button type="button" class="gfilter" @click="onlyOpen = false">{{ $t('Filter ausschalten') }}</button></p>
     <ul class="glist tree">
       <li v-for="(g, gi) in branchGenes" :key="g" :data-g="g"
-        :class="{ active: live.research?.gene === g || live.research2?.gene === g, locked: !geneOpen(g), child: !!GENES[g].requires, root: gi === 0, 'fx-on': on('g:' + g) }">
+        :class="{ active: live.research?.gene === g || live.research2?.gene === g, locked: !geneOpen(g), jumphl: isJumpHl('gene', g), child: !!GENES[g].requires, root: gi === 0, 'fx-on': on('g:' + g) }">
         <span v-if="on('g:' + g)" :key="fx!.id" class="fx-float">{{ fx!.text }}</span>
-        <ReqList v-if="live.genes[g] < GENES[g].maxLevel" :checks="reqOf(g).all" jumpable @jump="jumpReq" />
+        <ReqList v-if="live.genes[g] < GENES[g].maxLevel" :checks="reqOf(g).all" jumpable :state="live" :target="geneTarget(g, live.genes[g] + 1)" />
         <img class="gimg" :src="`/img/g/${g}.webp`" :alt="$t(GENES[g].name)" width="76" height="76" loading="lazy" decoding="async" />
         <div class="head">
           <span class="ic">{{ GENES[g].icon }}</span>
@@ -132,7 +143,7 @@ const progress = computed(() => {
           <span>⏱ {{ fmtDur(geneTime(g, live.genes[g] + 1, Math.max(1, lab), WORLD_SPEED) * relayResearch(live.buildings.subraum) * (GENES[g].branch === 'technik' ? sternResearchMult(live.rep) : 1)) }}</span>
         </div>
         <p v-if="geneOpen(g) && live.genes[g] < GENES[g].maxLevel && live.genes[g] < geneCap(g, lab) && lackOf(live.res, geneCost(g, live.genes[g] + 1))" class="lack">{{ $t(`Es fehlen: ${lackOf(live.res, geneCost(g, live.genes[g] + 1))}`) }}</p>
-        <button :disabled="busy || !geneOpen(g) || !canResearch(g) || !lab || live.genes[g] >= geneCap(g, lab) || !canAfford(g)" @click="go(g)">
+        <button :class="{ lockgo: gState(g) === 'lock' || gState(g) === 'cap' }" :disabled="busy || gState(g) === 'max' || (gState(g) === 'go' && (!canResearch(g) || !canAfford(g)))" @click="gState(g) === 'lock' ? jumpFirst(g) : gState(g) === 'cap' ? jumpLab() : go(g)">
           {{ !geneOpen(g) ? $t('Gesperrt') : live.genes[g] >= GENES[g].maxLevel ? $t('Voll entwickelt')
             : live.genes[g] >= geneCap(g, lab) ? $t(`Genlabor ${Math.ceil((live.genes[g] + 1) / 2)} nötig`)
             : $t('Erforschen') }}
@@ -206,5 +217,8 @@ h4 { font-family: var(--display); }
 .lack { margin: 0 0 6px; font-size: 11.5px; color: #ffb38a; }
 .gfilter { width: auto; margin: 0 0 8px; padding: 4px 10px; border-radius: 10px; font-size: 11.5px; background: rgba(20,26,60,0.5); }
 .gfilter[aria-pressed=true] { border-color: var(--mint); color: #fff; }
+.bopen { position: absolute; top: 4px; right: 6px; width: 7px; height: 7px; border-radius: 50%; background: var(--mint); box-shadow: 0 0 8px var(--mint); }
+.branches button { position: relative; }
+.gempty .gfilter { display: block; margin: 6px 0 0; }
 .gempty { margin: 0 0 8px; padding: 8px 10px; border-radius: 12px; border: 1px dashed rgba(125,255,176,0.35); font-size: 12px; color: var(--muted); }
 </style>

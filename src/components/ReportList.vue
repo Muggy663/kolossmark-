@@ -39,7 +39,24 @@ const unreadCount = computed(() => allVisible.value.filter(isNew).length)
 function markSeen(ids: string[]) { seen.value = new Set([...seen.value, ...ids]); saveSeen() }
 const markAllRead = () => markSeen(allVisible.value.map((r) => r.id))
 const countOf = (f: Filter) => f === 'all' ? allVisible.value.length : allVisible.value.filter((r) => groupOf(r) === f).length
-const visible = computed(() => filter.value === 'all' ? allVisible.value : allVisible.value.filter((r) => groupOf(r) === filter.value))
+// Suche nach Name und „nur ungelesen“ (nur auf diesem Gerät)
+const rq = ref('')
+const onlyNew = ref(false)
+const visible = computed(() => {
+  const q = rq.value.trim().toLowerCase()
+  return allVisible.value.filter((r) => (filter.value === 'all' || groupOf(r) === filter.value) && (!onlyNew.value || isNew(r))
+    && (!q || [r.attackerName, r.defenderName, r.text ?? ''].some((x) => (x ?? '').toLowerCase().includes(q))))
+})
+// Bilanz der Kämpfe in den letzten 48 h
+const tally = computed(() => {
+  let win = 0, loss = 0, draw = 0
+  for (const r of allVisible.value) {
+    if (kind(r) !== 'battle') continue
+    const c = outcome(r).cls
+    if (c === 'win') win++; else if (c === 'loss') loss++; else draw++
+  }
+  return { win, loss, draw }
+})
 function openReport(r: Report) {
   markSeen([r.id])
   if (kind(r) === 'battle') emit('open', r)
@@ -85,6 +102,11 @@ const levelHint = ['', 'Nur Rohstoffe sichtbar. Die Abwehr siehst du ab 3 Drohne
       <button v-for="f in FILTERS" :key="f.key" :class="{ on: filter === f.key }" :aria-pressed="filter === f.key" @click="filter = f.key">{{ $t(f.label) }} <small>{{ countOf(f.key) }}</small></button>
       <button v-if="unreadCount" class="readall" @click="markAllRead">{{ $t(`Alle als gelesen markieren (${unreadCount})`) }}</button>
     </div>
+    <div v-if="allVisible.length > 3" class="rsearch">
+      <input v-model="rq" type="search" :placeholder="$t('Name suchen …')" :aria-label="$t('Berichte nach Name durchsuchen')" autocomplete="off" spellcheck="false" />
+      <label><input v-model="onlyNew" type="checkbox" /> {{ $t('Nur ungelesene') }}</label>
+    </div>
+    <p v-if="tally.win + tally.loss + tally.draw > 1" class="tally">{{ $t(`Kämpfe (48 h): ${tally.win} Siege · ${tally.loss} Niederlagen`) }}</p>
     <p v-if="!allVisible.length" class="empty">{{ $t('Noch keine Berichte. Sie entstehen nach Kämpfen, Spionageflügen und Expeditionen.') }}</p>
     <p v-else-if="!visible.length" class="empty">{{ $t('In dieser Gruppe gibt es keine Berichte.') }}</p>
     <ul class="rlist">
@@ -188,6 +210,10 @@ const levelHint = ['', 'Nur Rohstoffe sichtbar. Die Abwehr siehst du ab 3 Drohne
 
 <style scoped>
 .empty { opacity: 0.6; }
+.rsearch { display: flex; gap: 10px; align-items: center; margin-bottom: 6px; font-size: 11.5px; color: var(--muted); }
+.rsearch input[type=search] { flex: 1; min-width: 0; background: #0d1430; color: #fff; border: 1px solid #3a4a8a; border-radius: 999px; padding: 4px 10px; font-size: 12px; }
+.rsearch label { display: inline-flex; gap: 4px; align-items: center; white-space: nowrap; }
+.tally { margin: 0 0 6px; font-size: 11.5px; color: var(--muted); }
 .rfilter { display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 6px; }
 .rfilter button { padding: 3px 10px; border-radius: 999px; font-size: 11.5px; }
 .rfilter button.on { border-color: var(--cyan); color: var(--cyan); }

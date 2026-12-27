@@ -41,6 +41,7 @@ const incoming = computed(() => toMe.value.filter((f) => f.status === 'outbound'
 const contacts = computed(() => props.fleets.filter((f) => f.sonar))
 const helpers = computed(() => toMe.value.filter((f) => f.mission === 'defend'))
 
+const shipCount = (f: Fleet) => SHIP_KEYS.reduce((a, k) => a + (f.ships[k] ?? 0), 0)
 const shipsText = (f: Fleet) => SHIP_KEYS.filter((k) => f.ships[k]).map((k) => `${fmt(f.ships[k])}× ${t(UNITS[k].name)}`).join(', ')
 const lootText = (f: Fleet) => {
   const parts: string[] = []
@@ -138,12 +139,12 @@ async function launchExp() {
     </div>
     <template v-if="incoming.length">
       <h4 class="warn"><Siren :size="14" /> {{ $t('Angriffe auf dich') }}</h4>
-      <ul class="flist">
+      <ul class="flist" role="alert" aria-live="assertive">
         <li v-for="f in incoming" :key="f.id" :class="['card', 'in', { pir: f.owner.startsWith('npc:') }]">
           <div class="top"><strong>{{ f.owner.startsWith('npc:') ? '☠ ' + $t(f.ownerName) : f.ownerName }}</strong><span class="tag">{{ f.mission === 'scout' ? $t('Spionage') : $t('Angriff') }}</span></div>
-          <div class="t">{{ $t(`Einschlag in ${fmtDur(f.arriveAt - now)}`) }} · {{ fmtClock(f.arriveAt) }}</div>
-          <div class="bar"><i :style="{ width: progress(f) * 100 + '%' }" /></div>
-          <div class="s">{{ shipsText(f) }}</div>
+          <div class="t">{{ f.mission === 'scout' ? $t(`Spähflug erreicht dich in ${fmtDur(f.arriveAt - now)}`) : $t(`Einschlag in ${fmtDur(f.arriveAt - now)}`) }} · {{ fmtClock(f.arriveAt) }}</div>
+          <div class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" :aria-valuenow="Math.round(progress(f) * 100)" :aria-label="$t('Anflug')"><i :style="{ width: progress(f) * 100 + '%' }" /></div>
+          <div class="s">{{ $t(`${fmt(shipCount(f))} Schiffe`) }}: {{ shipsText(f) }}</div>
           <div class="tip">{{ $t('Abwehr: Stacheltürme züchten, Schiffe daheim behalten, Verbündete um 🛡 Verstärkung bitten oder eine Schildkuppel aktivieren.') }}</div>
         </li>
       </ul>
@@ -177,13 +178,13 @@ async function launchExp() {
         <p class="hint">{{ $t('Schicke Schiffe über die Bahnen hinaus. Mögliche Funde: Rohstoffe, Sternensplitter, Leerenperlen, verwaiste Schiffe – aber auch Piraten oder Gravitationsstrudel. Längere Reisen bringen mehr, sind aber riskanter.') }}</p>
         <div v-for="k in SHIP_KEYS" :key="k" class="row">
           <label>{{ $t(UNITS[k].name) }} <small style="opacity:.5">➤{{ UNITS[k].speed }}</small></label>
-          <input v-model.number="pick[k]" type="number" min="0" :max="live.ships[k]" inputmode="numeric" />
+          <input v-model.number="pick[k]" type="number" min="0" :max="live.ships[k]" inputmode="numeric" :aria-label="$t(UNITS[k].name)" />
           <span class="avail">/ {{ live.ships[k] }} <small>{{ totalHint(live.ships[k], k) }}</small></span>
         </div>
         <ShipPercent :all-label="$t('Alle Schiffe')" @pick="(p) => { for (const k of SHIP_KEYS) pick[k] = shareOfTotal(live.ships[k], k, p) }" />
         <HeroPicker v-model="expHero" />
         <div class="hours">
-          <button v-for="h in EXPEDITION_HOURS" :key="h" :class="{ on: hours === h }" @click="hours = h">{{ h }} h</button>
+          <button v-for="h in EXPEDITION_HOURS" :key="h" :class="{ on: hours === h }" :aria-pressed="hours === h" @click="hours = h">{{ h }} h</button>
         </div>
         <div v-if="expPlan" class="plan">
           <span>{{ $t(`Hinflug ≈ ${fmtDur(expPlan.leg)}`) }}</span><span>{{ $t(`Erkundung ${hours} h`) }}</span><span>{{ $t(`Rückflug ≈ ${fmtDur(expPlan.leg)}`) }}</span>
@@ -192,7 +193,7 @@ async function launchExp() {
         <p v-else class="hint">{{ $t('Wähle Schiffe, dann siehst du hier Flug- und Rückkehrzeit. Die Flotte fliegt so schnell wie ihr langsamstes Schiff.') }}</p>
         <button class="go" :disabled="busy || !expPlan" @click="launchExp">{{ $t('Aufbrechen') }}</button>
       </div>
-      <p v-if="info" class="ok">{{ info }}</p>
+      <p v-if="info" class="ok" role="status">{{ info }}</p>
     </div>
 
     <h4>{{ $t('Eigene Flotten') }} <span class="count">{{ slotUsed }}/{{ maxF }}</span></h4>
@@ -206,7 +207,7 @@ async function launchExp() {
           <span class="tag">{{ missionLabel(f) }}</span>
         </div>
         <div class="t">{{ timeText(f) }} {{ fmtDur(f.nextAt - now) }} · {{ fmtClock(f.nextAt) }}<span v-if="f.status === 'returning'" class="home"> · {{ $t('kehrt zum eigenen Koloss zurück') }}</span></div>
-        <div class="bar"><i :style="{ width: progress(f) * 100 + '%' }" /></div>
+        <div class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" :aria-valuenow="Math.round(progress(f) * 100)" :aria-label="timeText(f)"><i :style="{ width: progress(f) * 100 + '%' }" /></div>
         <div class="s">{{ shipsText(f) }}<template v-if="f.status !== 'stationed'"> · <span class="spd">➤ {{ fmt(Math.round(f.speed)) }} E/h</span></template></div>
         <div v-if="lootText(f)" class="l">{{ lootText(f) }}</div>
         <div v-if="f.mission === 'scout'" class="sc">{{ f.status === 'outbound'
@@ -215,7 +216,7 @@ async function launchExp() {
         <div v-if="f.mission === 'expedition' && f.status === 'outbound'" class="sc">{{ $t(`Danach Rückflug ≈ ${fmtDur(expeditionLegMs(f.speed))}. Der Bericht kommt, sobald die Erkundung endet.`) }}</div>
         <div v-if="f.mission === 'defend' && f.status === 'outbound'" class="sc">{{ $t(`Bleibt nach der Ankunft ${f.hours} h und kämpft bei Angriffen mit.`) }}</div>
         <button v-if="canSpeed(f)" class="fast" :disabled="recalling === f.id || live.chronit < chronitCost(f.nextAt - now)" @click="speed(f)">{{ $t('⚡ Sofort ankommen') }} · {{ chronitCost(f.nextAt - now) }} ⧗</button>
-        <button v-if="f.status === 'stationed' || (f.status === 'outbound' && f.arriveAt > now)" :class="['recall', { warnc: confirmId === f.id }]" :disabled="recalling === f.id" @click="recall(f)">
+        <button v-if="f.status === 'stationed' || (f.status === 'outbound' && f.arriveAt > now)" :class="['recall', { warnc: confirmId === f.id }]" aria-live="polite" :disabled="recalling === f.id" @click="recall(f)">
           <Undo2 :size="14" /> {{ f.status === 'stationed' ? $t('Zurückrufen') : confirmId === f.id ? (f.mission === 'expedition' ? $t('Wirklich abbrechen? Funde gehen verloren') : $t('Wirklich umkehren?')) : $t('Abbrechen & umkehren') }}
         </button>
       </li>

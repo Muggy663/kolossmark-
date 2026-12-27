@@ -27,7 +27,7 @@ async function run() {
     const spent = amt.value, gain = got.value
     await api.replicate({ from: from.value, to: to.value, amount: spent })
     fire('rep', null, `−${fmt(spent)} ${t(RES_LABEL[from.value])}  +${fmt(gain)} ${t(RES_LABEL[to.value])}`)
-    toast('🧊 Replikator', `${fmt(amt.value)} ${RES_LABEL[from.value]} → ${fmt(got.value)} ${RES_LABEL[to.value]}`, 'success', 3200)
+    toast('🧊 Replikator', `${fmt(spent)} ${t(RES_LABEL[from.value])} → ${fmt(gain)} ${t(RES_LABEL[to.value])}`, 'success', 3200)
   } catch (e) { error.value = failMsg(e) } finally { busy.value = false }
 }
 </script>
@@ -43,11 +43,12 @@ async function run() {
         <input v-model.number="amount" type="number" min="1" :max="max" />
         <span class="arrow">→</span>
         <select v-model="to"><option v-for="k in RESOURCE_KEYS" :key="k" :value="k">{{ $t(RES_LABEL[k]) }}</option></select>
-        <b class="got">{{ fmt(got) }}</b>
+        <b class="got" aria-live="polite">{{ fmt(got) }}</b>
       </div>
       <small>{{ $t(`Höchstens ${fmt(max)} je Vorgang · vorhanden ${fmt(live.res[from])} ·`) }} <a href="#" @click.prevent="all">{{ $t('alles') }}</a>.
         {{ $t('Fester Kurs nach Wert (Kristall 1,6 · Plasma 3 Erz), unabhängig von den Nomaden.') }}</small>
-      <button class="go" :disabled="busy || from === to || got < 1 || live.res[from] < amt" @click="run">{{ $t('Replizieren') }}</button>
+      <small v-if="live.res[from] < amt" class="short">{{ $t(`Dir fehlen ${fmt(Math.ceil(amt - live.res[from]))} ${RES_LABEL[from]}.`) }}</small>
+      <button class="go" :disabled="busy || from === to || got < 1 || amt < 1 || live.res[from] < amt" @click="run">{{ $t('Replizieren') }}</button>
     </template>
     <p v-if="error" class="err">{{ error }}</p>
   </section>
@@ -66,5 +67,6 @@ h4 span { margin-left: auto; font-weight: 400; font-size: 11px; color: var(--mut
 small { font-size: 10px; color: var(--muted); } small a { color: #9fb4ff; }
 .go { width: 100%; padding: 7px !important; border-color: #b9a8ff !important; color: #d9cfff !important; }
 .err { color: #ff8a8a; margin: 0; font-size: 12px; }
+.short { color: #ff9f7a; }
 @media (max-width: 380px) { .row { grid-template-columns: 1fr 1fr; } .arrow { display: none; } }
 </style>

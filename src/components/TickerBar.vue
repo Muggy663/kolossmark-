@@ -17,11 +17,13 @@ const paused = ref(false)
 let timer = 0
 onMounted(() => { timer = window.setInterval(() => { if (paused.value || document.hidden) return; idx.value = (idx.value + 1) % Math.max(1, lines.value.length) }, 7000) })
 onBeforeUnmount(() => clearInterval(timer))
+// Tippen oder Enter blättert zur nächsten Meldung
+const next = () => { idx.value = (idx.value + 1) % Math.max(1, lines.value.length) }
 const current = computed(() => lines.value[idx.value % Math.max(1, lines.value.length)] ?? '')
 </script>
 
 <template>
-  <div v-if="current" class="ticker" :title="lines.join('\n')" tabindex="0" aria-live="off" @focus="paused = true" @blur="paused = false" @mouseenter="paused = true" @mouseleave="paused = false" @touchstart.passive="paused = true" @touchend.passive="paused = false">
+  <div v-if="current" class="ticker" :title="lines.join('\n')" tabindex="0" role="button" :aria-label="$t('Nächste Meldung')" aria-live="off" @click="next" @keydown.enter.prevent="next" @keydown.space.prevent="next" @focus="paused = true" @blur="paused = false" @mouseenter="paused = true" @mouseleave="paused = false" @touchstart.passive="paused = true" @touchend.passive="paused = false">
     <transition name="tk" mode="out-in"><span :key="current">{{ current }}</span></transition>
   </div>
 </template>
@@ -34,6 +36,7 @@ const current = computed(() => lines.value[idx.value % Math.max(1, lines.value.l
 .ticker span { display: inline-block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; vertical-align: bottom; }
 .tk-enter-active, .tk-leave-active { transition: opacity .35s cubic-bezier(.2,.8,.3,1), transform .35s cubic-bezier(.2,.8,.3,1); }
 @media (prefers-reduced-motion: reduce) { .tk-enter-active, .tk-leave-active { transition: none; } }
+.ticker { cursor: pointer; }
 .ticker:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
 .tk-enter-from { opacity: 0; transform: translateY(6px); } .tk-leave-to { opacity: 0; transform: translateY(-6px); }
 @media (max-width: 760px) { .ticker { top: auto; bottom: calc(var(--base-space, 0px) + 54px); font-size: 11px; max-width: calc(100vw - 90px); left: 12px; transform: none; transition: bottom .3s cubic-bezier(.2,.8,.3,1); } }

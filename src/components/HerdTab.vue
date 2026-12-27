@@ -97,6 +97,9 @@ function nearness(h: Herd) {
   for (let i = 0; i < 24; i++) if (alliesInRange(props.colossus, mem, props.now + i * 3_600_000).length) hits++
   return hits / 24
 }
+const hq = ref('')
+const hSort = ref<'fit' | 'score' | 'active' | 'size'>('fit')
+const onlyFree = ref(false)
 const ranked = computed(() => {
   const maxScore = Math.max(1, ...list.value.map((h) => stats(h).score ?? 0))
   return list.value.map((h) => {
@@ -104,8 +107,23 @@ const ranked = computed(() => {
     const full = h.memberCount >= HERD_MAX_MEMBERS
     const fit = full ? -1 : ((s.score ?? 0) / maxScore) * 0.35 + Math.min(1, (s.active ?? 0) / 5) * 0.35 + near * 0.3
     return { h, s, near, fit }
-  }).sort((a, b) => b.fit - a.fit)
+  }).sort((a, b) => hSort.value === 'score' ? (b.s.score ?? 0) - (a.s.score ?? 0) : hSort.value === 'active' ? (b.s.active ?? 0) - (a.s.active ?? 0) : hSort.value === 'size' ? b.h.memberCount - a.h.memberCount : b.fit - a.fit)
 })
+const shownHerds = computed(() => {
+  const q = hq.value.trim().toLowerCase()
+  return ranked.value.filter((r) => (!q || r.h.name.toLowerCase().includes(q) || r.h.tag.toLowerCase().includes(q)) && (!onlyFree.value || r.h.memberCount < HERD_MAX_MEMBERS))
+})
+// Gründen: was noch fehlt und ob Name und Kürzel passen
+const createProblem = computed(() => {
+  if (form.name.trim().length > 0 && form.name.trim().length < 3) return t('Der Name braucht mindestens 3 Zeichen.')
+  if (form.tag.length > 0 && form.tag.length < 2) return t('Das Kürzel braucht mindestens 2 Zeichen.')
+  if (!canAfford.value) {
+    const lack = [props.live.res.erz < HERD_COST.erz ? fmt(HERD_COST.erz - props.live.res.erz) + ' ' + t('Erz') : '', props.live.res.kristall < HERD_COST.kristall ? fmt(HERD_COST.kristall - props.live.res.kristall) + ' ' + t('Kristall') : ''].filter(Boolean).join(' + ')
+    return t('Dir fehlen noch') + ' ' + lack + '.'
+  }
+  return ''
+})
+function confirmRun(msg: string, fn: () => Promise<unknown>) { if (window.confirm(msg)) void run(fn) }
 
 // ── Einladungen ──
 interface Invite { herdId: string; herdName: string; tag: string; fromName: string }
@@ -298,9 +316,20 @@ function doGrant() {
 
       <h4>{{ $t('Herden im System') }}</h4>
       <p v-if="!list.length" class="empty">{{ $t('Noch keine Herden. Gründe die erste!') }}</p>
+      <div v-if="list.length > 3" class="hfind">
+        <input v-model="hq" type="search" :placeholder="$t('Herde suchen (Name oder Kürzel)')" :aria-label="$t('Herde suchen')" autocomplete="off" spellcheck="false" />
+        <select v-model="hSort" :aria-label="$t('Sortierung')">
+          <option value="fit">{{ $t('Empfohlen') }}</option>
+          <option value="score">{{ $t('Punkte') }}</option>
+          <option value="active">{{ $t('Aktive Mitglieder') }}</option>
+          <option value="size">{{ $t('Größe') }}</option>
+        </select>
+        <label><input v-model="onlyFree" type="checkbox" /> {{ $t('Nur mit freiem Platz') }}</label>
+      </div>
+      <p v-if="list.length && !shownHerds.length" class="empty">{{ $t('Keine Herde gefunden.') }}</p>
       <ul class="hlist">
-        <li v-for="(r, idx) in ranked" :key="r.h.id" :class="{ rec: idx === 0 && r.fit > 0 }">
-          <span v-if="idx === 0 && r.fit > 0" class="recbadge">{{ $t('⭐ Empfohlen für dich') }}</span>
+        <li v-for="(r, idx) in shownHerds" :key="r.h.id" :class="{ rec: hSort === 'fit' && !hq && idx === 0 && r.fit > 0 }">
+          <span v-if="hSort === 'fit' && !hq && idx === 0 && r.fit > 0" class="recbadge">{{ $t('⭐ Empfohlen für dich') }}</span>
           <div class="head"><strong>[{{ r.h.tag }}] {{ r.h.name }}</strong><span>{{ r.h.memberCount }}/{{ HERD_MAX_MEMBERS }}</span></div>
           <div class="metrics">
             <span :title="$t('Ranglistenpunkte')">🏆 {{ fmt(r.s.score ?? 0) }}</span>
@@ -311,17 +340,18 @@ function doGrant() {
           <p v-if="r.h.description" class="d">{{ r.h.description }}</p>
           <button :disabled="busy || r.h.memberCount >= HERD_MAX_MEMBERS"
             @click="run(() => api.joinHerd({ herdId: r.h.id }), r.h.open ? 'Willkommen in der Herde!' : 'Anfrage gesendet. Ein Anführer muss zustimmen.')">
-            {{ r.h.open ? $t('Beitreten') : $t('Anfrage senden') }}
+            {{ r.h.memberCount >= HERD_MAX_MEMBERS ? $t('Voll') : r.h.open ? $t('Beitreten') : $t('Anfrage senden') }}
           </button>
         </li>
       </ul>
 
       <h4>{{ $t('Eigene Herde gründen') }}</h4>
       <form class="create" @submit.prevent="run(() => api.createHerd({ ...form, tag: form.tag.toUpperCase() }), 'Herde gegründet!')">
-        <input v-model="form.name" :placeholder="$t('Name (3–24 Zeichen)')" maxlength="24" required />
-        <input v-model="form.tag" :placeholder="$t('Kürzel (2–5, z. B. NOVA)')" maxlength="5" required class="tag" />
+        <input v-model="form.name" :placeholder="$t('Name (3–24 Zeichen)')" :aria-label="$t('Name der Herde')" maxlength="24" minlength="3" required />
+        <input v-model="form.tag" :placeholder="$t('Kürzel (2–5, z. B. NOVA)')" :aria-label="$t('Kürzel der Herde')" maxlength="5" minlength="2" required class="tag" autocapitalize="characters" spellcheck="false" />
         <textarea v-model="form.description" :placeholder="$t('Beschreibung (optional)')" maxlength="300" rows="2" />
         <label class="chk"><input v-model="form.open" type="checkbox" /> {{ $t('Offen für alle (sonst nur auf Anfrage)') }}</label>
+        <p v-if="createProblem" class="cprob" role="status">{{ createProblem }}</p>
         <button :disabled="busy || !canAfford">{{ $t(`Gründen (${fmt(HERD_COST.erz)} Erz, ${fmt(HERD_COST.kristall)} Kristall)`) }}</button>
       </form>
     </template>
@@ -366,6 +396,7 @@ function doGrant() {
       </template>
 
       <h4 data-sec="members">{{ $t(`Mitglieder (${herd.memberCount}/${HERD_MAX_MEMBERS})`) }}</h4>
+      <p class="rolehint">{{ $t('Anführer verwalten alles und ernennen Offiziere. Offiziere nehmen Mitglieder auf, laden ein und starten Sammelangriffe.') }}</p>
       <ul class="mlist">
         <li v-for="m in members" :key="m.uid">
           <span class="dot" :class="{ near: m.near }" :title="m.near ? $t('in Resonanzreichweite') : ''" />
@@ -377,12 +408,12 @@ function doGrant() {
           </span>
           <span class="role">{{ $t(roleLabel[m.role]) }}</span>
           <span v-if="m.uid !== myId && myRole === 'leader'" class="acts">
-            <button v-if="m.role === 'member'" :title="$t('Zum Offizier ernennen')" @click="run(() => api.setHerdRole({ uid: m.uid, role: 'officer' }))">★</button>
-            <button v-if="m.role === 'officer'" :title="$t('Zum Mitglied herabstufen')" @click="run(() => api.setHerdRole({ uid: m.uid, role: 'member' }))">☆</button>
-            <button :title="$t('Führung übergeben')" @click="run(() => api.setHerdRole({ uid: m.uid, role: 'leader' }))">👑</button>
+            <button v-if="m.role === 'member'" :title="$t('Zum Offizier ernennen')" :aria-label="$t('Zum Offizier ernennen')" @click="run(() => api.setHerdRole({ uid: m.uid, role: 'officer' }))">★</button>
+            <button v-if="m.role === 'officer'" :title="$t('Zum Mitglied herabstufen')" :aria-label="$t('Zum Mitglied herabstufen')" @click="run(() => api.setHerdRole({ uid: m.uid, role: 'member' }))">☆</button>
+            <button :title="$t('Führung übergeben')" :aria-label="$t('Führung übergeben')" @click="confirmRun($t(`Führung wirklich an ${m.name} übergeben? Du wirst Offizier.`), () => api.setHerdRole({ uid: m.uid, role: 'leader' }))">👑</button>
           </span>
           <button v-if="m.uid !== myId && canManage && m.role !== 'leader' && !(myRole === 'officer' && m.role === 'officer')"
-            class="kick" :title="$t('Aus der Herde werfen')" @click="run(() => api.kickHerdMember({ uid: m.uid }))">✕</button>
+            class="kick" :title="$t('Aus der Herde werfen')" :aria-label="$t('Aus der Herde werfen')" @click="confirmRun($t(`${m.name} aus der Herde werfen?`), () => api.kickHerdMember({ uid: m.uid }))">✕</button>
         </li>
       </ul>
 
@@ -580,6 +611,12 @@ h4.warn { color: #ffb36a; }
 .hlist li { background: rgba(30,40,80,0.45); border-radius: 6px; padding: 8px; display: grid; gap: 4px; }
 .head { display: flex; justify-content: space-between; }
 .create { display: grid; gap: 5px; }
+.cprob { margin: 0; font-size: 11.5px; color: #ffb36a; }
+.hfind { display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: center; font-size: 11.5px; color: var(--muted); }
+.hfind input[type=search] { flex: 1 1 140px; min-width: 0; background: #0d1430; color: #fff; border: 1px solid #3a4a8a; border-radius: 999px; padding: 4px 10px; font-size: 12px; }
+.hfind select { background: #0d1430; color: #fff; border: 1px solid #3a4a8a; border-radius: 8px; padding: 3px 6px; font-size: 12px; }
+.hfind label { display: inline-flex; gap: 4px; align-items: center; white-space: nowrap; }
+.rolehint { margin: 0 0 4px; font-size: 11px; color: var(--muted); }
 .create input, textarea { background: #0d1430; color: #fff; border: 1px solid #3a4a8a; border-radius: 4px; padding: 5px; font: inherit; resize: vertical; }
 .chk { font-size: 12px; display: flex; gap: 6px; align-items: center; }
 .reso { background: rgba(125,255,176,0.06); border: 1px solid rgba(125,255,176,0.25); border-radius: 6px; padding: 6px 8px; display: grid; }

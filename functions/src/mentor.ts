@@ -2,7 +2,7 @@
 import { FieldValue } from 'firebase-admin/firestore'
 import { onCall, HttpsError } from 'firebase-functions/v2/https'
 import {
-  MENTOR_WINDOW_MS, MENTOR_MIN_HERZ, MENTOR_MAX, MENTOR_STEPS, MENTEE_GIFT, mentorDue, type MenteeInfo,
+  MENTOR_WINDOW_MS, MENTOR_MIN_HERZ, MENTOR_MAX, MENTOR_STEPS, MENTEE_GIFT, MENTOR_PAYOUT_MIN_AGE_MS, mentorDue, type MenteeInfo,
 } from '../../src/shared/mentor'
 import { db, playerRef, requireAuth, checkSession, type PlayerDoc } from './common'
 
@@ -21,7 +21,7 @@ export const setMentor = onCall(async (req) => {
     const [meSnap, mSnap] = await Promise.all([tx.get(playerRef(uid)), tx.get(playerRef(mentorUid))])
     const me = meSnap.data() as MentorDoc | undefined
     const m = mSnap.data() as MentorDoc | undefined
-    if (!me || !m) throw new HttpsError('failed-precondition', 'Spielstand fehlt.')
+    if (!me || !m) throw new HttpsError('failed-precondition', 'Dein Spielstand wurde nicht gefunden. Lade das Spiel neu oder tritt der Welt zuerst bei.')
     checkSession(me, req)
     if (me.mentor) throw new HttpsError('failed-precondition', 'Du hast schon einen Mentor.')
     if (!me.joinedAt || Date.now() - me.joinedAt > MENTOR_WINDOW_MS) throw new HttpsError('failed-precondition', 'Einen Mentor wählt man in den ersten 7 Tagen.')
@@ -42,11 +42,14 @@ export const setMentor = onCall(async (req) => {
 export const claimMentor = onCall(async (req) => {
   const uid = requireAuth(req)
   let chronit = 0, res = 0
+  let tooYoung = false
   await db.runTransaction(async (tx) => {
     const meSnap = await tx.get(playerRef(uid))
     const me = meSnap.data() as MentorDoc | undefined
-    if (!me) throw new HttpsError('failed-precondition', 'Spielstand fehlt.')
+    if (!me) throw new HttpsError('failed-precondition', 'Dein Spielstand wurde nicht gefunden. Lade das Spiel neu oder tritt der Welt zuerst bei.')
     checkSession(me, req)
+    tooYoung = false
+    chronit = 0; res = 0
     const ids = Object.keys(me.mentees ?? {})
     if (!ids.length) throw new HttpsError('failed-precondition', 'Du hast noch keine Schützlinge.')
     const snaps = await Promise.all(ids.map((id) => tx.get(playerRef(id))))
@@ -55,11 +58,16 @@ export const claimMentor = onCall(async (req) => {
       const d = s.data() as MentorDoc | undefined
       const info = me.mentees![ids[i]]
       if (!d || d.mentor !== uid) return
-      const due = mentorDue(d.buildings?.nervenzentrum ?? 1, info.paid)
-      if (!due.length) return
+      const age = typeof d.joinedAt === 'number' ? Date.now() - d.joinedAt : undefined
+      const due = mentorDue(d.buildings?.nervenzentrum ?? 1, info.paid, age)
+      if (!due.length) {
+        if (age !== undefined && age < MENTOR_PAYOUT_MIN_AGE_MS && mentorDue(d.buildings?.nervenzentrum ?? 1, info.paid).length) tooYoung = true
+        return
+      }
       for (const k of due) { chronit += MENTOR_STEPS[k].chronit; res += MENTOR_STEPS[k].res }
       update[`mentees.${ids[i]}.paid`] = due[due.length - 1] + 1
     })
+    if (!chronit && tooYoung) throw new HttpsError('failed-precondition', 'Deine Schützlinge sind noch zu neu. Die Belohnung gibt es, sobald ihr Konto 3 Tage alt ist.')
     if (!chronit) throw new HttpsError('failed-precondition', 'Gerade ist nichts fällig. Deine Schützlinge müssen erst wachsen.')
     tx.update(playerRef(uid), {
       ...update, chronit: FieldValue.increment(chronit),

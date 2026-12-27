@@ -22,8 +22,10 @@
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:image" content="https://kolossmark.de/og.jpg" />
     <meta name="theme-color" content="#05061a" />
+    <meta name="color-scheme" content="dark" />
+    <meta name="format-detection" content="telephone=no" />
     <!-- Titelbild der Startseite früh laden, aber nur für Besucher, die noch nicht angemeldet waren (Merker aus App.vue) -->
-    <script>try{if(!localStorage.getItem('km-signed')){var l=document.createElement('link');l.rel='preload';l.as='image';l.type='image/webp';l.href='/shots/stadt.webp';l.setAttribute('fetchpriority','high');document.head.appendChild(l)}}catch(e){}</script>
+    <script>try{if(!localStorage.getItem('km-signed')){var l=document.createElement('link');l.rel='preload';l.as='image';l.type='image/webp';l.href='/shots/stadt.webp';l.setAttribute('fetchpriority','high');document.head.appendChild(l)}else{['https://firestore.googleapis.com','https://identitytoolkit.googleapis.com','https://europe-west3-kolossmark.cloudfunctions.net'].forEach(function(h){var p=document.createElement('link');p.rel='preconnect';p.href=h;p.crossOrigin='anonymous';document.head.appendChild(p)})}}catch(e){}</script>
     <!-- Strukturierte Daten für Suchmaschinen (schema.org VideoGame) -->
     <script type="application/ld+json">{"@context":"https://schema.org","@type":"VideoGame","name":"Kolossmark","url":"https://kolossmark.de/","image":"https://kolossmark.de/og.jpg","description":"Kostenloses Weltraum-Strategiespiel im Browser: Baue eine Stadt auf dem Rücken eines Sternenwals, züchte Schwärme und jage mit deiner Herde. Ohne Werbung, ohne Pay-to-Win.","genre":["Strategie","Aufbauspiel","Weltraum"],"gamePlatform":["Webbrowser","Android","iOS"],"applicationCategory":"Game","operatingSystem":"Any","inLanguage":["de","en","fr"],"playMode":"MultiPlayer","isAccessibleForFree":true,"offers":{"@type":"Offer","price":"0","priceCurrency":"EUR"}}</script>
     <link rel="manifest" href="/manifest.webmanifest" />

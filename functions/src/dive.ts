@@ -6,7 +6,7 @@ import { getAuth } from 'firebase-admin/auth'
 import * as logger from 'firebase-functions/logger'
 import { isBerufung, type BerufungKey } from '../../src/shared/berufung'
 import {
-  DIVE_ID, DIVE_MIN_HERZ, DIVE_MAX_MS, DIVE_MAX_PER_DAY, DIVE_ASSIST_MAX, BERUFUNG_ROLE, CARDS, autopilot, usedBefore, buildPruefungParty, diveDef, powerMult, playAct, recover, allyMarkenShare, RIFT_EVENTS, eventFor, eventOption, applyEvent,
+  DIVE_ID, DIVE_MIN_HERZ, DIVE_MAX_MS, DIVE_MAX_PER_DAY, DIVE_ASSIST_MAX, BERUFUNG_ROLE, CARDS, autopilot, usedBefore, buildPruefungParty, diveDef, powerMult, playAct, recover, allyMarkenShare, diveRewardFor, RIFT_EVENTS, eventFor, eventOption, applyEvent,
   type DiveState, type Orders, type OrdersById, type Role, type PartyMember,
 } from '../../src/shared/dungeon'
 import { DIVE_PUBLIC } from '../../src/shared/herzgate'
@@ -146,9 +146,8 @@ export const diveAct = onCall(async (req) => {
     if (!r.won) { dive.over = 'lost'; dive.slots = r.slots }
     else if (dive.act + 1 >= def.acts.length) {
       dive.over = 'won'; dive.slots = r.slots
-      const best = dive.depth > (d.diveBest ?? 0)
       // Neue Bestleistung: volle Belohnung. Wiederholungen darunter bringen ein Drittel der Marken und kein Chronit.
-      reward = { chronit: best ? def.reward.chronit : 0, marken: best || dive.depth === (d.diveBest ?? 0) ? def.reward.marken : Math.max(1, Math.floor(def.reward.marken / 3)), titel: best ? def.reward.titel : null, first: best, best }
+      reward = diveRewardFor(def.reward, dive.depth, d.diveBest ?? 0)
       dive.reward = reward
     } else { dive.slots = recover(r.slots); dive.act++; dive.event = eventFor(dive.startedAt, dive.act).key }
     const upd: Record<string, unknown> = { dive }

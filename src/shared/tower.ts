@@ -34,7 +34,11 @@ const ROTATION: TowerRuleId[] = ['normal', 'panzer', 'schwarm', 'schild', 'kolos
 /** Jede 5. Etage bewacht ein Wächter: stärker, mit besserer Belohnung. */
 export const isGuardian = (floor: number) => floor % 5 === 0
 export const floorRule = (floor: number): TowerRule => TOWER_RULES[floor <= 2 ? 'normal' : ROTATION[(floor * 3 + (floor >> 3)) % ROTATION.length]]
-export const floorValue = (floor: number) => Math.round(TOWER_BASE * Math.pow(TOWER_GROWTH, floor - 1) * (isGuardian(floor) ? 1.3 : 1))
+/** Wächter: Wert der Flotte ×1,2 und Hülle/Angriff ×1,05. Zusammen (Wert × Hülle × Angriff) ist ein Wächter etwa 1,5-mal so stark wie die Etage davor (vorher 1,8). */
+export const GUARDIAN_VALUE = 1.2
+export const GUARDIAN_POWER = 1.05
+export const guardianStep = () => TOWER_GROWTH * GUARDIAN_VALUE * GUARDIAN_POWER * GUARDIAN_POWER
+export const floorValue = (floor: number) => Math.round(TOWER_BASE * Math.pow(TOWER_GROWTH, floor - 1) * (isGuardian(floor) ? GUARDIAN_VALUE : 1))
 
 const MIX: Record<TowerRuleId, Partial<Record<UnitKey, number>>> = {
   normal: { jaeger: 3, wespe: 2, lanze: 2, rochen: 1, leviathan: 1 },
@@ -92,7 +96,7 @@ export function towerArmy(ships: Partial<Ships>): Army {
 }
 export function towerMods(s: PlayerState, f: TowerFloor): BattleMods {
   const p = playerMods(s)
-  const g = f.guardian ? 1.1 : 1
+  const g = f.guardian ? GUARDIAN_POWER : 1
   const shield = f.rule.id === 'schild' ? 0.5 : 1
   return {
     attackerHull: p.hull, attackerAttack: p.attack * (f.rule.id === 'nebel' ? 0.8 : 1), attackerShield: p.shield * shield,

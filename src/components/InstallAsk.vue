@@ -2,10 +2,13 @@
 // Einmaliger Hinweis auf dem Handy: Kolossmark als App auf den Startbildschirm legen.
 // Android: echter Installieren-Knopf. iPhone: kurze Anleitung über „Teilen“ (dort klappen Benachrichtigungen nur in der App).
 import { Smartphone, Share, SquarePlus, Zap, Bell } from 'lucide-vue-next'
+import { onMounted, ref } from 'vue'
 import { useEscClose } from '../escClose'
 const props = defineProps<{ mode: 'prompt' | 'ios' }>()
 const emit = defineEmits<{ install: []; later: [] }>()
 useEscClose(() => emit('later'))
+const primary = ref<HTMLButtonElement | null>(null)
+onMounted(() => primary.value?.focus({ preventScroll: true }))
 </script>
 
 <template>
@@ -25,7 +28,7 @@ useEscClose(() => emit('later'))
       </ul>
       <p class="small">{{ $t('Kostenlos, kein App-Store, braucht kaum Speicher.') }}</p>
       <div class="acts">
-        <button @click="emit('later')">{{ props.mode === 'ios' ? $t('Verstanden') : $t('Später') }}</button>
+        <button ref="primary" @click="emit('later')">{{ props.mode === 'ios' ? $t('Verstanden') : $t('Später') }}</button>
         <button v-if="props.mode === 'prompt'" class="primary" @click="emit('install')">{{ $t('Installieren') }}</button>
       </div>
     </div>

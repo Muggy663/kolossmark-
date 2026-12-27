@@ -4,9 +4,9 @@ import type { BuildingKey } from './shared/economy'
 
 export type MainView = 'stadt' | 'system' | 'galaxie'
 const KEY = 'km-view'
-const saved = localStorage.getItem(KEY) as MainView | null
+const saved = (() => { try { return localStorage.getItem(KEY) as MainView | null } catch { return null } })()
 export const mainView = ref<MainView>(saved === 'system' || saved === 'galaxie' ? saved : 'stadt')
-watch(mainView, (v) => localStorage.setItem(KEY, v))
+watch(mainView, (v) => { try { localStorage.setItem(KEY, v) } catch { /* privat */ } })
 
 /** Bauwerke der Stadt, die keine Gebäude sind. */
 export type Landmark = 'turm' | 'dock' | 'basar'

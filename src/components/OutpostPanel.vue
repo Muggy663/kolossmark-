@@ -78,21 +78,22 @@ const size = (f: Fleet) => countUnits(f.ships)
     <div v-if="mine || ally" class="garr">
       <div v-for="f in garrison" :key="f.id" class="g">
         <span>{{ f.status === 'stationed' ? $t('🛡 Stationiert') : $t('➤ Unterwegs') }}: {{ $t(`${size(f)} Schiffe`) }}<template v-if="f.status === 'outbound'"> · {{ $t(`Ankunft in ${fmtDur(f.nextAt - now)}`) }}</template></span>
-        <button type="button" :disabled="recalling === f.id" @click="recall(f)">{{ $t('Zurückrufen') }}</button>
+        <button type="button" :disabled="recalling === f.id" :aria-label="$t('Besatzung zurückrufen')" @click="recall(f)">{{ $t('Zurückrufen') }}</button>
       </div>
       <p v-if="!garrison.length" class="none">{{ $t('Keine eigene Besatzung. Ohne Flotte verteidigen nur die Wachdrohnen.') }}</p>
     </div>
     <p v-else class="warn">{{ $t(`Ein Sieg plündert bis zu die Hälfte des Vorrats (${resName}), begrenzt durch deinen Laderaum. Der Außenposten bleibt stehen.`) }}</p>
     <div v-for="k in rows" :key="k" class="row">
       <label>{{ $t(UNITS[k].name) }} <small>➤{{ UNITS[k].speed }} · 📦{{ UNITS[k].cargo }}</small></label>
-      <input v-model.number="pick[k]" type="number" min="0" :max="live.ships[k]" inputmode="numeric" />
+      <input v-model.number="pick[k]" type="number" min="0" :max="live.ships[k]" inputmode="numeric" :aria-label="$t(UNITS[k].name)" />
       <span class="avail">/ {{ live.ships[k] }}</span>
     </div>
     <div class="quick"><ShipPercent :all-label="$t('Alle')" @pick="share" /></div>
     <HeroPicker v-if="!friendly" v-model="hero" />
-    <p v-if="plan" class="eta">{{ $t(`Ankunft ${fmtClock(plan.arriveAt)} (${fmtDur(plan.arriveAt - now)})`) }}<template v-if="!friendly"> · {{ $t(`Laderaum ${fmt(cargo)}`) }}</template></p>
+    <p v-if="plan" class="eta">{{ friendly ? $t(`Ankunft ${fmtClock(plan.arriveAt)} (${fmtDur(plan.arriveAt - now)})`) : $t(`Einschlag ${fmtClock(plan.arriveAt)} (${fmtDur(plan.arriveAt - now)})`) }}<template v-if="!friendly"> · {{ $t(`Laderaum ${fmt(cargo)}`) }}</template></p>
+    <p v-else-if="countUnits(sel)" class="err">{{ $t('Innerhalb von 48 h nicht erreichbar.') }}</p>
     <button :class="['go', { atk: !friendly }]" :disabled="busy || !plan || !countUnits(sel)" @click="go">{{ friendly ? $t('🛡 Besatzung stationieren') : $t('⚔ Außenposten angreifen') }}</button>
-    <p v-if="error" class="err">{{ error }}</p>
+    <p v-if="error" class="err" role="alert">{{ error }}</p>
   </div>
 </template>
 

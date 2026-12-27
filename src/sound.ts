@@ -1,8 +1,17 @@
 // Synthetische Klänge (WebAudio) – keine Audiodateien, keine Lizenzfragen.
 import { ref } from 'vue'
 
-export const soundOn = ref(localStorage.getItem('km-sound') !== '0')
-export const ambientOn = ref(localStorage.getItem('km-ambient') === '1')
+const ls = (k: string) => { try { return localStorage.getItem(k) } catch { return null } }
+export const soundOn = ref(ls('km-sound') !== '0')
+export const ambientOn = ref(ls('km-ambient') === '1')
+// Im Hintergrund Ton anhalten (Akku, kein Weiterspielen bei gesperrtem Handy)
+if (typeof document !== 'undefined') {
+  document.addEventListener('visibilitychange', () => {
+    if (!ctx) return
+    if (document.hidden) void ctx.suspend().catch(() => {})
+    else if (ctx.state === 'suspended') void ctx.resume().catch(() => {})
+  })
+}
 
 let ctx: AudioContext | null = null
 let master: GainNode | null = null
@@ -74,7 +83,7 @@ const mtof = (m: number) => 440 * Math.pow(2, (m - 69) / 12)
 
 export function setAmbient(on: boolean) {
   ambientOn.value = on
-  localStorage.setItem('km-ambient', on ? '1' : '0')
+  try { localStorage.setItem('km-ambient', on ? '1' : '0') } catch { /* privat */ }
   if (!on) { amb?.stop(); amb = null; return }
   if (amb) return
   const c = ac()
@@ -90,6 +99,8 @@ export function setAmbient(on: boolean) {
   out.connect(master!)
   const timers: number[] = []
   const nodes: AudioScheduledSourceNode[] = []
+  // Beendete Toene aus der Liste werfen, sonst waechst sie bei stundenlanger Musik ohne Ende
+  const keep = (o: AudioScheduledSourceNode) => { nodes.push(o); o.onended = () => { const i = nodes.indexOf(o); if (i >= 0) nodes.splice(i, 1) } }
 
   function pad(notes: number[], dur: number) {
     const t = c.currentTime
@@ -101,7 +112,7 @@ export function setAmbient(on: boolean) {
         g.gain.linearRampToValueAtTime(0.022, t + dur * 0.35)
         g.gain.linearRampToValueAtTime(0, t + dur * 1.05)
         o.connect(f); f.connect(g); g.connect(out); g.connect(delay)
-        o.start(t); o.stop(t + dur * 1.1); nodes.push(o)
+        o.start(t); o.stop(t + dur * 1.1); keep(o)
       }
     }
   }
@@ -111,14 +122,14 @@ export function setAmbient(on: boolean) {
     const g = c.createGain(); g.gain.setValueAtTime(0, t)
     g.gain.linearRampToValueAtTime(0.07, t + 0.03); g.gain.exponentialRampToValueAtTime(0.0001, t + 2.2)
     o.connect(g); g.connect(out); g.connect(delay)
-    o.start(t); o.stop(t + 2.3); nodes.push(o)
+    o.start(t); o.stop(t + 2.3); keep(o)
   }
   function bass(m: number, dur: number) {
     const t = c.currentTime
     const o = c.createOscillator(); o.type = 'sine'; o.frequency.value = mtof(m - 24)
     const g = c.createGain(); g.gain.setValueAtTime(0, t)
     g.gain.linearRampToValueAtTime(0.12, t + 1.5); g.gain.linearRampToValueAtTime(0, t + dur)
-    o.connect(g); g.connect(out); o.start(t); o.stop(t + dur + 0.1); nodes.push(o)
+    o.connect(g); g.connect(out); o.start(t); o.stop(t + dur + 0.1); keep(o)
   }
 
   let step = 0
@@ -147,7 +158,7 @@ export function setAmbient(on: boolean) {
 }
 export function toggleSound() {
   soundOn.value = !soundOn.value
-  localStorage.setItem('km-sound', soundOn.value ? '1' : '0')
+  try { localStorage.setItem('km-sound', soundOn.value ? '1' : '0') } catch { /* privat */ }
   if (!soundOn.value) setAmbient(false)
   else sfx('click')
 }

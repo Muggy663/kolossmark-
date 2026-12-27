@@ -69,7 +69,7 @@ async function doTrade() {
     const r = await api.trade(need ? { station: stationId.value, from: from.value, to: to.value, want: Math.floor(wantN.value) } : { station: stationId.value, from: from.value, to: to.value, amount: Math.floor(amount.value) })
     const paid = need ? r.data.paid : Math.floor(amount.value)
     fire('trade', null, `−${fmt(paid)} ${t(LABEL[from.value])}  +${fmt(r.data.got)} ${t(LABEL[to.value])}`)
-    toast('⚖ Handel abgeschlossen', `${fmt(paid)} ${LABEL[from.value]} → ${fmt(r.data.got)} ${LABEL[to.value]}`, 'success', 3500)
+    toast('⚖ Handel abgeschlossen', `${fmt(paid)} ${t(LABEL[from.value])} → ${fmt(r.data.got)} ${t(LABEL[to.value])}`, 'success', 3500)
   } catch (e) { error.value = failMsg(e) } finally { busy.value = false }
 }
 function swap() { const f = from.value; from.value = to.value; to.value = f }

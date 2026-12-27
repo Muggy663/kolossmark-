@@ -146,7 +146,8 @@ const mapRef = ref<InstanceType<typeof StarMapType> | null>(null)
 const isSmall = () => window.innerWidth <= 760 || window.innerHeight <= 520
 /** Handy: Die Stadt hat eine eigene Ansicht, das Basisfenster zeigt sie nicht noch einmal. */
 const small = ref(isSmall())
-window.addEventListener('resize', () => { small.value = isSmall() })
+const onResize = () => { small.value = isSmall() }
+window.addEventListener('resize', onResize, { passive: true })
 let baseBeforeSelect: boolean | null = null
 const vorrhOpen = ref(false)
 const fields = ref<MapField[]>([])
@@ -167,7 +168,7 @@ const loadError = ref('')
 // Ladebildschirm: mindestens kurz sichtbar (kein Aufblitzen), bleibt bis Anmeldung, Spielstand und 3D-Modelle da sind
 const assetsReady = ref(false)
 const minShown = ref(false)
-setTimeout(() => { minShown.value = true }, 1400)
+setTimeout(() => { minShown.value = true }, 700)
 const bootDone = ref(false)
 watch([authReady, assetsReady, minShown, user, playerLoaded, loadError], () => {
   if (authReady.value && assetsReady.value && minShown.value && (!user.value || playerLoaded.value || !!loadError.value)) bootDone.value = true
@@ -223,9 +224,10 @@ const miniOpen = ref(false)
 const todayGame = computed(() => gameOfDay(dayOf(now.value)))
 const gamesLeft = computed(() => playsLeft((player.value as { minigame?: MinigameState } | null)?.minigame, dayOf(now.value)))
 // Menü schließen, wenn außerhalb getippt wird
-window.addEventListener('pointerdown', (e) => {
+const onPointerDown = (e: PointerEvent) => {
   if (moreOpen.value && !(e.target as HTMLElement).closest('.tbmore, .morebtn')) moreOpen.value = false
-})
+}
+window.addEventListener('pointerdown', onPointerDown, { passive: true })
 const protOpen = ref(false)
 const adminOpen = ref(false)
 const isAdmin = ref(false)
@@ -237,9 +239,10 @@ async function verifyEmail() {
   toast('📧 Bestätigungs-E-Mail gesendet', 'Klicke auf den Link in der Mail, melde dich danach ab und wieder an.', 'info', 9000)
 }
 const ALPHA_KEY = 'km-alpha-ack-0.10'
-const alphaAck = ref(localStorage.getItem(ALPHA_KEY) === '1')
+const alphaAck = ref((() => { try { return localStorage.getItem(ALPHA_KEY) === '1' } catch { return false } })())
 function ackAlpha(withTutorial = false) {
-  localStorage.setItem(ALPHA_KEY, '1'); alphaAck.value = true
+  try { localStorage.setItem(ALPHA_KEY, '1') } catch { /* privat */ }
+  alphaAck.value = true
   if (withTutorial) { showBase.value = true; startTutorial(true) }
 }
 // Erfahrene Spieler auf einem neuen Gerät: keine Begrüßung „… ist geschlüpft“ und keine Pflicht-Einweisung
@@ -366,6 +369,8 @@ async function resume(awayMs: number) {
   const u = user.value
   if (!u || resuming) return
   if (awayMs >= LONG_AWAY_MS && !appBusy()) { location.reload(); return }
+  // Kurz weg (unter 20 s): Die Live-Verbindung lebt fast immer noch. Nur Spielstand und Uhr auffrischen, keine Abos neu aufbauen.
+  if (awayMs > 0 && awayMs < 20_000) { void refreshPlayer(); now.value = gameNow(); return }
   resuming = true
   try {
     try { await u.getIdToken(true) } catch { /* offline, Firestore holt das Token später */ }
@@ -384,6 +389,8 @@ function onVisibility() {
   hiddenAt = 0
 }
 document.addEventListener('visibilitychange', onVisibility)
+// Beim Zurueckkehren sofort die Uhr stellen, damit Zaehler nicht eine Sekunde alte Zeiten zeigen
+document.addEventListener('visibilitychange', () => { if (!document.hidden) now.value = gameNow() })
 // Das iPhone meldet die Rückkehr aus dem Standby nicht immer per visibilitychange: auch pageshow und online abfangen
 const onPageShow = (e: PageTransitionEvent) => { if (e.persisted) void resume(LONG_AWAY_MS) }
 const onOnline = () => void resume(0)
@@ -599,7 +606,9 @@ let lastTick = Date.now()
 const timer = window.setInterval(async () => {
   // Takt setzte länger aus (Seite war eingefroren, ohne dass ein Ereignis kam): wie eine Rückkehr behandeln
   const gap = Date.now() - lastTick; lastTick = Date.now()
-  if (gap > 90_000 && !document.hidden) void resume(gap)
+  // Seite im Hintergrund: nichts neu berechnen (spart Akku). Bei der Rueckkehr stellt onVisibility Uhr und Abos wieder her.
+  if (document.hidden) return
+  if (gap > 90_000) void resume(gap)
   now.value = gameNow()
   if (Date.now() - lastSonar > 60_000 && live.value?.buildings.sonar) void scanSonar()
   const p = player.value
@@ -611,7 +620,7 @@ const timer = window.setInterval(async () => {
   try { await api.sync(); syncError.value = '' } catch (e) { syncError.value = errMsg(e) } finally { syncing = false }
 }, 1000)
 
-onBeforeUnmount(() => { stopAuth(); stopListeners(); stopBoss(); unsubWeekly(); unsubHerd(); unsubRaids(); unsubAlerts(); clearInterval(timer); document.removeEventListener('visibilitychange', onVisibility); window.removeEventListener('pageshow', onPageShow); window.removeEventListener('online', onOnline) })
+onBeforeUnmount(() => { stopAuth(); stopListeners(); stopBoss(); unsubWeekly(); unsubHerd(); unsubRaids(); unsubAlerts(); clearInterval(timer); window.removeEventListener('resize', onResize); window.removeEventListener('pointerdown', onPointerDown); document.removeEventListener('visibilitychange', onVisibility); window.removeEventListener('pageshow', onPageShow); window.removeEventListener('online', onOnline) })
 </script>
 
 <template>

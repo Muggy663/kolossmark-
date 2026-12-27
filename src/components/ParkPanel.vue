@@ -51,14 +51,15 @@ async function go() {
     <p class="info">{{ $t('Die Flotte wartet hier bis zum Rückruf, höchstens 24 Stunden. Sie ist dort für andere nicht sichtbar und nimmt an keinem Kampf teil.') }}</p>
     <div v-for="k in rows" :key="k" class="row">
       <label>{{ $t(UNITS[k].name) }} <small>➤{{ UNITS[k].speed }}</small></label>
-      <input v-model.number="pick[k]" type="number" min="0" :max="live.ships[k]" inputmode="numeric" />
+      <input v-model.number="pick[k]" type="number" min="0" :max="live.ships[k]" inputmode="numeric" :aria-label="$t(UNITS[k].name)" />
       <span class="avail">/ {{ live.ships[k] }}</span>
     </div>
     <div class="quick"><ShipPercent :all-label="$t('Alle')" @pick="share" /></div>
     <p v-if="allGone" class="emptyhome">{{ $t('⚠ Du schickst fast alle Schiffe weg. Daheim fehlen sie bei einem Angriff.') }}</p>
-    <p class="eta" v-if="plan && total">{{ $t(`Ankunft ${fmtClock(plan.arriveAt)} (${fmtDur(plan.arriveAt - now)})`) }}</p>
+    <p class="eta" v-if="plan && total">{{ $t(`Ankunft ${fmtClock(plan.arriveAt)} (${fmtDur(plan.arriveAt - now)})`) }} · {{ $t(`Rückruf spätestens ${fmtClock(plan.arriveAt + 24 * 3_600_000)}`) }}</p>
+    <p v-else-if="total" class="err">{{ $t('Innerhalb von 48 h nicht erreichbar.') }}</p>
     <button class="go" :disabled="busy || !plan || !total" @click="go">{{ $t('⚓ Hier parken') }}</button>
-    <p v-if="error" class="err">{{ error }}</p>
+    <p v-if="error" class="err" role="alert">{{ error }}</p>
   </div>
 </template>
 

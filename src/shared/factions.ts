@@ -45,6 +45,9 @@ export const pirateCooldownMult = (r?: Reputation) => [1, 1 / 0.75, 2, 4, Infini
 export const sternResearchMult = (r?: Reputation) => 1 - 0.03 * repLevel(r?.sternenfahrer)
 /** Punkte für einen Tausch/Tribut nach Wert in Erz. */
 export const tradeRep = (erzValue: number) => Math.max(1, Math.floor(erzValue / 2000))
+/** Kleinsthandel (Wert unter 200 Erz) zählt nicht für Ruf, Statistik, Tages- und Saisonziele (sonst genügt Staubhandel gegen die Ziele). */
+export const TRADE_COUNT_MIN_VALUE = 200
+export const tradeCounts = (erzValue: number) => erzValue >= TRADE_COUNT_MIN_VALUE
 export const tributeRep = (erzValue: number) => Math.floor(erzValue / 1000)
 export const TRIBUTE_MIN = 1000
 export const REP = { pirateRepelled: -15, swarmWin: -10, techBuild: 10, techGene: 10, vorrhWin: 5 }

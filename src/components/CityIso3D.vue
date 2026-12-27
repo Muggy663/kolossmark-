@@ -16,6 +16,7 @@ import { createSky, type Sky } from '../skyBackdrop'
 import { winterLitPlots } from '../shared/winter'
 import { winterShown } from '../winterView'
 import { auth } from '../firebase'
+import { createFpsGuard, guardContext, releaseRenderer } from '../webgl'
 import { cityStyle, glowMat, hashSeed, makeDeco, makeSpores, setNight, disposeIndividual, type CityStyle } from '../city3d/individual'
 
 const props = defineProps<{ live: PlayerState; hue: number; now: number; storm?: boolean; winterLights?: number; seed?: string }>()
@@ -130,6 +131,8 @@ let spores: { points: THREE.Points; update: (t: number) => void } | null = null
 /** 0 = Tag, 1 = Nacht (aus der Spielzeit, gleicher Verlauf wie das Umgebungslicht). */
 const nightAt = (now: number) => 0.5 - 0.5 * Math.sin((now / 86_400_000) * Math.PI * 2 - 1.2)
 let renderer: THREE.WebGLRenderer | null = null
+let unguard: (() => void) | null = null, fpsTick: ((now: number) => void) | null = null, lastDraw = 0
+let lastTap = { t: 0, x: 0, y: 0 }
 let scene: THREE.Scene, camera: THREE.PerspectiveCamera, world: THREE.Group, plotsGroup: THREE.Group | null = null
 let sun: THREE.DirectionalLight
 let raf = 0, ready = false
@@ -1288,6 +1291,9 @@ function frame() {
   raf = requestAnimationFrame(frame)
   if (!renderer || document.hidden) return
   const t = performance.now()
+  // Handy im Leerlauf (keine Geste, keine Kamerafahrt): 30 Bilder pro Sekunde reichen und sparen Akku
+  if (isMobile() && !pointers.size && !flyT && t - lastDraw < 30 && Math.abs(gx - tx) + Math.abs(gz - tz) + Math.abs(gdist - dist) + Math.abs(gyaw - yaw) < 0.01) return
+  lastDraw = t; fpsTick?.(t)
   if (++tagFrame % 30 === 0 && readBaseSpace() !== baseSpace) resize()
   if (flyT) {
     const k = Math.min(1, (t - flyT) / 3400), e = 1 - Math.pow(1 - k, 3)
@@ -1367,18 +1373,49 @@ function pointerUp(e: PointerEvent) {
   twoPrev = pointers.size >= 2 ? twoState() : null
   if (pointers.size) return
   window.removeEventListener('pointermove', pointerMove); window.removeEventListener('pointerup', pointerUp); window.removeEventListener('pointercancel', pointerUp)
-  if (moved < 6 && !fromTag && e.type === 'pointerup') { const p = pickAt(e); if (p?.b) emit('pick', p.b); else if (p?.lm) emit('landmark', p.lm) }
+  if (moved < 6 && !fromTag && e.type === 'pointerup') {
+    const p = pickAt(e), now = performance.now()
+    if (now - lastTap.t < 320 && Math.hypot(e.clientX - lastTap.x, e.clientY - lastTap.y) < 28) { focusAt(e, p?.at); lastTap = { t: 0, x: 0, y: 0 } } else lastTap = { t: now, x: e.clientX, y: e.clientY }
+    if (p?.b) { if (p.at) selectPulse(p.at); emit('pick', p.b) } else if (p?.lm) emit('landmark', p.lm)
+  }
 }
 function hover(e: PointerEvent) { if (e.pointerType === 'mouse' && !pointers.size && host.value) host.value.style.cursor = pickAt(e) ? 'pointer' : 'grab' }
 function onWheel(e: WheelEvent) { e.preventDefault(); gdist = Math.min(maxD, Math.max(MIN_D, gdist * (1 + Math.max(-0.5, Math.min(0.5, e.deltaY * 0.0012))))) }
 const ray = new THREE.Raycaster()
-function pickAt(e: PointerEvent): { b?: BuildingKey; lm?: Landmark } | null {
+function pickAt(e: PointerEvent): { b?: BuildingKey; lm?: Landmark; at?: THREE.Vector3 } | null {
   if (!host.value) return null
   const r = host.value.getBoundingClientRect()
   ray.setFromCamera(new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1), camera)
   const hit = ray.intersectObjects(pickables.map((p) => p.obj), false)[0]
   const p = hit ? pickables.find((x) => x.obj === hit.object) : null
-  return p ? { b: p.b, lm: p.lm } : null
+  return p && hit ? { b: p.b, lm: p.lm, at: hit.object.getWorldPosition(new THREE.Vector3()) } : null
+}
+const groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0)
+/** Doppeltipp: Kamera fährt auf die getippte Stelle und zoomt etwas heran. */
+function focusAt(e: PointerEvent, at?: THREE.Vector3) {
+  if (!host.value) return
+  let x = at?.x, z = at?.z
+  if (x === undefined || z === undefined) {
+    const r = host.value.getBoundingClientRect()
+    ray.setFromCamera(new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1), camera)
+    const g = ray.ray.intersectPlane(groundPlane, new THREE.Vector3())
+    if (!g) return
+    x = g.x; z = g.z
+  }
+  gx = Math.min(A, Math.max(-A - 4, x)); gz = Math.min(B, Math.max(-B, z))
+  gdist = Math.min(maxD, Math.max(MIN_D, gdist * 0.62))
+}
+/** Kurzer Lichtring um das angetippte Gebäude. */
+function selectPulse(at: THREE.Vector3) {
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(1, 0.05, 8, 48), new THREE.MeshBasicMaterial({ color: 0xbfe8ff, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }))
+  ring.rotation.x = Math.PI / 2; ring.position.set(at.x, 0.3, at.z); world.add(ring)
+  const t0 = performance.now()
+  fxAnims.push((t) => {
+    const k = (t - t0) / 520
+    if (k >= 1) { world.remove(ring); ring.geometry.dispose(); (ring.material as THREE.Material).dispose(); return false }
+    ring.scale.setScalar(1.2 + k * 2.2); (ring.material as THREE.MeshBasicMaterial).opacity = (1 - k) * 0.85
+    return true
+  })
 }
 
 async function loadModels() {
@@ -1407,7 +1444,9 @@ let ro: ResizeObserver | null = null
 onMounted(async () => {
   try { renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false, powerPreference: 'low-power' }) } catch { emit('failed'); return }
   const mobile = window.innerWidth <= 760 || window.innerHeight <= 520
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2))
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, mobile ? 1.75 : 2))
+  unguard = guardContext(renderer.domElement, () => emit('failed'))
+  fpsTick = createFpsGuard(renderer)
   renderer.toneMapping = THREE.ACESFilmicToneMapping
   renderer.outputColorSpace = THREE.SRGBColorSpace
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap
@@ -1451,10 +1490,17 @@ onBeforeUnmount(() => {
   clearWinter()
   disposeIndividual()
   if (spores) { spores.points.geometry.dispose(); (spores.points.material as THREE.Material).dispose(); spores = null }
-  scene?.traverse((o) => { const m = o as THREE.Mesh; m.geometry?.dispose() })
+  scene?.traverse((o) => {
+    const m = o as THREE.Mesh
+    if (!m.userData.shared) m.geometry?.dispose()
+    const mats = Array.isArray(m.material) ? m.material : m.material ? [m.material] : []
+    for (const x of mats) { const mm = x as THREE.MeshStandardMaterial; mm.map?.dispose(); x.dispose() }
+  })
   for (const m of tintCache.values()) m.dispose()
+  fogTex?.dispose(); fogTex = null; sparkTex?.dispose(); sparkTex = null
   envTex?.dispose(); envTex = null
-  renderer?.dispose(); renderer?.domElement.remove(); renderer = null
+  unguard?.(); unguard = null; fpsTick = null
+  const rr = renderer; renderer = null; rr?.domElement.remove(); releaseRenderer(rr)
 })
 </script>
 

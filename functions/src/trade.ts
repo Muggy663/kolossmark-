@@ -3,7 +3,7 @@ import { FieldValue } from 'firebase-admin/firestore'
 import { onCall, HttpsError } from 'firebase-functions/v2/https'
 import { RESOURCE_KEYS, replicate as replicateState, type ResourceKey } from '../../src/shared/economy'
 import { GOOD_KEYS, TRADE_KEYS, BAZAAR_RANGE, tradeQuote, tradeValue, TRADE_FEE, tradeNeed, type GoodKey, type TradeKey } from '../../src/shared/frontier'
-import { nomadBonus, tradeRep, tributeRep, TRIBUTE_MIN } from '../../src/shared/factions'
+import { nomadBonus, tradeRep, tradeCounts, tributeRep, TRIBUTE_MIN } from '../../src/shared/factions'
 import { colossusPos, dist } from '../../src/shared/world'
 import { bumpDaily, dayOf } from '../../src/shared/daily'
 import { db, system, playerRef, requireAuth, stateFields, loadPlayer } from './common'
@@ -40,7 +40,9 @@ export const trade = onCall(async (req) => {
     if (have(from) < amount) throw new HttpsError('failed-precondition', 'Davon hast du nicht genug.')
     got = gotFor(amount); paid = amount
     // Nomaden-Ruf wächst mit dem Wert des Tauschs
-    state.rep = { ...(state.rep ?? {}), nomaden: (state.rep?.nomaden ?? 0) + tradeRep(amount * tradeValue(stationId, from, dayOf(now))) }
+    const worth = amount * tradeValue(stationId, from, dayOf(now))
+    const counts = tradeCounts(worth)
+    if (counts) state.rep = { ...(state.rep ?? {}), nomaden: (state.rep?.nomaden ?? 0) + tradeRep(worth) }
     if (got < 1) throw new HttpsError('failed-precondition', 'Dafür bekommst du nicht einmal eine Einheit.')
     const add = (k: TradeKey, n: number) => {
       if (GOOD_KEYS.includes(k as GoodKey)) state.goods[k as GoodKey] += n
@@ -48,7 +50,7 @@ export const trade = onCall(async (req) => {
     }
     add(from, -amount); add(to, got)
     for (const k of RESOURCE_KEYS) state.res[k] = Math.max(0, state.res[k])
-    tx.update(playerRef(uid), { ...(written = stateFields(state)), daily: bumpDaily(doc.daily, now, 'trades'), 'stats.trades': FieldValue.increment(1) })
+    tx.update(playerRef(uid), { ...(written = stateFields(state)), ...(counts ? { daily: bumpDaily(doc.daily, now, 'trades'), 'stats.trades': FieldValue.increment(1) } : {}) })
   })
   return { ok: true, got, paid, state: written }
 })

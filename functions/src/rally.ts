@@ -15,7 +15,7 @@ import { planFlight } from '../../src/shared/missions'
 import { maxFleets, usesSlot } from '../../src/shared/fleetslots'
 import { weekId } from '../../src/shared/sternenruf'
 import { colossusPos, type Colossus } from '../../src/shared/world'
-import { db, system, worldRef, colossusRef, playerRef, herdRef, requireAuth, stateFields, loadPlayer, checkSession, type PlayerDoc } from './common'
+import { db, system, worldRef, colossusRef, playerRef, herdRef, requireAuth, stateFields, loadPlayer, checkSession, docIdOf, type PlayerDoc } from './common'
 import { sendPushes, type Push } from './push'
 import { getHerd, pushLog } from './herds'
 
@@ -132,7 +132,7 @@ export const openRally = onCall(async (req) => {
 /** Schiffe in den Sammelpunkt geben (mehrfach möglich, addiert sich). */
 export const joinRally = onCall(async (req) => {
   const uid = requireAuth(req)
-  const id = str(req.data?.rallyId)
+  const id = docIdOf(req.data?.rallyId, 'Der Sammelangriff')
   const give = parseShips(req.data?.ships)
   if (countUnits(give) < RALLY_MIN_SHIPS) throw new HttpsError('invalid-argument', 'Wähle mindestens ein Schiff.')
   await db.runTransaction(async (tx) => {
@@ -163,11 +163,11 @@ export const joinRally = onCall(async (req) => {
 /** Eigene Schiffe vor dem Start wieder aus dem Sammelpunkt holen. */
 export const withdrawRally = onCall(async (req) => {
   const uid = requireAuth(req)
-  const id = str(req.data?.rallyId)
+  const id = docIdOf(req.data?.rallyId, 'Der Sammelangriff')
   await db.runTransaction(async (tx) => {
     const r = await loadRally(tx, id)
     const doc = (await tx.get(playerRef(uid))).data() as PlayerDoc | undefined
-    if (!doc) throw new HttpsError('failed-precondition', 'Kein Spielstand vorhanden.')
+    if (!doc) throw new HttpsError('failed-precondition', 'Dein Spielstand wurde nicht gefunden. Lade das Spiel neu oder tritt der Welt zuerst bei.')
     checkSession(doc, req)
     if (r.status !== 'open') throw new HttpsError('failed-precondition', 'Der Sammelangriff ist schon gestartet.')
     const c = r.contrib[uid]
@@ -181,7 +181,7 @@ export const withdrawRally = onCall(async (req) => {
 /** Sammelangriff abbrechen: Organisator, Offiziere und Anführer. Alle Schiffe gehen zurück. */
 export const cancelRally = onCall(async (req) => {
   const uid = requireAuth(req)
-  const id = str(req.data?.rallyId)
+  const id = docIdOf(req.data?.rallyId, 'Der Sammelangriff')
   await db.runTransaction(async (tx) => {
     const now = Date.now()
     const r = await loadRally(tx, id)
@@ -297,7 +297,7 @@ async function launchTx(id: string, by: string | null, force: boolean): Promise<
 /** Startet den Sammelangriff früh (Organisator, Offiziere, Anführer) oder nach Ablauf des Fensters (jedes Mitglied). */
 export const launchRally = onCall(async (req) => {
   const uid = requireAuth(req)
-  const id = str(req.data?.rallyId)
+  const id = docIdOf(req.data?.rallyId, 'Der Sammelangriff')
   const r = await launchTx(id, uid, false)
   return { ok: true, ...r }
 })

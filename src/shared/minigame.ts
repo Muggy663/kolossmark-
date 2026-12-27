@@ -5,6 +5,11 @@ export const MINIGAME_SECONDS = 30
 export const MINIGAME_PLAYS = 5
 export const MINIGAME_MAX_SCORE = 45
 export const MINIGAME_COOLDOWN_MS = 30_000
+/** Eine Runde dauert 30 s: Zwei Einlösungen müssen mindestens 28 s auseinanderliegen (vorher 20 s). */
+export const MINIGAME_MIN_GAP_MS = MINIGAME_SECONDS * 1000 - 2000
+/** Die Tagesbestenliste vertraut der Punktzahl des Browsers: Sie zählt höchstens das Doppelte der Belohnungsgrenze und nur ganze Zahlen. */
+export const MINIGAME_BOARD_MAX = MINIGAME_MAX_SCORE * 2
+export const boardScore = (score: number) => Math.max(0, Math.min(MINIGAME_BOARD_MAX, Math.floor(Number.isFinite(score) ? score : 0)))
 
 export interface MinigameState { day: string; plays: number; lastAt: number }
 export const playsLeft = (m: MinigameState | null | undefined, today: string) => MINIGAME_PLAYS - (m?.day === today ? m.plays : 0)

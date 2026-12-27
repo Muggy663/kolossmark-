@@ -1,8 +1,9 @@
 // Sitzungen (ein aktives Gerät pro Konto) und Community-Feedback.
 import { FieldValue } from 'firebase-admin/firestore'
 import { onCall, HttpsError } from 'firebase-functions/v2/https'
-import { db, playerRef, herdRef, requireAuth, type PlayerDoc } from './common'
+import { db, playerRef, herdRef, requireAuth, docIdOf, type PlayerDoc } from './common'
 import { herdDailyChronit, type Herd } from '../../src/shared/herds'
+import { cleanText } from '../../src/shared/guards'
 import { welcomeGift, catchUpFor, CATCHUP_DAYS, type WelcomeGift, type CatchUp } from '../../src/shared/welcome'
 import { seasonId, seasonSnapOf, type SeasonSnap } from '../../src/shared/season'
 import { weekId } from '../../src/shared/sternenruf'
@@ -18,7 +19,7 @@ export const claimSession = onCall(async (req) => {
   const uid = requireAuth(req)
   const id = String(req.data?.session ?? '')
   if (!/^[a-z0-9-]{8,64}$/i.test(id)) throw new HttpsError('invalid-argument', 'Ungültige Sitzung.')
-  const device = String(req.data?.device ?? '').slice(0, 60)
+  const device = cleanText(req.data?.device, 60).replace(/\n/g, ' ')
   const ref = playerRef(uid)
   const woke = await wakeDormant(uid)   // Winterschlaf beenden bzw. Archiv wiederherstellen
   await syncPublicOutposts(uid).catch(() => {})   // Außenposten aus älteren Versionen öffentlich eintragen
@@ -30,7 +31,7 @@ export const claimSession = onCall(async (req) => {
   await db.runTransaction(async (tx) => {
     welcome = null; bonus = null; review = null; catchUp = null; awaySince = null   // bei Wiederholung der Transaktion neu bestimmen
     const snap = await tx.get(ref)
-    if (!snap.exists) throw new HttpsError('failed-precondition', 'Kein Spielstand vorhanden.')
+    if (!snap.exists) throw new HttpsError('failed-precondition', 'Dein Spielstand wurde nicht gefunden. Lade das Spiel neu oder tritt der Welt zuerst bei.')
     const d = snap.data() as PlayerDoc & { streak?: { day: string; count: number } }
     const herd = d.herdId ? (await tx.get(herdRef(d.herdId))).data() as Herd | undefined : undefined
     // Rückkehr-Bericht: letzter Besuch vor dieser Anmeldung (der Client fasst die Berichte seitdem zusammen)
@@ -100,10 +101,10 @@ const feedback = db.collection('feedback')
 export const submitFeedback = onCall(async (req) => {
   const uid = requireAuth(req)
   const category = String(req.data?.category ?? '')
-  const title = String(req.data?.title ?? '').trim().slice(0, FEEDBACK_TITLE_MAX)
-  const text = String(req.data?.text ?? '').trim().slice(0, FEEDBACK_TEXT_MAX)
-  const version = String(req.data?.version ?? '').slice(0, 20)
-  const device = String(req.data?.device ?? '').slice(0, 120)
+  const title = cleanText(req.data?.title, FEEDBACK_TITLE_MAX).replace(/\n/g, ' ')
+  const text = cleanText(req.data?.text, FEEDBACK_TEXT_MAX)
+  const version = cleanText(req.data?.version, 20).replace(/\n/g, ' ')
+  const device = cleanText(req.data?.device, 120).replace(/\n/g, ' ')
   if (!FEEDBACK_CATEGORIES.some((c) => c.key === category)) throw new HttpsError('invalid-argument', 'Unbekannte Kategorie.')
   if (title.length < 4) throw new HttpsError('invalid-argument', 'Der Titel braucht mindestens 4 Zeichen.')
   if (text.length < 10) throw new HttpsError('invalid-argument', 'Beschreibe dein Anliegen in mindestens 10 Zeichen.')
@@ -129,7 +130,7 @@ export const submitFeedback = onCall(async (req) => {
 /** Stimme für eine Idee abgeben oder zurückziehen. */
 export const voteFeedback = onCall(async (req) => {
   const uid = requireAuth(req)
-  const id = String(req.data?.id ?? '')
+  const id = docIdOf(req.data?.id, 'Der Beitrag')
   if (!id) throw new HttpsError('invalid-argument', 'Kein Beitrag angegeben.')
   let voted = false
   await db.runTransaction(async (tx) => {

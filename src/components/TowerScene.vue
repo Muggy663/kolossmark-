@@ -8,7 +8,7 @@ import * as THREE from 'three'
 import { towerFloor } from '../shared/tower'
 import { towerTheme, towerChapter, chapterIndex } from '../shared/towerStory'
 import { createSky, type Sky } from '../skyBackdrop'
-import { webglOk } from '../webgl'
+import { createFpsGuard, guardContext, releaseRenderer, webglOk } from '../webgl'
 import { t as tl } from '../i18n'
 
 const props = defineProps<{
@@ -30,6 +30,7 @@ const ok = ref(true)
 const GAP = 1.0, RAD = 2.3, SLOTS = 18
 const MOBILE = typeof window !== 'undefined' && window.innerWidth < 760
 let renderer: THREE.WebGLRenderer | null = null
+let unguard: (() => void) | null = null, fpsTick: ((now: number) => void) | null = null, io: IntersectionObserver | null = null, onScreen = true
 let scene: THREE.Scene, camera: THREE.PerspectiveCamera
 let sky: Sky | null = null
 let raf = 0, last = 0, ro: ResizeObserver | null = null
@@ -117,6 +118,7 @@ function build() {
   const el = host.value!
   renderer = new THREE.WebGLRenderer({ antialias: !MOBILE, alpha: false, powerPreference: 'low-power' })
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, MOBILE ? 1.5 : 2))
+  unguard = guardContext(renderer.domElement, () => { ok.value = false }); fpsTick = createFpsGuard(renderer)
   renderer.toneMapping = THREE.ACESFilmicToneMapping
   renderer.outputColorSpace = THREE.SRGBColorSpace
   el.appendChild(renderer.domElement)
@@ -246,8 +248,10 @@ watch(() => props.best, (b) => { if (!queue.length && performance.now() > failUn
 
 function frame() {
   raf = requestAnimationFrame(frame)
-  if (!renderer || document.hidden) return
-  const t = performance.now(), dt = Math.min(0.05, (t - (last || t)) / 1000); last = t
+  if (!renderer || document.hidden || !onScreen) return
+  const t = performance.now()
+  fpsTick?.(t)
+  const dt = Math.min(0.05, (t - (last || t)) / 1000); last = t
   // Klettern: ein Schritt je Etage
   if (queue.length && t - climbT > (queue.length > 4 ? 280 : 560)) {
     const goal = queue.shift()!; shown = goal; climbT = t
@@ -267,7 +271,8 @@ function frame() {
   const k = Math.min(1, dt * 1.6); cA.lerp(tA, k); cB.lerp(tB, k); cC.lerp(tC, k)
   ;(scene.background as THREE.Color).copy(cB).multiplyScalar(0.06).add(tmp.set(0x03040e))
   camera.fov = 38 + kick * 3.5; camera.updateProjectionMatrix()
-  const R = 10.5, sh = t < failUntil ? (Math.random() - 0.5) * 0.35 * ((failUntil - t) / 900) : 0
+  // Auf dem Handy näher heran, damit der Turm nicht winzig wirkt
+  const R = MOBILE && camera.aspect > 1.45 ? 8.6 : 10.5, sh = t < failUntil ? (Math.random() - 0.5) * 0.35 * ((failUntil - t) / 900) : 0
   camera.position.set(Math.cos(ang) * R + sh, camY + 3.0 + sh, Math.sin(ang) * R)
   camera.lookAt(0, camY + 0.1, 0)
   camera.updateMatrixWorld()
@@ -355,6 +360,7 @@ onMounted(() => {
   if (!webglOk() || !host.value) { ok.value = false; return }
   try { build() } catch { ok.value = false; return }
   ro = new ResizeObserver(resize); ro.observe(host.value)
+  if (typeof IntersectionObserver !== 'undefined') { io = new IntersectionObserver((en) => { onScreen = en.some((x) => x.isIntersecting) }); io.observe(host.value) }
   raf = requestAnimationFrame(frame)
 })
 onBeforeUnmount(() => {
@@ -364,7 +370,8 @@ onBeforeUnmount(() => {
   scene?.traverse((o) => { const m = o as THREE.Mesh; m.geometry?.dispose?.(); const mat = m.material as THREE.Material | THREE.Material[] | undefined; (Array.isArray(mat) ? mat : mat ? [mat] : []).forEach((x) => x.dispose()) })
   debris?.dispose()
   for (const d of disposables) d.dispose()
-  renderer?.dispose(); renderer?.domElement.remove(); renderer = null
+  io?.disconnect(); io = null; unguard?.(); unguard = null; fpsTick = null
+  const rr = renderer; renderer = null; rr?.domElement.remove(); releaseRenderer(rr)
 })
 </script>
 
@@ -383,5 +390,6 @@ onBeforeUnmount(() => {
 @keyframes tbanner { 0% { transform: translateY(8px) scale(0.6); opacity: 0; } 18% { transform: scale(1.12); opacity: 1; } 28% { transform: scale(1); } 75% { opacity: 1; } 100% { transform: translateY(-10px); opacity: 0; } }
 .tfail { position: absolute; inset: 0; background: radial-gradient(circle, rgba(255,60,60,0.0) 30%, rgba(255,40,60,0.55)); animation: tfail 0.9s ease-out both; pointer-events: none; }
 @keyframes tfail { 0% { opacity: 1; } 100% { opacity: 0; } }
+@media (max-width: 760px) and (orientation: portrait) { .tscene { height: clamp(250px, 34vh, 340px); } }
 @media (max-height: 520px) and (orientation: landscape) { .tscene { height: 120px; } }
 </style>

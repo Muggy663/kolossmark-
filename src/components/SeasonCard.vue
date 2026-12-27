@@ -58,10 +58,12 @@ async function claim(goal: string, name: string) {
       <li v-for="x in goals" :key="x.g.id" :class="{ ready: x.ready, gold: x.tier >= 3 }">
         <div class="gt"><b>{{ $t(x.g.name) }}</b><span class="pips"><i v-for="(n, i) in SEASON_TIER_NAMES" :key="n" :class="['t' + i, { on: x.tier > i }]" :title="$t(n)" /></span></div>
         <small>{{ $t(x.g.desc) }}</small>
-        <div class="bar"><i :style="{ width: Math.min(100, (x.cur / x.target) * 100) + '%' }" /></div>
+        <div class="bar" role="progressbar" :aria-label="$t(x.g.name)" aria-valuemin="0" :aria-valuemax="x.target" :aria-valuenow="Math.min(x.cur, x.target)"><i :style="{ width: Math.min(100, x.target ? (x.cur / x.target) * 100 : 0) + '%' }" /></div>
         <div class="gr">
           <span>{{ fmt(Math.min(x.cur, x.target)) }} / {{ fmt(x.target) }} {{ $t(x.g.unit) }} · {{ x.tier < 3 ? $t(SEASON_TIER_NAMES[x.tier]) : $t('Gold') }}</span>
           <button v-if="x.ready" class="claim" :disabled="!!busy" :title="x.reward" @click="claim(x.g.id, x.g.name)">{{ $t('Einlösen') }}</button>
+        </div>
+        <div v-if="x.ready" class="rw">{{ x.reward }}
         </div>
       </li>
     </ul>
@@ -94,6 +96,10 @@ async function claim(goal: string, name: string) {
 .bar i { display: block; height: 100%; background: linear-gradient(90deg, var(--gold), #ffb36a); transition: width .4s cubic-bezier(.2,.8,.3,1); }
 .gr { display: flex; justify-content: space-between; align-items: center; gap: 6px; font-size: 11px; }
 .claim { padding: 3px 10px !important; font-size: 11.5px; }
+.rw { font-size: 10.5px; color: var(--mint); }
+.goals li.ready .claim { animation: se-glow 1.8s ease-in-out infinite; }
+@keyframes se-glow { 50% { box-shadow: 0 0 10px rgba(125,255,176,0.55); } }
+@media (prefers-reduced-motion: reduce) { .goals li.ready .claim { animation: none; } .bar i { transition: none; } }
 .board { display: grid; gap: 3px; font-size: 11.5px; }
 .board small { color: var(--muted); font-size: 10.5px; }
 .top { margin: 0; padding-left: 18px; font-size: 11px; }

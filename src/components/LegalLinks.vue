@@ -3,7 +3,7 @@ import { openLegal } from '../legal'
 </script>
 
 <template>
-  <span class="legal-links">
+  <span class="legal-links" role="navigation" :aria-label="$t('Rechtliches')">
     <a href="#impressum" @click.prevent="openLegal('impressum')">{{ $t('Impressum') }}</a>
     <a href="#datenschutz" @click.prevent="openLegal('datenschutz')">{{ $t('Datenschutz') }}</a>
     <a href="#nutzung" @click.prevent="openLegal('nutzung')">{{ $t('Nutzungsbedingungen') }}</a>

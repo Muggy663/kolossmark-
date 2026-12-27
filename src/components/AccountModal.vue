@@ -51,6 +51,7 @@ async function remove() {
         <button type="button" class="act danger" :disabled="busy" @click="askDelete = true"><Trash2 :size="16" /> {{ $t('Konto löschen') }}</button>
       </template>
       <div v-else class="del">
+        <p class="tip">{{ $t('Tipp: Lade vorher deine Daten herunter. Danach gibt es sie nicht mehr.') }}</p>
         <p v-html="$tr('Dein Koloss, dein Spielstand und dein Name werden <b>endgültig</b> gelöscht. Das lässt sich nicht rückgängig machen. Tippe zur Bestätigung <b>LÖSCHEN</b>:')" />
         <input v-model="confirmWord" type="text" placeholder="LÖSCHEN" autocomplete="off" autocapitalize="characters" spellcheck="false" :aria-label="$t('Zur Bestätigung LÖSCHEN eintippen')" @keydown.enter.prevent="!busy && confirmWord.trim().toUpperCase() === 'LÖSCHEN' && remove()" />
         <div class="row"><button type="button" :disabled="busy" @click="askDelete = false; confirmWord = ''">{{ $t('Abbrechen') }}</button>
@@ -72,6 +73,7 @@ h3 { margin: 0; font-family: var(--display); font-size: 18px; }
 .mail, .small { margin: 0; font-size: 12px; opacity: 0.7; }
 .act { display: flex; gap: 8px; align-items: center; justify-content: center; padding: 9px 12px; border-radius: 12px; }
 .danger { border-color: rgba(255,110,110,0.55); color: #ffb0b0; }
+.del .tip { color: var(--gold, #ffd76a); font-size: 12px; }
 .del { display: grid; gap: 8px; } .del p { margin: 0; font-size: 13px; }
 .del input { background: #0d1430; color: #fff; border: 1px solid #3a4a8a; border-radius: 8px; padding: 7px 9px; }
 .row { display: flex; gap: 8px; justify-content: flex-end; }

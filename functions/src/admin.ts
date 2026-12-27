@@ -11,6 +11,7 @@ import { db, belts, worldRef, herdRef, requireAuth, ADMIN_EMAILS, usageDay, usag
 import { FieldValue } from 'firebase-admin/firestore'
 import { ensureRufTarget } from './sternenruf'
 import { funnelOf, funnelReached, FUNNEL_STEPS, type FunnelKey } from '../../src/shared/funnel'
+import { shouldRecomputeRankings } from '../../src/shared/guards'
 
 /** Admins (Google-Konto des Betreibers). E-Mail muss verifiziert sein; im Emulator genügt die Adresse. */
 
@@ -80,7 +81,11 @@ export async function computeRankings(): Promise<Rankings> {
 }
 
 export const rankingsTick = onSchedule({ schedule: 'every 15 minutes', region: 'europe-west3' }, async () => {
-  await computeRankings()
+  // Kosten: Die Berechnung liest alle Spielstände. Ohne neue Aktivität (1 Lesezugriff zur Prüfung) und mit frischem Ergebnis entfällt sie.
+  const last = (await rankingsRef.get()).data() as { updatedAt?: number } | undefined
+  const since = last?.updatedAt ?? 0
+  const moved = since > 0 && !(await db.collection('players').where('lastUpdate', '>', since).limit(1).get()).empty
+  if (shouldRecomputeRankings(since, Date.now(), moved)) await computeRankings()
   // Kostenbremse: Tagesgrenze an Aufrufen überschritten → bis Mitternacht bremsen
   const cfg = ((await configRef.get()).data() as OpsConfig | undefined) ?? {}
   const today = usageDay()

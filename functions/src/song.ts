@@ -42,7 +42,7 @@ export const singSong = onCall(async (req) => {
 export const getSongbook = onCall(async (req) => {
   const uid = requireAuth(req)
   const p = await playerRef(uid).get()
-  if (!p.exists) throw new HttpsError('failed-precondition', 'Kein Spielstand vorhanden.')
+  if (!p.exists) throw new HttpsError('failed-precondition', 'Dein Spielstand wurde nicht gefunden. Lade das Spiel neu oder tritt der Welt zuerst bei.')
   const doc = p.data()
   return { ok: true, songs: songbookOf(knowledgeOf(doc, undefined), countsOf(doc)) }
 })

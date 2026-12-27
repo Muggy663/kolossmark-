@@ -1,6 +1,6 @@
 ﻿<script setup lang="ts">
 import { intlLocale } from '../i18n'
-import { computed, onBeforeUnmount, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref } from 'vue'
 import { doc, onSnapshot } from 'firebase/firestore'
 import { Trophy, X, Hammer, Dna, Rocket, Skull, Bot } from 'lucide-vue-next'
 import { db } from '../firebase'
@@ -41,12 +41,24 @@ const bossOf = (h: { bossKills: number; bossTier?: number }) => Math.max(h.bossK
 const herdRows = computed(() => (data.value?.herds ?? []).slice().sort((a, b) => herdSort.value === 'boss' ? bossOf(b) - bossOf(a) || b.score - a.score : b.score - a.score))
 const myHerdRank = computed(() => props.myHerdId ? herdRows.value.findIndex((h) => h.id === props.myHerdId) + 1 : 0)
 const myTowerRank = computed(() => towerList().findIndex((p) => p.uid === props.myId) + 1)
+// Suche und „Mein Platz“: Rang bleibt der echte Rang, auch wenn gefiltert wird
+const q = ref('')
+const qn = computed(() => q.value.trim().toLowerCase())
+const hit = (...v: (string | null | undefined)[]) => !qn.value || v.some((x) => (x ?? '').toLowerCase().includes(qn.value))
+const playerRows = computed(() => players.value.map((p, i) => ({ p, i })).filter((r) => (qn.value || players.value.length < 3 || r.i >= 3) && hit(r.p.name, r.p.colossus, r.p.herdTag)))
+const herdShown = computed(() => herdRows.value.map((h, i) => ({ h, i })).filter((r) => hit(r.h.name, r.h.tag)))
+const towerShown = computed(() => towerList().map((p, i) => ({ p, i })).filter((r) => hit(r.p.name, r.p.herdTag)))
+const hasMine = computed(() => tab.value === 'players' ? myRank() > 0 : tab.value === 'herds' ? myHerdRank.value > 0 : tab.value === 'tower' ? myTowerRank.value > 0 : false)
+function jumpMine() {
+  q.value = ''
+  void nextTick(() => document.querySelector('.rank li.me, .rank tr.me, .rank .pod.me')?.scrollIntoView({ block: 'center', behavior: 'smooth' }))
+}
 </script>
 
 <template>
   <div class="overlay" @click.self="emit('close')">
     <div class="modal rank" role="dialog" aria-modal="true" :aria-label="$t('Ranglisten')">
-      <button class="x" :title="$t('Schließen')" @click="emit('close')"><X :size="18" /></button>
+      <button class="x" :title="$t('Schließen')" :aria-label="$t('Schließen')" @click="emit('close')"><X :size="18" /></button>
       <h2><Trophy :size="19" /> {{ $t('Ranglisten · Seraph-7') }}</h2>
       <nav class="tabs" role="tablist">
         <button role="tab" :aria-selected="tab === 'players'" :class="{ on: tab === 'players' }" @click="tab = 'players'">{{ $t('Spieler') }}</button>
@@ -78,10 +90,14 @@ const myTowerRank = computed(() => towerList().findIndex((p) => p.uid === props.
             <button :class="{ on: herdSort === 'boss' }" :aria-pressed="herdSort === 'boss'" @click="herdSort = 'boss'">{{ $t('Nach Uralten') }}</button>
           </span>
           <button v-if="tab === 'players' && !demo" :class="['rivbtn', { on: showRivals }]" :title="$t('Rivalen sind computergesteuerte Kolosse. Sie zählen nicht für Belohnungen.')" @click="toggleRivals"><Bot :size="13" /> {{ $t('Rivalen') }}</button>
+          <span class="find">
+            <input v-model="q" type="search" :placeholder="$t('Suchen …')" :aria-label="$t('Name oder Herde suchen')" autocomplete="off" spellcheck="false" />
+            <button v-if="hasMine && !demo" type="button" class="mineBtn" @click="jumpMine">{{ $t('Mein Platz') }}</button>
+          </span>
           <span class="stand">{{ $t(`Stand ${time(data.updatedAt)} · Punkte = investierte Rohstoffe in Tausend`) }}</span>
         </div>
         <template v-if="tab === 'players'">
-          <div v-if="players.length >= 3" class="podium">
+          <div v-if="players.length >= 3 && !qn" class="podium">
             <div v-for="i in [1, 0, 2]" :key="i" :class="['pod', 'p' + (i + 1), { me: players[i].uid === myId, rival: isRival(players[i].uid) }]">
               <span :class="['medal', 'm' + (i + 1)]">{{ i + 1 }}</span>
               <b class="pn"><Bot v-if="isRival(players[i].uid)" :size="12" class="bot" /> {{ players[i].name }}</b>
@@ -91,7 +107,7 @@ const myTowerRank = computed(() => towerList().findIndex((p) => p.uid === props.
             </div>
           </div>
           <ol class="plist">
-            <li v-for="(p, i) in players" v-show="players.length < 3 || i >= 3" :key="p.uid" :class="{ me: p.uid === myId, rival: isRival(p.uid) }">
+            <li v-for="{ p, i } in playerRows" :key="p.uid" :class="{ me: p.uid === myId, rival: isRival(p.uid) }">
               <span :class="['medal', i < 3 ? 'm' + (i + 1) : '']">{{ i + 1 }}</span>
               <span class="who"><Bot v-if="isRival(p.uid)" :size="13" class="bot" /><span v-if="p.herdTag" class="tag">[{{ p.herdTag }}]</span> {{ p.name }}<small>{{ isRival(p.uid) ? $t(`Rivale · ${$t(p.colossus)}`) : p.colossus }}</small></span>
               <strong class="sc">{{ fmt(p.score) }}</strong>
@@ -103,12 +119,13 @@ const myTowerRank = computed(() => towerList().findIndex((p) => p.uid === props.
               </span>
             </li>
           </ol>
+          <p v-if="qn && !playerRows.length" class="empty">{{ $t('Niemand gefunden.') }}</p>
         </template>
         <p v-if="tab === 'tower' && !towerList().length" class="empty">{{ $t('Noch hat niemand den Leerenturm bestiegen.') }}</p>
         <table v-else-if="tab === 'tower'">
           <thead><tr><th class="no">#</th><th>{{ $t('Kommandant') }}</th><th class="num">{{ $t('Höchste Etage') }}</th></tr></thead>
           <tbody>
-            <tr v-for="(p, i) in towerList()" :key="p.uid" :class="{ me: p.uid === myId, top: i < 3 }">
+            <tr v-for="{ p, i } in towerShown" :key="p.uid" :class="{ me: p.uid === myId, top: i < 3 }">
               <td class="no"><span :class="['medal', i < 3 ? 'm' + (i + 1) : '']">{{ i + 1 }}</span></td>
               <td class="who"><span v-if="p.herdTag" class="tag">[{{ p.herdTag }}]</span> {{ p.name }}</td><td class="num sc">{{ p.tower }}</td>
             </tr>
@@ -117,7 +134,7 @@ const myTowerRank = computed(() => towerList().findIndex((p) => p.uid === props.
         <table v-else-if="tab === 'herds'">
           <thead><tr><th class="no">#</th><th>{{ $t('Herde') }}</th><th class="num">{{ $t('Mitglieder') }}</th><th class="num" :title="$t('Bezwungene Stufen auf der Leiter der Uralten, alle Mitglieder zusammen')">{{ $t('Uralte (Stufen)') }}</th><th class="num">{{ $t('Punkte') }}</th></tr></thead>
           <tbody>
-            <tr v-for="(h, i) in herdRows" :key="h.id" :class="{ me: h.id === myHerdId, top: i < 3 }">
+            <tr v-for="{ h, i } in herdShown" :key="h.id" :class="{ me: h.id === myHerdId, top: i < 3 }">
               <td class="no"><span :class="['medal', i < 3 ? 'm' + (i + 1) : '']">{{ i + 1 }}</span></td>
               <td class="who"><span class="tag">[{{ h.tag }}]</span> {{ h.name }}</td>
               <td class="num">{{ h.members }}</td><td class="num" :title="$t(`${h.bossKills} Erlegungen, ${h.bossTier ?? 0} bezwungene Stufen`)">{{ bossOf(h) }}</td><td class="num sc">{{ fmt(h.score) }}</td>
@@ -163,6 +180,9 @@ tr.me td { background: rgba(125,255,176,0.12); }
 .firsts span { color: var(--muted); font-size: 11px; margin-right: 6px; }
 .sc { font-weight: 700; color: var(--gold); }
 .strip { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 2px 0 10px; }
+.find { display: inline-flex; gap: 6px; align-items: center; }
+.find input { width: 130px; background: #0d1430; color: #fff; border: 1px solid #3a4a8a; border-radius: 999px; padding: 4px 10px; font-size: 12px; min-width: 0; }
+.mineBtn { padding: 3px 10px; border-radius: 999px; font-size: 11.5px; border-color: rgba(125,255,176,0.45); color: var(--mint); }
 .stand { color: var(--muted); font-size: 11.5px; }
 .mine { padding: 3px 10px; border-radius: 999px; background: rgba(125,255,176,0.12); border: 1px solid rgba(125,255,176,0.35); color: var(--mint); font-size: 12px; white-space: nowrap; }
 .mine b { font-family: var(--display); }

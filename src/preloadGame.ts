@@ -8,6 +8,9 @@ export function preloadGame() {
   started = true
   const load = () => {
     startAppCheck()
+    // Datensparmodus oder sehr langsames Netz: Spielteile erst beim Login holen, nicht vorab
+    const conn = (navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string } }).connection
+    if (conn?.saveData || conn?.effectiveType === '2g' || conn?.effectiveType === 'slow-2g') return
     void import('./components/StarMap.vue').catch(() => {})
     void import('./components/BasePanel.vue').catch(() => {})
     void import('./components/CityView.vue').catch(() => {})

@@ -29,10 +29,11 @@ import { TECH_BUILDINGS, warpSpeed, tractorCargo, lootableRes,
 } from '../../src/shared/economy'
 import { requirementsMet, requirementMessage, buildingTarget, geneTarget, unitTarget } from '../../src/shared/requirements'
 import {
-  db, system, worldRef, colossusRef, playerRef, herdRef, requireAuth, stateFields, loadPlayer, checkSession,
+  db, system, worldRef, colossusRef, playerRef, herdRef, requireAuth, stateFields, loadPlayer, checkSession, docIdOf,
   type PlayerDoc,
 } from './common'
 import { bumpDaily, dayOf } from '../../src/shared/daily'
+import { TtlCache, SONAR_CACHE_MS, SONAR_MAX_FLEETS, MAX_ID_LEN, nameProblem, pirateCooldownActive } from '../../src/shared/guards'
 import { berufungAttack, berufungHull, berufungHealLevels, berufungSonar } from '../../src/shared/berufung'
 import { parseOutpostId, outpostPos, outpostBaseDefense, OUTPOST_GUARD_MS, type Outpost } from '../../src/shared/outposts'
 import { isShielded, isCloaked, strengthBlock, pruneFoes } from '../../src/shared/protection'
@@ -177,6 +178,8 @@ export const joinWorld = onCall(async (req) => {
   const source = /^[a-z0-9-]{1,20}$/.test(String(req.data?.source ?? '')) ? String(req.data.source) : null
   if (!NAME_RE.test(name)) throw new HttpsError('invalid-argument', 'Name: 3–20 Zeichen, Buchstaben, Ziffern, Leerzeichen, _ oder -.')
   if (!NAME_RE.test(colossusName)) throw new HttpsError('invalid-argument', 'Kolossname: 3–20 Zeichen, Buchstaben, Ziffern, Leerzeichen, _ oder -.')
+  const nameBad = nameProblem(name) ?? nameProblem(colossusName)
+  if (nameBad) throw new HttpsError('invalid-argument', nameBad)
 
   const nameRef = db.doc(`names/${name.toLowerCase()}`)
   await db.runTransaction(async (tx: Transaction) => {
@@ -411,6 +414,8 @@ export const launchFleet = onCall(async (req) => {
   const fromId = req.data?.from ? String(req.data.from) : ''
   const joinId = req.data?.joinFleet ? String(req.data.joinFleet) : ''
   const boost = req.data?.boost === true
+  // Kennungen sind kurz. Überlange Werte würden in der Abfrage als interner Fehler enden.
+  if (targetId.length > MAX_ID_LEN || fromId.length > MAX_ID_LEN || joinId.length > MAX_ID_LEN) throw new HttpsError('invalid-argument', 'Ungültiges Ziel.')
   if (boost && !afterburnerAllowed(mission)) throw new HttpsError('invalid-argument', 'Expeditionen haben eine feste Dauer, dort hilft der Nachbrenner nicht.')
   if (joinId && mission !== 'attack') throw new HttpsError('invalid-argument', 'Einem Herdenangriff schließt man sich nur mit einem Angriff an.')
   if (joinId) {
@@ -993,7 +998,7 @@ async function endGuard(tx: Transaction, ref: FirebaseFirestore.DocumentReferenc
 /** Flotte zurückrufen: stationierte Verstärkung oder eine Flotte auf dem Hinweg (Angriff, Spionage, Expedition). */
 export const recallFleet = onCall(async (req) => {
   const uid = requireAuth(req)
-  const id = String(req.data?.fleetId ?? '')
+  const id = docIdOf(req.data?.fleetId, 'Die Flotte')
   if (!id) throw new HttpsError('invalid-argument', 'Unbekannte Flotte.')
   await db.runTransaction(async (tx) => {
     const now = Date.now()
@@ -1024,7 +1029,7 @@ export const recallFleet = onCall(async (req) => {
 /** Flug mit Chronit beschleunigen (1 Chronit je 5 Minuten Restflug). Angriffe auf Spieler sind ausgenommen. */
 export const speedUpFleet = onCall(async (req) => {
   const uid = requireAuth(req)
-  const id = String(req.data?.fleetId ?? '')
+  const id = docIdOf(req.data?.fleetId, 'Die Flotte')
   let paid = 0
   // Herdenangriff: Anführer mit angeschlossenen Flotten darf den gemeinsamen Einschlag nicht verschieben
   const joined = id ? (await fleets.where('jointId', '==', id).count().get()).data().count : 0
@@ -1626,7 +1631,7 @@ export const challengePirates = onCall(async (req) => {
   const uid = requireAuth(req)
   const [p, c] = await Promise.all([playerRef(uid).get(), colossusRef(uid).get()])
   const doc = p.data() as (PlayerDoc & { lastPirateAt?: number }) | undefined
-  if (!doc || !c.exists) throw new HttpsError('failed-precondition', 'Kein Spielstand vorhanden.')
+  if (!doc || !c.exists) throw new HttpsError('failed-precondition', 'Dein Spielstand wurde nicht gefunden. Lade das Spiel neu oder tritt der Welt zuerst bei.')
   checkSession(doc, req)
   const col = c.data() as Colossus
   if (!tutorialDone(doc.quests)) throw new HttpsError('failed-precondition', 'Schließe zuerst die Einweisung ab.')
@@ -1645,7 +1650,9 @@ export const piratesTick = onSchedule({ schedule: 'every 30 minutes', region: 'e
   let n = 0
   for (const d of active.docs) {
     // Überladene Kolosse locken Piraten doppelt so oft an
-    const pd = d.data() as PlayerDoc
+    const pd = d.data() as PlayerDoc & { lastPirateAt?: number }
+    // Kosten: Wer noch in der Abklingzeit ist oder die Einweisung nicht hinter sich hat, bekommt keine Transaktion (spawnPirates würde ohnehin abbrechen)
+    if (pirateCooldownActive(pd.lastPirateAt, PIRATE_COOLDOWN * pirateCooldownMult((pd as PlayerDoc & { rep?: Reputation }).rep), Date.now()) || !tutorialDone(pd.quests)) continue
     const chance = pd.buildings && isOverloaded(pd as PlayerState) ? 0.24 : 0.12
     if (Math.random() > chance) continue
     try { if (await spawnPirates(d.id)) n++ } catch (e) { logger.error('Piraten', d.id, e) }
@@ -1654,15 +1661,20 @@ export const piratesTick = onSchedule({ schedule: 'every 30 minutes', region: 'e
 })
 
 /** Sonar: fremde Flotten in Reichweite des eigenen Kolosses (ohne Schiffsdetails). */
+const sonarCache = new TtlCache<{ ok: true; range: number; contacts: object[] }>(SONAR_CACHE_MS)
 export const sonarScan = onCall(async (req) => {
   const uid = requireAuth(req)
+  // Kurz zwischenspeichern: Die Abfrage liest bis zu SONAR_MAX_FLEETS Flotten, die App fragt aber alle paar Sekunden
+  const cached = sonarCache.get(uid, Date.now())
+  if (cached) return cached
   const [pSnap, cSnap] = await Promise.all([playerRef(uid).get(), colossusRef(uid).get()])
   const lv = ((pSnap.data() as PlayerDoc | undefined)?.buildings as Record<string, number> | undefined)?.sonar ?? 0
   if (!lv || !cSnap.exists) return { ok: true, range: 0, contacts: [] }
   const now = Date.now()
   const range = sonarRange(lv) * berufungSonar((pSnap.data() as { berufung?: string } | undefined)?.berufung)
   const me = colossusPos(cSnap.data() as Colossus, now)
-  const snap = await fleets.where('status', 'in', ['outbound', 'returning']).limit(400).get()
+  const snap = await fleets.where('status', 'in', ['outbound', 'returning']).limit(SONAR_MAX_FLEETS).get()
+  if (snap.size >= SONAR_MAX_FLEETS) logger.warn(`sonarScan: Obergrenze von ${SONAR_MAX_FLEETS} Flotten erreicht, weiter entfernte Kontakte fehlen`)
   const docs = snap.docs.map((d) => ({ id: d.id, f: d.data() as FleetDoc })).filter(({ f }) => f.owner !== uid && f.target !== uid)
   const owners = [...new Set(docs.map(({ f }) => f.owner).filter((o) => !isNpc(o)))]
   const homes = new Map<string, Colossus>()
@@ -1680,5 +1692,7 @@ export const sonarScan = onCall(async (req) => {
       ...(f.system ? { system: f.system, gateAt: f.gateAt ?? null, exitAt: f.exitAt ?? null, returnGateAt: f.returnGateAt ?? null } : {}),
     })
   }
-  return { ok: true, range, contacts }
+  const out = { ok: true as const, range, contacts }
+  sonarCache.set(uid, out, Date.now())
+  return out
 })

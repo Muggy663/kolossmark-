@@ -32,6 +32,8 @@ function start() { if (!raf) { last = 0; raf = requestAnimationFrame(loop) } }
 watch(celebration, (c) => {
   if (!c) return
   size()
+  const calm = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+  if (calm) { title.value = c.title ?? ''; sub.value = c.sub ?? ''; key.value = c.id; return }
   const cx = W / 2, cy = H * 0.38
   if (c.kind === 'level') {
     fx.ring(cx, cy, '#ffd76a', 150); setTimeout(() => fx.ring(cx, cy, '#9fe8ff', 190), 180); setTimeout(() => fx.ring(cx, cy, '#ff9be6', 230), 360)
@@ -49,9 +51,9 @@ onBeforeUnmount(() => { cancelAnimationFrame(raf); window.removeEventListener('r
 </script>
 
 <template>
-  <div class="celebrate" aria-hidden="true">
-    <canvas ref="canvas" />
-    <div v-if="title" :key="key" class="ctitle"><b>{{ $t(title) }}</b><small v-if="sub">{{ $t(sub) }}</small></div>
+  <div class="celebrate">
+    <canvas ref="canvas" aria-hidden="true" />
+    <div v-if="title" :key="key" class="ctitle" role="status" aria-live="polite"><b>{{ $t(title) }}</b><small v-if="sub">{{ $t(sub) }}</small></div>
   </div>
 </template>
 

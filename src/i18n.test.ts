@@ -53,7 +53,34 @@ describe('Übersetzung', () => {
     expect(t('Völlig unbekannt')).toBe('Völlig unbekannt')
     expect(t(null)).toBe('')
   })
+  it('schreibt mehrere Zahlen und lässt Versionsnummern in Ruhe', () => {
+    lang.value = 'en'
+    expect(t('Es fehlen: 1.200 / 3.400')).toBe('Missing: 1,200 / 3,400')
+    expect(t('Es fehlen: 0.102')).toBe('Missing: 0.102')
+    expect(t('Es fehlen: 1.234.567')).toBe('Missing: 1,234,567')
+    lang.value = 'fr'
+    __setDict('fr', { 'Es fehlen: {0}': 'Il manque : {0}' })
+    expect(t('Es fehlen: 1.200 / 3,5')).toBe('Il manque : 1\u202f200 / 3,5')
+  })
   it('rich() lässt nur einfache Auszeichnung zu', () => {
     expect(rich('<b>fett</b> <img src=x onerror=alert(1)> <br>')).toBe('<b>fett</b> &lt;img src=x onerror=alert(1)&gt; <br>')
+  })
+})
+
+describe('Wörterbücher en/fr', () => {
+  it('bestehen die Kernprüfungen (Platzhalter, Tags, deutsche Reste, Glossar, Zahlen, Symbole)', async () => {
+    const dir = '../scripts/'
+    const core = await import(/* @vite-ignore */ `${dir}i18n-lint-core.mjs`)
+    const en = (await import('./locales/en.json')).default as Record<string, string>
+    const fr = (await import('./locales/fr.json')).default as Record<string, string>
+    const found = core.lint(en, fr) as { check: string; lang: string; key: string; msg: string }[]
+    const hard = found.filter((x) => ['leer', 'platzhalter', 'tags', 'deutsch', 'glossar', 'zahlen', 'symbole'].includes(x.check))
+    expect(hard.map((x) => `${x.check}/${x.lang}: ${x.key.slice(0, 60)} (${x.msg})`)).toEqual([])
+  })
+  it('haben dieselben Schlüssel', async () => {
+    const en = (await import('./locales/en.json')).default as Record<string, string>
+    const fr = (await import('./locales/fr.json')).default as Record<string, string>
+    expect(Object.keys(fr).filter((k) => !(k in en))).toEqual([])
+    expect(Object.keys(en).filter((k) => !(k in fr))).toEqual([])
   })
 })

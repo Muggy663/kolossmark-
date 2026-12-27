@@ -86,22 +86,52 @@ function mention(name: string) {
   void nextTick(() => field.value?.focus())
 }
 const left = computed(() => CHAT_MAX - text.value.length)
+// Moderation nur auf diesem Gerät: einzelne Nachrichten ausblenden oder Spieler stummschalten
+const HIDE_KEY = 'km-herdchat-hidden'
+function loadHidden(): { msgs: string[]; uids: string[] } {
+  try {
+    const o = JSON.parse(localStorage.getItem(HIDE_KEY) ?? '{}')
+    return { msgs: Array.isArray(o.msgs) ? o.msgs.slice(-200) : [], uids: Array.isArray(o.uids) ? o.uids.slice(-100) : [] }
+  } catch { return { msgs: [], uids: [] } }
+}
+const hidden = ref(loadHidden())
+function saveHidden() { try { localStorage.setItem(HIDE_KEY, JSON.stringify(hidden.value)) } catch { /* privat */ } }
+const isHidden = (m: Msg) => hidden.value.msgs.includes(m.id) || hidden.value.uids.includes(m.uid)
+const hiddenCount = computed(() => msgs.value.filter((m) => m.uid !== props.myId && isHidden(m)).length)
+const visibleRows = computed(() => rows.value.filter((r) => r.m.uid === props.myId || !isHidden(r.m)))
+function hideMsg(m: Msg) { hidden.value = { ...hidden.value, msgs: [...hidden.value.msgs, m.id] }; saveHidden() }
+function muteUser(m: Msg) {
+  if (!window.confirm(t('Von {0} nichts mehr sehen? Das gilt nur auf diesem Gerät.').replace('{0}', m.name))) return
+  hidden.value = { ...hidden.value, uids: [...hidden.value.uids, m.uid] }; saveHidden()
+}
+function showAllHidden() { hidden.value = { msgs: [], uids: [] }; saveHidden() }
+// „Neueste“-Knopf, wenn man hochgescrollt hat
+const away = ref(false)
+function onScroll() { away.value = !nearBottom() }
+function toEnd() { box.value?.scrollTo({ top: box.value.scrollHeight, behavior: 'smooth' }) }
+watch(text, () => { if (error.value) error.value = '' })
 </script>
 
 <template>
   <div class="chat">
-    <div ref="box" class="msgs" role="log" aria-live="polite" :aria-label="$t('Herdenchat')">
+    <div ref="box" class="msgs" role="log" aria-live="polite" :aria-label="$t('Herdenchat')" @scroll.passive="onScroll">
       <p v-if="!msgs.length" class="empty">{{ $t('Noch keine Nachrichten. Sag hallo!') }}</p>
-      <template v-for="r in rows" :key="r.m.id">
+      <template v-for="r in visibleRows" :key="r.m.id">
         <div v-if="r.day" class="day"><span>{{ r.day }}</span></div>
         <div v-if="r.fresh" class="newline"><span>{{ $t('Neu seit deinem letzten Besuch') }}</span></div>
         <div :class="['m', { mine: r.m.uid === myId, ping: r.ping }]">
           <span v-if="r.m.uid !== myId" class="n btn" role="button" tabindex="0" :title="$t('Antworten (erwähnt den Namen)')" @click="mention(r.m.name)" @keydown.enter.prevent="mention(r.m.name)">{{ r.m.name }}</span>
           <span v-else class="n">{{ r.m.name }}</span><span class="t">{{ time(r.m.createdAt) }}</span>
           <div class="x"><template v-for="(s, i) in parts(r.m)" :key="i"><span v-if="s.at" :class="['at', { me: s.me }]">{{ s.p }}</span><template v-else>{{ s.p }}</template></template></div>
+          <div v-if="r.m.uid !== myId" class="mod">
+            <button type="button" class="lnk" :title="$t('Nachricht ausblenden (nur für dich)')" @click="hideMsg(r.m)">{{ $t('Ausblenden') }}</button>
+            <button type="button" class="lnk" :title="$t('Spieler stummschalten (nur für dich)')" @click="muteUser(r.m)">{{ $t('Stummschalten') }}</button>
+          </div>
         </div>
       </template>
     </div>
+    <button v-if="away" type="button" class="jump" @click="toEnd">↓ {{ $t('Neueste Nachrichten') }}</button>
+    <p v-if="hiddenCount" class="hid">{{ $tr(`${hiddenCount} ausgeblendet`) }} · <button type="button" class="lnk" @click="showAllHidden">{{ $t('Alle wieder zeigen') }}</button></p>
     <form class="in" @submit.prevent="send">
       <input ref="field" v-model="text" :maxlength="CHAT_MAX" :placeholder="$t('Nachricht an die Herde …')" :aria-label="$t('Nachricht an die Herde')" enterkeyhint="send" autocomplete="off" />
       <span v-if="left < 40" :class="['cnt', { low: left < 10 }]">{{ left }}</span>
@@ -134,5 +164,10 @@ const left = computed(() => CHAT_MAX - text.value.length)
 .cnt { font-size: 11px; color: var(--muted, #8a97c0); font-variant-numeric: tabular-nums; }
 .cnt.low { color: #ff8a8a; }
 .err { color: #ff8a8a; margin: 0; }
+.mod { display: flex; gap: 10px; margin-top: 2px; opacity: 0.55; }
+.m:hover .mod, .m:focus-within .mod { opacity: 1; }
+.lnk { background: none; border: 0; padding: 2px 0; min-height: 0; font-size: 10.5px; color: var(--muted, #8a97c0); text-decoration: underline; cursor: pointer; }
+.jump { justify-self: center; padding: 3px 12px; font-size: 11.5px; border-radius: 999px; }
+.hid { margin: 0; font-size: 11px; color: var(--muted, #8a97c0); }
 @media (max-height: 520px) { .msgs { height: 150px; } }
 </style>

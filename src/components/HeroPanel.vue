@@ -55,6 +55,18 @@ const xp = (k: HeroKey) => myHeroes.value[k]?.xp ?? 0
 const chosen = (k: HeroKey, i: number): number => { const c = myHeroes.value[k]?.perks?.[i]; return c === 0 || c === 1 ? c : -1 }
 const got = (k: HeroKey, i: number) => { const c = chosen(k, i); return c >= 0 ? PERKS[k][i][c as 0 | 1] : null }
 const logOpen = ref<HeroKey | ''>('')
+// Fähigkeit wählen ist nur gegen Splitter änderbar: zweiter Tipp bestätigt
+const armed = ref('')
+let armTimer: ReturnType<typeof setTimeout> | null = null
+onBeforeUnmount(() => { if (armTimer) clearTimeout(armTimer) })
+function arm(id: string): boolean {
+  if (armed.value === id) { armed.value = ''; return true }
+  armed.value = id
+  if (armTimer) clearTimeout(armTimer)
+  armTimer = setTimeout(() => { armed.value = '' }, 5000)
+  return false
+}
+const askPerk = (k: HeroKey, tier: number, pick: number) => { if (arm(`p:${k}:${tier}:${pick}`)) void pickPerk(k, tier, pick) }
 async function pickPerk(k: HeroKey, tier: number, pick: number) {
   busy.value = k + tier
   try {
@@ -113,7 +125,7 @@ async function recruit(k: HeroKey) {
                 <div v-if="got(k, i)" class="perk got">✦ {{ $t(got(k, i)!.name) }} <small>{{ $t(perkText(got(k, i)!)) }}</small></div>
                 <div v-else-if="openPerk(myHeroes[k]) === i" class="choose">
                   <span class="ch">{{ $t(`Stufe ${PERK_LEVELS[i]}: Fähigkeit wählen`) }}</span>
-                  <button v-for="(p, j) in pair" :key="j" :disabled="!!busy" @click="pickPerk(k, i, j)">{{ $t(p.name) }} <small>{{ $t(perkText(p)) }}</small></button>
+                  <button v-for="(p, j) in pair" :key="j" :disabled="!!busy" :aria-pressed="armed === `p:${k}:${i}:${j}`" :class="{ armed: armed === `p:${k}:${i}:${j}` }" @click="askPerk(k, i, j)">{{ $t(p.name) }} <small>{{ $t(perkText(p)) }}</small><small v-if="armed === `p:${k}:${i}:${j}`" class="ask">{{ $t('Noch einmal tippen zum Wählen. Später nur gegen Splitter änderbar.') }}</small></button>
                 </div>
                 <div v-else-if="heroLevel(xp(k)) < PERK_LEVELS[i]" class="perk lock">{{ $t(`Stufe ${PERK_LEVELS[i]}: ${pair[0].name} oder ${pair[1].name}`) }}</div>
               </template>
@@ -140,6 +152,8 @@ async function recruit(k: HeroKey) {
 </template>
 
 <style scoped>
+.armed { outline: 2px solid #ffd76a; }
+.ask { display: block; color: #ffe9a8; }
 .heroes { display: grid; gap: 8px; }
 .lead { margin: 0; font-size: 12px; color: var(--muted); line-height: 1.45; }
 .slots { margin: 0; font-size: 12px; color: #c9b6ff; }

@@ -112,7 +112,7 @@ export const joinHerd = onCall(async (req) => {
   await db.runTransaction(async (tx) => {
     const [h, p] = await Promise.all([getHerd(tx, herdId), tx.get(playerRef(uid))])
     const doc = p.data() as PlayerDoc | undefined
-    if (!doc) throw new HttpsError('failed-precondition', 'Kein Spielstand vorhanden.')
+    if (!doc) throw new HttpsError('failed-precondition', 'Dein Spielstand wurde nicht gefunden. Lade das Spiel neu oder tritt der Welt zuerst bei.')
     checkSession(doc, req)
     if (doc.herdId) throw new HttpsError('failed-precondition', 'Du bist bereits in einer Herde.')
     if (h.members.length >= HERD_MAX_MEMBERS) throw new HttpsError('failed-precondition', 'Die Herde ist voll.')
@@ -160,7 +160,7 @@ export const answerInvite = onCall(async (req) => {
     if (!accept) { tx.delete(inv.ref); return }
     const [h, p] = await Promise.all([getHerd(tx, herdId), tx.get(playerRef(uid))])
     const doc = p.data() as PlayerDoc | undefined
-    if (!doc) throw new HttpsError('failed-precondition', 'Kein Spielstand vorhanden.')
+    if (!doc) throw new HttpsError('failed-precondition', 'Dein Spielstand wurde nicht gefunden. Lade das Spiel neu oder tritt der Welt zuerst bei.')
     checkSession(doc, req)
     if (doc.herdId) throw new HttpsError('failed-precondition', 'Du bist bereits in einer Herde.')
     addMember(tx, h, uid, doc.name)

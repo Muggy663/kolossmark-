@@ -80,7 +80,7 @@ async function go() {
     <p class="res">{{ $t(`Darin: ${fmt(field.res.erz)} Erz · ${fmt(field.res.kristall)} Kristall · ${fmt(field.res.plasma)} Plasma`) }}<template v-if="field.splitter"> · ✴ {{ field.splitter }}</template></p>
     <div v-for="k in rows" :key="k" class="row">
       <label>{{ $t(UNITS[k].name) }} <small>➤{{ UNITS[k].speed }} · 📦{{ UNITS[k].cargo }}</small></label>
-      <input v-model.number="pick[k]" type="number" min="0" :max="live.ships[k]" inputmode="numeric" />
+      <input v-model.number="pick[k]" type="number" min="0" :max="live.ships[k]" inputmode="numeric" :aria-label="$t(UNITS[k].name)" />
       <span class="avail">/ {{ live.ships[k] }}</span>
     </div>
     <div class="quick"><ShipPercent :all-label="$t('Alle')" @pick="share" /><button type="button" class="fit" :title="$t('Wählt Frachtlarven, dann Tragwale, dann weitere Schiffe, bis die Fracht zum Feld passt')" @click="fit">{{ $t('Passend') }}</button></div>
@@ -88,9 +88,10 @@ async function go() {
     <HeroPicker v-model="hero" />
     <p class="eta" v-if="plan">{{ $t(`Laderaum ${fmt(cargo)} → bringt etwa ${fmt(fieldValue(got))} heim · Ankunft ${fmtClock(plan.arriveAt)} (${fmtDur(plan.arriveAt - now)})`) }}</p>
     <p v-else-if="cargo" class="miss">{{ $t('Mit diesem Tempo wäre das Feld weg, bevor du ankommst.') }}</p>
+    <p v-if="plan && field.until - plan.arriveAt < 15 * 60_000" class="miss">{{ $t(`⚠ Knapp: Das Feld verschwindet nur ${fmtDur(field.until - plan.arriveAt)} nach deiner Ankunft.`) }}</p>
     <p v-if="oversized" class="fitinfo">{{ $t('💡 Dein Laderaum ist viel größer als das Feld. Ein Teil der Schiffe kann daheim bleiben.') }}</p>
     <button class="go" :disabled="busy || !plan || !cargo" @click="go">{{ $t('♻ Einsammeln') }}</button>
-    <p v-if="error" class="err">{{ error }}</p>
+    <p v-if="error" class="err" role="alert">{{ error }}</p>
   </div>
 </template>
 

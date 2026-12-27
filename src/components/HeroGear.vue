@@ -23,6 +23,10 @@ const nextSet = computed(() => SET_BONUS.find((b) => b.pct > setPct.value) ?? nu
 const candidates = computed(() => (gearState.value.inv ?? []).filter((i) => i.slot === sel.value).sort((a, b) => b.tier - a.tier || b.lv - a.lv))
 const enh = computed(() => (item.value ? enhanceCost(item.value) : null))
 const forge = computed(() => (item.value ? forgeCost(item.value) : null))
+// Vorschau: was Verstärken (eine Stufe) oder Schmieden an Hauptwert bringt, in Prozentpunkten
+const r1 = (x: number) => Math.round(x * 10) / 10
+const enhGain = computed(() => (item.value && enh.value ? r1(gearPct({ tier: item.value.tier, lv: item.value.lv + 1 }) - gearPct(item.value)) : 0))
+const forgeGain = computed(() => (item.value && forge.value ? r1(gearPct({ tier: item.value.tier + 1, lv: item.value.lv }) - gearPct(item.value)) : 0))
 /** Änderung der vier Werte, wenn auf dem gewählten Platz stattdessen cand läge (in Prozentpunkten). */
 function diff(cand: GearItem | null) {
   const next = { ...worn.value }
@@ -42,7 +46,7 @@ const unequip = () => run(async () => { try { await api.equipGear({ hero: props.
 <template>
   <div class="hg">
     <div class="slots">
-      <button v-for="s in GEAR_SLOTS" :key="s" type="button" class="sl" :class="{ on: sel === s }" @click="sel = s">
+      <button v-for="s in GEAR_SLOTS" :key="s" type="button" class="sl" :class="{ on: sel === s }" :aria-pressed="sel === s" @click="sel = s">
         <GearIcon :gslot="s" :tier="worn[s]?.tier ?? 0" :lv="worn[s]?.lv" :empty="!worn[s]" :size="52" :on="sel === s" />
         <span>{{ $t(SLOT_DEF[s].name) }}</span>
       </button>
@@ -65,14 +69,14 @@ const unequip = () => run(async () => { try { await api.equipGear({ hero: props.
           <span class="cl">
             <span v-for="c in costParts(enh)" :key="c.k" :class="{ no: !c.ok }">{{ c.n }} {{ c.label }}</span>
           </span>
-          <button class="go" :disabled="busy || !canAfford(gearState.mats, enh)" @click="enhance(1)">{{ $t('Verstärken') }}</button>
+          <button class="go" :disabled="busy || !canAfford(gearState.mats, enh)" :title="$t(`Hauptwert +${enhGain} %`)" @click="enhance(1)">{{ $t('Verstärken') }} <small class="gain">+{{ enhGain }} %</small></button>
           <button :disabled="busy || !canAfford(gearState.mats, enh)" :title="$t('Bis zu 10 Stufen, solange das Material reicht')" @click="enhance(10)">×10</button>
         </div>
         <div v-else-if="forge" class="act">
           <span class="cl">
             <span v-for="c in costParts(forge)" :key="c.k" :class="{ no: !c.ok }">{{ c.n }} {{ c.label }}</span>
           </span>
-          <button class="go" :disabled="busy || !canAfford(gearState.mats, forge)" @click="forgeIt()">{{ $t('Schmieden zu') }} {{ $t(TIER_NAMES[item.tier + 1]) }}</button>
+          <button class="go" :disabled="busy || !canAfford(gearState.mats, forge)" @click="forgeIt()">{{ $t('Schmieden zu') }} {{ $t(TIER_NAMES[item.tier + 1]) }} <small class="gain">+{{ forgeGain }} %</small></button>
         </div>
         <p v-else-if="item.tier >= TIER_MAX" class="max">{{ $t('Höchste Seltenheit und Stufe erreicht.') }}</p>
         <p v-if="forge" class="hint">{{ $t('Höchststufe erreicht: jetzt lässt sich das Stück schmieden. Die Stufe bleibt erhalten.') }}</p>
@@ -96,6 +100,7 @@ const unequip = () => run(async () => { try { await api.equipGear({ hero: props.
 </template>
 
 <style scoped>
+.gain { margin-left: 4px; color: var(--mint); font-weight: 700; }
 .hg { display: grid; gap: 8px; margin-top: 4px; padding: 8px; border-radius: 12px; background: rgba(4,6,18,0.5); border: 1px solid rgba(150,180,255,0.12); }
 .slots { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; }
 .sl { display: grid; justify-items: center; gap: 3px; padding: 5px 2px !important; border-radius: 10px !important; font-size: 10.5px; background: transparent; border: 1px solid transparent !important; min-width: 0; }

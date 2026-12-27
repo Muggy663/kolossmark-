@@ -23,6 +23,7 @@ import { eventBreedMult } from '../shared/events'
 import { relicBreed, relicHull } from '../shared/relics'
 import { t } from '../i18n'
 import { tutFocus } from '../tutfocus'
+import { requestJump } from '../reqJump'
 import { keepAnchor } from '../subscroll'
 
 const props = defineProps<{ live: PlayerState; now: number }>()
@@ -95,6 +96,12 @@ const shd = computed(() => shieldMult(props.live.genes))
 const cargo = computed(() => cargoMult(props.live.genes) * equipCargo(props.live.equipment) * tractorCargo(props.live.buildings.traktor))
 const geneMissing = (k: UnitKey) => { const g = UNITS[k].gene; return !!g && (props.live.genes[g.key as GeneKey] ?? 0) < g.level }
 const unitReq = (k: UnitKey) => requirementsMet(props.live, unitTarget(k))
+/** Fehlende Brutwerft oder fehlendes Gen: direkt zur passenden Karte springen. */
+const jumpWerft = () => requestJump({ kind: 'building', key: 'werft' })
+/** Zahlfeld beim Antippen markieren, damit die Eingabe die 1 ersetzt (Handy). */
+const selAll = (e: Event) => (e.target as HTMLInputElement).select()
+const jumpGene = (key: string) => requestJump({ kind: 'gene', key: key as GeneKey })
+const blocked = (k: UnitKey) => props.live.buildings.werft < UNITS[k].werft || geneMissing(k)
 const available = (k: UnitKey) => props.live.buildings.werft >= UNITS[k].werft && !geneMissing(k) && unitReq(k).ok
 function vsText(k: UnitKey) {
   const v = UNITS[k].vs
@@ -141,8 +148,8 @@ const hCap = computed(() => hangarCapacity(props.live.buildings.hangar))
               <span :style="{ opacity: live.goods.splitter >= moduleCost(eq(k) + 1).splitter ? 1 : 0.45 }">✴ {{ moduleCost(eq(k) + 1).splitter }}</span>
               <span v-if="moduleCost(eq(k) + 1).perlen" :style="{ opacity: live.goods.perlen >= moduleCost(eq(k) + 1).perlen ? 1 : 0.45 }">🔮 {{ moduleCost(eq(k) + 1).perlen }}</span>
             </div>
-            <p v-if="moduleResearchMissing(k, eq(k) + 1, live.genes)" class="req">{{ $t(`🧬 Erst erforschen: ${GENE_DEFS[moduleResearchMissing(k, eq(k) + 1, live.genes)!.gene as keyof typeof GENE_DEFS].name} Stufe ${moduleResearchMissing(k, eq(k) + 1, live.genes)!.level} (Tab Genom)`) }}</p>
-            <p v-else-if="live.buildings.werft < moduleWerft(eq(k) + 1)" class="req">{{ $t(`🔒 Benötigt Brutwerft Stufe ${moduleWerft(eq(k) + 1)}`) }}</p>
+            <p v-if="moduleResearchMissing(k, eq(k) + 1, live.genes)" class="req link" role="link" tabindex="0" :title="$t('Zum fehlenden Eintrag springen')" @click="jumpGene(moduleResearchMissing(k, eq(k) + 1, live.genes)!.gene)" @keydown.enter="jumpGene(moduleResearchMissing(k, eq(k) + 1, live.genes)!.gene)">{{ $t(`🧬 Erst erforschen: ${GENE_DEFS[moduleResearchMissing(k, eq(k) + 1, live.genes)!.gene as keyof typeof GENE_DEFS].name} Stufe ${moduleResearchMissing(k, eq(k) + 1, live.genes)!.level} (Tab Genom)`) }}</p>
+            <p v-else-if="live.buildings.werft < moduleWerft(eq(k) + 1)" class="req link" role="link" tabindex="0" :title="$t('Zum fehlenden Eintrag springen')" @click="jumpWerft" @keydown.enter="jumpWerft">{{ $t(`🔒 Benötigt Brutwerft Stufe ${moduleWerft(eq(k) + 1)}`) }}</p>
             <button v-else class="full" :disabled="busy" @click="upMod(k)">{{ $t('Verbessern (sofort)') }}</button>
           </template>
         </li>
@@ -183,13 +190,14 @@ const hCap = computed(() => hangarCapacity(props.live.buildings.hangar))
           </template>
           <span>⏱ {{ fmtDur(unitTime(k, Math.max(1, live.buildings.werft), WORLD_SPEED) * breedMult(live.genes) * herdBreedMult(herdProjects) * eventBreedMult(now) * relicBreed(live.relics) * holoBreed(live.buildings.holokammer)) }}</span>
         </div>
-        <p v-if="live.buildings.werft < UNITS[k].werft" class="req">{{ $t(`🔒 Benötigt Brutwerft Stufe ${UNITS[k].werft}`) }}</p>
-        <p v-else-if="geneMissing(k)" class="req">{{ $t(`🔒 Benötigt Gen ${GENES[UNITS[k].gene!.key as GeneKey].name} Stufe ${UNITS[k].gene!.level}`) }}</p>
-        <ReqList v-if="!(live.buildings.werft < UNITS[k].werft) && !geneMissing(k)" :checks="unitReq(k).all" />
+        <p v-if="live.buildings.werft < UNITS[k].werft" class="req link" role="link" tabindex="0" :title="$t('Zum fehlenden Eintrag springen')" @click="jumpWerft" @keydown.enter="jumpWerft" @keydown.space.prevent="jumpWerft">{{ $t(`🔒 Benötigt Brutwerft Stufe ${UNITS[k].werft}`) }} ➜</p>
+        <p v-else-if="geneMissing(k)" class="req link" role="link" tabindex="0" :title="$t('Zum fehlenden Eintrag springen')" @click="jumpGene(UNITS[k].gene!.key)" @keydown.enter="jumpGene(UNITS[k].gene!.key)" @keydown.space.prevent="jumpGene(UNITS[k].gene!.key)">{{ $t(`🔒 Benötigt Gen ${GENES[UNITS[k].gene!.key as GeneKey].name} Stufe ${UNITS[k].gene!.level}`) }} ➜</p>
+        <ReqList v-if="blocked(k) && !unitReq(k).ok" :checks="unitReq(k).all" jumpable :state="live" :target="unitTarget(k)" />
+        <ReqList v-if="!blocked(k)" :checks="unitReq(k).all" jumpable :state="live" :target="unitTarget(k)" />
         <p v-else-if="maxAffordable(k) < 1" class="lack">{{ $t(`Es fehlen: ${lackOf(live.res, UNITS[k].cost)}`) }}</p>
         <p v-if="!(live.buildings.werft < UNITS[k].werft) && !geneMissing(k) && maxAffordable(k) < 1 && unitReq(k).ok" class="lack">{{ $t(`Es fehlen: ${lackOf(live.res, UNITS[k].cost)}`) }}</p>
         <div v-if="!(live.buildings.werft < UNITS[k].werft) && !geneMissing(k) && unitReq(k).ok" class="row">
-          <input v-model.number="amount[k]" type="number" min="1" :max="MAX_ORDER" placeholder="1" inputmode="numeric" />
+          <input v-model.number="amount[k]" type="number" min="1" :max="MAX_ORDER" placeholder="1" inputmode="numeric" :aria-label="$t('Anzahl')" @focus="selAll" />
           <button class="mini" @click="amount[k] = Math.max(1, maxAffordable(k))">{{ $t(`max ${maxAffordable(k)}`) }}</button>
           <button :disabled="busy || maxAffordable(k) < 1" @click="order(k)">{{ $t('Züchten') }}</button>
         </div>

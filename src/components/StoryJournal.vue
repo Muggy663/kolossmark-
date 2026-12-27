@@ -1,6 +1,7 @@
 <script setup lang="ts">
+import { useEscClose } from '../escClose'
 // Tagebuch: alle Kapitel mit Erzähltexten, Entscheidungen und freigeschalteten Ehrentiteln.
-import { computed, ref } from 'vue'
+import { computed, nextTick, onMounted, ref } from 'vue'
 import { X, BookOpen, Lock, Check, Award, User, ScrollText } from 'lucide-vue-next'
 import { QUEST_BY_ID } from '../shared/quests'
 import { CHAPTERS, STORY_TITLES, chapterCounts, chapterState, chosenOption, introWithEchoes, waitMs, missionTalk, reachedChapter, LOGBOOK, CAST, castEntriesFor, castKnown } from '../shared/story'
@@ -9,6 +10,7 @@ import { toast } from '../toast'
 import { fmtDur } from '../format'
 const props = defineProps<{ claimed: string[]; storyStart?: Record<string, number> | null; choices?: Record<string, string> | null; now: number; title?: string | null }>()
 const emit = defineEmits<{ close: [] }>()
+useEscClose(() => emit('close'))
 const tab = ref<'kapitel' | 'figuren'>('kapitel')
 const reached = computed(() => reachedChapter(props.claimed))
 const cast = computed(() => CAST.filter((c) => castKnown(c, reached.value)).map((c) => ({ c, entries: castEntriesFor(c, reached.value), more: c.entries.length - castEntriesFor(c, reached.value).length })))
@@ -19,6 +21,15 @@ const error = ref('')
 const rows = computed(() => CHAPTERS.map((ch) => ({ ch, state: chapterState(ch, props.claimed, props.storyStart, props.now), counts: chapterCounts(ch, props.claimed) })))
 const open = ref<number | null>(rows.value.find((r) => r.state === 'current' || r.state === 'waiting')?.ch.no ?? null)
 const honors = computed(() => STORY_TITLES.map((t) => ({ ...t, got: props.claimed.includes(t.finale) })))
+const q = ref('')
+const shown = computed(() => {
+  const k = q.value.trim().toLowerCase()
+  if (!k) return rows.value
+  return rows.value.filter((r) => r.state !== 'locked' && [r.ch.title, ...introWithEchoes(r.ch, props.choices), r.ch.epilogue, ...claimedMissions(r.ch.ids).map((m) => m.title + ' ' + (m.lore ?? ''))].join(' ').toLowerCase().includes(k))
+})
+const pctRead = computed(() => Math.round(rows.value.reduce((a, r) => a + (r.counts[1] ? r.counts[0] / r.counts[1] : 0), 0) / Math.max(1, rows.value.length) * 100))
+const sjEl = ref<HTMLElement | null>(null)
+onMounted(() => nextTick(() => { sjEl.value?.querySelector('li.current, li.waiting')?.scrollIntoView({ block: 'nearest' }) }))
 const doneCount = computed(() => rows.value.filter((r) => r.state === 'done').length)
 const claimedMissions = (ids: string[]) => ids.filter((id) => props.claimed.includes(id)).map((id) => QUEST_BY_ID.get(id)!).filter(Boolean)
 async function wear(id: string, name: string | null) {
@@ -29,10 +40,11 @@ async function wear(id: string, name: string | null) {
 </script>
 <template>
   <div class="sj-back" @click.self="emit('close')">
-    <div class="sj">
+    <div ref="sjEl" class="sj" role="dialog" aria-modal="true" :aria-label="$t('Tagebuch')">
       <button class="sj-x" :title="$t('Schließen')" @click="emit('close')"><X :size="18" /></button>
       <h2><BookOpen :size="18" /> {{ $t('Tagebuch') }}</h2>
       <p class="lead">{{ $t(`${doneCount} von ${CHAPTERS.length} Kapiteln abgeschlossen`) }}</p>
+      <div class="rd" role="progressbar" aria-valuemin="0" aria-valuemax="100" :aria-valuenow="pctRead"><i :style="{ width: pctRead + '%' }" /></div>
       <div v-if="honors.some((h) => h.got)" class="honors">
         <div v-for="h in honors.filter((x) => x.got)" :key="h.id" :class="['honor', { on: worn === h.name }]">
           <Award :size="13" /> <span>{{ $t(h.name) }}</span>
@@ -52,8 +64,9 @@ async function wear(id: string, name: string | null) {
           <p v-if="m.more > 0" class="fm"><Lock :size="11" /> {{ $t(`${m.more} weitere Einträge schalten sich mit dem Fortgang der Geschichte frei.`) }}</p>
         </li>
       </ul>
-      <ul v-else>
-        <li v-for="r in rows" :key="r.ch.no" :class="[r.state, { open: open === r.ch.no }]">
+      <div v-else class="srch"><input v-model="q" type="search" :placeholder="$t('Im Tagebuch suchen …')" :aria-label="$t('Im Tagebuch suchen …')"></div>
+      <ul v-if="tab !== 'figuren'">
+        <li v-for="r in shown" :key="r.ch.no" :class="[r.state, { open: open === r.ch.no }]">
           <button class="head" :disabled="r.state === 'locked'" @click="open = open === r.ch.no ? null : r.ch.no">
             <span class="no"><Check v-if="r.state === 'done'" :size="13" /><Lock v-else-if="r.state === 'locked'" :size="12" /><template v-else>{{ r.ch.no }}</template></span>
             <span class="tt">{{ r.state === 'locked' ? $t(`Kapitel ${r.ch.no}`) + ' · ???' : $t(r.ch.title) }}</span>
@@ -69,18 +82,21 @@ async function wear(id: string, name: string | null) {
           </div>
         </li>
       </ul>
+      <p v-if="tab !== 'figuren' && q && !shown.length" class="nores">{{ $t('Nichts gefunden.') }}</p>
       <p v-if="error" class="err">{{ error }}</p>
     </div>
   </div>
 </template>
 <style scoped>
-.sj-back { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; background: rgba(2,3,10,0.6); backdrop-filter: blur(4px); }
-.sj { position: relative; width: min(560px, calc(100vw - 20px)); max-height: calc(100vh - 40px); overflow-y: auto; padding: 16px 18px; border-radius: 20px;
+.sj-back { position: fixed; inset: 0; z-index: 400; display: grid; place-items: center; background: rgba(2,3,10,0.6); backdrop-filter: blur(4px); }
+.sj { position: relative; width: min(560px, calc(100vw - 20px)); max-height: calc(100dvh - 40px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); overflow-y: auto; overscroll-behavior: contain; padding: 16px 18px; border-radius: 20px;
   background: linear-gradient(160deg, rgba(20,26,60,0.85), rgba(8,11,28,0.92)); backdrop-filter: blur(18px) saturate(1.5); -webkit-backdrop-filter: blur(18px) saturate(1.5);
   border: 1px solid var(--line, rgba(150,180,255,0.25)); box-shadow: 0 18px 50px rgba(0,0,0,0.45); }
 h2 { margin: 0 0 2px; display: flex; align-items: center; gap: 8px; font-family: var(--display); color: var(--violet, #c9b6ff); }
 .lead { margin: 0 0 10px; font-size: 12.5px; color: var(--muted); }
-.sj-x { position: absolute; top: 10px; right: 10px; border: none !important; background: none !important; box-shadow: none !important; }
+/* X bleibt beim Scrollen oben sichtbar und ist groß genug zum Tippen (v0.102) */
+.sj-x { position: sticky; top: 0; float: right; z-index: 3; display: grid; place-items: center; width: 40px; height: 40px; margin: -6px -8px 0 6px; padding: 0 !important; border-radius: 13px; color: #fff;
+  background: linear-gradient(160deg, rgba(44,56,122,0.88), rgba(14,18,44,0.9)) !important; border: 1px solid rgba(160,185,255,0.4) !important; box-shadow: 0 6px 16px rgba(0,0,0,0.42) !important; }
 .honors { display: grid; gap: 5px; margin-bottom: 10px; }
 .honor { display: flex; align-items: center; gap: 7px; padding: 6px 9px; border-radius: 12px; font-size: 12.5px; color: var(--gold, #ffd76a); border: 1px solid rgba(255,215,106,0.3); background: rgba(255,215,106,0.06); }
 .honor span { flex: 1; } .honor.on { box-shadow: 0 0 16px rgba(255,215,106,0.25); } .honor button { padding: 3px 10px !important; font-size: 11.5px; }
@@ -104,5 +120,10 @@ li.done .no { background: rgba(110,240,190,0.18); color: var(--mint, #6ef0be); }
 .fn { display: grid; } .fn b { font-family: var(--display); font-size: 13.5px; color: var(--fc); } .fn small { font-size: 11px; color: var(--muted); }
 .bio { margin: 0; font-size: 12.5px; line-height: 1.5; color: #dcd6f5; } .fe { display: grid; gap: 1px; padding-left: 9px; border-left: 2px solid color-mix(in srgb, var(--fc) 40%, transparent); font-size: 12px; line-height: 1.5; } .fe b { font-size: 12px; } .fe span { color: var(--muted); }
 .fm { display: flex; align-items: center; gap: 5px; margin: 0; font-size: 11px; color: var(--muted); }
+.rd { height: 4px; border-radius: 999px; background: rgba(0,0,0,0.4); overflow: hidden; margin: -4px 0 10px; } .rd i { display: block; height: 100%; background: linear-gradient(90deg, var(--violet, #c9b6ff), var(--cyan, #7fe3ff)); transition: width .5s; }
+.srch { margin-bottom: 8px; } .srch input { width: 100%; box-sizing: border-box; padding: 7px 11px; border-radius: 11px; font: inherit; font-size: 12.5px; color: var(--text); background: rgba(8,11,28,0.6); border: 1px solid rgba(150,180,255,0.25); }
+.nores { margin: 8px 0 0; font-size: 12px; color: var(--muted); text-align: center; }
+.tabs { position: sticky; top: 0; z-index: 2; padding: 4px 0; background: rgba(10,14,34,0.94); }
+@media (prefers-reduced-motion: reduce) { .rd i { transition: none; } }
 .err { color: #ff8a8a; margin: 8px 0 0; font-size: 12px; }
 </style>

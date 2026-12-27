@@ -11,7 +11,7 @@ const xp = (k: HeroKey) => myHeroes.value[k]?.xp ?? 0
 </script>
 
 <template>
-  <div v-if="HERO_KEYS.some((k) => isActiveHero(myHeroes[k]))" class="heropick">
+  <div v-if="HERO_KEYS.some((k) => isActiveHero(myHeroes[k]))" class="heropick" role="group" :aria-label="$t('Kommandant')">
     <span class="hl">{{ $t('Kommandant') }}</span>
     <button type="button" :class="{ on: !model }" :aria-pressed="!model" @click="model = ''">{{ $t('Ohne') }}</button>
     <button v-for="k in HERO_KEYS.filter((x) => isActiveHero(myHeroes[x]))" :key="k" type="button" :class="{ on: model === k }" :aria-pressed="model === k" :style="{ '--hc': HEROES[k].color }"

@@ -122,6 +122,7 @@ export const seasonAllGold = (id: string, got: SeasonGot | null | undefined) => 
 export interface SeasonDoc { points: Record<string, number>; names: Record<string, string>; paid?: boolean }
 export function seasonTop(d: SeasonDoc | null | undefined, n = 10) {
   if (!d) return []
-  return Object.entries(d.points ?? {}).sort((a, b) => b[1] - a[1]).slice(0, n).map(([uid, p]) => ({ uid, name: d.names?.[uid] ?? '?', points: p }))
+  // Bei Punktgleichstand entscheidet der Name (A–Z), dann die Kennung: Die Reihenfolge (und damit der Preis) ist nachvollziehbar und überall gleich
+  return Object.entries(d.points ?? {}).sort((a, b) => b[1] - a[1] || (d.names?.[a[0]] ?? '').localeCompare(d.names?.[b[0]] ?? '', 'de') || (a[0] < b[0] ? -1 : 1)).slice(0, n).map(([uid, p]) => ({ uid, name: d.names?.[uid] ?? '?', points: p }))
 }
 export const seasonPrize = (place: number, points: number) => (points > 0 && place < SEASON_PRIZES.length ? SEASON_PRIZES[place] : 0)

@@ -14,7 +14,7 @@ export function createFireworks() {
   const reduced = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false
 
   function burst(x: number, y: number, hue: number, small: boolean) {
-    const n = small ? 26 : 56 + Math.floor(Math.random() * 24), sp = small ? 0.05 : 0.11 + Math.random() * 0.05
+    const n = Math.round((small ? 26 : 56 + Math.floor(Math.random() * 24)) * (window.innerWidth < 760 ? 0.65 : 1)), sp = small ? 0.05 : 0.11 + Math.random() * 0.05
     const ring = Math.random() < 0.3
     flashes.push({ x, y, age: 0, hue, r: small ? 26 : 70 + Math.random() * 30 })
     for (let i = 0; i < n; i++) {

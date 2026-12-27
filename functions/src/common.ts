@@ -6,6 +6,7 @@ import { generateSystem, WORLD_ID, WORLD_SEED, type Colossus } from '../../src/s
 import { resolve, type PlayerState } from '../../src/shared/economy'
 import type { Herd } from '../../src/shared/herds'
 import type { DailyState } from '../../src/shared/daily'
+import { isDocId, pruneWindows, slidingWindow } from '../../src/shared/guards'
 
 if (!getApps().length) initializeApp()
 export const db = getFirestore()
@@ -65,6 +66,7 @@ let bufCount = 0, lastFlush = Date.now()
 function track(uid: string) {
   const fn = process.env.K_SERVICE ?? process.env.FUNCTION_TARGET ?? 'lokal'
   buf.set(fn, (buf.get(fn) ?? 0) + 1); bufCount++
+  if (seen.size > 5000) seen.clear()   // Speicher begrenzen (nur für die Zählung „neuer Spieler heute“)
   const fresh = !seen.has(uid); if (fresh) seen.add(uid)
   if (bufCount < 25 && Date.now() - lastFlush < 60_000 && !fresh) return
   const calls: Record<string, FieldValue> = {}
@@ -76,10 +78,18 @@ function track(uid: string) {
 // Schutz vor Dauerfeuer: höchstens 40 Aufrufe in 10 Sekunden je Spieler und Instanz
 const rate = new Map<string, number[]>()
 function rateLimit(uid: string) {
-  const now = Date.now(), list = (rate.get(uid) ?? []).filter((t) => now - t < 10_000)
-  list.push(now); rate.set(uid, list)
+  const now = Date.now()
+  pruneWindows(rate, now, 10_000)   // Speicher begrenzen: stille Spieler fliegen raus
+  const w = slidingWindow(rate.get(uid), now, 10_000, 40)
+  rate.set(uid, w.list)
   if (process.env.FUNCTIONS_EMULATOR === 'true') return   // Tests feuern absichtlich schnell
-  if (list.length > 40) throw new HttpsError('resource-exhausted', 'Etwas langsamer, Kommandant – zu viele Aktionen auf einmal.')
+  if (!w.ok) throw new HttpsError('resource-exhausted', 'Etwas langsamer, Kommandant – zu viele Aktionen auf einmal.')
+}
+/** Dokument-ID aus Client-Daten prüfen (leer oder mit „/“ würde sonst als interner Fehler enden). */
+export function docIdOf(raw: unknown, _what = 'Eintrag'): string {
+  const id = String(raw ?? '').trim()
+  if (!isDocId(id)) throw new HttpsError('invalid-argument', 'Ungültige Angabe. Bitte lade das Spiel neu und versuche es noch einmal.')
+  return id
 }
 export function requireAuth(req: CallableRequest): string {
   if (!req.auth) throw new HttpsError('unauthenticated', 'Bitte zuerst anmelden.')
@@ -118,7 +128,7 @@ async function loadAllies(tx: Transaction, uid: string, herdId: string | null | 
  */
 export async function loadPlayer(tx: Transaction, uid: string, now: number, req?: CallableRequest) {
   const [p, c] = await Promise.all([tx.get(playerRef(uid)), tx.get(colossusRef(uid))])
-  if (!p.exists || !c.exists) throw new HttpsError('failed-precondition', 'Kein Spielstand vorhanden.')
+  if (!p.exists || !c.exists) throw new HttpsError('failed-precondition', 'Dein Spielstand wurde nicht gefunden. Lade das Spiel neu oder tritt der Welt zuerst bei.')
   const doc = p.data() as PlayerDoc
   if (req) checkSession(doc, req)
   const colossus = c.data() as Colossus

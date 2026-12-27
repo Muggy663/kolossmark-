@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { ref, onBeforeUnmount } from 'vue'
 import type { PlayerState } from '../shared/economy'
 import { REBIRTH_HERZ, REBIRTH_CHRONIT, rebirthMult } from '../shared/evolution'
 import { api, errMsg, failMsg } from '../firebase'
@@ -9,9 +9,13 @@ const props = defineProps<{ live: PlayerState }>()
 const step = ref(0)
 const busy = ref(false)
 const error = ref('')
+const nowBonus = () => Math.round((rebirthMult(props.live.rebirths ?? 0) - 1) * 100)
+let armTimer: ReturnType<typeof setTimeout> | null = null
+onBeforeUnmount(() => { if (armTimer) clearTimeout(armTimer) })
 const nextBonus = () => Math.round((rebirthMult((props.live.rebirths ?? 0) + 1) - 1) * 100)
 async function go() {
-  if (step.value < 1) { step.value = 1; return }
+  if (step.value < 1) { step.value = 1; armTimer = setTimeout(() => { step.value = 0 }, 10000); return }
+  if (armTimer) clearTimeout(armTimer)
   busy.value = true; error.value = ''
   try {
     const r = await api.rebirth({ confirm: 'NEU SCHLÜPFEN' })
@@ -24,8 +28,8 @@ async function go() {
 <template>
   <section class="rb">
     <h4>{{ $t('🔥 Wiedergeburt') }} <span v-if="live.rebirths">{{ $t(`bisher ${live.rebirths}×`) }}</span></h4>
-    <p v-html="$tr(`Ab Kolossherz ${REBIRTH_HERZ} kann dein Koloss freiwillig neu schlüpfen. Gebäude, Gene, Schiffe und Rohstoffe beginnen von vorn – dafür produziert er für immer <b>+${nextBonus()} %</b> (höchstens +50 %) und du bekommst ${REBIRTH_CHRONIT} Chronit. Es bleiben: Chronit, Sondergüter, Relikte, Ruf, Titel und deine Kolonien (wieder auf Stufe 1).`)" />
-    <button :class="{ danger: step === 1 }" :disabled="busy || live.buildings.nervenzentrum < REBIRTH_HERZ" @click="go">
+    <p v-html="$tr(`Ab Kolossherz ${REBIRTH_HERZ} kann dein Koloss freiwillig neu schlüpfen. Gebäude, Gene, Schiffe und Rohstoffe beginnen von vorn – dafür produziert er für immer <b>+${nextBonus()} %</b> (höchstens +50 %; jetzt +${nowBonus()} %) und du bekommst ${REBIRTH_CHRONIT} Chronit. Es bleiben: Chronit, Sondergüter, Relikte, Ruf, Titel und deine Kolonien (wieder auf Stufe 1).`)" />
+    <button :class="{ danger: step === 1 }" aria-live="polite" :disabled="busy || live.buildings.nervenzentrum < REBIRTH_HERZ" @click="go">
       {{ live.buildings.nervenzentrum < REBIRTH_HERZ ? $t(`Ab Kolossherz ${REBIRTH_HERZ}`) : step === 1 ? $t('Wirklich? Alles beginnt neu – noch einmal tippen') : $t('Neu schlüpfen') }}
     </button>
     <button v-if="step === 1" class="cancel" @click="step = 0">{{ $t('Abbrechen') }}</button>

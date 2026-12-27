@@ -10,7 +10,7 @@ export const chooseBerufung = onCall(async (req) => {
   await db.runTransaction(async (tx) => {
     const now = Date.now()
     const snap = await tx.get(playerRef(uid))
-    if (!snap.exists) throw new HttpsError('failed-precondition', 'Kein Spielstand vorhanden.')
+    if (!snap.exists) throw new HttpsError('failed-precondition', 'Dein Spielstand wurde nicht gefunden. Lade das Spiel neu oder tritt der Welt zuerst bei.')
     const d = snap.data() as { buildings?: Record<string, number>; berufung?: string; berufungAt?: number; chronit?: number; dive?: { over: unknown; until: number } }
     if (d.dive && d.dive.over == null && d.dive.until > now) throw new HttpsError('failed-precondition', 'Dein Wal ist gerade im Riss. Wechsle die Berufung nach dem Tauchgang.')
     const block = berufungBlock(d.buildings?.nervenzentrum ?? 1, d.berufung, d.berufungAt, now, want)

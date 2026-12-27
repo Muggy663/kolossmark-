@@ -117,10 +117,19 @@ function lookup(d: Dict, s: string, depth: number): string | null {
   }
   return null
 }
+/** Mehrere Zahlen in einem Text ohne Wörter („1.200 / 3.400“, „+1.500 – 2.000“) einzeln umschreiben. */
+function localNums(s: string): string {
+  if (lang.value === 'de') return s
+  const one = localNum(s)
+  if (one !== s) return one
+  return s.replace(/(?<![\d.,])\d{1,3}(?:\.\d{3})+(?:,\d+)?(?![\d.])|(?<![\d.,])\d+,\d{1,2}(?![\d,])/g, (x) => localNum(x))
+}
 /** Deutsch formatierte Zahl (1.234 oder 1.234,5) in das Format der Zielsprache umschreiben. */
 function localNum(s: string): string {
   const m = /^([+−-]?)(\d{1,3}(?:\.\d{3})+|\d+)(?:,(\d+))?$/.exec(s)
   if (!m || (!m[2].includes('.') && m[3] == null)) return s
+  // „0.102“ ist eine Versionsnummer, keine Tausendergruppe (deutsche Zahlen beginnen nie mit 0.)
+  if (m[2].includes('.') && m[2].startsWith('0')) return s
   // „1,091“ ohne Punkt ist schon englisch gruppiert (fmt() formatiert bereits in der Zielsprache)
   if (!m[2].includes('.') && m[3]?.length === 3) return s
   const int = m[2].replace(/\./g, '')
@@ -129,7 +138,7 @@ function localNum(s: string): string {
   return m[1] + int.replace(/\B(?=(\d{3})+(?!\d))/g, grp) + (m[3] != null ? dec + m[3] : '')
 }
 function translatePart(d: Dict, s: string, depth: number): string {
-  if (!/[A-Za-zÄÖÜäöüß]{2}/.test(s)) { const lead = s.match(/^\s*/)![0], tail = s.match(/\s*$/)![0]; return lead + localNum(s.trim()) + tail }
+  if (!/[A-Za-zÄÖÜäöüß]{2}/.test(s)) { const lead = s.match(/^\s*/)![0], tail = s.match(/\s*$/)![0]; return lead + localNums(s.trim()) + tail }
   const lead = s.match(/^\s*/)![0], tail = s.match(/\s*$/)![0]
   const core = s.slice(lead.length, s.length - tail.length)
   return lead + (lookup(d, core, depth) ?? core) + tail

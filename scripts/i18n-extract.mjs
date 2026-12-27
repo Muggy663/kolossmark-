@@ -62,7 +62,8 @@ const looksGerman = (s) => {
   const lit = s.replace(/\{\d+\}/g, ' ').trim()
   if (!/[A-Za-zÄÖÜäöüß]{2}/.test(lit)) return false
   if (/^(https?:|mailto:|\/|\.\/|#|@)/.test(lit)) return false
-  if (/\b\d+px\b|rgba?\(|hsla?\(|var\(--|cubic-bezier|linear-gradient|gl_[A-Z]\w*|^[.#]?[a-z][\w-]*(\s+[.#]?[a-z][\w-]*)*$/.test(lit) && !/[äöüß]/.test(lit)) return false
+  if (/^\.[\w-]+|\[data-[\w-]+|^\([a-z-]+: [a-z-]+\)$|^\d{3} \{\d\}px |\{\d\}px |^\{\d\}models\/|^gs:\/\/|^(header|body|html)\b.*[.#][\w-]+/.test(lit) && !/[äöüß]/.test(lit)) return false   // CSS-Selektoren, Media-Queries, Schriftangaben, Pfade
+    if (/\b\d+px\b|rgba?\(|hsla?\(|var\(--|cubic-bezier|linear-gradient|gl_[A-Z]\w*|^[.#]?[a-z][\w-]*(\s+[.#]?[a-z][\w-]*)*$/.test(lit) && !/[äöüß]/.test(lit)) return false
   if (/^[\w$.-]+(\/[\w${}.-]+)+$/.test(s)) return false   // Pfade wie world/x/colossi
   if (/^[\w.{}$:-]+$/.test(s) && /[.{:]/.test(s)) return false   // Feldnamen wie heroes.{0}.perks
   if (!/\s/.test(lit)) {

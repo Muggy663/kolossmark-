@@ -71,6 +71,7 @@ service cloud.firestore {
           && request.resource.data.name == me().name
           && request.resource.data.text is string
           && request.resource.data.text.size() > 0
+          && request.resource.data.text.trim().size() > 0
           && request.resource.data.text.size() <= 300
           && request.resource.data.createdAt == request.time;
         allow update, delete: if false;

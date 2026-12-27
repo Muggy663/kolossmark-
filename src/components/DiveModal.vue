@@ -1,14 +1,15 @@
 <script setup lang="ts">
 // Tauchgänge: der Wal taucht in einen Riss und kämpft sich mit seinen Begleitern durch mehrere Akte.
-import { computed, onMounted, ref, watch } from 'vue'
-import { Waves, X, Shield, HeartPulse, Swords, Eye, Sparkles, Bot, LogOut, Trophy, Users, Gem, HelpCircle, ChevronLeft, ChevronRight, BookOpen, Lightbulb, Map as MapIcon, Target, Compass } from 'lucide-vue-next'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { Waves, X, Shield, HeartPulse, Swords, Eye, Sparkles, Bot, LogOut, Trophy, Users, Gem, HelpCircle, ChevronLeft, ChevronRight, BookOpen, Lightbulb, Map as MapIcon, Target, Compass, Clock, History } from 'lucide-vue-next'
 import { api, failMsg } from '../firebase'
 import { toast } from '../toast'
 import { fmt } from '../format'
+import { showGearLoot } from '../gearLoot'
 import { t, intlLocale } from '../i18n'
 import { BERUFUNGEN, type BerufungKey } from '../shared/berufung'
 import {
-  CARDS, ABILITY, MECH_NAME, MECH_TIP, ROLE_NAME, BERUFUNG_ROLE, DIVE_MAX_PER_DAY, DIVE_MIN_HERZ, FOES, FOE_ORDER, FX_NAME, RIFT_EVENTS, autopilot, buildPruefungParty, powerMult, usedBefore, diveDef,
+  CARDS, CARD_USE, ROLE_INFO, NPC_FOR, allyMarkenShare, diveRewardPreview, diveRewardFor, ABILITY, MECH_NAME, MECH_TIP, ROLE_NAME, BERUFUNG_ROLE, DIVE_MAX_PER_DAY, DIVE_MIN_HERZ, FOES, FOE_ORDER, FX_NAME, RIFT_EVENTS, autopilot, buildPruefungParty, powerMult, usedBefore, diveDef,
   foeOf, foeFirstDepth, foeIntent, foesSeen, forecast, lossTip, zoneOf, eventOption,
   type DiveState, type Role, type Slot, type ActDef,
 } from '../shared/dungeon'
@@ -46,7 +47,11 @@ const ally = computed(() => allies.value.find((a) => a.uid === allySel.value && 
 const allyRole = computed<Role | null>(() => (ally.value?.berufung && isBerufung(ally.value.berufung) ? BERUFUNG_ROLE[ally.value.berufung] : null))
 const zeichenList = computed(() => ZEICHEN_SLOTS.map((sl) => ({ sl, z: props.zeichen?.[sl] ?? null })))
 async function loadAllies() { try { allies.value = (await api.diveAllies()).data.allies } catch { allies.value = [] } }
-onMounted(() => { if (props.berufung) loadAllies() })
+const alliesSorted = computed(() => allies.value.slice().sort((a, b) => Number(!!a.why) - Number(!!b.why) || b.pm - a.pm))
+const allyOf = (a: Ally) => (a.berufung && isBerufung(a.berufung) ? NPC_FOR[BERUFUNG_ROLE[a.berufung]].name : '')
+function onKey(e: KeyboardEvent) { if (e.key === 'Escape') emit('close') }
+onMounted(() => { if (props.berufung) loadAllies(); window.addEventListener('keydown', onKey) })
+onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
 // Vorschau der Gruppe vor dem Eintauchen
 const preview = computed<Slot[]>(() => {
   if (!props.berufung) return []
@@ -59,7 +64,9 @@ const act = computed(() => def.value.acts[Math.min(actIdx.value, def.value.acts.
 const rec = computed(() => (myRole.value ? autopilot(myRole.value, act.value, actIdx.value) : null))
 const card = ref('')
 const ability = ref(false)
-watch([() => props.dive?.act, running], () => { card.value = rec.value?.card ?? ''; ability.value = false }, { immediate: true })
+const leaveAsk = ref(false)
+const gearLines = ref<string[]>([])
+watch([() => props.dive?.act, running], () => { card.value = rec.value?.card ?? ''; ability.value = false; leaveAsk.value = false }, { immediate: true })
 const abilityUsed = computed(() => !!myRole.value && !!props.dive && usedBefore(def.value, actIdx.value, props.dive.used).includes(myRole.value))
 const mins = computed(() => Math.max(0, Math.ceil(((props.dive?.until ?? 0) - props.now) / 60000)))
 const last = computed(() => props.dive?.acts.at(-1) ?? null)
@@ -94,14 +101,38 @@ const mapNodes = computed(() => {
 })
 const showDex = ref(false)
 const seen = computed(() => new Set(foesSeen(best.value)))
-const dex = computed(() => FOE_ORDER.map((n) => ({ f: FOES[n], on: seen.value.has(n), from: foeFirstDepth(n) })))
-const fc = computed(() => (preview.value.length ? forecast(prevDef.value, preview.value) : null))
+const dex = computed(() => !showDex.value ? [] : FOE_ORDER.map((n) => ({ f: FOES[n], on: seen.value.has(n), from: foeFirstDepth(n) })))
+const fc = computed(() => (!running.value && !finished.value && preview.value.length ? forecast(prevDef.value, preview.value) : null))
 const fcText = computed(() => {
   const f = fc.value
   if (!f) return ''
   return f.won ? t('Der Autopilot allein käme bis ans Ende. Mit eigenen Befehlen wird es sicherer.') : t(`Der Autopilot allein käme bis Akt ${f.reached + 1} von ${f.total}. Eigene Befehle und Ereignisse machen den Unterschied.`)
 })
 const fcClass = computed(() => (fc.value?.won ? 'ok' : 'warn'))
+const rewardPrev = computed(() => diveRewardPreview(best.value, 3))
+const allyShare = computed(() => allyMarkenShare(diveRewardFor(prevDef.value.reward, depthSel.value, best.value).marken))
+const avgHull = computed(() => { const s = props.dive?.slots ?? []; return s.length ? Math.round(s.reduce((a, x) => a + pct(x), 0) / s.length) : 100 })
+const cardName = (k: string) => Object.values(CARDS).flat().find((c) => c.key === k)?.name ?? k
+const abilityFired = computed(() => !!myRole.value && !!last.value?.used?.includes(myRole.value))
+const foeLeft = computed(() => { const tl = last.value?.tl; return tl?.length ? tl[tl.length - 1].foe : null })
+
+// ── Meine letzten Tauchgänge (nur auf diesem Gerät, kein Tracking) ──
+type Hist = { id: number; depth: number; over: string; acts: number; total: number; rounds: number; marken: number; loot: string[] }
+const HIST_LABEL: Record<string, string> = { won: 'Geschafft', lost: 'Gefallen', left: 'Aufgetaucht', timeout: 'Zeit abgelaufen' }
+const HKEY = 'km-dive-hist'
+function loadHist(): Hist[] { try { const a = JSON.parse(localStorage.getItem(HKEY) ?? '[]'); return Array.isArray(a) ? a.slice(0, 10) : [] } catch { return [] } }
+const hist = ref<Hist[]>(loadHist())
+const showHist = ref(false)
+const saveHist = () => { try { localStorage.setItem(HKEY, JSON.stringify(hist.value.slice(0, 10))) } catch { /* egal */ } }
+const dayOf = (ms: number) => new Date(ms).toLocaleDateString(intlLocale(), { day: '2-digit', month: '2-digit' })
+function recordHist() {
+  const d = props.dive
+  if (!d || !finished.value || hist.value.some((h) => h.id === d.startedAt)) return
+  hist.value.unshift({ id: d.startedAt, depth: d.depth, over: d.over ?? 'timeout', acts: d.acts.filter((a) => a.won).length, total: d.def?.acts?.length ?? 0, rounds: d.acts.reduce((s, a) => s + a.rounds, 0), marken: d.reward?.marken ?? 0, loot: [] })
+  hist.value.length = Math.min(hist.value.length, 10)
+  saveHist()
+}
+watch(() => [finished.value, props.dive?.startedAt] as const, recordHist, { immediate: true })
 
 // ── Ereignis zwischen den Akten ──
 const evSel = ref('a')
@@ -144,7 +175,7 @@ const tip = computed(() => {
 })
 
 async function start(depth = depthSel.value) {
-  busy.value = true; error.value = ''
+  busy.value = true; error.value = ''; gearLines.value = []
   try { await api.startDive({ depth, ...(ally.value ? { ally: ally.value.uid } : {}) }); depthSel.value = depth } catch (e) { error.value = failMsg(e); loadAllies() } finally { busy.value = false }
 }
 async function go(auto: boolean) {
@@ -156,6 +187,7 @@ async function go(auto: boolean) {
     // Erst weiter, wenn der neue Stand da ist, damit kein zweiter Klick den alten Akt erneut sendet
     for (let i = 0; i < 30 && (props.dive?.acts.length ?? 0) <= n0; i++) await new Promise((res) => setTimeout(res, 100))
     if (r.over === 'won') toast('🌊 Tiefe geschafft', 'Dein Wal taucht wieder auf.', 'epic', 4500)
+    if (r.gear) showGearLoot(r.gear, 'Tauchgang', (lines) => { gearLines.value = lines; const h = hist.value.find((x) => x.id === props.dive?.startedAt); if (h) { h.loot = lines; saveHist() } })
   } catch (e) { error.value = failMsg(e) } finally { busy.value = false }
 }
 async function leave() {
@@ -166,8 +198,8 @@ const overText = computed(() => ({ won: t('Geschafft! Du bist wieder aufgetaucht
 </script>
 <template>
   <div class="overlay" @click.self="emit('close')">
-    <div class="modal dive">
-      <button class="x" :title="$t('Schließen')" @click="emit('close')"><X :size="18" /></button>
+    <div class="modal dive" role="dialog" aria-modal="true" :aria-label="$t('Tauchgänge')">
+      <button class="x" :title="$t('Schließen')" :aria-label="$t('Schließen')" @click="emit('close')"><X :size="18" /></button>
       <h2><Waves :size="20" /> {{ $t('Tauchgänge') }} <button v-if="berufung && !showHelp" class="ghost helpbtn" :title="$t('Kurze Erklärung: Tiefen, Rollen, Belohnungen')" @click="openHelp"><HelpCircle :size="15" /> {{ $t('So funktioniert’s') }}</button></h2>
       <div class="rift" :class="['z-' + zone.key, { deep: running }]" :style="{ backgroundImage: `url(/img/dive/${zone.key}.webp)` }" aria-hidden="true"><i /><i /><i /></div>
       <div v-if="berufung" class="zone"><b>{{ $t(zone.name) }}</b><span>{{ $t(zone.lore) }}</span></div>
@@ -191,7 +223,7 @@ const overText = computed(() => ({ won: t('Geschafft! Du bist wieder aufgetaucht
 
         <header class="sub">
           <b>{{ $t(def.name) }}</b>
-          <span v-if="running" class="chip live">{{ $t(`Im Riss · noch ${mins} Min.`) }}</span>
+          <span v-if="running" :class="['chip', 'live', { low: mins <= 10 }]"><Clock :size="12" /> {{ $t(`Im Riss · noch ${mins} Min.`) }}</span>
           <span v-else class="chip">{{ $t(`Heute noch ${left} von ${DIVE_MAX_PER_DAY}`) }}</span>
           <span v-if="marken" class="chip">{{ $t(`Tiefenmarken ${fmt(marken)}`) }}</span>
         </header>
@@ -211,15 +243,16 @@ const overText = computed(() => ({ won: t('Geschafft! Du bist wieder aufgetaucht
             <b>{{ s.id === myId ? $t(`${s.name} (du)`) : s.name }}</b>
             <small v-if="!s.npc && s.id !== myId" class="echo">{{ $t('Echo aus der Herde') }}</small>
             <em>{{ $t(ROLE_NAME[s.role]) }}</em>
-            <div class="bar"><i :style="{ width: (running || finished ? pct(s) : 100) + '%' }" /></div>
+            <div class="bar" role="progressbar" :aria-label="$t('Hülle')" aria-valuemin="0" aria-valuemax="100" :aria-valuenow="running || finished ? pct(s) : 100"><i :style="{ width: (running || finished ? pct(s) : 100) + '%' }" /></div>
           </div>
         </section>
 
         <!-- Vor dem Eintauchen -->
         <section v-if="!running && !finished" class="start">
           <p v-html="$tr(`Dein Wal taucht mit den Kommandanten Saia, Brak, Kira und Tamsin ein, oder mit dem Echo eines Herdenmitglieds. Du spielst als <b>${myRole ? ROLE_NAME[myRole] : ''}</b> (${berufung ? BERUFUNGEN[berufung].name : ''}). Je schwerer die Stufe, desto mehr Akte und desto länger der Lauf. Du verlierst keine Schiffe, und dein Wal ist im Riss unsichtbar.`)" />
+          <p v-if="myRole" class="roleinfo"><component :is="ICON[myRole]" :size="14" /> <b>{{ $t(ROLE_NAME[myRole]) }}:</b> {{ $t(ROLE_INFO[myRole].job) }} {{ $t(ROLE_INFO[myRole].example) }}</p>
           <div class="depth">
-            <div class="dsel"><button class="step" :disabled="busy || depthSel <= 1" @click="depthSel--">−</button><span class="dv"><small>{{ $t('Tiefe') }}</small><b>{{ depthSel }}</b></span><button class="step" :disabled="busy || depthSel >= best + 1" @click="depthSel++">+</button></div>
+            <div class="dsel"><button class="step" :aria-label="$t('Tiefe verringern')" :disabled="busy || depthSel <= 1" @click="depthSel--">−</button><span class="dv"><small>{{ $t('Tiefe') }}</small><b>{{ depthSel }}</b></span><button class="step" :aria-label="$t('Tiefe erhöhen')" :disabled="busy || depthSel >= best + 1" @click="depthSel++">+</button></div>
             <ul class="dinfo">
               <li v-html="$tr(`<b>${def.acts.length}</b> Akte`)" />
               <li v-html="$tr(depthSel <= best ? 'Gegner: <b>bekannt</b>, passend zu deiner Flottenstärke' : 'Gegner: <b>neu</b>, passend zu deiner Flottenstärke')" />
@@ -227,15 +260,26 @@ const overText = computed(() => ({ won: t('Geschafft! Du bist wieder aufgetaucht
               <li class="hint" v-html="$tr(`Tiefste bestandene Tiefe: <b>${best || '–'}</b>. Jede Tiefe ist schwerer, und es geht beliebig weiter.`)" />
             </ul>
             <p v-if="fc" :class="['fc', fcClass]"><Compass :size="14" /> {{ fcText }}</p>
+            <div class="rwp">
+              <span class="ah"><Trophy :size="14" /> {{ $t('Belohnung nach Tiefe') }}</span>
+              <ul>
+                <li v-for="r in rewardPrev" :key="r.depth" :class="{ pick: r.depth === depthSel }">
+                  <b>{{ $t(`Tiefe ${r.depth}`) }}</b><span>{{ $t(`${r.acts} Akte`) }}</span>
+                  <span>{{ $t(`${r.marken} Tiefenmarken`) }} · {{ $t(`${r.chronit} Chronit`) }}<template v-if="r.titel"> · {{ $t(`Titel „${r.titel}“`) }}</template></span>
+                </li>
+              </ul>
+            </div>
             <div v-if="allies.length" class="allies">
               <span class="ah"><Users :size="14" /> {{ $t('Mit der Herde tauchen') }}</span>
               <label :class="['al', { on: !allySel }]"><input v-model="allySel" type="radio" value="" /> {{ $t('Nur Kommandanten') }}</label>
-              <label v-for="a in allies" :key="a.uid" :class="['al', { on: allySel === a.uid, off: !!a.why }]" :title="a.why ? $t(a.why) : ''">
+              <label v-for="a in alliesSorted" :key="a.uid" :class="['al', { on: allySel === a.uid, off: !!a.why }]" :title="a.why ? $t(a.why) : ''">
                 <input v-model="allySel" type="radio" :value="a.uid" :disabled="!!a.why" />
                 <b>{{ a.name }}</b>
                 <small v-if="a.why">{{ $t(a.why) }}</small>
                 <small v-else-if="a.berufung && isBerufung(a.berufung)">{{ $t(`${ROLE_NAME[BERUFUNG_ROLE[a.berufung]]} · Kolossherz ${a.herz} · Stärke ${a.pm.toLocaleString(intlLocale())}`) }}</small>
+                <small v-if="!a.why && allyOf(a)" class="repl">{{ $t(`ersetzt ${allyOf(a)}`) }}</small>
               </label>
+              <p v-if="ally && allyRole" class="allysum"><Sparkles :size="13" /> {{ $t(`Gewählt: ${ally.name} spielt als ${ROLE_NAME[allyRole]} (Autopilot) und ersetzt ${NPC_FOR[allyRole].name}. Bei einem Sieg bekommt es ${allyShare} Tiefenmarken.`) }}</p>
               <small class="hint">{{ $t('Das Echo kämpft mit dem Autopiloten auf dem Platz seiner Rolle und bekommt bei einem Sieg die Hälfte deiner Tiefenmarken. Jedes Mitglied kann zweimal am Tag mittauchen.') }}</small>
             </div>
             <button class="go big" :disabled="busy || left <= 0 || herz < DIVE_MIN_HERZ" @click="start()"><Waves :size="17" /> {{ $t(`In Tiefe ${depthSel} eintauchen`) }}</button>
@@ -268,7 +312,17 @@ const overText = computed(() => ({ won: t('Geschafft! Du bist wieder aufgetaucht
             <small>{{ $t('Ab Kolossherz 8 braucht jeder Ausbau des Kolossherzens Tiefenmarken. Du bekommst sie nur im Riss.') }}</small>
           </div>
           <!-- Lexikon -->
-          <button class="ghost dexbtn" @click="showDex = !showDex"><BookOpen :size="15" /> {{ $t(`Gegner-Lexikon (${seen.size} von ${FOE_ORDER.length})`) }}</button>
+          <button v-if="hist.length" class="ghost dexbtn" :aria-expanded="showHist" @click="showHist = !showHist"><History :size="15" /> {{ $t(`Meine letzten Tauchgänge (${hist.length})`) }}</button>
+          <ul v-if="showHist && hist.length" class="hist">
+            <li v-for="h in hist" :key="h.id">
+              <b>{{ $t(`Tiefe ${h.depth}`) }}</b><em :class="h.over === 'won' ? 'win' : 'lose'">{{ $t(HIST_LABEL[h.over] ?? 'Beendet') }}</em>
+              <small>{{ $t(`${h.acts} von ${h.total} Akten · ${h.rounds} Runden`) }}</small>
+              <small v-if="h.marken" class="gold">{{ $t(`+${h.marken} Tiefenmarken`) }}</small>
+              <small v-if="h.loot.length">{{ h.loot.join(', ') }}</small>
+              <small>{{ dayOf(h.id) }}</small>
+            </li>
+          </ul>
+          <button class="ghost dexbtn" :aria-expanded="showDex" @click="showDex = !showDex"><BookOpen :size="15" /> {{ $t(`Gegner-Lexikon (${seen.size} von ${FOE_ORDER.length})`) }}</button>
           <div v-if="showDex" class="dex">
             <div v-for="d in dex" :key="d.f.key" :class="['dx', { off: !d.on }]">
               <img :src="`/img/dive/${d.f.img}.webp`" alt="" width="64" height="64" loading="lazy" decoding="async" />
@@ -281,9 +335,21 @@ const overText = computed(() => ({ won: t('Geschafft! Du bist wieder aufgetaucht
         </section>
 
         <!-- Letzter Akt -->
-        <section v-if="last && dive" class="res">
+        <section v-if="last && dive" class="res" aria-live="polite">
           <h3><img class="mini" :src="foeImg({ name: last.actName })" alt="" width="28" height="28" /> {{ $t(last.actName) }} · <span :class="last.won ? 'win' : 'lose'">{{ last.won ? $t('Sieg') : $t('Niederlage') }}</span> {{ $t(`nach ${last.rounds} Runden`) }}</h3>
           <p v-if="lastEv" class="evdone"><Sparkles :size="13" /> {{ $t(lastEv.e.name) }}: {{ $t(lastEv.o.name) }}</p>
+          <p v-if="last.orders" class="ord"><Target :size="13" /> {{ $t('Dein Befehl:') }} <b>{{ $t(cardName(last.orders.card)) }}</b><template v-if="abilityFired && myRole"> · <Sparkles :size="12" /> <b>{{ $t(ABILITY[myRole].name) }}</b></template></p>
+          <ol v-if="last.tl && last.tl.length" class="rounds" :aria-label="$t('Runde für Runde')">
+            <li v-for="(x, i) in last.tl" :key="x.r" :style="{ '--i': i }">
+              <span class="rn">{{ $t(`Runde ${x.r}`) }}</span>
+              <span class="foebar" role="progressbar" :aria-label="$t('Lebenskraft des Gegners')" aria-valuemin="0" aria-valuemax="100" :aria-valuenow="x.foe"><i :style="{ width: x.foe + '%' }" /></span>
+              <span class="nums">
+                <span class="num dealt">−{{ fmt(x.dealt) }}</span>
+                <span v-for="h in x.hits" :key="h.id" class="num hit">{{ nameOf(h.id, dive.slots) }} −{{ fmt(h.dmg) }}</span>
+                <span v-if="x.heal" class="num heal">+{{ fmt(x.heal) }}</span>
+              </span>
+            </li>
+          </ol>
           <ol class="log"><li v-for="(l, i) in last.log" :key="i" :style="{ '--i': i }">{{ $t(l) }}</li></ol>
           <div v-if="fxList.length" class="fx">
             <span class="ah">{{ $t('Das haben die Befehle bewirkt') }}</span>
@@ -304,6 +370,7 @@ const overText = computed(() => ({ won: t('Geschafft! Du bist wieder aufgetaucht
           <div v-if="ev" class="event">
             <h3><Sparkles :size="15" /> {{ $t(ev.name) }}</h3>
             <p class="lore">{{ $t(ev.text) }}</p>
+            <p class="hint evhull"><HeartPulse :size="13" /> {{ $t(`Die Gruppe hat gerade ${avgHull} % Hülle.`) }}</p>
             <div class="eo">
               <button v-for="o in ev.options" :key="o.key" :class="['card', { on: evSel === o.key }]" :disabled="busy" @click="evSel = o.key"><b>{{ $t(o.name) }}</b><small>{{ $t(o.desc) }}</small></button>
             </div>
@@ -319,18 +386,20 @@ const overText = computed(() => ({ won: t('Geschafft! Du bist wieder aufgetaucht
             </div>
           </div>
           <ul v-if="act.mech.length" class="mech"><li v-for="m in act.mech" :key="m" :title="$t(MECH_TIP[m])"><b>⚠ {{ $t(MECH_NAME[m]) }}</b><small><Lightbulb :size="11" /> {{ $t(MECH_TIP[m]) }}</small></li></ul>
-          <div class="cards">
-            <button v-for="c in CARDS[myRole]" :key="c.key" :class="['card', { on: card === c.key }]" :disabled="busy" :title="$t(c.desc)" @click="card = c.key">
+          <div class="cards" role="group" :aria-label="$t('Karte wählen')">
+            <button v-for="c in CARDS[myRole]" :key="c.key" :class="['card', { on: card === c.key }]" :aria-pressed="card === c.key" :disabled="busy" :title="$t(c.desc)" @click="card = c.key">
               <b>{{ $t(c.name) }}</b><small>{{ $t(c.desc) }}</small>
               <span v-if="rec && rec.card === c.key" class="rec">{{ $t('Empfohlen') }}</span>
             </button>
           </div>
+          <p v-if="card && CARD_USE[card]" class="why use"><Lightbulb :size="12" /> {{ $t(CARD_USE[card]) }}</p>
           <p v-if="recWhy" class="why"><Lightbulb :size="12" /> {{ $t('Empfehlung:') }} {{ $t(recWhy) }}</p>
           <label :class="['abil', { off: abilityUsed }]" :title="$t(ABILITY[myRole].desc)"><input v-model="ability" type="checkbox" :disabled="busy || abilityUsed"> <Sparkles :size="14" /> <b>{{ $t(ABILITY[myRole].name) }}</b> <small>{{ abilityUsed ? $t('(schon benutzt)') : $t(ABILITY[myRole].desc) }} {{ abilityHint }}</small></label>
           <div class="acts">
             <button class="go" :disabled="busy || !card" @click="go(false)">{{ $t('Los') }}</button>
             <button class="ghost" :disabled="busy" :title="$t('Der Autopilot spielt diesen Akt für dich')" @click="go(true)"><Bot :size="15" /> {{ $t('Autopilot') }}</button>
-            <button class="ghost out" :disabled="busy" @click="leave"><LogOut :size="15" /> {{ $t('Auftauchen') }}</button>
+            <button v-if="!leaveAsk" class="ghost out" :disabled="busy" @click="leaveAsk = true"><LogOut :size="15" /> {{ $t('Auftauchen') }}</button>
+            <span v-else class="out leaveask" role="alertdialog" :aria-label="$t('Auftauchen bestätigen')"><small>{{ $t('Wirklich auftauchen? Der Versuch zählt trotzdem für heute.') }}</small><button class="ghost" :disabled="busy" @click="leaveAsk = false">{{ $t('Weiter kämpfen') }}</button><button class="ghost" :disabled="busy" @click="leave">{{ $t('Ja, auftauchen') }}</button></span>
           </div>
         </section>
 
@@ -345,15 +414,17 @@ const overText = computed(() => ({ won: t('Geschafft! Du bist wieder aufgetaucht
             <li v-if="summary.heal.heal > 0"><HeartPulse :size="13" /> {{ $t('Meister Heilung:') }} <b>{{ nameOf(summary.heal.id, dive.slots) }}</b> · {{ fmt(summary.heal.heal) }}</li>
             <li><Shield :size="13" /> {{ $t('Hat am meisten eingesteckt:') }} <b>{{ nameOf(summary.taken.id, dive.slots) }}</b> · {{ fmt(summary.taken.taken) }}</li>
           </ul>
+          <p v-if="dive.over === 'lost' && foeLeft != null" class="hint">{{ $t(`Der Gegner hatte noch ${foeLeft} % Lebenskraft.`) }}</p>
           <p v-if="tip" class="why lose"><Lightbulb :size="13" /> {{ $t(tip) }}</p>
           <p v-if="dive.reward" class="reward"><Trophy :size="15" /> {{ $t(`+${dive.reward.marken} Tiefenmarken`) }}<template v-if="dive.reward.chronit"> · {{ $t(`+${dive.reward.chronit} Chronit`) }}</template><template v-if="dive.reward.titel"> · {{ $t(`Titel „${dive.reward.titel}“ freigeschaltet`) }}</template></p>
+          <p v-if="gearLines.length" class="reward gearloot"><Gem :size="15" /> {{ $t('Beute:') }} {{ gearLines.join(', ') }}</p>
           <p v-if="dive.reward?.zeichen" class="found" :style="{ '--zc': RARITY[dive.reward.zeichen.rarity].color }"><Gem :size="15" /> {{ $t('Walzeichen gefunden:') }} <b>{{ $t(zeichenName(dive.reward.zeichen)) }}</b> ({{ $t(`+${dive.reward.zeichen.pct} % ${SLOT_EFFECT[dive.reward.zeichen.slot]}`) }}) · {{ dive.reward.zeichen.equipped ? $t('angelegt') : $t(`eingeschmolzen zu ${dive.reward.zeichen.scrap} Tiefenmarken`) }}</p>
           <p v-if="dive.ally && dive.reward?.allyMarken" class="hint">{{ $t(`${dive.ally.name} bekommt ${dive.reward.allyMarken} Tiefenmarken für die Hilfe.`) }}</p>
           <p v-if="dive.over === 'won'" class="hint">{{ $t('Morgen warten zwei neue Tauchgänge. Tiefer bedeutet mehr Marken und seltenere Zeichen.') }}</p>
-          <div class="acts"><button class="go" :disabled="busy || left <= 0" @click="start(dive.depth)"><Waves :size="17" /> {{ dive.over === 'won' ? $t('Noch einmal') : $t('Nochmal versuchen') }}</button><button v-if="dive.over === 'won' && dive.depth + 1 <= best + 1" class="ghost" :disabled="busy || left <= 0" @click="start(dive.depth + 1)">{{ $t(`Tiefer: Tiefe ${dive.depth + 1}`) }}</button></div>
+          <div class="acts"><button class="go" :disabled="busy || left <= 0" @click="start(dive.depth)"><Waves :size="17" /> {{ dive.over === 'won' ? $t('Noch einmal') : $t('Nochmal versuchen') }}</button><button v-if="dive.over === 'lost' && dive.depth > 1" class="ghost" :disabled="busy || left <= 0" @click="start(dive.depth - 1)">{{ $t(`Sicherer: Tiefe ${dive.depth - 1}`) }}</button><button v-if="dive.over === 'won' && dive.depth + 1 <= best + 1" class="ghost" :disabled="busy || left <= 0" @click="start(dive.depth + 1)">{{ $t(`Tiefer: Tiefe ${dive.depth + 1}`) }}</button></div>
           <p v-if="left <= 0" class="hint">{{ $t('Für heute sind die Tauchgänge aufgebraucht.') }}</p>
         </section>
-        <p v-if="error" class="err">{{ error }}</p>
+        <p v-if="error" class="err" role="alert">{{ error }}</p>
       </template>
     </div>
   </div>
@@ -473,4 +544,31 @@ h3 { margin: 12px 0 6px; font-family: var(--display); font-size: 14px; color: va
 .mvp { list-style: none; margin: 6px 0; padding: 8px 10px; border-radius: 12px; background: rgba(255,255,255,0.04); display: grid; gap: 3px; font-size: 12px; color: var(--muted); } .mvp b { color: var(--text); } .mvp svg { vertical-align: -2px; }
 @media (max-width: 600px) { .foe { grid-template-columns: 76px minmax(0, 1fr); } .foe img { width: 76px; height: 76px; } .fl, .eo { grid-template-columns: 1fr; } .node .pic { width: 36px; height: 36px; } .hstep { grid-template-columns: 1fr; } }
 @media (max-height: 520px) { .rift { height: 44px; } .zone span { display: none; } }
+/* v0.102: Rückblick, Belohnung, Verlauf, Echo, Bedienung */
+.chip.low { color: #ffd9a0; border-color: rgba(255,200,120,0.6); background: rgba(255,170,90,0.1); } .chip svg { vertical-align: -2px; }
+.roleinfo { display: flex; align-items: flex-start; flex-wrap: wrap; gap: 4px 6px; margin: 6px 0 10px !important; font-size: 12px; color: var(--muted); } .roleinfo svg { margin-top: 2px; color: var(--cyan); } .roleinfo b { color: var(--text); }
+.rwp { display: grid; gap: 4px; } .rwp ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 3px; } .rwp li { display: flex; flex-wrap: wrap; gap: 2px 10px; padding: 4px 8px; border-radius: 9px; font-size: 11.5px; color: var(--muted); border: 1px solid transparent; } .rwp li b { color: var(--text); min-width: 56px; } .rwp li.pick { border-color: rgba(255,215,106,0.45); background: rgba(255,215,106,0.07); color: var(--gold); }
+.allysum { display: flex; align-items: flex-start; gap: 6px; margin: 2px 0 !important; font-size: 12px; color: var(--mint); } .allysum svg { flex: none; margin-top: 2px; }
+.repl { color: var(--mint) !important; }
+.hist { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 4px; } .hist li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; padding: 6px 9px; border-radius: 10px; background: rgba(255,255,255,0.04); font-size: 12px; } .hist em { font-style: normal; font-size: 11px; } .hist small { color: var(--muted); font-size: 11px; } .hist .gold { color: var(--gold); }
+.ord { display: flex; align-items: center; flex-wrap: wrap; gap: 5px; margin: 4px 0 6px; font-size: 12px; color: var(--muted); } .ord b { color: var(--cyan); } .ord svg { color: var(--gold); }
+.rounds { list-style: none; margin: 6px 0; padding: 0; display: grid; gap: 4px; }
+.rounds li { display: grid; grid-template-columns: 62px 70px minmax(0, 1fr); gap: 8px; align-items: center; font-size: 11.5px; opacity: 0; animation: rin 0.45s cubic-bezier(.2,.8,.3,1) forwards; animation-delay: calc(var(--i) * 110ms); }
+@keyframes rin { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: none; } }
+.rn { color: var(--muted); } .foebar { display: block; height: 6px; border-radius: 3px; background: rgba(255,255,255,0.1); overflow: hidden; } .foebar i { display: block; height: 100%; background: linear-gradient(90deg, #ff6e8c, #ffb36a); transition: width 0.6s cubic-bezier(.2,.8,.3,1); }
+.nums { display: flex; flex-wrap: wrap; gap: 2px 8px; } .num { font-variant-numeric: tabular-nums; font-weight: 700; } .num.dealt { color: #ffd06a; } .num.hit { color: #ff9a9a; font-weight: 600; } .num.heal { color: var(--mint); }
+.why.use { color: var(--muted); }
+.leaveask { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; } .leaveask small { color: #ffd9a0; }
+.brief .acts { position: sticky; bottom: 0; z-index: 1; padding: 8px 0 2px; background: linear-gradient(180deg, rgba(5,8,24,0), rgba(5,8,24,0.96) 40%); }
+button:focus-visible, input:focus-visible + *, .card:focus-visible, label:focus-within { outline: 2px solid var(--cyan); outline-offset: 2px; }
+@media (max-width: 600px) { .rounds li { grid-template-columns: 54px 48px minmax(0, 1fr); gap: 6px; } }
+@media (max-height: 520px) and (orientation: landscape) {
+  .modal { width: min(940px, 100%); padding: 10px 14px; }
+  .cards { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin: 6px 0; } .card { padding: 7px 8px 9px !important; }
+  .party { margin: 6px 0; } .foe { grid-template-columns: 76px minmax(0, 1fr); } .foe img { width: 76px; height: 76px; }
+  .log { max-height: 110px; } .zintro { display: none; } .rwp li { padding: 2px 6px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .rift i { animation: none; opacity: 0.35; } .log li, .rounds li { animation: none; opacity: 1; } .bar i, .foebar i, .node .pic, .al, .dots i { transition: none; }
+}
 </style>

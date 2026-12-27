@@ -13,8 +13,21 @@ const ICONS = { bollwerk: Shield, quellwal: HeartPulse, klingenwal: Swords, sehe
 const busy = ref(false)
 const error = ref('')
 const open = ref(false)
+const armed = ref<BerufungKey | null>(null)
+let armTimer: ReturnType<typeof setTimeout> | null = null
 const unlocked = computed(() => props.herz >= BERUFUNG_MIN_HERZ)
 const cur = computed(() => (props.current ? BERUFUNGEN[props.current] : null))
+// Ein Wechsel gegen Chronit braucht einen zweiten Tipp, die kostenlose Wahl nicht
+function ask(k: BerufungKey) {
+  if (kosten.value > 0 && props.current !== k && armed.value !== k) {
+    armed.value = k
+    if (armTimer) clearTimeout(armTimer)
+    armTimer = setTimeout(() => { armed.value = null }, 6000)
+    return
+  }
+  armed.value = null
+  void pick(k)
+}
 async function pick(k: BerufungKey) {
   busy.value = true; error.value = ''
   try {
@@ -37,11 +50,13 @@ async function pick(k: BerufungKey) {
     <p v-else-if="cur" class="hint">{{ $t(cur.plus) }}</p>
     <p v-else class="hint">{{ $t('Wähle die Rolle deines Wals. Die erste Wahl ist frei. Ein späterer Wechsel ist nach einer Woche kostenlos, früher gegen Chronit.') }}</p>
     <div v-if="open && unlocked" class="grid">
-      <button v-for="k in BERUFUNG_KEYS" :key="k" type="button" :class="['opt', k, { on: current === k }]" :disabled="busy || !!berufungBlock(herz, current, changedAt, now, k) || (kosten > 0 && (chronit ?? 0) < kosten)" @click="pick(k)">
+      <button v-for="k in BERUFUNG_KEYS" :key="k" type="button" :class="['opt', k, { on: current === k }]" :disabled="busy || !!berufungBlock(herz, current, changedAt, now, k) || (kosten > 0 && (chronit ?? 0) < kosten)" :aria-pressed="current === k" @click="ask(k)">
         <span class="ic"><component :is="ICONS[k]" :size="20" /></span>
         <b>{{ $t(BERUFUNGEN[k].name) }}</b><em>{{ $t(BERUFUNGEN[k].role) }}</em>
         <small>{{ $t(BERUFUNGEN[k].desc) }}</small>
         <small class="plus">{{ $t(BERUFUNGEN[k].plus) }}</small>
+        <small v-if="armed === k" class="cost">{{ $t(`Noch einmal tippen: ${kosten} Chronit ausgeben`) }}</small>
+        <small v-else-if="kosten > 0 && current !== k" class="cost">{{ $t(`Wechsel: ${kosten} Chronit`) }}</small>
       </button>
       <p v-if="kosten > 0" class="hint wait">{{ $t(`Ein Wechsel kostet jetzt ${kosten} Chronit (du hast ${Math.floor(chronit ?? 0)}). In ${wartezeit} ist er kostenlos.`) }}</p>
     </div>
@@ -65,6 +80,7 @@ header b { font-family: var(--display); color: #e6dcff; }
 .opt.klingenwal .ic { background: rgba(255,120,120,0.18); color: #ff9a9a; } .opt.seher .ic { background: rgba(255,215,106,0.16); color: var(--gold); }
 .opt b { font-size: 13.5px; } .opt em { font-style: normal; font-size: 11px; color: var(--cyan); }
 .opt small { font-size: 11px; color: var(--muted); line-height: 1.35; } .opt small.plus { color: #cfe0ff; margin-top: 3px; }
+.opt small.cost { color: #ffd9a0; font-weight: 600; }
 .opt.on { border-color: var(--mint) !important; box-shadow: 0 0 16px rgba(125,255,176,0.25); }
 .opt:disabled { opacity: 0.55; }
 .err { color: #ff8a8a; margin: 6px 0 0; font-size: 12px; }

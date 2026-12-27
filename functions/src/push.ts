@@ -10,6 +10,9 @@ export const registerPush = onCall(async (req) => {
   const token = String(req.data?.token ?? '')
   if (token.length < 20 || token.length > 4096) throw new HttpsError('invalid-argument', 'Ungültiges Token.')
   const ref = playerRef(uid)
+  // Ein Gerät gehört zu einem Konto: Wechselt jemand das Konto am selben Gerät, bekommt das alte keine Meldungen des neuen mehr
+  const others = await db.collection('players').where('pushTokens', 'array-contains', token).limit(10).get()
+  for (const o of others.docs) if (o.id !== uid) await o.ref.update({ pushTokens: FieldValue.arrayRemove(token) })
   const tokens = (((await ref.get()).data()?.pushTokens ?? []) as string[]).filter((t) => t !== token)
   await ref.update({ pushTokens: [...tokens.slice(-4), token] })
   return { ok: true }

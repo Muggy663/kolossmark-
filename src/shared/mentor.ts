@@ -11,9 +11,12 @@ export const MENTOR_STEPS = [
 /** Startgeschenk für den Schützling beim Wählen eines Mentors. */
 export const MENTEE_GIFT = { chronit: 20, erz: 3000, kristall: 2000, plasma: 800 }
 export interface MenteeInfo { name: string; paid: number }   // paid = Anzahl ausgezahlter Meilensteine
-/** Welche Meilensteine sind bei Herz `herz` neu fällig (Indizes)? */
-export function mentorDue(herz: number, paid: number): number[] {
+/** Der Schützling muss so alt sein, bevor der Mentor Belohnungen bekommt (gegen schnell hochgezogene Zweitkonten). */
+export const MENTOR_PAYOUT_MIN_AGE_MS = 3 * 86_400_000
+/** Welche Meilensteine sind bei Herz `herz` neu fällig (Indizes)? Mit `ageMs` (Alter des Schützlings) gilt zusätzlich das Mindestalter. */
+export function mentorDue(herz: number, paid: number, ageMs?: number): number[] {
   const out: number[] = []
+  if (ageMs !== undefined && ageMs < MENTOR_PAYOUT_MIN_AGE_MS) return out
   MENTOR_STEPS.forEach((s, i) => { if (i >= paid && herz >= s.herz) out.push(i) })
   return out
 }

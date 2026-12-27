@@ -40,8 +40,8 @@ import { keepAnchor } from '../subscroll'
 import { rebirthMult, evolutionOf, formLabel } from '../shared/evolution'
 import TipBox from './TipBox.vue'
 import ReqList from './ReqList.vue'
-import { BRANCHES } from '../shared/genome'
-import { requirementsMet, buildingTarget, type ReqCheck } from '../shared/requirements'
+import { requirementsMet, buildingTarget } from '../shared/requirements'
+import { jumpPending, jumpRecent, focusCard, isJumpHl, requestJump, type JumpFocus } from '../reqJump'
 import { webglOk, notify3dFailed } from '../webgl'
 import { planetsNear, traitOf } from '../shared/planets'
 import { relicBuild, relicProd } from '../shared/relics'
@@ -247,13 +247,33 @@ if (!localStorage.getItem(SEEN_KEY)) watch(() => props.reports.length, (n) => { 
 watch([tab, () => props.reports.length], () => { if (tab.value === 'berichte') markReportsSeen() })
 /** Voraussetzungen für den nächsten Ausbau eines Gebäudes. */
 const reqOf = (b: BuildingKey) => requirementsMet(props.live, buildingTarget(b, props.live.buildings[b] + 1))
-/** Fehlende Voraussetzung angetippt: Gebäude-Karte zeigen oder im Genom den Zweig öffnen. */
-function jumpReq(q: ReqCheck) {
-  if (q.kind === 'building') return onPick(q.key as BuildingKey)
-  const br = BRANCHES.find((x) => (x.genes as string[]).includes(q.key))
-  if (br) localStorage.setItem('km-branch', br.key)
-  pickTab('genom')
+/**
+ * Sprung zu einer fehlenden Voraussetzung (aus ReqList oder Stadtkarte): Fenster ausklappen, Tab und Bereich wählen,
+ * Karte unter die Tableiste scrollen. Der Zweig und der Filter im Genom werden in GenomeTab umgestellt (gleiche Anfrage).
+ */
+async function runJump(j: JumpFocus) {
+  jumpPending.value = null
+  if (compact.value) toggleCompact()
+  if (j.kind === 'gene') {
+    tab.value = 'genom'
+    await nextTick()
+    const el = await focusCard(`.glist li[data-g="${j.key}"]`)
+    if (!el) toast(tl('Dieses Gen ist noch nicht sichtbar.'))
+    return
+  }
+  const b = j.key as BuildingKey
+  tab.value = 'bau'
+  if (!shownBuildings.value.includes(b)) { toast(tl(`${BUILDINGS[b].name} erscheint, sobald du weiter bist.`)); return }
+  bcat.value = catOf(b)
+  await nextTick()
+  const el = await focusCard(`.blist li[data-b="${b}"]`)
+  if (!el) toast(tl(`${BUILDINGS[b].name} ist gerade nicht in der Liste.`))
 }
+// Alte Anfragen (Basisfenster war zu) verfallen nach 5 s, damit nicht später ein Sprung aus dem Nichts kommt
+watch(jumpPending, (j) => { if (j && Date.now() - j.at < 5000) runJump(j); else if (j) jumpPending.value = null }, { immediate: true })
+/** Gesperrte Knöpfe sind jetzt Wegweiser: Sie springen zum ersten fehlenden Eintrag. */
+const jumpMissing = (b: BuildingKey) => { const m = reqOf(b).missing[0]; if (m) requestJump({ kind: m.kind, key: m.key, level: m.level }) }
+const jumpHeart = () => requestJump({ kind: 'building', key: 'nervenzentrum' })
 // Gebäude in der Stadtansicht angetippt: Karte in der Bauliste zeigen
 const pickedB = ref<BuildingKey | null>(null)
 async function onPick(b: BuildingKey) {
@@ -267,6 +287,7 @@ async function onPick(b: BuildingKey) {
 }
 /** Von der Stadtansicht aus: Gebäude-Karte oder Tab öffnen. */
 function openFor(b: BuildingKey | null, t: string) {
+  if (jumpRecent()) return
   if (compact.value) toggleCompact()
   if (t === 'bau' && b) return onPick(b)
   if ((ALL_TABS as string[]).includes(t)) pickTab(t as Tab)
@@ -539,7 +560,7 @@ watch(() => UNIT_KEYS.map(unitCount), (now, old) => {
         <button v-for="c in visibleCats" :key="c.key" :class="{ on: bcat === c.key }" :aria-pressed="bcat === c.key" @click="pickCat($event, c.key)">{{ $t(c.name) }}<span v-if="catBusy(c.key)" class="busyico" :title="$t('Hier wird gerade gebaut')"><Hammer :size="10" :stroke-width="2.6" /></span></button>
       </div>
       <ul class="blist">
-        <li v-for="b in catBuildings" :key="b" :data-b="b" :style="{ '--acc': B_ACCENT[b] }" :class="{ launch: launching?.b === b, active: live.queue?.building === b || live.queue2?.building === b, heart: b === 'nervenzentrum', picked: pickedB === b, empty: !live.buildings[b], 'tut-goal': tutFocus === b, done: doneB === b }">
+        <li v-for="b in catBuildings" :key="b" :data-b="b" :style="{ '--acc': B_ACCENT[b] }" :class="{ launch: launching?.b === b, active: live.queue?.building === b || live.queue2?.building === b, heart: b === 'nervenzentrum', picked: pickedB === b, jumphl: isJumpHl('building', b), empty: !live.buildings[b], 'tut-goal': tutFocus === b, done: doneB === b }">
           <span v-if="tutFocus === b" class="tut-tag">{{ $t('👉 Hier') }}</span>
           <span v-if="launching?.b === b" :key="launching.id" class="float">{{ launching.text }}</span>
           <img class="bimg" :src="buildingImage(b, live.buildings[b])" :alt="$t(BUILDINGS[b].name)" width="76" height="76" loading="lazy" decoding="async" />
@@ -563,11 +584,11 @@ watch(() => UNIT_KEYS.map(unitCount), (now, old) => {
             <span v-if="needMarken(b)" class="marken" :style="{ opacity: (live.marken ?? 0) >= needMarken(b) ? 1 : 0.5 }" :title="$t('Tiefenmarken bekommst du im Riss (Tauchgänge)')">{{ $t(`🌀 ${fmt(needMarken(b))} Tiefenmarken`) }}</span>
             <span class="time">⏱ {{ fmtDur(buildTime(b, live.buildings[b] + 1, live.buildings.nervenzentrum, live.genes) * relicBuild(live.relics)) }}</span>
           </div>
-          <ReqList :checks="reqOf(b).all" jumpable @jump="jumpReq" />
+          <ReqList :checks="reqOf(b).all" jumpable :state="live" :target="buildingTarget(b, live.buildings[b] + 1)" />
           <p v-if="!lockedBy(b) && live.buildings[b] < capOf(b) && canStart(b) && !affordable(b)" class="lack">{{ $t(`Es fehlen: ${lackText(cost(b, live.buildings[b] + 1))}`) }}<template v-if="waitText(cost(b, live.buildings[b] + 1))"> · {{ waitText(cost(b, live.buildings[b] + 1)) }}</template></p>
-          <button v-if="lockedBy(b)" disabled>{{ $t(`🔒 Benötigt Kolossherz ${lockedBy(b)}`) }}</button>
-          <button v-else-if="missingRequirement(live, b, live.buildings[b] + 1) && !(live.queue?.building === b)" disabled>{{ $t(`🔒 Erst ${missingRequirement(live, b, live.buildings[b] + 1)!.name} Stufe ${missingRequirement(live, b, live.buildings[b] + 1)!.level}`) }}</button>
-          <button v-else-if="live.buildings[b] >= capOf(b)" disabled>{{ $t(`🔒 Kolossherz ausbauen (Grenze ${capOf(b)})`) }}</button>
+          <button v-if="lockedBy(b)" type="button" class="lockgo" :title="$t('Zum fehlenden Eintrag springen')" @click="jumpHeart">{{ $t(`🔒 Benötigt Kolossherz ${lockedBy(b)}`) }}</button>
+          <button v-else-if="missingRequirement(live, b, live.buildings[b] + 1) && !(live.queue?.building === b)" type="button" class="lockgo" :title="$t('Zum fehlenden Eintrag springen')" @click="jumpMissing(b)">{{ $t(`🔒 Erst ${missingRequirement(live, b, live.buildings[b] + 1)!.name} Stufe ${missingRequirement(live, b, live.buildings[b] + 1)!.level}`) }}</button>
+          <button v-else-if="live.buildings[b] >= capOf(b)" type="button" class="lockgo" :title="$t('Zum fehlenden Eintrag springen')" @click="jumpHeart">{{ $t(`🔒 Kolossherz ausbauen (Grenze ${capOf(b)})`) }}</button>
           <button v-else-if="canStart(b) || !live.queue" :class="{ main: b === 'nervenzentrum' }" :disabled="busy || !canStart(b) || !affordable(b)" @click="doBuild(b)">
             {{ $t(`Ausbauen auf ${live.buildings[b] + 1}`) }}
           </button>

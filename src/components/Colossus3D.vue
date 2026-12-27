@@ -2,6 +2,7 @@
 // 3D-Stadtansicht (Three.js, MIT): der eigene Koloss als drehbares Modell mit Gebäuden auf dem Rücken.
 // Ziehen = drehen, Antippen eines Gebäudes = Karte in der Bauliste.
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { createFpsGuard, guardContext, releaseRenderer } from '../webgl'
 import * as THREE from 'three'
 import { buildTime, BUILDINGS, TECH_BUILDINGS, type BuildingKey, type PlayerState } from '../shared/economy'
 import type { CityTag, Landmark } from '../view'
@@ -36,6 +37,7 @@ const topAt = (x: number) => 0.92 * Math.sqrt(Math.max(0, 1 - (x / BODY_LEN) ** 
 function taper(x: number) { return x < 0 ? 1 + (x / BODY_LEN) * 0.55 : 1 - (x / BODY_LEN) ** 4 * 0.2 }
 
 let renderer: THREE.WebGLRenderer | null = null
+let unguard: (() => void) | null = null, fpsTick: ((now: number) => void) | null = null
 let scene: THREE.Scene, camera: THREE.PerspectiveCamera, root: THREE.Group, bodyMat: THREE.MeshStandardMaterial
 let buildingsGroup: THREE.Group, shipsGroup: THREE.Group, rings: { m: THREE.Mesh; t: number }[] = []
 let raf = 0, yaw = -0.5, pitch = 0.32, targetYaw = -0.5, dragging = false, lastX = 0, lastY = 0, moved = 0
@@ -314,6 +316,7 @@ function frame() {
   raf = requestAnimationFrame(frame)
   if (!renderer || document.hidden) return
   const t = performance.now()
+  fpsTick?.(t)
   if (!dragging && !props.full) targetYaw += Math.sin(t / 9000) * 0.0006
   yaw += (targetYaw - yaw) * 0.08
   if (props.full) {
@@ -396,7 +399,8 @@ onMounted(() => {
   try {
     renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false, powerPreference: 'low-power' })
   } catch { emit('failed'); return }
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2))
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, window.innerWidth < 760 ? 1.75 : 2))
+  unguard = guardContext(renderer.domElement, () => emit('failed')); fpsTick = createFpsGuard(renderer)
   renderer.toneMapping = THREE.ACESFilmicToneMapping
   renderer.outputColorSpace = THREE.SRGBColorSpace
   host.value!.appendChild(renderer.domElement)
@@ -433,7 +437,8 @@ onBeforeUnmount(() => {
   cancelAnimationFrame(raf); ro?.disconnect()
   sky?.dispose(); sky = null
   scene?.traverse((o) => { const m = o as THREE.Mesh; m.geometry?.dispose(); const mat = m.material as THREE.Material | THREE.Material[] | undefined; (Array.isArray(mat) ? mat : mat ? [mat] : []).forEach((x) => x.dispose()) })
-  renderer?.dispose(); renderer?.domElement.remove(); renderer = null
+  unguard?.(); unguard = null; fpsTick = null
+  const rr = renderer; renderer = null; rr?.domElement.remove(); releaseRenderer(rr)
 })
 </script>
 

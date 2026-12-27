@@ -12,6 +12,8 @@ import { sfx } from '../sound'
 import { toast } from '../toast'
 import { t as tl } from '../i18n'
 import { isExpert } from '../onboarding'
+import ReqList from './ReqList.vue'
+import { requirementsMet, buildingTarget } from '../shared/requirements'
 import { webglOk, notify3dFailed } from '../webgl'
 import type { CityTag, Landmark, MainView } from '../view'
 import { WINTER_GOALS, WINTER_GAIN, winterNextGoal } from '../shared/winter'
@@ -105,6 +107,7 @@ const selInfo = computed(() => {
   const c = cost(b, lv + 1)
   const lack = RESOURCE_KEYS.filter((k) => s.res[k] < c[k]).map((k) => `${fmt(Math.ceil(c[k] - s.res[k]))} ${RES_LABEL[k]}`).join(' · ')
   const req = missingRequirement(s, b, lv + 1)
+  const reqs = requirementsMet(s, buildingTarget(b, lv + 1))
   const inBuild = s.queue?.building === b || s.queue2?.building === b
   const slotFree = !inBuild && (!s.queue || (hasSlot2(s, props.now) && !s.queue2))
   const queueUi = isExpert(s) || (props.quests ?? []).includes('e4')
@@ -113,7 +116,7 @@ const selInfo = computed(() => {
   const qCost = canQueue ? queuedCost(s, b) : null
   const qLack = qCost ? RESOURCE_KEYS.some((k) => s.res[k] < qCost.cost[k]) : false
   return {
-    lv, cap, cost: c, lack, req, slotFree, canQueue, qCost, qLack, queueFull: queueUi && qLen >= BUILD_QUEUE_MAX && !slotFree,
+    lv, cap, cost: c, lack, req, reqs, slotFree, canQueue, qCost, qLack, queueFull: queueUi && qLen >= BUILD_QUEUE_MAX && !slotFree,
     now: lv ? buildingEffect(b, lv) : '', next: lv < cap ? buildingEffect(b, lv + 1) : '',
     time: buildTime(b, lv + 1, s.buildings.nervenzentrum, s.genes) * relicBuild(s.relics),
   }
@@ -140,6 +143,11 @@ function onKey(e: KeyboardEvent) { if (e.key === 'Escape') sel.value = null }
 onMounted(() => { window.addEventListener('pointerdown', outside, true); window.addEventListener('keydown', onKey) })
 onBeforeUnmount(() => { window.removeEventListener('pointerdown', outside, true); window.removeEventListener('keydown', onKey) })
 const selLock = computed(() => { const b = sel.value?.b; const u = b ? BUILDING_UNLOCK[b] : 0; return u && props.live.buildings.nervenzentrum < u ? u : 0 })
+/** Fehlende Voraussetzung in der Karte angetippt: Karte schließen, Basisfenster öffnen (der Sprung selbst läuft über reqJump). */
+function onReqJump(q: { kind: 'building' | 'gene' }) {
+  sel.value = null
+  emit('open', null, q.kind === 'gene' ? 'genom' : 'bau')
+}
 function act(kind: 'bau' | 'extra' | 'lm' | 'herz') {
   const t = sel.value
   if (!t) return
@@ -201,7 +209,7 @@ function toggle3D() {
             <p v-if="selInfo.now || selInfo.next" class="eff"><span v-if="selInfo.now">{{ selInfo.now }}</span><template v-if="selInfo.next"><span v-if="selInfo.now" class="ar">➜</span><b>{{ selInfo.next }}</b></template></p>
             <template v-if="selInfo.lv < selInfo.cap && !selQueue">
               <p class="costs"><span v-for="k in RESOURCE_KEYS" v-show="selInfo.cost[k]" :key="k" :class="[k, { no: live.res[k] < selInfo.cost[k] }]">{{ $t(RES_LABEL[k]) }} {{ fmt(selInfo.cost[k]) }}</span><span class="tm">⏱ {{ fmtDur(selInfo.time) }}</span></p>
-              <p v-if="selInfo.req" class="warn">{{ $t(`🔒 Erst ${$t(selInfo.req.name)} Stufe ${selInfo.req.level}`) }}</p>
+              <ReqList v-if="selInfo.req" class="cityreq" :checks="selInfo.reqs.missing" jumpable :state="live" :target="buildingTarget(sel.b, selInfo.lv + 1)" @jump="onReqJump" />
               <p v-else-if="selInfo.slotFree && selInfo.lack" class="warn">{{ $t(`Es fehlen: ${selInfo.lack}`) }}</p>
               <p v-else-if="selInfo.queueFull" class="muted">{{ $t('Bauplatz und Warteschlange sind belegt.') }}</p>
               <p v-else-if="!selInfo.slotFree && !selInfo.canQueue" class="muted">{{ $t('Der Bauplatz ist gerade belegt.') }}</p>

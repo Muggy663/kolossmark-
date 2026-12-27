@@ -14,6 +14,7 @@ const emit = defineEmits<{ system: []; vorrh: [] }>()
 const canvas = ref<HTMLCanvasElement | null>(null)
 
 type Sys = GalaxySys
+const RANK = { home: 0, open: 1, locked: 2, unknown: 3 } as const
 const vorrhOpen = computed(() => props.warpkern >= GATE_WARPKERN)
 const systems = computed<Sys[]>(() => [
   { id: 'seraph', name: 'Seraph-7', sub: t('Heimatsystem · du bist hier'), r: 0.34, a: 0.6, hue: 45, state: 'home' },
@@ -22,11 +23,13 @@ const systems = computed<Sys[]>(() => [
   { id: 'x2', name: 'Thessar-9', sub: t('Unerforscht'), r: 0.44, a: 4.9, hue: 120, state: 'unknown' },
   { id: 'x3', name: 'Ondra-1', sub: t('Unerforscht'), r: 0.74, a: 0.0, hue: 20, state: 'unknown' },
 ])
+const ranked = computed(() => [...systems.value].sort((a, b) => RANK[a.state] - RANK[b.state]))
 const pos = ref<LabelPos>({})
+const calm = typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches
+const samePos = (a: LabelPos, b: LabelPos) => { const ka = Object.keys(a); if (ka.length !== Object.keys(b).length) return false; for (const k of ka) { const p = b[k]; if (!p || Math.abs(p.x - a[k].x) > 0.4 || Math.abs(p.y - a[k].y) > 0.4) return false } return true }
 const root = ref<HTMLDivElement | null>(null)
 // Schildergrößen zwischenspeichern, damit nicht jedes Bild ein Layout erzwingt
 const sizes = new Map<string, { w: number; h: number; at: number }>()
-const RANK = { home: 0, open: 1, locked: 2, unknown: 3 } as const
 // Andere Bedienelemente über der Galaxie (Leiste, Rohstoffe, Ticker, Umschalter, Aufgaben, Basisfenster, Titel): Schilder weichen ihnen aus
 const OBSTACLES = 'header, .hudres, .ticker, .viewswitch, .mt, .base, .galaxy .title h2'
 let obst: { x0: number; y0: number; x1: number; y1: number }[] = [], obstAt = 0
@@ -44,8 +47,7 @@ function setPos(p: LabelPos) {
   const now = performance.now()
   const out: LabelPos = {}
   const taken: { x0: number; y0: number; x1: number; y1: number }[] = [...obstacles(now)]
-  const list = [...systems.value].sort((a, b) => RANK[a.state] - RANK[b.state])
-  for (const sy of list) {
+  for (const sy of ranked.value) {
     const q = p[sy.id]
     if (!q) continue
     let sz = sizes.get(sy.id)
@@ -64,7 +66,7 @@ function setPos(p: LabelPos) {
       break
     }
   }
-  pos.value = out
+  if (!samePos(pos.value, out)) pos.value = out
 }
 const hover = ref<string | null>(null)
 
@@ -94,7 +96,7 @@ function frame() {
   const tilt = 0.58
   const { x0, x1, y0, y1, cx, cy } = galaxyRegion(w, h)
   const R = Math.min(x1 - x0, (y1 - y0) / tilt) * 0.46
-  rot += 0.00025
+  if (!calm) rot += 0.00025
   // Kern
   const core = ctx.createRadialGradient(cx, cy, 0, cx, cy, R * 0.45)
   core.addColorStop(0, 'rgba(255,236,200,0.95)'); core.addColorStop(0.15, 'rgba(255,190,140,0.55)'); core.addColorStop(0.5, 'rgba(150,90,220,0.18)'); core.addColorStop(1, 'transparent')
@@ -147,8 +149,8 @@ function choose(s: Sys) {
     <canvas v-else ref="canvas" />
     <div class="title"><h2>{{ $t('Leerenspirale') }}</h2><p>{{ $t('Die bekannte Galaxie. Ziehen dreht, tippe ein Sternsystem an.') }}</p></div>
     <button v-for="s in systems" v-show="pos[s.id]" :key="s.id" :class="['sys', s.state, { hov: hover === s.id }]" :data-sys="s.id"
-      :style="pos[s.id] ? { transform: `translate(${pos[s.id].x}px, ${pos[s.id].y}px)` } : {}" :disabled="s.state === 'unknown' || s.state === 'locked'"
-      @mouseenter="hover = s.id" @mouseleave="hover = null" @click="choose(s)">
+      :style="pos[s.id] ? { transform: `translate(${pos[s.id].x}px, ${pos[s.id].y}px)` } : {}" :disabled="s.state === 'unknown' || s.state === 'locked'" :aria-label="s.state === 'unknown' ? $t('Unerforschtes Sternsystem') : s.name + ', ' + s.sub"
+      @mouseenter="hover = s.id" @mouseleave="hover = null" @focus="hover = s.id" @blur="hover = null" @click="choose(s)">
       <span class="nm"><MapPin v-if="s.state === 'home'" :size="12" /><Lock v-else-if="s.state === 'locked'" :size="12" />{{ s.state === 'unknown' ? '???' : s.name }}</span>
       <small>{{ s.sub }}</small>
     </button>
@@ -169,6 +171,7 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block
 .sys.home { border-color: rgba(255,215,106,0.7) !important; } .sys.home .nm { color: var(--gold); }
 .sys.open { border-color: rgba(127,227,255,0.65) !important; } .sys.open .nm { color: var(--cyan); }
 .sys.locked .nm { color: #b8c2e6; }
+.sys:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
 .sys.unknown { opacity: 0.55; }
 .sys:disabled { opacity: 0.7; cursor: default; }
 .sys.unknown:disabled { opacity: 0.45; }

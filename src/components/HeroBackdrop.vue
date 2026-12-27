@@ -58,4 +58,5 @@ const lights = Array.from({ length: 22 }, (_, i) => ({ x: 300 + i * 22 + (i % 3)
 .light { fill: #ffe9a8; animation: blink 2s ease-in-out infinite; }
 @keyframes blink { 50% { opacity: 0.2; } }
 .core { animation: blink 1.4s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) { .orb, .whale, .tail, .fin, .light, .core { animation: none; } }
 </style>

@@ -58,19 +58,19 @@ async function send() {
     <p class="hint" v-html="$tr('Schicke Schiffe als <b>Verstärkung</b>. Sie bleiben die gewählte Zeit beim Verbündeten und kämpfen bei jedem Angriff (auch gegen Piraten) mit. Verluste werden anteilig verteilt. Danach kehren sie automatisch heim, oder du rufst sie unter „Flotten“ früher zurück. Fremde Späher sehen deine Verstärkung nicht – eine Überraschung für Angreifer.')" />
     <div v-for="k in rows" :key="k" class="row">
       <label>{{ $t(UNITS[k].name) }} <small>➤{{ UNITS[k].speed }}</small></label>
-      <input v-model.number="pick[k]" type="number" min="0" :max="live.ships[k]" inputmode="numeric" />
+      <input v-model.number="pick[k]" type="number" min="0" :max="live.ships[k]" inputmode="numeric" :aria-label="$t(UNITS[k].name)" />
       <span class="avail">/ {{ live.ships[k] }} <small>{{ totalHint(live.ships[k], k) }}</small></span>
     </div>
     <ShipPercent :all-label="$t('Alle Schiffe')" @pick="share" />
-    <div class="hours">
+    <div class="hours" role="group" :aria-label="$t('Wachdauer')">
       <span>{{ $t('Wachdauer') }}</span>
-      <button v-for="h in DEFEND_HOURS" :key="h" :class="{ on: hours === h }" @click="hours = h">{{ h }} h</button>
+      <button v-for="h in DEFEND_HOURS" :key="h" :class="{ on: hours === h }" :aria-pressed="hours === h" @click="hours = h">{{ h }} h</button>
     </div>
     <p v-if="allGone" class="emptyhome">{{ $t('⚠ Du schickst fast alle Schiffe weg. Daheim fehlen sie bei einem Angriff.') }}</p>
     <p v-if="plan" class="eta">{{ $t(`➤ ${speed} E/h · Ankunft in ${fmtDur(plan.arriveAt - now)} (${fmtClock(plan.arriveAt)}) · Wache bis ${fmtClock(plan.arriveAt + hours * 3_600_000)}`) }}</p>
     <p v-else-if="total" class="err">{{ $t('Innerhalb von 48 h nicht erreichbar.') }}</p>
     <button class="go" :disabled="busy || !total || !plan" @click="send">{{ $t('🛡 Verstärkung schicken') }}</button>
-    <p v-if="error" class="err">{{ error }}</p>
+    <p v-if="error" class="err" role="alert">{{ error }}</p>
   </div>
 </template>
 

@@ -7,6 +7,7 @@ export function initUpdater(isBusy: () => boolean) {
   if (typeof window === 'undefined' || import.meta.env.DEV || import.meta.env.MODE === 'emu') return
   let toasted = false
   async function check() {
+    if (document.hidden || navigator.onLine === false) return   // im Hintergrund oder offline nicht fragen (Akku, Daten)
     try {
       const r = await fetch('/version.json?t=' + Date.now(), { cache: 'no-store' })
       if (!r.ok) return

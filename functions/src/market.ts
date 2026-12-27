@@ -8,9 +8,9 @@ import { RESOURCE_KEYS, type ResourceKey, type PlayerState } from '../../src/sha
 import { parseFrag } from '../../src/shared/relics'
 import {
   MARKET_FEE, MARKET_HOURS, AUCTION_HOURS, MARKET_MAX_AMOUNT, MARKET_MAX_OPEN, MARKET_RATIO_MAX,
-  isMarketKey, offerValid, offerRatio, nextMinBid, marketLabel, type MarketOffer, type MarketSide,
+  isMarketKey, offerValid, offerRatio, nextMinBid, marketLabel, newbieTransfer, NEWBIE_MARKET_TEXT, type MarketOffer, type MarketSide,
 } from '../../src/shared/market'
-import { db, playerRef, requireAuth, stateFields, loadPlayer } from './common'
+import { db, playerRef, requireAuth, stateFields, loadPlayer, docIdOf } from './common'
 import { sendPushes, type Push } from './push'
 
 const market = db.collection('market')
@@ -37,6 +37,8 @@ function parseSide(raw: unknown): MarketSide {
 }
 const sideText = (s: MarketSide) => `${s.amount.toLocaleString('de-DE')} ${marketLabel(s.key)}`
 const openOf = (d: object) => (d as { marketOpen?: number }).marketOpen ?? 0
+/** Alter des Kontos (ohne Angabe gilt es als alt, z. B. Testkonten ohne joinedAt). */
+const ageOf = (d: object, now: number) => { const j = (d as { joinedAt?: number }).joinedAt; return typeof j === 'number' ? now - j : Infinity }
 /** Wie loadPlayer, aber null statt Fehler, wenn das Konto inzwischen gelöscht ist (sonst hängt das Angebot fest). */
 async function loadIf(tx: Transaction, uid: string, now: number) {
   const p = await tx.get(playerRef(uid))
@@ -61,6 +63,7 @@ export const createOffer = onCall(async (req) => {
   await db.runTransaction(async (tx) => {
     const now = Date.now()
     const { doc, state } = await loadPlayer(tx, uid, now, req)
+    if (newbieTransfer(offerRatio(give, want), ageOf(doc, now), Infinity) === 'seller') throw new HttpsError('failed-precondition', NEWBIE_MARKET_TEXT)
     if (openOf(doc) >= MARKET_MAX_OPEN) throw new HttpsError('failed-precondition', `Höchstens ${MARKET_MAX_OPEN} offene Angebote.`)
     if (have(state, give.key) < give.amount) throw new HttpsError('failed-precondition', 'Davon hast du nicht genug.')
     add(state, give.key, -give.amount)
@@ -78,7 +81,7 @@ export const createOffer = onCall(async (req) => {
 /** Sofortkauf (auch bei Auktionen). Ein bestehendes Höchstgebot wird zurückerstattet. */
 export const acceptOffer = onCall(async (req) => {
   const uid = requireAuth(req)
-  const id = String(req.data?.id ?? '')
+  const id = docIdOf(req.data?.id, 'Das Angebot')
   let written: ReturnType<typeof stateFields> | null = null
   const pushes: Push[] = []
   await db.runTransaction(async (tx) => {
@@ -91,6 +94,7 @@ export const acceptOffer = onCall(async (req) => {
     const buyer = await loadPlayer(tx, uid, now, req)
     const sell = await loadIf(tx, o.seller, now)
     if (!sell) throw new HttpsError('not-found', 'Den Anbieter gibt es nicht mehr.')
+    if (newbieTransfer(offerRatio(o.give, o.want), ageOf(sell.doc, now), ageOf(buyer.doc, now))) throw new HttpsError('failed-precondition', NEWBIE_MARKET_TEXT)
     const prevBid = o.auction?.bid && o.auction.bid.uid !== uid ? o.auction.bid : null
     const prev = prevBid ? await loadIf(tx, prevBid.uid, now) : null
     // Eigenes Gebot wird angerechnet
@@ -118,7 +122,7 @@ export const acceptOffer = onCall(async (req) => {
 /** Gebot abgeben. Das Gebot geht in Treuhand, das bisherige Höchstgebot wird zurückerstattet. */
 export const bidOffer = onCall(async (req) => {
   const uid = requireAuth(req)
-  const id = String(req.data?.id ?? '')
+  const id = docIdOf(req.data?.id, 'Das Angebot')
   const amount = Number(req.data?.amount)
   if (!Number.isInteger(amount) || amount < 1 || amount > MARKET_MAX_AMOUNT) throw new HttpsError('invalid-argument', 'Ungültiges Gebot.')
   let written: ReturnType<typeof stateFields> | null = null
@@ -134,6 +138,7 @@ export const bidOffer = onCall(async (req) => {
     if (amount < nextMinBid(o)) throw new HttpsError('failed-precondition', `Das Gebot muss mindestens ${nextMinBid(o).toLocaleString('de-DE')} betragen.`)
     if (amount >= o.want.amount) throw new HttpsError('failed-precondition', 'So viel? Dann nimm lieber den Sofortkauf.')
     const bidder = await loadPlayer(tx, uid, now, req)
+    if (newbieTransfer(offerRatio(o.give, { key: o.want.key, amount }), Infinity, ageOf(bidder.doc, now)) === 'buyer') throw new HttpsError('failed-precondition', NEWBIE_MARKET_TEXT)
     const prevBid = o.auction.bid ?? null
     const same = prevBid?.uid === uid
     const prev = prevBid && !same ? await loadIf(tx, prevBid.uid, now) : null
@@ -157,7 +162,7 @@ export const bidOffer = onCall(async (req) => {
 /** Eigenes Angebot zurückziehen (Auktionen nur ohne Gebot). Die Ware kommt vollständig zurück. */
 export const cancelOffer = onCall(async (req) => {
   const uid = requireAuth(req)
-  const id = String(req.data?.id ?? '')
+  const id = docIdOf(req.data?.id, 'Das Angebot')
   let written: ReturnType<typeof stateFields> | null = null
   await db.runTransaction(async (tx) => {
     const now = Date.now()

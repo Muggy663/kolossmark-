@@ -269,3 +269,19 @@ aside.base .tabs.stuck::before { opacity: 1; }
   aside.base .ulist li .desc { height: auto; }
 }
 @media (prefers-reduced-motion: reduce) { .cost .cs::after { transition: none; } aside.base .nexthint, aside.base .blist li.done { animation: none; } }
+/* p1: Sprung zu fehlenden Voraussetzungen (reqJump.ts): Zielkarte kurz hervorheben, klickbare Hinweiszeilen */
+aside.base li.jumphl { position: relative; outline: 2px solid rgba(127,227,255,0.9); outline-offset: -2px; box-shadow: 0 0 0 4px rgba(127,227,255,0.18), 0 0 30px rgba(127,227,255,0.32); animation: kmJumpHl 1.4s cubic-bezier(.2,.8,.3,1) 3; scroll-margin-top: 64px; }
+@keyframes kmJumpHl { 0%, 100% { box-shadow: 0 0 0 4px rgba(127,227,255,0.18), 0 0 30px rgba(127,227,255,0.32); } 50% { box-shadow: 0 0 0 7px rgba(127,227,255,0.3), 0 0 44px rgba(127,227,255,0.5); } }
+@media (prefers-reduced-motion: reduce) { aside.base li.jumphl { animation: none; } }
+aside.base .req.link { cursor: pointer; text-decoration: underline dotted; text-underline-offset: 3px; }
+aside.base .req.link:hover, aside.base .req.link:focus-visible { color: #fff; outline: none; }
+@media (pointer: coarse) { aside.base .req.link { padding: 6px 0; } }
+.cityview .card .cityreq { margin: 6px 0; }
+/* p1: gesperrte Knoepfe als Wegweiser, Sicherheitsabstand, Fokus */
+aside.base button.lockgo { opacity: 0.88; border-style: dashed; cursor: pointer; }
+aside.base button.lockgo:hover, aside.base button.lockgo:focus-visible { opacity: 1; border-color: rgba(127,227,255,0.7); }
+aside.base [role=link]:focus-visible, aside.base [role=button]:focus-visible { outline: 2px solid var(--cyan, #7fe3ff); outline-offset: 2px; }
+aside.base { scroll-padding-top: 64px; }
+aside.base > :last-child { margin-bottom: env(safe-area-inset-bottom, 0px); }
+@media (max-height: 520px) { aside.base { padding-left: max(10px, env(safe-area-inset-left)); } }
+.cityview .card { max-height: calc(100dvh - 96px); overflow-y: auto; overscroll-behavior: contain; }

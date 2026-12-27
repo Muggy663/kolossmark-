@@ -6,6 +6,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { UNITS, type UnitKey } from './shared/units'
+import { createFpsGuard, guardContext, releaseRenderer } from './webgl'
 
 export interface B3Unit { key: UnitKey; side: 'a' | 'd'; s: number; ph: number; delay: number; alive: boolean; hitAt: number }
 export interface B3Shot { kind: 'bolt' | 'beam' | 'orb' | 'bomb' | 'zap'; side: 'a' | 'd'; heavy: boolean; k: number; done: boolean; age: number; mx: number; my: number; mz: number; ex: number; ey: number; ez: number; big: number; col: string }
@@ -150,6 +151,8 @@ export async function createBattle3D(canvas: HTMLCanvasElement, units: B3Unit[],
   try { renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'low-power' }) } catch { return null }
   if (!renderer.getContext()) return null
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5))
+  const unguard = guardContext(canvas, () => { /* three stellt den Kontext selbst wieder her */ }, 60000)
+  const fpsTick = createFpsGuard(renderer, 40)
   renderer.toneMapping = THREE.ACESFilmicToneMapping
   renderer.outputColorSpace = THREE.SRGBColorSpace
   const scene = new THREE.Scene(); scene.background = new THREE.Color(0x03040b)
@@ -336,6 +339,8 @@ export async function createBattle3D(canvas: HTMLCanvasElement, units: B3Unit[],
   let w0 = 0, h0 = 0
 
   function render(f: B3Frame) {
+    if (document.hidden) return
+    fpsTick(performance.now())
     const w = canvas.clientWidth, h = canvas.clientHeight
     if (w && h && (w !== w0 || h !== h0)) { w0 = w; h0 = h; renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix() }
     const pxScale = (h0 * renderer.getPixelRatio()) / (2 * Math.tan((camera.fov * Math.PI) / 360))
@@ -363,6 +368,7 @@ export async function createBattle3D(canvas: HTMLCanvasElement, units: B3Unit[],
           const back = u.side === 'a' ? 1 : -1, flick = 0.75 + 0.25 * Math.sin(f.real / 40 + u.ph)
           add.add(tmpP.x + back * L * 0.55, tmpP.y, tmpP.z, SIDE_GLOW[u.side], L * 0.9 * flick, 0.9)
           if (f.st - u.hitAt < 120) add.add(tmpP.x, tmpP.y, tmpP.z, white, L * 1.6, 0.7)
+          rings.add(tmpP.x, tmpP.y, tmpP.z, SIDE_GLOW[u.side], L * 1.5, 0.28 + 0.12 * Math.sin(f.real / 420 + u.ph))
           if (u.side === 'a') { const k = (f.st - 1200 - u.delay) / 260; if (k > 0 && k < 1) add.add(tmpP.x, tmpP.y, tmpP.z, colOf('#ffdcb4'), L * (3 + k * 4), 1 - k) }
         }
         for (const im of b.meshes) im.setMatrixAt(i, m)
@@ -447,8 +453,7 @@ export async function createBattle3D(canvas: HTMLCanvasElement, units: B3Unit[],
       for (const x of mats) x.dispose()
     })
     glowTex.dispose(); ringTex.dispose(); skin.dispose()
-    renderer.dispose()
-    renderer.forceContextLoss()
+    unguard(); releaseRenderer(renderer)
   }
   return { render, dispose }
 }

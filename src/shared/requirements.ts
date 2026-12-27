@@ -4,7 +4,7 @@
 // Nur neue Ausbauten werden geprüft: Bereits Gebautes und Erforschtes bleibt immer stehen.
 import { BUILDINGS, BUILDING_KEYS, type BuildingKey } from './economy'
 import { GENES, type GeneKey, type Genes } from './genome'
-import type { UnitKey } from './units'
+import { UNITS, type UnitKey } from './units'
 
 export type ReqKey = BuildingKey | GeneKey
 type Rule = [from: number, key: ReqKey, level: number]
@@ -165,6 +165,10 @@ export function requirementsMet(state: ReqState, t: ReqTarget): { ok: boolean; m
   return { ok: missing.length === 0, missing, all }
 }
 
+/** Erster Schritt des Wegs zum Ziel (oder null, wenn nichts fehlt). Für Hinweise wie „Als Nächstes: Lager 2“. */
+export const nextStep = (state: ReqState, t: ReqTarget): ChainStep | null => requirementChain(state, t)[0] ?? null
+/** Kurzer Text für einen Schritt: „Lagerhalle 1 → 3“. */
+export const stepText = (s: Pick<ChainStep, 'name' | 'from' | 'to'>) => `${s.name} ${s.from} → ${s.to}`
 /** Lesbarer Text für Fehlermeldungen: „Frachtgewölbe Stufe 3, Tiefbohrung Stufe 1“. */
 export const missingText = (missing: Pick<ReqCheck, 'name' | 'level'>[]) => missing.map((m) => `${m.name} Stufe ${m.level}`).join(', ')
 
@@ -175,6 +179,47 @@ export function requirementMessage(what: string, missing: Pick<ReqCheck, 'name' 
 
 export const buildingTarget = (key: BuildingKey, level: number): ReqTarget => ({ kind: 'building', key, level })
 export const geneTarget = (key: GeneKey, level: number): ReqTarget => ({ kind: 'gene', key, level })
+/** Ein Schritt auf dem Weg zum Ziel: `key` von Stufe `from` auf `to` bringen. */
+export interface ChainStep { kind: 'building' | 'gene'; key: ReqKey; name: string; from: number; to: number }
+/**
+ * „Weg zum Ziel“: die vollständige Kette aller fehlenden Voraussetzungen, rekursiv und in der Reihenfolge, in der man sie abarbeitet
+ * (zuerst der erste Eintrag). Stufe für Stufe simuliert, damit gegenseitige Abhängigkeiten (Lager 2 ↔ Erzbohrer 4) sauber aufgehen.
+ * Das Ziel selbst steht nicht in der Liste. Grundregeln wie Kolossherz-Grenze oder Genlabor-Grenze sind nicht enthalten.
+ */
+export function requirementChain(state: ReqState, t: ReqTarget, maxSteps = 200): ChainStep[] {
+  const sim: ReqState = { buildings: { ...state.buildings }, genes: { ...state.genes } }
+  const steps: ChainStep[] = []
+  const busy = new Set<string>()
+  const lvl = (k: ReqKey) => have(sim, k)
+  const set = (k: ReqKey, v: number) => { if (isGeneKey(k)) sim.genes[k] = v; else sim.buildings[k] = v }
+  const direct = (tt: ReqTarget): Req[] => {
+    const l = requirementList(tt)
+    if (tt.kind === 'unit') {
+      const u = UNITS[tt.key]
+      if (u?.werft > 0) l.push({ key: 'werft', level: u.werft })
+      if (u?.gene && isGeneKey(u.gene.key)) l.push({ key: u.gene.key, level: u.gene.level })
+    }
+    return l
+  }
+  const plan = (key: ReqKey, level: number, depth: number) => {
+    if (lvl(key) >= level || steps.length >= maxSteps || depth > 30) return
+    const id = `${key}:${level}`
+    if (busy.has(id)) return
+    busy.add(id)
+    for (let lv = lvl(key) + 1; lv <= level; lv++) {
+      for (const r of requirementList(isGeneKey(key) ? geneTarget(key, lv) : buildingTarget(key, lv))) plan(r.key, r.level, depth + 1)
+      if (lvl(key) >= lv) continue
+      const from = lvl(key)
+      set(key, lv)
+      const last = steps[steps.length - 1]
+      if (last && last.key === key) last.to = lv
+      else steps.push({ kind: isGeneKey(key) ? 'gene' : 'building', key, name: reqName(key), from, to: lv })
+    }
+    busy.delete(id)
+  }
+  for (const r of direct(t)) plan(r.key, r.level, 0)
+  return steps
+}
 export const unitTarget = (key: UnitKey): ReqTarget => ({ kind: 'unit', key })
 
 /** Anzahl aller Regeln (für Tests und Statistik). */

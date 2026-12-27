@@ -492,7 +492,12 @@ const paused = ref(false)
 function cycleSpeed() { speedIdx.value = (speedIdx.value + 1) % SPEEDS.length; localStorage.setItem('km-replay-speed', String(SPEEDS[speedIdx.value])) }
 function onKey(e: KeyboardEvent) {
   if (e.key === 'Escape') emit('close')
-  else if (e.key === ' ' && !finished.value) { e.preventDefault(); paused.value = !paused.value }
+  else if (e.key === ' ' && !finished.value) {
+    // Auf einem Knopf löst die Leertaste schon den Knopf aus: nicht zusätzlich pausieren
+    if (/^(BUTTON|INPUT|SELECT|TEXTAREA|A)$/.test((e.target as HTMLElement | null)?.tagName ?? '')) return
+    e.preventDefault(); paused.value = !paused.value
+  }
+  else if ((e.key === 'ArrowRight' || e.key === 'ArrowUp') && !finished.value && !/^(INPUT|SELECT|TEXTAREA)$/.test((e.target as HTMLElement | null)?.tagName ?? '')) { e.preventDefault(); cycleSpeed() }
 }
 function frame(now: number) {
   raf = requestAnimationFrame(frame)
@@ -573,21 +578,21 @@ const winnerText = computed(() => b.retreat === 'attacker' ? tl(`${props.report.
 
 <template>
   <div class="overlay" @click.self="emit('close')">
-    <div class="modal">
-      <button class="x" :title="$t('Schließen')" @click="emit('close')"><X :size="18" /></button>
+    <div class="modal" role="dialog" aria-modal="true" :aria-label="report.attackerName + ' ⚔ ' + report.defenderName">
+      <button class="x" :title="$t('Schließen')" :aria-label="$t('Schließen')" @click="emit('close')"><X :size="18" /></button>
       <h3>{{ report.attackerName }} ⚔ {{ report.defenderName }}<small v-if="heroName" class="hero">🎖 {{ heroName }}</small></h3>
       <div class="stage">
         <canvas v-show="mode3d && ready3d" ref="canvas3d" class="c3d" />
         <canvas ref="canvas" :class="{ over: mode3d && ready3d }" />
-        <button class="mode" :title="mode3d ? $t('Zur 2D-Ansicht (spart Akku)') : $t('Zur 3D-Ansicht')" @click="toggle3d">{{ mode3d ? '2D' : '3D' }}</button>
+        <button class="mode" :aria-label="mode3d ? $t('Zur 2D-Ansicht (spart Akku)') : $t('Zur 3D-Ansicht')" :title="mode3d ? $t('Zur 2D-Ansicht (spart Akku)') : $t('Zur 3D-Ansicht')" @click="toggle3d">{{ mode3d ? '2D' : '3D' }}</button>
         <div class="round">{{ round ? $t(`Runde ${round} / ${b.rounds.length}`) : $t('Anflug …') }}<span v-if="scale > 1"> · {{ $t(`1 Symbol = ${scale} Einheiten`) }}</span></div>
         <div v-if="!finished" class="rctl">
           <button type="button" :aria-label="paused ? $t('Fortsetzen') : $t('Pause')" :title="$t('Pause (Leertaste)')" @click="paused = !paused"><Play v-if="paused" :size="14" /><Pause v-else :size="14" /></button>
-          <button type="button" class="spd" :title="$t('Abspieltempo')" @click="cycleSpeed">{{ SPEEDS[speedIdx] }}×</button>
+          <button type="button" class="spd" :title="$t('Abspieltempo')" :aria-label="$t(`Abspieltempo ${SPEEDS[speedIdx]}×`)" @click="cycleSpeed">{{ SPEEDS[speedIdx] }}×</button>
         </div>
         <button v-if="!finished" class="skip" @click="skip"><SkipForward :size="14" /> {{ $t('Überspringen') }}</button>
       </div>
-      <div class="acts">
+      <div class="acts" aria-live="polite">
         <button v-if="finished" @click="replay"><RotateCcw :size="14" /> {{ $t('Nochmal ansehen') }}</button>
         <span v-if="finished && myResult" :class="['badge', myResult.cls]">{{ myResult.text }}</span>
         <span v-if="finished" class="res">{{ winnerText }}</span>

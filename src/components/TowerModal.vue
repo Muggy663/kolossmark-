@@ -7,7 +7,7 @@ import { api, errMsg, failMsg } from '../firebase'
 import { toast } from '../toast'
 import { t as tl } from '../i18n'
 import { fmt } from '../format'
-import { lootSnap, announceLoot } from '../gearLoot'
+import { lootSnap, announceLoot, gearOutLines, showGearLoot, type GearOutLike } from '../gearLoot'
 import { winChance, type BattleResult } from '../shared/combat'
 import { armyValue } from '../shared/boss'
 import { UNITS, type UnitKey } from '../shared/units'
@@ -54,6 +54,8 @@ const emit = defineEmits<{ close: []; replay: [Report] }>()
 
 const busy = ref(false)
 const resultKey = ref(0)
+const lootLine = ref('')
+const confirmRush = ref(false)
 const error = ref('')
 const last = ref<{ floor: number; won: boolean; cleared: number[]; battle: BattleResult; reward: { erz: number; kristall: number; plasma: number; chronit: number } } | null>(null)
 // Nach einem Kampf sofort weiterzeigen, auch bevor der Spielstand neu ankommt
@@ -83,14 +85,22 @@ async function fight(count: number) {
   busy.value = true; error.value = ''
   try {
     const snap = lootSnap()
+    confirmRush.value = false; lootLine.value = ''
     const r = (await api.towerFight({ count })).data
+    const gear = (r as { gear?: GearOutLike }).gear
     last.value = { floor: r.floor, won: r.won, cleared: r.cleared, battle: r.battle, reward: r.reward }
     localBest.value = r.best
     resultKey.value++
-    if (r.cleared.length) announceLoot(snap, 'Leerenturm')
+    if (gearOutLines(gear).length) { lootLine.value = gearOutLines(gear).join(', '); showGearLoot(gear, 'Leerenturm', () => {}) }
+    else if (r.cleared.length) announceLoot(snap, 'Leerenturm', (l) => { lootLine.value = l.join(', ') })
     if (!r.won) localLosses.value = t.value.losses + 1
     if (r.cleared.length) toast('🗼 Leerenturm', r.cleared.length > 1 ? `${r.cleared.length} Etagen bezwungen – jetzt auf Etage ${r.best}.` : `Etage ${r.best} bezwungen.`, 'success', 3500)
   } catch (e) { error.value = failMsg(e) } finally { busy.value = false }
+}
+// Sturmlauf bei geringer Chance erst nach Bestätigung
+function rush() {
+  if (chance.value < 0.25 && !confirmRush.value) { confirmRush.value = true; return }
+  void fight(10)
 }
 async function claimSold() {
   busy.value = true; error.value = ''
@@ -172,7 +182,7 @@ function watchFight() {
           <p v-if="units(army).length && chance < 0.25" class="warnline">{{ $t('Die Siegchance ist gering. Eine Niederlage kostet einen Versuch.') }}</p>
           <div class="actions">
             <button class="primary" :disabled="busy || !tries || !units(army).length" @click="fight(1)"><Swords :size="15" /> {{ $t(`Etage ${next.floor} angreifen`) }}</button>
-            <button :disabled="busy || !tries || !units(army).length" :title="$t('Kämpft Etage für Etage, bis zu 10, und stoppt bei der ersten Niederlage')" @click="fight(10)"><Play :size="15" /> {{ $t('Sturmlauf (bis 10)') }}</button>
+            <button :class="{ danger: confirmRush }" :disabled="busy || !tries || !units(army).length" :title="$t('Kämpft Etage für Etage, bis zu 10, und stoppt bei der ersten Niederlage')" @click="rush"><Play :size="15" /> {{ confirmRush ? $t('Trotz geringer Chance starten?') : $t('Sturmlauf (bis 10)') }}</button>
           </div>
         </section>
       </div>
@@ -182,6 +192,7 @@ function watchFight() {
           {{ $t(last.reward.chronit
             ? `+${fmt(last.reward.erz)} Erz · +${fmt(last.reward.kristall)} Kristall · +${fmt(last.reward.plasma)} Plasma · +${last.reward.chronit} Chronit`
             : `+${fmt(last.reward.erz)} Erz · +${fmt(last.reward.kristall)} Kristall · +${fmt(last.reward.plasma)} Plasma`) }}</p>
+        <p v-if="lootLine" class="loot">🎁 {{ $t('Neue Beute im Lager') }}: {{ lootLine }}</p>
         <p v-if="!last.won">{{ $t(`Das Echo von Etage ${last.floor} war zu stark. Stärke deine Flotte oder versuche es noch einmal – jeder Kampf verläuft etwas anders.`) }}</p>
         <p v-if="lastChapter" class="newchap">{{ $t(`Neues Kapitel: ${lastChapter.title}`) }}</p>
         <p v-for="fr in lastFrags" :key="fr.floor" class="newfrag"><ScrollText :size="13" /> <span><b>{{ $t(`Fragment von Etage ${fr.floor}`) }}:</b> {{ story(fr.parts) }}</span></p>
@@ -244,6 +255,10 @@ small, .muted { color: var(--muted); font-size: 11px; margin: 0; }
 .actions button { display: inline-flex; align-items: center; gap: 6px; }
 .result { margin-top: 10px; padding: 8px 12px; border-radius: 14px; font-size: 12.5px; display: grid; gap: 4px; justify-items: start; }
 .result p { margin: 0; }
+.result .loot { color: #ffe9a8; font-weight: 600; }
+.actions button.danger { border-color: rgba(255,120,120,0.6); color: #ffd0d0; }
+@media (prefers-reduced-motion: no-preference) { .result { animation: tw-pop .35s cubic-bezier(.2,.8,.3,1); } }
+@keyframes tw-pop { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 .result.win { border: 1px solid rgba(125,255,176,0.45); background: rgba(20,70,50,0.3); }
 .result.loss { border: 1px solid rgba(255,120,120,0.4); background: rgba(80,20,30,0.3); }
 .chap { --ta: #6a58ff; --tc: #9fe8ff; margin: 0 0 8px; padding: 9px 12px; border-radius: 14px; background: linear-gradient(160deg, color-mix(in srgb, var(--ta) 22%, rgba(12,14,36,0.7)), rgba(8,11,28,0.6)); border: 1px solid color-mix(in srgb, var(--ta) 45%, transparent); }

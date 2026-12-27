@@ -104,7 +104,7 @@ export const api = {
   startDive: fn<{ depth?: number; ally?: string }, { ok: true }>('startDive'),
   diveAllies: fn<void, { ok: true; allies: { uid: string; name: string; berufung: string | null; herz: number; pm: number; why: string | null }[] }>('diveAllies'),
   claimSeason: fn<{ goal: string }, { ok: true; tier: number; gold: boolean; tierName: string }>('claimSeason'),
-  diveAct: fn<{ act?: number; orders?: { card: string; ability: boolean }; auto?: boolean; choice?: string }, { ok: true; won: boolean; over: string | null }>('diveAct'),
+  diveAct: fn<{ act?: number; orders?: { card: string; ability: boolean }; auto?: boolean; choice?: string }, { ok: true; won: boolean; over: string | null; gear?: { mats?: Record<string, number>; pieces?: { slot: string; tier: number }[] } | null }>('diveAct'),
   leaveDive: fn<void, { ok: true }>('leaveDive'),
   adminSetTester: fn<{ email: string; on?: boolean }, { ok: true; uid: string }>('adminSetTester'),
   adminStatus: fn<void, { admin: boolean; needsVerify?: boolean }>('adminStatus'),

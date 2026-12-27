@@ -2,6 +2,7 @@
 // 3D-Animation des Herden-Mutterschiffs: Modell aus Blender (mutterschiff.glb, Ausbauteile S<n>_ ab Stufe n),
 // dazu rotierende Energieringe, pulsierender Kern und kreisende Drohnen. Ohne Datei: einfacher Leib als Ersatz.
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { guardContext, releaseRenderer } from '../webgl'
 import * as THREE from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js'
@@ -24,6 +25,8 @@ const props = defineProps<{ level: number }>()
 const emit = defineEmits<{ failed: [] }>()
 const host = ref<HTMLDivElement | null>(null)
 let renderer: THREE.WebGLRenderer | null = null
+let unguard: (() => void) | null = null, io: IntersectionObserver | null = null, onScreen = true
+const sizeV = new THREE.Vector2()
 let scene: THREE.Scene, camera: THREE.PerspectiveCamera, ship: THREE.Group, raf = 0
 let model: THREE.Object3D | null = null
 const anim: ((t: number) => void)[] = []
@@ -95,9 +98,9 @@ function build() {
 
 function frame() {
   raf = requestAnimationFrame(frame)
-  if (!renderer || document.hidden || !host.value) return
+  if (!renderer || document.hidden || !onScreen || !host.value) return
   const w = host.value.clientWidth, h = host.value.clientHeight
-  const sz = renderer.getSize(new THREE.Vector2())
+  const sz = renderer.getSize(sizeV)
   if (sz.x !== w || sz.y !== h) { renderer.setSize(w, h, false); camera.aspect = w / Math.max(1, h); camera.updateProjectionMatrix() }
   const t = performance.now()
   ship.rotation.y = t / 6000
@@ -109,11 +112,14 @@ function frame() {
 
 onMounted(() => {
   try { renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'low-power' }) } catch { emit('failed'); return }
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2))
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, window.innerWidth < 760 ? 1.5 : 2))
+  unguard = guardContext(renderer.domElement, () => emit('failed'))
   renderer.toneMapping = THREE.ACESFilmicToneMapping
   renderer.outputColorSpace = THREE.SRGBColorSpace
   renderer.domElement.style.width = '100%'; renderer.domElement.style.height = '100%'
   host.value!.appendChild(renderer.domElement)
+  // Außerhalb des sichtbaren Bereichs (weggescrollt) wird nicht gezeichnet
+  if (typeof IntersectionObserver !== 'undefined') { io = new IntersectionObserver((en) => { onScreen = en.some((x) => x.isIntersecting) }); io.observe(host.value!) }
   scene = new THREE.Scene()
   camera = new THREE.PerspectiveCamera(35, 2, 0.1, 100); camera.position.set(0, 1.4, 7.5); camera.lookAt(0, 0, 0)
   scene.add(new THREE.AmbientLight(0x6070c0, 0.6))
@@ -127,7 +133,8 @@ watch(() => props.level, () => { if (renderer) build() })
 onBeforeUnmount(() => {
   cancelAnimationFrame(raf)
   scene?.traverse((o) => { const m = o as THREE.Mesh; m.geometry?.dispose(); const mat = m.material as THREE.Material | THREE.Material[] | undefined; (Array.isArray(mat) ? mat : mat ? [mat] : []).forEach((x) => x.dispose()) })
-  renderer?.dispose(); renderer?.domElement.remove(); renderer = null
+  io?.disconnect(); io = null; unguard?.(); unguard = null
+  const rr = renderer; renderer = null; rr?.domElement.remove(); releaseRenderer(rr)
 })
 </script>
 

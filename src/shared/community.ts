@@ -58,6 +58,26 @@ export interface ChangelogEntry { version: string; date: string; items: string[]
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.102.0', date: '2026-12-28',
+    items: [
+      '🧭 Fehlende Voraussetzungen führen jetzt direkt zur richtigen Karte, ob im Bauen-Tab, im Genom, in der Werft oder auf der Stadtkarte. Die Karte leuchtet kurz auf',
+      '🗺 Neu: „Weg zum Ziel“ zeigt alle Schritte in der richtigen Reihenfolge, jeder mit „Hin“-Knopf. Gesperrte Knöpfe führen zur fehlenden Voraussetzung',
+      '📔 Das Tagebuch lässt sich wieder schließen (großes X, auch mit Esc). Neu: Suche, Lesefortschritt und Sprung zum aktuellen Kapitel',
+      '🎯 Missionen: „Dorthin“ findet sein Ziel zuverlässiger, abholbereite Missionen stehen oben',
+      '🌊 Tauchgang: Rückblick Runde für Runde mit Schadenszahlen, zweite Phase der Brutmutter ab Tiefe 8, vier neue Ereignisse, Belohnungs-Vorschau, Beute und Verlauf deiner letzten Tauchgänge',
+      '🗺 Karte: Filter (Meine, Herde, Wilde) und Namenssuche, Flugziele mit Restzeit und Uhrzeit, Vorrh-12 ohne überlappende Schilder',
+      '🐋 Herde: Herdensuche mit Sortierung, Chat-Nachrichten ausblenden und Spieler stummschalten, Rückfragen beim Rauswerfen und bei der Führungsübergabe',
+      '🏆 Rangliste mit Suche und „Mein Platz“. Berichte mit Suche, „Nur ungelesene“ und Kampfbilanz der letzten 48 Stunden',
+      '🎒 Turm und Minispiel zeigen die genaue Ausrüstungsbeute. Teure Aktionen fragen einmal nach, Verstärken und Schmieden zeigen den Zuwachs vorab',
+      '🏙 3D: Doppeltipp fokussiert eine Stelle in der Stadt, angetippte Gebäude leuchten. Die Auflösung passt sich auf dem Handy an, und Szenen pausieren außerhalb des Bildschirms',
+      '⚔ 3D-Kampf: Teamringe zeigen, welches Schiff zu welcher Seite gehört. Der Turm ist auf dem Handy größer',
+      '🚀 Schnellerer Start, im Hintergrund pausieren Takt, Sonar und Musik. Bilder und Modelle laden aus dem Cache. Bei Fehlern erscheint eine freundliche Meldung',
+      '🌍 Übersetzungen vereinheitlicht: Pod und Clan, Chronite, Tour du Néant, französische Zeichensetzung, kürzere Knöpfe, Zahlen sprachrichtig',
+      '⚖ Fairness: Neue Konten handeln in den ersten 3 Tagen nur zu fairen Preisen, die Mentor-Belohnung gibt es für Schützlinge ab 3 Tagen Kontoalter, reservierte Namen sind gesperrt',
+      '🗼 Wächter im Leerenturm sind etwas weniger steil. Staubhandel zählt nicht mehr für Ziele. Push-Nachrichten gehen nur an das aktuelle Konto auf dem Gerät',
+    ],
+  },
+  {
     version: '0.101.0', date: '2026-12-28',
     items: [
       '📱 Handy: Fenster und Basis-Leiste scrollen ruhig, kein Flimmern mehr am oberen Rand, keine Sprünge beim Wechsel von Unterpunkten',

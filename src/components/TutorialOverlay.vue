@@ -46,8 +46,15 @@ function measure() {
   if (cardEl.value) cardH.value = cardEl.value.offsetHeight
   if (step.value.done?.()) nextStep(steps.length)
 }
-onMounted(() => { measure(); timer = window.setInterval(measure, 300) })
-onBeforeUnmount(() => clearInterval(timer))
+// Eingabetaste = Weiter (nur bei reinen Erklärschritten und wenn kein Eingabefeld den Fokus hat)
+function onKey(e: KeyboardEvent) {
+  if (!tutorial.active || step.value.task || e.key !== 'Enter') return
+  const el = document.activeElement as HTMLElement | null
+  if (el && /^(INPUT|TEXTAREA|SELECT|BUTTON)$/.test(el.tagName)) return
+  nextStep(steps.length)
+}
+onMounted(() => { measure(); timer = window.setInterval(measure, 300); window.addEventListener('keydown', onKey) })
+onBeforeUnmount(() => { clearInterval(timer); window.removeEventListener('keydown', onKey) })
 watch(() => tutorial.step, measure)
 watch(() => [tutorial.active, tutorial.step], () => {
   if (!tutorial.active) return
@@ -84,7 +91,7 @@ const cardStyle = computed(() => {
 <template>
   <div v-if="tutorial.active" class="tut">
     <div v-if="spot" class="spot" :style="{ left: spot.left + 'px', top: spot.top + 'px', width: spot.width + 'px', height: spot.height + 'px' }" />
-    <div ref="cardEl" class="card" :style="cardStyle">
+    <div ref="cardEl" class="card" role="dialog" aria-live="polite" :aria-label="$t(step.title)" :style="cardStyle">
       <div class="prog">{{ tutorial.step + 1 }} / {{ steps.length }}</div>
       <h3>{{ $t(step.title) }}</h3>
       <p>{{ $t(step.text) }}</p>
@@ -107,7 +114,7 @@ const cardStyle = computed(() => {
 @keyframes spotPulse { to { box-shadow: 0 0 0 9999px rgba(2,3,10,0.55), 0 0 40px #ffd76a; } }
 .card { position: fixed; pointer-events: auto; background: linear-gradient(160deg, #141c40, #0a0f24); border: 1px solid #ffd76a; border-radius: 12px;
   padding: 14px 16px; color: #dfe7ff; font: 13px var(--font); box-shadow: 0 10px 40px rgba(0,0,0,0.6); transition: all .35s cubic-bezier(.2,.8,.3,1); box-sizing: border-box; }
-.prog { font-size: 10px; opacity: 0.6; letter-spacing: 1px; }
+.prog { font-size: 10px; opacity: 0.75; letter-spacing: 1px; }
 h3 { margin: 2px 0 6px; color: #ffd76a; }
 p { margin: 0 0 8px; line-height: 1.45; }
 .task { color: #7dffb0; font-weight: 600; animation: taskBlink 1s infinite alternate; }
@@ -119,4 +126,6 @@ p { margin: 0 0 8px; line-height: 1.45; }
 .btns .back { color: var(--text) !important; background: rgba(20,26,60,0.6) !important; border: 1px solid var(--line) !important; }
 .btns .link { padding: 4px 2px !important; font-size: 12px; color: var(--muted) !important; background: none !important; border: 0 !important; box-shadow: none !important; text-decoration: underline; text-underline-offset: 3px; }
 .btns button:hover { filter: brightness(1.12); }
+.btns .next, .btns .back { min-height: 38px; }
+@media (prefers-reduced-motion: reduce) { .spot, .task { animation: none; } .spot, .card { transition: none; } }
 </style>

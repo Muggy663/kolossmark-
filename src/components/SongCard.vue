@@ -2,7 +2,7 @@
 // Kolossgesang: ab Kolossherz 5 einmal am Tag eines von drei Liedern anstimmen (Regeln in shared/song.ts).
 import { computed, ref, onMounted, onBeforeUnmount } from 'vue'
 import { Megaphone, Tornado, Music, Users } from 'lucide-vue-next'
-import { SONGS, SONG_KEYS, SONG_MIN_HERZ, MASTERY_NAMES, songCost, songActive, songReady, songHours, songRufSpeed, songRufAllySpeed, songWirrMult, songLockMult, songHerdMult, type SongKey, type SongState } from '../shared/song'
+import { SONGS, SONG_KEYS, SONG_MIN_HERZ, MASTERY_NAMES, songCost, songActive, songReady, songEffectParts, type SongKey, type SongState } from '../shared/song'
 import SongBook, { type BookEntry } from './SongBook.vue'
 import { api, failMsg } from '../firebase'
 import { toast } from '../toast'
@@ -13,6 +13,8 @@ import { t } from '../i18n'
 const props = defineProps<{ herz: number; plasma: number; song?: SongState | null; now: number }>()
 const ICONS = { ruf: Megaphone, wirr: Tornado, lock: Music, herd: Users }
 const busy = ref(false)
+const armed = ref<SongKey | null>(null)
+let armTimer: ReturnType<typeof setTimeout> | null = null
 const error = ref('')
 const unlocked = computed(() => props.herz >= SONG_MIN_HERZ)
 const cost = computed(() => songCost(props.herz))
@@ -23,14 +25,10 @@ const book = ref<BookEntry[]>([])
 const showBook = ref(false)
 const stage = ref<{ key: SongKey; lines: string[] } | null>(null)
 let stageTimer: ReturnType<typeof setTimeout> | null = null
-const pc = (x: number) => Math.round(x * 100)
 /** Wirkung eines Liedes, übersetzbar mit Platzhaltern (gleiche Texte wie songEffectText). */
 function songEffect(k: SongKey, lvl: number): string {
-  const s = { lvl }, h = songHours(k, lvl)
-  if (k === 'ruf') return t(`Flotten +${pc(songRufSpeed(s) - 1)} % Tempo, Verstärkung zu dir +${pc(songRufAllySpeed(s) - 1)} % · ${h} h`)
-  if (k === 'wirr') return t(`Angreifer −${pc(1 - songWirrMult(s))} % Angriffskraft · ${h} h`)
-  if (k === 'lock') return t(`Wilde Kolosse +${pc(songLockMult(s) - 1)} % Beute · ${h} h`)
-  return t(`Verteidiger +${pc(songHerdMult(s) - 1)} % Angriffskraft · ${h} h`)
+  const p = songEffectParts(k, lvl)
+  return t(p.tpl).replace(/\{(\d+)\}/g, (_m, i) => String(p.params[Number(i)]))
 }
 const BARS = Array.from({ length: 21 }, (_, i) => i)
 const entryOf = (k: SongKey) => book.value.find((e) => e.key === k)
@@ -41,7 +39,18 @@ async function loadBook() {
   try { const r = await api.getSongbook(); book.value = r.data.songs as BookEntry[] } catch { /* Liederbuch bleibt leer, Gesang geht trotzdem */ }
 }
 onMounted(loadBook)
-onBeforeUnmount(() => { if (stageTimer) clearTimeout(stageTimer) })
+onBeforeUnmount(() => { if (stageTimer) clearTimeout(stageTimer); if (armTimer) clearTimeout(armTimer) })
+// Erster Tipp zeigt die Kosten und das Ergebnis, der zweite singt (Plasma ist knapp)
+function pick(k: SongKey) {
+  if (armed.value !== k) {
+    armed.value = k
+    if (armTimer) clearTimeout(armTimer)
+    armTimer = setTimeout(() => { armed.value = null }, 6000)
+    return
+  }
+  armed.value = null
+  void sing(k)
+}
 async function sing(k: SongKey) {
   busy.value = true; error.value = ''
   try {
@@ -71,11 +80,11 @@ async function sing(k: SongKey) {
     <p v-else-if="active" class="hint">{{ $t(active.desc) }}</p>
     <div v-if="active" class="wave" aria-hidden="true"><i v-for="i in BARS" :key="i" :style="{ '--i': i }" /></div>
     <div v-if="unlocked && ready && !active" class="grid">
-      <button v-for="k in known" :key="k" type="button" :class="['opt', k]" :style="{ '--sc': SONGS[k].color }" :disabled="busy || plasma < cost" @click="sing(k)">
+      <button v-for="k in known" :key="k" type="button" :class="['opt', k]" :style="{ '--sc': SONGS[k].color }" :disabled="busy || plasma < cost" :aria-pressed="armed === k" @click="pick(k)">
         <span class="ic"><component :is="ICONS[k]" :size="18" /></span>
         <b>{{ $t(SONGS[k].name) }}</b>
         <small>{{ songEffect(k, lvlOf(k)) }}</small>
-        <em>{{ $t(MASTERY_NAMES[lvlOf(k) - 1]) }} · {{ $t(`${fmt(cost)} Plasma`) }}</em>
+        <em>{{ $t(MASTERY_NAMES[lvlOf(k) - 1]) }} · {{ $t(`${fmt(cost)} Plasma`) }}<template v-if="armed === k"> · <strong>{{ $t(`Noch einmal tippen: ${fmt(plasma - cost)} Plasma bleiben`) }}</strong></template></em>
       </button>
     </div>
     <p v-if="unlocked && ready && !active && plasma < cost" class="hint warn">{{ $t(`Ein Lied kostet ${fmt(cost)} Plasma.`) }}</p>
@@ -107,6 +116,8 @@ header b { font-family: var(--display); color: #dff6ff; }
 .grid { display: grid; gap: 6px; margin-top: 10px; }
 .opt { display: grid; grid-template-columns: 32px minmax(0, 1fr); column-gap: 10px; row-gap: 2px; align-items: start; text-align: left; padding: 9px 11px !important; border-radius: 14px !important; background: rgba(20,26,60,0.6) !important; }
 .opt .ic { grid-row: span 3; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 10px; color: var(--sc); background: color-mix(in srgb, var(--sc) 16%, transparent); }
+.opt[aria-pressed="true"] { outline: 2px solid var(--sc); }
+.opt em strong { color: #ffe9a8; }
 .opt b { font-size: 13px; }
 .opt small { font-size: 11px; color: var(--muted); line-height: 1.35; }
 .opt em { font-style: normal; font-size: 11px; color: var(--sc); margin-top: 2px; }

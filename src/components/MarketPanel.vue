@@ -71,6 +71,22 @@ const create = () => run(() => api.createOffer({
   give: { key: give.value, amount: Math.floor(giveN.value) }, want: { key: want.value, amount: Math.floor(wantN.value) },
   auction: isAuction.value ? { minBid: Math.floor(minBid.value), hours: hours.value } : null,
 }), isAuction.value ? 'Auktion gestartet!' : 'Angebot eingestellt. Die Ware liegt bis dahin bei den Nomaden.')
+// Teure Käufe (Preis ab 110 % des üblichen Werts oder mehr als die Hälfte deines Bestands) erst nach zweitem Tipp
+const armedBuy = ref('')
+let armTimer: ReturnType<typeof setTimeout> | null = null
+onBeforeUnmount(() => { if (armTimer) clearTimeout(armTimer) })
+const needsConfirm = (o: MarketOffer) => pricePct(o) >= 110 || o.want.amount * 2 > have(o.want.key)
+function askBuy(o: MarketOffer) {
+  if (needsConfirm(o) && armedBuy.value !== o.id) {
+    armedBuy.value = o.id
+    if (armTimer) clearTimeout(armTimer)
+    armTimer = setTimeout(() => { armedBuy.value = '' }, 6000)
+    return
+  }
+  armedBuy.value = ''
+  void buy(o)
+}
+const netGet = computed(() => Math.floor(Math.max(0, wantN.value || 0) * (1 - MARKET_FEE)))
 const buy = (o: MarketOffer) => run(() => api.acceptOffer({ id: o.id }), `Gekauft: ${fmt(o.give.amount)} ${marketLabel(o.give.key)}`)
 const bid = (o: MarketOffer) => run(() => api.bidOffer({ id: o.id, amount: Math.floor(bids[o.id] || nextMinBid(o)) }), 'Gebot abgegeben – du bist Höchstbietender.')
 const cancel = (o: MarketOffer) => run(() => api.cancelOffer({ id: o.id }), 'Angebot zurückgezogen, Ware ist wieder bei dir.')
@@ -100,7 +116,7 @@ const cancel = (o: MarketOffer) => run(() => api.cancelOffer({ id: o.id }), 'Ang
         </div>
         <div class="buyrow">
           <span>{{ o.auction ? $t('Sofortkauf') : $t('Preis') }}: <b>{{ fmt(o.want.amount) }} {{ $t(marketLabel(o.want.key)) }}</b></span>
-          <button class="buy" :disabled="busy || missingFor(o) > 0" @click="buy(o)">{{ $t('Sofort kaufen') }}</button>
+          <button :class="['buy', { armed: armedBuy === o.id }]" :disabled="busy || missingFor(o) > 0" @click="askBuy(o)">{{ armedBuy === o.id ? $t(`Wirklich? ${fmt(o.want.amount)} ${marketLabel(o.want.key)} zahlen`) : $t('Sofort kaufen') }}</button>
         </div>
         <div class="pricerow"><span :class="['pp', priceClass(o)]">{{ $t(`${pricePct(o)} % des üblichen Werts`) }}</span><span v-if="missingFor(o) > 0" class="lack">{{ $t(`Dir fehlen ${fmt(missingFor(o))} ${marketLabel(o.want.key)}`) }}</span></div>
       </li>
@@ -138,6 +154,7 @@ const cancel = (o: MarketOffer) => run(() => api.cancelOffer({ id: o.id }), 'Ang
         <small class="sug">{{ give === want ? $t('Wähle zwei verschiedene Waren.') : `${$t('Vorschlag')}: ${hint}` }}</small>
       </div>
       <p :class="['ratio', { bad: !valid }]">{{ $t(`Preis: ${(ratio * 100).toFixed(0)} % des üblichen Werts (erlaubt ${MARKET_RATIO_MIN * 100}–${MARKET_RATIO_MAX * 100} %) · du hast ${fmt(have(give))}`) }}</p>
+      <p v-if="valid" class="ratio">{{ $t(`Nach ${MARKET_FEE * 100} % Gebühr erhältst du ${fmt(netGet)} ${marketLabel(want)}.`) }}</p>
       <button class="go" :disabled="busy || !valid || have(give) < giveN || mine.length >= MARKET_MAX_OPEN" @click="create">{{ isAuction ? $t('Auktion starten') : $t('Angebot einstellen') }}</button>
     </div>
     <p v-if="error" class="err">{{ error }}</p>
@@ -166,6 +183,7 @@ h5 { margin: 6px 0 0; font-size: 12px; color: #9fb4ff; }
 .buyrow { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12px; }
 .buyrow b { color: #ffe39a; }
 .buy { color: #1a1204 !important; border: none !important; background: linear-gradient(100deg, #ffd76a, #ffb36a) !important; font-weight: 700; }
+.buy.armed { outline: 2px solid #ff9f7a; }
 .buy:disabled { color: var(--text) !important; background: rgba(40,52,110,0.6) !important; }
 .form { display: grid; gap: 5px; }
 .form label { display: grid; grid-template-columns: 70px 1fr 1fr; gap: 5px; align-items: center; font-size: 12px; }

@@ -3,7 +3,7 @@ import { FieldValue } from 'firebase-admin/firestore'
 import { onCall, HttpsError } from 'firebase-functions/v2/https'
 import { onSchedule } from 'firebase-functions/v2/scheduler'
 import * as logger from 'firebase-functions/logger'
-import { worldRef, db, requireAuth } from './common'
+import { worldRef, db, requireAuth, docIdOf } from './common'
 
 export const REPORT_TTL_MS = 48 * 3_600_000
 const reports = db.collection('reports')
@@ -27,7 +27,7 @@ export const deleteReports = onCall(async (req) => {
     for (const d of snap.docs) await leave(d.ref, uid).catch(() => {})
     return { ok: true, removed: snap.size }
   }
-  const id = String(req.data?.id ?? '')
+  const id = docIdOf(req.data?.id, 'Der Bericht')
   if (!id) throw new HttpsError('invalid-argument', 'Welcher Bericht?')
   await leave(reports.doc(id), uid)
   return { ok: true, removed: 1 }

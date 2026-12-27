@@ -8,7 +8,7 @@ defineProps<{ gslot: GearSlot; tier: number; lv?: number; size?: number; empty?:
 
 <template>
   <span class="gi" :class="{ empty, on }" :style="{ '--tc': TIER_COLORS[tier], '--sz': (size ?? 56) + 'px' }" :title="$t(SLOT_DEF[gslot].name) + (empty ? '' : ' · ' + $t(TIER_NAMES[tier]))">
-    <img :src="gearImg(gslot, tier)" :alt="$t(SLOT_DEF[gslot].name)" loading="lazy" draggable="false" />
+    <img :src="gearImg(gslot, tier)" :alt="$t(SLOT_DEF[gslot].name) + (empty ? '' : ', ' + $t(TIER_NAMES[tier]) + (lv !== undefined ? ', ' + $t(`Stufe ${lv}`) : ''))" loading="lazy" draggable="false" />
     <small v-if="!empty && lv !== undefined" class="glv">{{ lv }}</small>
   </span>
 </template>

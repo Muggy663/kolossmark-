@@ -22,6 +22,7 @@ onMounted(() => yesBtn.value?.focus({ preventScroll: true }))
         <li><Siren :size="16" /> {{ $t('ein Angriff auf deinen Koloss droht') }}</li>
       </ul>
       <p class="small">{{ $t('Keine Werbung. Abschalten kannst du es jederzeit im Menü.') }}</p>
+      <p class="small">{{ $t('Bei „Ja, gerne“ fragt dein Browser gleich noch einmal. Dort musst du „Erlauben“ wählen.') }}</p>
       <div class="acts">
         <button @click="emit('later')">{{ $t('Später') }}</button>
         <button ref="yesBtn" class="primary" @click="emit('yes')">{{ $t('Ja, gerne') }}</button>

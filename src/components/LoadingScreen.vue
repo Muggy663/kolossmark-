@@ -42,7 +42,15 @@ async function preload() {
   let done = 0
   const finish = () => { done++; assetFrac.value = done / FILES.length }
   const cap = new Promise<void>((r) => setTimeout(r, 9000))   // langsames Netz: nach 9 s trotzdem weiter
-  await Promise.race([Promise.all(FILES.map((u) => fetch(u).then((r) => r.arrayBuffer()).catch(() => undefined).finally(finish))), cap])
+  // Hoechstens 3 gleichzeitig: die wichtigsten Modelle (Reihenfolge der Liste) kommen zuerst und die Leitung wird nicht zerteilt
+  let next = 0
+  const worker = async () => {
+    while (next < FILES.length) {
+      const u = FILES[next++]
+      await fetch(u).then((r) => r.arrayBuffer()).catch(() => undefined).finally(finish)
+    }
+  }
+  await Promise.race([Promise.all([worker(), worker(), worker()]), cap])
   assetFrac.value = 1
   emit('assets')
 }

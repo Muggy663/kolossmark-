@@ -14,7 +14,7 @@ import { fragName } from '../shared/relics'
 import { webglOk } from '../webgl'
 import type { Mg3D, Item3D } from '../mg3d'
 import { t as tl } from '../i18n'
-import { lootSnap, announceLoot } from '../gearLoot'
+import { lootSnap, announceLoot, gearOutLines, showGearLoot, type GearOutLike } from '../gearLoot'
 
 const props = defineProps<{ playsLeft: number }>()
 const emit = defineEmits<{ close: [] }>()
@@ -293,7 +293,10 @@ async function finish() {
   if (score.value > best.value) { newRecord.value = best.value > 0; best.value = score.value; try { localStorage.setItem(bestKey, String(score.value)) } catch { /* ohne Speicher */ } }
   lootLine.value = ''
   const snap = lootSnap()
-  try { const r = (await api.claimMinigame({ score: score.value })).data; result.value = r.reward; foundFrag.value = r.fragment ?? null; sfx('reward'); announceLoot(snap, 'Minispiel', (l) => { lootLine.value = l.join(', ') }) }
+  try { const r = (await api.claimMinigame({ score: score.value })).data; result.value = r.reward; foundFrag.value = r.fragment ?? null; sfx('reward')
+    const gear = (r as { gear?: GearOutLike }).gear
+    if (gearOutLines(gear).length) showGearLoot(gear, 'Minispiel', (l) => { lootLine.value = l.join(', ') })
+    else announceLoot(snap, 'Minispiel', (l) => { lootLine.value = l.join(', ') }) }
   catch (e) { error.value = failMsg(e) } finally { busy.value = false }
 }
 

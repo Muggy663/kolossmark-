@@ -80,10 +80,12 @@ export function bossKey(id: BossId, herdId: string | null | undefined, uid: stri
 }
 /** Firestore-Dokument einer Leiter in world/{w}/boss. */
 export const bossInstanceId = (id: BossId, key: string) => `${id}__${key}`
+export const BOSS_BONUS_MAX_GEN = 8
 /** Bonus für jeden mit mindestens 5 % Schaden: Chronit +25 % je Stufe, alle vier Stufen ein Urkern mehr. */
 export function bossBonus(generation: number, id: BossId = 'urkoloss') {
   const b = BOSSES[id].bonus
-  return { chronit: Math.round(b.chronit * (1 + 0.25 * generation)), urkern: b.urkern + Math.floor(generation / 4) }
+  // Der Chronit-Bonus wächst bis Stufe 8 (dann ×3) und bleibt dort: Chronit ist die Tempo-Währung und soll nicht mit der Leiter ins Unendliche steigen
+  return { chronit: Math.round(b.chronit * (1 + 0.25 * Math.min(generation, BOSS_BONUS_MAX_GEN))), urkern: b.urkern + Math.floor(generation / 4) }
 }
 
 export function bossArmy(generation: number, id: BossId = 'urkoloss'): Army {

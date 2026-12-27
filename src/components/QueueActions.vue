@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { onBeforeUnmount, ref } from 'vue'
 import { api, errMsg, failMsg } from '../firebase'
 import { toast } from '../toast'
 import { sfx } from '../sound'
@@ -10,6 +10,8 @@ const props = withDefaults(defineProps<{ kind: 'build' | 'build2' | 'research' |
 const busy = ref(false)
 const confirm = ref(false)
 const error = ref('')
+let confirmTimer: ReturnType<typeof setTimeout> | undefined
+onBeforeUnmount(() => { if (confirmTimer) clearTimeout(confirmTimer) })
 
 async function doSpeed() {
   busy.value = true; error.value = ''
@@ -21,7 +23,7 @@ async function doSpeed() {
   } catch (e) { error.value = failMsg(e) } finally { busy.value = false }
 }
 async function cancel() {
-  if (!confirm.value) { confirm.value = true; setTimeout(() => { confirm.value = false }, 3000); return }
+  if (!confirm.value) { confirm.value = true; if (confirmTimer) clearTimeout(confirmTimer); confirmTimer = setTimeout(() => { confirm.value = false }, 4500); return }
   busy.value = true; error.value = ''
   try {
     await api.cancelQueue({ kind: props.kind, index: props.index ?? 0 })
@@ -38,7 +40,7 @@ async function cancel() {
     <button v-else-if="props.speed !== false && cost" class="sp" :disabled="busy || chronit < cost" :title="chronit < cost ? $t(`Du hast ${chronit} Chronit`) : $t('Sofort fertigstellen')" @click="doSpeed">
       ⚡ {{ $t('Sofort fertig') }} · <b>{{ cost }} ⧗</b>
     </button>
-    <button class="cx" :class="{ sure: confirm }" :disabled="busy" :title="$t('Auftrag abbrechen')" :aria-label="$t('Auftrag abbrechen')" @click="cancel">{{ confirm ? $t(`Abbrechen? +${Math.round((refund ?? 0) * 100)} % zurück`) : '✕' }}</button>
+    <button class="cx" :class="{ sure: confirm }" :aria-live="confirm ? 'assertive' : 'off'" :disabled="busy" :title="$t('Auftrag abbrechen')" :aria-label="$t('Auftrag abbrechen')" @click="cancel">{{ confirm ? $t(`Abbrechen? +${Math.round((refund ?? 0) * 100)} % zurück`) : '✕' }}</button>
     <span v-if="props.speed !== false && !free && cost && chronit < cost" class="need">{{ $t(`Dir fehlen ${cost - chronit} ⧗`) }}</span>
     <span v-if="error" class="err" role="alert">{{ error }}</span>
   </div>

@@ -10,7 +10,7 @@ import { wildLevel } from '../shared/colonies'
 import { wildVisible, wildRingOf, wildEff } from '../shared/wild'
 import { BOSSES, VORRH_BOSS_IDS, bossHealth, isBossAlive, type BossId, type BossState } from '../shared/boss'
 import type { Fleet } from '../shared/types'
-import { fmtDur } from '../format'
+import { fmtDur, fmtClock } from '../format'
 import { t as tl } from '../i18n'
 import { ArrowLeft, Plus, Minus, X } from 'lucide-vue-next'
 
@@ -35,6 +35,15 @@ const TILT = 0.8
 const tk = () => (map3dOn.value ? Math.cos(TILT) : 1)
 function toggle3d() { map3dOn.value = !map3dOn.value && webglOk(); localStorage.setItem('km-3dmap', map3dOn.value ? '1' : '0') }
 let frameBodies: MapFrame['bodies'] = [], framePlanets: MapFrame['planets'] = []
+/** Schon gesetzte Wal-Schilder dieses Bilds (Überlappungen werden ausgelassen). */
+const labelRects: { x0: number; y0: number; x1: number; y1: number }[] = []
+function labelFree(ctx: CanvasRenderingContext2D, txt: string, x: number, y: number, force: boolean) {
+  const w = ctx.measureText(txt).width
+  const r = { x0: x - w / 2 - 2, y0: y - 12, x1: x + w / 2 + 2, y1: y + 3 }
+  if (!force && labelRects.some((q) => r.x0 < q.x1 && r.x1 > q.x0 && r.y0 < q.y1 && r.y1 > q.y0)) return false
+  labelRects.push(r)
+  return true
+}
 let W = 0, H = 0, dpr = 1, raf = 0, threeOn = false
 const stars = Array.from({ length: 220 }, () => ({ x: Math.random() * 2 - 1, y: Math.random() * 2 - 1, s: Math.random() * 1.3 + 0.2, p: Math.random() * 6 }))
 const scale = () => (Math.min(W, H) / 2300) * cam.zoom
@@ -80,7 +89,8 @@ function drawWhale(ctx: CanvasRenderingContext2D, c: Colossus, t: number, sel: b
   if (!label) return
   const wide = scale() > 0.25
   ctx.font = `600 ${wide ? 11 : 9.5}px Inter, system-ui, sans-serif`
-  ctx.fillText(tm ? (wide ? `🐋 ${tl(c.name)}` + tl(` · Kolonie von ${tm.tamedName}`) : `🐋 ${tl(c.name)}`) : wide ? tl(`${c.name} · Stufe ${wildEff(wildLevel(c), ring.value)}`) : tl(c.name), s.x, s.y - L - 6)
+  const txt = tm ? (wide ? `🐋 ${tl(c.name)}` + tl(` · Kolonie von ${tm.tamedName}`) : `🐋 ${tl(c.name)}`) : wide ? tl(`${c.name} · Stufe ${wildEff(wildLevel(c), ring.value)}`) : tl(c.name)
+  if (labelFree(ctx, txt, s.x, s.y - L - 6, sel || !!tm)) ctx.fillText(txt, s.x, s.y - L - 6)
 }
 
 function frame() {
@@ -91,7 +101,7 @@ function frame() {
   const t = performance.now()
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
   threeOn = !!(map3dOn.value && map3d.value)
-  frameBodies = []; framePlanets = []
+  frameBodies = []; framePlanets = []; labelRects.length = 0
   if (threeOn) ctx.clearRect(0, 0, W, H)
   else {
   // Hintergrund: tiefes Türkis-Violett
@@ -166,7 +176,7 @@ function frame() {
     ctx.fillStyle = f.status === 'returning' ? '#7dffb0' : '#ffb36a'; ctx.shadowColor = ctx.fillStyle; ctx.shadowBlur = 10
     ctx.beginPath(); ctx.arc(a.x, a.y, 4, 0, Math.PI * 2); ctx.fill(); ctx.shadowBlur = 0
     ctx.font = '600 10.5px Inter, system-ui'; ctx.textAlign = 'center'
-    ctx.fillText(fmtDur(Math.max(0, f.nextAt - props.now)), a.x, a.y - 9)
+    ctx.fillText(fmtDur(Math.max(0, f.nextAt - props.now)) + ' · ' + fmtClock(f.nextAt), a.x, a.y - 9)
   }
   for (const c of shownWhales()) drawWhale(ctx, c, t, selected.value?.id === c.id)
   // Uralte in Vorrh-12
@@ -188,7 +198,8 @@ function frame() {
 }
 
 /** Wal-Kette: Wale ab zwei Stufen über dem eigenen Fortschritt bleiben unsichtbar. */
-const shownWhales = () => VORRH.colossi.filter((c) => !c.id.startsWith('v-wild') || props.wildMax == null || wildVisible(wildEff(wildLevel(c), ring.value), props.wildMax))
+const shownList = computed(() => VORRH.colossi.filter((c) => !c.id.startsWith('v-wild') || props.wildMax == null || wildVisible(wildEff(wildLevel(c), ring.value), props.wildMax)))
+const shownWhales = () => shownList.value
 // Bedienung: ziehen, Mausrad/Knöpfe zum Zoomen, antippen zum Auswählen
 let drag: { x: number; y: number; moved: number } | null = null
 // Zwei Finger: zoomen und mitziehen. Jeder Finger wird einzeln verfolgt, damit nichts springt.
@@ -238,12 +249,16 @@ function up(e: PointerEvent) {
 }
 function wheel(e: WheelEvent) { e.preventDefault(); zoomBy(e.deltaY < 0 ? 1.15 : 1 / 1.15) }
 function onKey(e: KeyboardEvent) {
-  const step = 60 / scale()
+  // Eingaben im Seitenfenster (Schiffszahlen) und Browser-Kürzel (Strg + Minus) nicht abfangen
+  const tg = e.target as HTMLElement | null
+  if (e.ctrlKey || e.metaKey || e.altKey || (tg && /^(INPUT|TEXTAREA|SELECT)$/.test(tg.tagName))) return
+  const step = (e.shiftKey ? 180 : 60) / scale()
   if (e.key === 'Escape') { if (selected.value) selected.value = null; else emit('close') }
   else if (e.key === 'ArrowLeft') cam.x -= step
   else if (e.key === 'ArrowRight') cam.x += step
   else if (e.key === 'ArrowUp') cam.y -= step / tk()
   else if (e.key === 'ArrowDown') cam.y += step / tk()
+  else if (e.key === '0') cam.zoom = 1
   else if (e.key === '+' || e.key === '=') zoomBy(1.2)
   else if (e.key === '-') zoomBy(1 / 1.2)
   else return
@@ -259,16 +274,16 @@ const nextArrival = computed(() => myFleets.value.filter((f) => f.status === 'ou
 <template>
   <div class="vorrh">
     <Map3D v-if="map3dOn" ref="map3d" system="vorrh" @failed="map3dOn = false" />
-    <canvas ref="canvas" @pointerdown="down" @pointermove="move" @pointerup="up" @pointercancel="end" @wheel="wheel" />
+    <canvas ref="canvas" tabindex="0" role="application" :aria-label="$t('Karte von Vorrh-12. Pfeiltasten verschieben, Plus und Minus zoomen, Null setzt den Zoom zurück.')" @pointerdown="down" @pointermove="move" @pointerup="up" @pointercancel="end" @wheel="wheel" />
     <header class="vbar">
       <button class="back" :aria-label="$t('Zurück nach Seraph-7')" @click="emit('close')"><ArrowLeft :size="16" /> Seraph-7</button>
       <div class="title"><strong>🌀 {{ VORRH_NAME }}</strong><small>{{ $t('Hinter dem Sprungtor · nur Flotten reisen hierher') }}</small></div>
     </header>
-    <p v-if="warpkern < GATE_WARPKERN" class="lock">{{ $t(`Für den Sprung brauchst du einen Warpkern der Stufe ${GATE_WARPKERN} (du: ${warpkern}). Spähen und Planen geht schon.`) }}</p>
-    <p v-else-if="nextArrival" class="info">{{ $t(`Deine Flotte erreicht ${nextArrival.targetName} in ${fmtDur(nextArrival.arriveAt - now)}`) }}</p>
+    <p v-if="warpkern < GATE_WARPKERN" class="lock" role="status">{{ $t(`Für den Sprung brauchst du einen Warpkern der Stufe ${GATE_WARPKERN} (du: ${warpkern}). Spähen und Planen geht schon.`) }}</p>
+    <p v-else-if="nextArrival" class="info" role="status">{{ $t(`Deine Flotte erreicht ${nextArrival.targetName} in ${fmtDur(nextArrival.arriveAt - now)} (${fmtClock(nextArrival.arriveAt)})`) }}</p>
     <div class="zoom"><button :title="$t('Näher')" :aria-label="$t('Näher')" @click="zoomBy(1.3)"><Plus :size="16" /></button><button :title="$t('Weiter weg')" :aria-label="$t('Weiter weg')" @click="zoomBy(1 / 1.3)"><Minus :size="16" /></button>
-      <button class="mode" :title="map3dOn ? $t('Karte in 2D (spart Akku)') : $t('Karte in 3D')" @click="toggle3d">{{ map3dOn ? '2D' : '3D' }}</button></div>
-    <aside v-if="selected" class="vpanel">
+      <button class="mode" :aria-label="map3dOn ? $t('Karte in 2D (spart Akku)') : $t('Karte in 3D')" :title="map3dOn ? $t('Karte in 2D (spart Akku)') : $t('Karte in 3D')" @click="toggle3d">{{ map3dOn ? '2D' : '3D' }}</button></div>
+    <aside v-if="selected" class="vpanel" :aria-label="$t(selected.name)">
       <button class="close" :title="$t('Schließen')" :aria-label="$t('Schließen')" @click="selected = null"><X :size="16" /></button>
       <h3>{{ $t(selected.name) }}</h3>
       <p class="sub">{{ selected.id.startsWith('v-wild') ? $t(`Wilder Koloss · Stufe ${wildEff(wildLevel(selected), ring)}`) : $t('Uralter') }} · {{ VORRH_NAME }}</p>

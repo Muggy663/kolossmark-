@@ -70,10 +70,13 @@ export interface Slot {
   healMult: number
   alive: boolean
 }
-export interface ActDef { name: string; lore: string; hp: number; atk: number; mech: Mech[] }
+/** `phase`: Boss mit zweiter Phase (unter der Hälfte seiner Lebenskraft schlägt er 15 % härter). */
+export interface ActDef { name: string; lore: string; hp: number; atk: number; mech: Mech[]; phase?: boolean }
 export interface Orders { card: string; ability: boolean }
 export type OrdersById = Record<string, Orders>
 export interface SlotStat { id: string; dmg: number; heal: number; taken: number }
+/** Eine Runde im Rückblick: Schaden der Gruppe, Lebenskraft des Gegners danach (in %), Treffer auf Plätze, Heilung. */
+export interface RoundInfo { r: number; dealt: number; foe: number; hits: { id: string; dmg: number }[]; heal: number }
 export interface ActResult {
   won: boolean
   rounds: number
@@ -85,6 +88,8 @@ export interface ActResult {
   bossHpLeft: number
   /** Was Karten und Fähigkeiten bewirkt haben (Schlüssel siehe FX_NAME). Fehlt bei alten Läufen. */
   fx?: Record<string, number>
+  /** Runde für Runde (fehlt bei alten Läufen). */
+  tl?: RoundInfo[]
 }
 
 export interface DiveState {
@@ -179,13 +184,17 @@ export function playAct(party: Slot[], act: ActDef, orders: OrdersById, used: Ro
   let kuppel = 0, kuppelUntil = 0
   let rescue = hasCard('seher', 'rueckzug')
   const fx: Record<string, number> = {}
-  const addFx = (k: string, v: number) => { if (v > 0) fx[k] = (fx[k] ?? 0) + v }
+  const tl: RoundInfo[] = []
+  let cur: RoundInfo = { r: 0, dealt: 0, foe: 100, hits: [], heal: 0 }
+  let phased = false
+  const addFx = (k: string, v: number) => { if (v > 0) { fx[k] = (fx[k] ?? 0) + v; if (k === 'dauerheilung' || k === 'notfall' || k === 'lebensstrom') cur.heal += v } }
   const threat = new Map<string, number>(slots.map((s) => [s.id, s.role === 'waechter' ? 3 : 1]))
   let round = 0
   log.push(`${act.name}: ${act.lore}`)
   for (const m of act.mech) log.push(`⚠ ${MECH_NAME[m]}`)
   while (round < MAX_ROUNDS && bossHp > 0 && slots.some((s) => s.alive)) {
     round++
+    cur = { r: round, dealt: 0, foe: 100, hits: [], heal: 0 }; tl.push(cur)
     const alive = () => slots.filter((s) => s.alive)
     // Fähigkeiten
     for (const s of alive()) {
@@ -212,10 +221,12 @@ export function playAct(party: Slot[], act: ActDef, orders: OrdersById, used: Ro
       threat.set(s.id, (threat.get(s.id) ?? 0) + d * (s.role === 'waechter' ? 3 : 1) * (s.role === 'waechter' && (c === 'provokation' || c === 'rammen') ? (c === 'provokation' ? 2 : 1.5) : 1))
     }
     bossHp -= dealt
+    cur.dealt = Math.round(dealt); cur.foe = Math.max(0, Math.round(bossHp / act.hp * 100))
     if (bossHp <= 0) { log.push(`R${round}: Der Gegner fällt.`); break }
+    if (act.phase && !phased && bossHp <= act.hp * 0.5) { phased = true; log.push(`R${round}: Zweite Phase! Der Gegner schlägt jetzt 15 % härter.`) }
     // Gegner greift an
     const target = alive().sort((a, b) => (threat.get(b.id) ?? 0) - (threat.get(a.id) ?? 0))[0]
-    let hit = act.atk * (mech.has('wut') && round >= wutAt ? 2 : 1)
+    let hit = act.atk * (mech.has('wut') && round >= wutAt ? 2 : 1) * (phased ? 1.15 : 1)
     if (round === wutAt && mech.has('wut')) log.push(`R${round}: Der Gegner tobt!`)
     const guard = (t: Slot, dmg: number) => {
       let d = dmg
@@ -227,6 +238,7 @@ export function playAct(party: Slot[], act: ActDef, orders: OrdersById, used: Ro
     }
     const hurt = (t: Slot, d: number) => {
       t.hull -= d; st(t).taken += d
+      if (d > 0) { const h = cur.hits.find((x) => x.id === t.id); if (h) h.dmg += Math.round(d); else cur.hits.push({ id: t.id, dmg: Math.round(d) }) }
       if (t.hull <= 0) {
         if (rescue) { rescue = false; addFx('rueckzug', 1); t.hull = t.maxHull * 0.2; log.push(`R${round}: Der Rückzug rettet ${t.name}.`) }
         else { t.hull = 0; t.alive = false; log.push(`R${round}: ${t.name} ist ausgefallen.`) }
@@ -240,7 +252,7 @@ export function playAct(party: Slot[], act: ActDef, orders: OrdersById, used: Ro
       if (t) hurt(t, guard(t, act.atk * 0.35))
     }
     if (mech.has('gift')) for (const s of alive()) { if (hasCard('seher', 'stoerfeld')) addFx('stoerfeld', s.maxHull * 0.01); hurt(s, s.maxHull * (hasCard('seher', 'stoerfeld') ? 0.01 : 0.02)) }
-    if (mech.has('regen') && bossHp > 0) bossHp = Math.min(act.hp, bossHp + act.hp * 0.05)
+    if (mech.has('regen') && bossHp > 0) { bossHp = Math.min(act.hp, bossHp + act.hp * 0.05); cur.foe = Math.round(bossHp / act.hp * 100) }
     // Heilung
     for (const h of alive().filter((x) => x.role === 'heiler')) {
       const c = card(h)
@@ -252,7 +264,8 @@ export function playAct(party: Slot[], act: ActDef, orders: OrdersById, used: Ro
   if (!won) log.push(slots.some((s) => s.alive) ? 'Die Zeit ist abgelaufen. Der Gegner steht noch.' : 'Die Gruppe ist gefallen.')
   for (const s of stats) { s.dmg = Math.round(s.dmg); s.heal = Math.round(s.heal); s.taken = Math.round(s.taken) }
   for (const k of Object.keys(fx)) fx[k] = Math.round(fx[k])
-  return { won, rounds: round, log, stats, slots, used: fired, bossHpLeft: Math.max(0, Math.round(bossHp)), fx }
+  for (const x of tl) x.heal = Math.round(x.heal)
+  return { won, rounds: round, log, stats, slots, used: fired, bossHpLeft: Math.max(0, Math.round(bossHp)), fx, tl }
 }
 
 /** Zwischen zwei Akten: Alle erholen sich um 30 %, Ausgefallene kehren mit 25 % zurück. */
@@ -287,6 +300,8 @@ const C_SCHATTEN = act('Der Schattenjäger', 'Er schlägt aus dem Dunkel zu und 
 const MID = [B_NESSEL, B_KESSEL, B_SCHLUND, C_SPLITTER, C_SCHATTEN]
 const mutterMech = (depth: number): Mech[] => ['larven', 'gift', 'wut', ...(depth >= 3 ? (['doppel'] as Mech[]) : []), ...(depth >= 8 ? (['regen'] as Mech[]) : []), ...(depth >= 12 ? (['panzer'] as Mech[]) : [])]
 /** Anzahl Akte: Tiefe 1 und 2 haben 3, danach alle zwei Tiefen einen mehr, höchstens 8. */
+/** Ab Tiefe 8 hat die Brutmutter eine zweite Phase. */
+const withPhase = (d: number, a: ActDef): ActDef => (d >= 8 ? { ...a, phase: true } : a)
 export const diveActCount = (depth: number) => Math.min(8, 3 + Math.floor((depth - 1) / 2))
 export const diveRecharge = (depth: number) => depth <= 1 ? 99 : depth <= 4 ? 3 : 2
 /** Belohnung: Tiefenmarken wachsen mit der Tiefe. Marken braucht man ab Kolossherz 8 für den Ausbau des Kolossherzens. */
@@ -303,7 +318,7 @@ export function diveDef(depth: number, pm: number): DiveDef {
   const off = Math.max(0, d - 3)
   const mids = MID.map((_, i) => MID[(i + off) % MID.length])
   const seq = [A1, d >= 3 ? { ...A2, mech: ['panzer', 'doppel'] as Mech[] } : A2, ...mids]
-  const boss = d === 1 ? A3 : act(d >= 8 ? 'Die Brutmutter' : 'Die Brutwächterin', d >= 8 ? 'Die Uralte selbst. Sie vereint alles, was du bisher gesehen hast.' : 'Sie ruft Larven und speit Gift. Lang darf der Kampf nicht dauern.', 2200, 330, mutterMech(d))
+  const boss = d === 1 ? A3 : withPhase(d, act(d >= 8 ? 'Die Brutmutter' : 'Die Brutwächterin', d >= 8 ? 'Die Uralte selbst. Sie vereint alles, was du bisher gesehen hast.' : 'Sie ruft Larven und speit Gift. Lang darf der Kampf nicht dauern.', 2200, 330, mutterMech(d)))
   const base = [...seq.slice(0, n - 1), boss]
   const f = Math.pow(pm, DIVE_SCALE.pmExp)
   const hpF = f * (DIVE_SCALE.base + DIVE_SCALE.perDepth * (d - 1)), atkF = f * (DIVE_SCALE.atkBase + DIVE_SCALE.atkPerDepth * (d - 1))
@@ -376,9 +391,13 @@ export const FOES: Record<string, FoeInfo> = {
 export const FOE_ORDER = Object.keys(FOES)
 export const foeOf = (act: Pick<ActDef, 'name'>): FoeInfo => FOES[act.name] ?? { key: 'unbekannt', name: act.name, tag: '', img: 'brutwaechter', lore: [] }
 /** Erste Tiefe, in der ein Gegner auftaucht (für das Lexikon). */
+const firstDepthCache = new Map<string, number | null>()
 export function foeFirstDepth(name: string): number | null {
-  for (let d = 1; d <= 30; d++) if (diveDef(d, 1).acts.some((a) => a.name === name)) return d
-  return null
+  if (firstDepthCache.has(name)) return firstDepthCache.get(name)!
+  let r: number | null = null
+  for (let d = 1; d <= 30 && r == null; d++) if (diveDef(d, 1).acts.some((a) => a.name === name)) r = d
+  firstDepthCache.set(name, r)
+  return r
 }
 /** Gegner, denen man in den Tiefen 1 bis `best` begegnet ist. */
 export const foesSeen = (best: number): string[] => FOE_ORDER.filter((n) => { const f = foeFirstDepth(n); return f != null && f <= best })
@@ -410,6 +429,7 @@ export function foeIntent(act: ActDef): string[] {
   if (act.mech.includes('regen')) out.push('Heilt jede Runde 5 % seiner Lebenskraft.')
   if (act.mech.includes('wut')) out.push(`Ab Runde ${WUT_ROUND} tobt er: doppelter Schaden.`)
   if (act.mech.includes('panzer')) out.push('Panzerphase: Leichte Schiffe wirken nur zu 30 %.')
+  if (act.phase) out.push('Zweite Phase: Unter der Hälfte seiner Lebenskraft schlägt er 15 % härter.')
   return out
 }
 export const FX_NAME: Record<string, string> = {
@@ -429,6 +449,37 @@ export function lossTip(act: ActDef, r: ActResult): string {
   if (left > 0.5) return 'Nach 8 Runden war der Gegner kaum angekratzt. Mehr Schaden: Fokus-Karten, Sternenstoß in Runde 2, Schwachstelle. Eine stärkere Flotte hilft auch.'
   return 'Der Gegner stand nur knapp. Ein anderer Befehl, ein früherer Sonar-Puls oder Sternenstoß reichen oft.'
 }
+/** Beispiel und Einsatz je Karte (für den Moment der Entscheidung). */
+export const CARD_USE: Record<string, string> = {
+  provokation: 'Gut, wenn Heiler oder Schaden schwach sind: Alle Treffer landen bei dir. Beispiel: Bei 260 Schaden je Treffer trägst du ihn allein, die anderen bleiben heil.',
+  schildwall: 'Gut gegen harte Treffer (ab etwa 280 Schaden). Beispiel: Bei 300 Schaden je Treffer sparst du 90 Hülle pro Runde.',
+  rammen: 'Für kurze Kämpfe: Mehr Schaden, dafür ziehst du mehr Aufmerksamkeit an. Beispiel: Gegen Gegner mit Regeneration beendet es den Kampf früher.',
+  dauerheilung: 'Gut gegen Gift und Larven, weil der Schaden alle trifft. Beispiel: Bei 1000 Hülle heilt jeder Platz 60 pro Runde.',
+  notfall: 'Gut gegen einzelne harte Treffer: Der Schwächste bekommt 20 % zurück. Beispiel: Fällt der Wächter auf 40 %, steht er in der nächsten Runde bei 60 %.',
+  barriere: 'Gut gegen Doppelschlag: Jeder zweite Treffer (Runde 2, 4, 6, 8) prallt ab.',
+  boss: 'Die sichere Wahl: Mehr Schaden auf den Gegner. Beispiel: Aus 150 Schaden je Runde werden 165.',
+  larven: 'Nur gegen Brutlarven sinnvoll: Der Heiler bleibt verschont, dafür fehlen dir 20 % Schaden.',
+  allin: 'Für starke Gruppen mit Heiler: Viel Schaden, aber du fällst schneller. Beispiel: 150 Schaden werden 210, du erleidest 30 % mehr.',
+  schwachstelle: 'Fast immer gut: Ab Runde 2 nimmt der Gegner 40 % mehr Schaden von allen.',
+  stoerfeld: 'Gegen Wut und Giftnebel: Die Wut kommt in Runde 9 statt 6, das Gift wirkt nur halb.',
+  rueckzug: 'Versicherung für riskante Akte: Der erste fallende Platz kehrt mit 20 % Hülle zurück.',
+}
+/** Was die Rolle tut, mit Beispiel (Start-Ansicht). */
+export const ROLE_INFO: Record<Role, { job: string; example: string }> = {
+  waechter: { job: 'Hält die Treffer des Gegners aus.', example: 'Beispiel: Mit „Provokation“ trifft jeder Schlag dich, nicht den schwachen Heiler.' },
+  heiler: { job: 'Hält die Gruppe am Leben.', example: 'Beispiel: Gegen Giftnebel gleicht „Dauerheilung“ den Schaden an allen aus.' },
+  schaden: { job: 'Erledigt den Gegner, bevor die Wut kommt.', example: 'Beispiel: Der Sternenstoß in Runde 2 bringt den dreifachen Schaden auf einmal.' },
+  seher: { job: 'Deckt Schwächen auf und schwächt die Mechaniken des Gegners.', example: 'Beispiel: Der Sonar-Puls hebt die Panzerphase auf, dann wirken auch leichte Schiffe voll.' },
+}
+/** Belohnung für eine Tiefe, gerechnet aus der Belohnung der Tiefe und der bisher besten Tiefe (Server und Vorschau teilen sich das). */
+export function diveRewardFor(rw: { chronit: number; marken: number; titel: string | null }, depth: number, best: number): { chronit: number; marken: number; titel: string | null; first: boolean; best: boolean } {
+  const isBest = depth > best
+  return { chronit: isBest ? rw.chronit : 0, marken: isBest || depth === best ? rw.marken : Math.max(1, Math.floor(rw.marken / 3)), titel: isBest ? rw.titel : null, first: isBest, best: isBest }
+}
+/** Vorschau: Belohnung der nächsten Tiefen bei einem Sieg (ohne Zeichen, die sind zufällig). */
+export function diveRewardPreview(best: number, count = 3): { depth: number; marken: number; chronit: number; titel: string | null; acts: number }[] {
+  return Array.from({ length: count }, (_, i) => { const depth = best + 1 + i; const r = diveRewardFor({ chronit: diveChronit(depth), marken: diveMarken(depth), titel: DIVE_TITLES.find((x) => x.depth === depth)?.titel ?? null }, depth, best); return { depth, marken: r.marken, chronit: r.chronit, titel: r.titel, acts: diveActCount(depth) } })
+}
 /** Autopilot-Prognose für die Vorschau: wie weit käme die Gruppe ohne eigene Befehle? */
 export function forecast(def: DiveDef, party: Slot[]): { won: boolean; reached: number; total: number } {
   const r = playDive(def, party)
@@ -436,7 +487,8 @@ export function forecast(def: DiveDef, party: Slot[]): { won: boolean; reached: 
 }
 
 // ── Ereignisse zwischen den Akten ──
-export interface EventEffect { heal?: number; hullCost?: number; foeHp?: number; recharge?: boolean }
+/** foeHp / foeAtk: Faktor auf Lebenskraft / Schaden des nächsten Gegners. */
+export interface EventEffect { heal?: number; hullCost?: number; foeHp?: number; foeAtk?: number; recharge?: boolean }
 export interface EventOption { key: string; name: string; desc: string; fx: EventEffect }
 export interface RiftEvent { key: string; name: string; text: string; options: [EventOption, EventOption] }
 export const RIFT_EVENTS: RiftEvent[] = [
@@ -449,6 +501,18 @@ export const RIFT_EVENTS: RiftEvent[] = [
   { key: 'nest', name: 'Verlassenes Brutnest', text: 'Leere Kammern, noch warm. Die Brutwächter sind fort, als hätte Vhaal im Schlaf gerufen. Etwas ist gerade erst gegangen.', options: [
     { key: 'a', name: 'Vorsichtig umgehen', desc: 'Alle +10 % Hülle.', fx: { heal: 0.1 } },
     { key: 'b', name: 'Das Nest ausräuchern', desc: 'Der nächste Gegner hat 15 % weniger Lebenskraft, alle verlieren 10 % Hülle.', fx: { foeHp: 0.85, hullCost: 0.1 } }] },
+  { key: 'strom', name: 'Strömung im Riss', text: 'Eine Strömung zieht die Gruppe seitwärts. Kira Vell liest die Werte ab: Sie führt entweder in ruhiges Wasser oder dicht an den Gegner heran.', options: [
+    { key: 'a', name: 'Ruhiges Wasser suchen', desc: 'Alle +12 % Hülle.', fx: { heal: 0.12 } },
+    { key: 'b', name: 'Die Strömung nutzen', desc: 'Der nächste Gegner schlägt 15 % schwächer zu, alle verlieren 12 % Hülle.', fx: { foeAtk: 0.85, hullCost: 0.12 } }] },
+  { key: 'bake', name: 'Sternenfahrer-Bake', text: 'Eine Bake blinkt im alten Takt der Sternenfahrer. Brak Dunn sagt, sie sei noch an, weil niemand sie abgeschaltet hat. Ein Handgriff genügt.', options: [
+    { key: 'a', name: 'Bake sichern', desc: 'Alle +15 % Hülle.', fx: { heal: 0.15 } },
+    { key: 'b', name: 'Bake überladen', desc: 'Alle Fähigkeiten laden sich auf, der nächste Gegner schlägt 10 % schwächer zu, alle verlieren 10 % Hülle.', fx: { recharge: true, foeAtk: 0.9, hullCost: 0.1 } }] },
+  { key: 'schrein', name: 'Vergessener Schrein', text: 'Zwischen den Wänden steht ein Schrein der Ersten Flotte. Wer etwas opfert, bekommt etwas zurück. Tamsin Oru zögert. Sie sagt, es klinge nach einem Handel.', options: [
+    { key: 'a', name: 'Still gedenken', desc: 'Alle +10 % Hülle.', fx: { heal: 0.1 } },
+    { key: 'b', name: 'Ein Opfer bringen', desc: 'Der nächste Gegner hat 20 % weniger Lebenskraft, alle verlieren 20 % Hülle.', fx: { foeHp: 0.8, hullCost: 0.2 } }] },
+  { key: 'flotte', name: 'Funkspruch der Zweiten Flotte', text: 'Ein Funkspruch bricht durch das Rauschen: „Haltet die Linie.“ Admiral Karns Stimme, Jahre alt. Niemand weiß, ob er noch antwortet.', options: [
+    { key: 'a', name: 'Antworten', desc: 'Alle +18 % Hülle.', fx: { heal: 0.18 } },
+    { key: 'b', name: 'Stillhalten und lauschen', desc: 'Der nächste Gegner schlägt 20 % schwächer zu, alle verlieren 15 % Hülle.', fx: { foeAtk: 0.8, hullCost: 0.15 } }] },
 ]
 const hash32 = (n: number) => { let x = (n ^ 0x9e3779b9) >>> 0; x = Math.imul(x ^ (x >>> 16), 0x85ebca6b) >>> 0; x = Math.imul(x ^ (x >>> 13), 0xc2b2ae35) >>> 0; return (x ^ (x >>> 16)) >>> 0 }
 /** Welches Ereignis nach Akt `actIdx` wartet (festgelegt durch Start und Akt, ohne Zufall zur Laufzeit). */
@@ -463,5 +527,6 @@ export function applyEvent(slots: Slot[], act: ActDef, used: Role[], o: EventOpt
     if (f.hullCost) hull = Math.max(1, hull - s.maxHull * f.hullCost)
     return { ...s, hull: Math.round(hull) }
   })
-  return { slots: ns, act: f.foeHp ? { ...act, hp: Math.round(act.hp * f.foeHp) } : act, used: f.recharge ? [] : used }
+  const na = { ...act, ...(f.foeHp ? { hp: Math.round(act.hp * f.foeHp) } : {}), ...(f.foeAtk ? { atk: Math.round(act.atk * f.foeAtk) } : {}) }
+  return { slots: ns, act: na, used: f.recharge ? [] : used }
 }

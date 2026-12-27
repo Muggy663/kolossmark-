@@ -4,7 +4,7 @@ import { baseProduction, RESOURCE_KEYS } from '../../src/shared/economy'
 import { productionMult } from '../../src/shared/genome'
 import { dayOf } from '../../src/shared/daily'
 import {
-  MINIGAME_COOLDOWN_MS, MINIGAME_MAX_SCORE, minigameReward, playsLeft, type MinigameState,
+  MINIGAME_MIN_GAP_MS, MINIGAME_MAX_SCORE, minigameReward, playsLeft, boardScore, type MinigameState,
 } from '../../src/shared/minigame'
 import { rollFragment, firstFragmentSure, FRAGMENT_CHANCE } from '../../src/shared/relics'
 import { db, playerRef, requireAuth, stateFields, loadPlayer } from './common'
@@ -28,7 +28,7 @@ export const claimMinigame = onCall(async (req) => {
     const { doc, state } = await loadPlayer(tx, uid, now, req)
     const m = (doc as typeof doc & { minigame?: MinigameState }).minigame
     if (playsLeft(m, today) <= 0) throw new HttpsError('failed-precondition', 'Für heute sind alle Runden gespielt. Morgen geht es weiter!')
-    if (m && now - m.lastAt < 20_000 + MINIGAME_COOLDOWN_MS - 30_000) throw new HttpsError('failed-precondition', 'Kurz durchatmen – die nächste Runde geht gleich.')
+    if (m && now - m.lastAt < MINIGAME_MIN_GAP_MS) throw new HttpsError('failed-precondition', 'Kurz durchatmen – die nächste Runde geht gleich.')
     const prod = baseProduction(state.buildings)
     const g = productionMult(state.genes)
     for (const k of RESOURCE_KEYS) prod[k] *= g
@@ -52,7 +52,7 @@ export const claimMinigame = onCall(async (req) => {
     })
     // Tagesbestenliste (beste Runde je Kommandant, Top 10)
     // Die Bestenliste zählt die echte Punktzahl (die Belohnung ist bei MINIGAME_MAX_SCORE gedeckelt)
-    const s = Math.floor(score)
+    const s = boardScore(score)
     const before = (topSnap.data()?.list ?? []) as { uid: string; name: string; score: number }[]
     const list = before.filter((e) => e.uid !== uid || e.score > s)
     if (!list.some((e) => e.uid === uid)) list.push({ uid, name: doc.name, score: s })

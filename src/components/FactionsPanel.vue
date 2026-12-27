@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, onBeforeUnmount, ref } from 'vue'
 import { FACTIONS, FACTION_KEYS, REP_LEVELS, REP_NAMES, repLevel, repProgress, tributeRep, TRIBUTE_MIN } from '../shared/factions'
 import type { PlayerState } from '../shared/economy'
 import { api, errMsg, failMsg } from '../firebase'
@@ -13,6 +13,17 @@ const value = computed(() => tribute.value.erz + tribute.value.kristall * 1.6 + 
 const busy = ref(false)
 const error = ref('')
 const pts = (k: keyof typeof FACTIONS) => props.live.rep?.[k] ?? 0
+// Tribut kostet echte Rohstoffe: erst Summe anzeigen, dann mit zweitem Tipp zahlen
+const armed = ref(false)
+let armTimer: ReturnType<typeof setTimeout> | null = null
+onBeforeUnmount(() => { if (armTimer) clearTimeout(armTimer) })
+const lacking = computed(() => (tribute.value.erz || 0) > props.live.res.erz || (tribute.value.kristall || 0) > props.live.res.kristall || (tribute.value.plasma || 0) > props.live.res.plasma)
+function askPay() {
+  if (!armed.value) { armed.value = true; armTimer = setTimeout(() => { armed.value = false }, 6000); return }
+  armed.value = false
+  if (armTimer) clearTimeout(armTimer)
+  void pay()
+}
 async function pay() {
   busy.value = true; error.value = ''
   try {
@@ -24,11 +35,11 @@ async function pay() {
 
 <template>
   <section class="fac">
-    <button class="head" @click="open = !open">{{ $t('🤝 Ruf bei den Fraktionen') }} <span class="chev">{{ open ? '▾' : '▸' }}</span></button>
+    <button class="head" :aria-expanded="open" @click="open = !open">{{ $t('🤝 Ruf bei den Fraktionen') }} <span class="chev">{{ open ? '▾' : '▸' }}</span></button>
     <div class="bars">
       <div v-for="k in FACTION_KEYS" :key="k" class="f" :title="$t(FACTIONS[k].desc)">
         <span>{{ FACTIONS[k].icon }} {{ $t(FACTIONS[k].name) }} · <b>{{ $t(REP_NAMES[repLevel(pts(k))]) }}</b></span>
-        <i class="bar"><i :style="{ width: repProgress(pts(k)) * 100 + '%' }" /></i>
+        <i class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" :aria-valuenow="Math.round(repProgress(pts(k)) * 100)" :aria-label="$t(FACTIONS[k].name)"><i :style="{ width: repProgress(pts(k)) * 100 + '%' }" /></i>
       </div>
     </div>
     <template v-if="open">
@@ -41,7 +52,8 @@ async function pay() {
           <label>{{ $t('Erz') }} <input v-model.number="tribute.erz" type="number" min="0" /></label>
           <label>{{ $t('Kristall') }} <input v-model.number="tribute.kristall" type="number" min="0" /></label>
           <label>{{ $t('Plasma') }} <input v-model.number="tribute.plasma" type="number" min="0" /></label>
-          <button :disabled="busy || value < TRIBUTE_MIN" @click="pay">{{ $t(`☠ Tribut zahlen (+${tributeRep(value)} Ruf)`) }}</button>
+          <button :class="{ danger: armed }" :disabled="busy || value < TRIBUTE_MIN || lacking" @click="askPay">{{ armed ? $t(`Wirklich? ${fmt(Math.floor(tribute.erz || 0))} Erz · ${fmt(Math.floor(tribute.kristall || 0))} Kristall · ${fmt(Math.floor(tribute.plasma || 0))} Plasma zahlen`) : $t(`☠ Tribut zahlen (+${tributeRep(value)} Ruf)`) }}</button>
+          <small v-if="lacking" class="short">{{ $t('Dafür hast du nicht genug Rohstoffe.') }}</small>
         </div>
       </div>
       <p v-if="error" class="err">{{ error }}</p>
@@ -64,4 +76,6 @@ async function pay() {
 .trib input { background: #0d1430; color: #fff; border: 1px solid #3a4a8a; border-radius: 6px; padding: 4px; min-width: 0; }
 .trib button { grid-column: 1 / -1; }
 .err { color: #ff8a8a; margin: 0; font-size: 12px; }
+.short { color: #ff9f7a; }
+.danger { border-color: #ff6a6a !important; color: #ffb0b0 !important; }
 </style>

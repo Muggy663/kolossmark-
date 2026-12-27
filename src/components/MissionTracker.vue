@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, watch, watchEffect } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch, watchEffect } from 'vue'
 import { X } from 'lucide-vue-next'
 import { navForQuest, navForDaily, type QuestNav } from '../questNav'
 import {
@@ -83,7 +83,8 @@ const tutIndex = computed(() => tut.value ? TUTORIAL.indexOf(tut.value) + 1 : TU
 // Wintermissionen nur im Sternenwinter (oder solange ein erfüllter Auftrag noch einzulösen ist)
 const winterOn = computed(() => winterShown(props.now).active)
 const listed = (q: Quest) => q.chain === 'frei' && (!q.winter || winterOn.value || claimedAll.value.includes(q.id) || isDone(q, props.ctx))
-const free = computed(() => QUESTS.filter((q) => listed(q) && !claimedAll.value.includes(q.id)))
+// Abholbereite zuerst, dann nach Fortschritt
+const free = computed(() => QUESTS.filter((q) => listed(q) && !claimedAll.value.includes(q.id)).map((q, i) => ({ q, i, r: isDone(q, props.ctx) ? 1 : 0 })).sort((a, b) => b.r - a.r || a.i - b.i).map((x) => x.q))
 const doneFree = computed(() => QUESTS.filter((q) => listed(q) && claimedAll.value.includes(q.id)).length)
 const totalFree = computed(() => QUESTS.filter((q) => listed(q)).length)
 
@@ -122,7 +123,16 @@ const careerList = computed(() => CAREERS.map((c) => {
   return { c, t, cur, max, ready: careerReady(c, props.ctx, t), reward: careerRewardText(careerReward(props.ctx.s, c, t)) }
 }).sort((a, b) => Number(b.ready) - Number(a.ready) || b.cur / b.max - a.cur / a.max))
 const careerReadyCount = computed(() => careerList.value.filter((x) => x.ready).length)
-const careerOpen = ref(true)
+const pillPct = computed(() => { const q = tut.value ?? story.value; return q ? pct(q) : null })
+const CAREER_KEY = 'km-career-open'
+const careerOpen = ref((() => { try { return localStorage.getItem(CAREER_KEY) !== '0' } catch { return true } })())
+watch(careerOpen, (v) => { try { localStorage.setItem(CAREER_KEY, v ? '1' : '0') } catch { /* egal */ } })
+const doneDailyN = computed(() => dailies.value.filter((d) => dClaimed(d.id)).length)
+const doneWeeklyN = computed(() => weeklies.value.filter((d) => wClaimed(d.id)).length)
+const cPct = (cur: number, max: number) => Math.min(100, Math.floor((cur / Math.max(1, max)) * 100))
+// Esc schließt das Menüfenster
+const onEsc = (e: KeyboardEvent) => { if (e.key === 'Escape' && props.popup && !journalOpen.value && !card.value) emit('close') }
+onMounted(() => window.addEventListener('keydown', onEsc))
 async function claimC(id: string, name: string) {
   busy.value = 'c:' + id; error.value = ''
   try {
@@ -196,13 +206,17 @@ async function reroll() {
 function show(q: Quest) {
   go(navForQuest(q))
   if (!q.target) return
-  setTimeout(() => {
+  // Der Tab braucht einen Moment zum Aufbauen: bis zu 5 Versuche, bevor wir aufgeben
+  let tries = 0
+  const mark = () => {
     const el = document.querySelector(q.target!) as HTMLElement | null
-    if (!el) return
+    if (!el) { if (++tries < 5) setTimeout(mark, 160); return }
     el.classList.remove('km-highlight'); void el.offsetWidth
     el.classList.add('km-highlight')
+    el.scrollIntoView?.({ behavior: 'smooth', block: 'nearest' })
     setTimeout(() => el.classList.remove('km-highlight'), 4000)
-  }, 120)
+  }
+  setTimeout(mark, 120)
   // Danach zur leuchtenden Karte in der Bauliste oder Werft rollen
   const f = q.focus?.(props.ctx)
   if (f) setTimeout(() => document.querySelector(`.blist li[data-b="${f}"], .ulist li[data-u="${f}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 450)
@@ -210,7 +224,7 @@ function show(q: Quest) {
 
 // Aufgeklappte Karte (nicht als Popup): andere Ansichten können darauf reagieren (Galerie-Titel auf dem Handy, style.css)
 watchEffect(() => document.documentElement.classList.toggle('km-mt-open', !mini.value && !props.popup))
-onBeforeUnmount(() => document.documentElement.classList.remove('km-mt-open'))
+onBeforeUnmount(() => { document.documentElement.classList.remove('km-mt-open'); window.removeEventListener('keydown', onEsc) })
 const justDone = ref(false)
 watch(() => tut.value && isDone(tut.value, props.ctx), (d, old) => {
   if (d && !old) {
@@ -227,13 +241,14 @@ watch(() => tut.value && isDone(tut.value, props.ctx), (d, old) => {
   <div :class="['mt', { open, mini, ready: readyCount > 0, flash: justDone }]">
     <div :key="burst" class="burst" />
     <!-- Schmale Leiste (Handy) -->
-    <div v-if="mini" class="pill" @click="mini = false">
+    <div v-if="mini" class="pill" role="button" tabindex="0" :aria-label="$t('Missionen aufklappen')" @click="mini = false" @keydown.enter="mini = false" @keydown.space.prevent="mini = false">
       <span class="pl">📋</span>
       <span class="pt">{{ tut ? $t(tut.title) : story ? $t(story.title) : $t('Missionen') }}</span>
       <span v-if="tut" class="pg">{{ prog(tut) }}</span>
       <span v-else-if="story" class="pg">{{ prog(story) }}</span>
       <span v-if="readyCount" class="badge">🎁 {{ readyCount }}</span>
       <span class="chev">▸</span>
+      <i v-if="pillPct !== null" class="pmini"><b :style="{ width: pillPct + '%' }" /></i>
     </div>
     <template v-else>
     <button v-if="popup" class="minbtn x" :title="$t('Schließen')" @click="emit('close')"><X :size="14" /></button>
@@ -287,7 +302,7 @@ watch(() => tut.value && isDone(tut.value, props.ctx), (d, old) => {
         <SeasonCard v-if="seasonOn" :uid="uid" :now="now" :ctx="ctx" :snap="seasonSnap" :got="seasonGotNow" @claimed="onSeasonClaimed" />
         <SternenrufCard :uid="uid" :now="now" :claimed="ruf" />
         <div class="daily">
-          <div class="dh">☀️ {{ $t('Tagesmissionen') }} <span>{{ $t(`neu in ${fmtDur(nextReset(now) - now)}`) }}</span></div>
+          <div class="dh">☀️ {{ $t('Tagesmissionen') }} <span>{{ doneDailyN }}/3 · {{ $t(`neu in ${fmtDur(nextReset(now) - now)}`) }}</span></div>
           <div v-for="d in dailies" :key="d.id" :class="['dq', 'go', { done: dDone(d), got: dClaimed(d.id) }]" @click="go(navForDaily(d.key))">
             <div class="row"><strong>{{ $t(d.title) }}</strong><span class="pg">{{ dCount(d) }} / {{ d.goal }}</span></div>
             <p class="desc">{{ $t(d.desc) }}</p>
@@ -312,7 +327,7 @@ watch(() => tut.value && isDone(tut.value, props.ctx), (d, old) => {
         </div>
 
         <div class="daily">
-          <div class="dh week">📅 {{ $t('Wochenaufträge') }} <span>{{ $t(`neu in ${fmtDur(nextWeek(now) - now)}`) }}</span></div>
+          <div class="dh week">📅 {{ $t('Wochenaufträge') }} <span>{{ doneWeeklyN }}/3 · {{ $t(`neu in ${fmtDur(nextWeek(now) - now)}`) }}</span></div>
           <div v-for="d in weeklies" :key="d.id" :class="['dq', 'wq', 'go', { done: wDone(d), got: wClaimed(d.id) }]" @click="go(navForDaily(d.key))">
             <div class="row"><strong>{{ $t(d.title) }}</strong><span class="pg">{{ wCount(d) }} / {{ d.goal }}</span></div>
             <p class="desc">{{ $t(d.desc) }}</p>
@@ -331,10 +346,10 @@ watch(() => tut.value && isDone(tut.value, props.ctx), (d, old) => {
         </div>
 
         <div class="daily careers">
-          <button class="dh career" @click="careerOpen = !careerOpen">🏅 {{ $t('Karrieren') }} <span>{{ careerOpen ? '▾' : '▸' }} {{ $t('ohne Ende, jede Stufe schwerer') }}</span></button>
+          <button class="dh career" :aria-expanded="careerOpen" @click="careerOpen = !careerOpen">🏅 {{ $t('Karrieren') }} <span>{{ careerOpen ? '▾' : '▸' }} {{ $t('ohne Ende, jede Stufe schwerer') }}</span></button>
           <template v-if="careerOpen">
             <div v-for="x in careerList" :key="x.c.id" :class="['dq', 'cq', { done: x.ready }]">
-              <div class="row"><strong>{{ x.c.icon }} {{ $t(x.c.name) }} · {{ $t(`Stufe ${x.t + 1}`) }}</strong><span class="pg">{{ short(x.cur) }} / {{ short(x.max) }}</span></div>
+              <div class="row"><strong>{{ x.c.icon }} {{ $t(x.c.name) }} · {{ $t(`Stufe ${x.t + 1}`) }}</strong><span class="pg" :title="cPct(x.cur, x.max) + ' %'">{{ short(x.cur) }} / {{ short(x.max) }}</span></div>
               <div class="bar"><div :style="{ width: Math.min(100, (x.cur / x.max) * 100) + '%' }" /></div>
               <div class="row">
                 <span class="rw">🎁 {{ $t(x.reward) }}</span>
@@ -360,8 +375,9 @@ watch(() => tut.value && isDone(tut.value, props.ctx), (d, old) => {
     </template>
     </template>
     <p v-if="error" class="err">{{ error }}</p>
-    <StoryCard v-if="card" :chapter="card.chapter" :mode="card.mode" :choices="choicesAll" @close="closeCard" />
-    <StoryJournal v-if="journalOpen" :claimed="claimedAll" :story-start="ctx.storyStart" :choices="choicesAll" :now="now" :title="null" @close="journalOpen = false" />
+    <!-- An die Seite gehängt: Der Kasten hat backdrop-filter und overflow:hidden, darin würden feste Fenster abgeschnitten (v0.102) -->
+    <Teleport to="body"><StoryCard v-if="card" :chapter="card.chapter" :mode="card.mode" :choices="choicesAll" @close="closeCard" /></Teleport>
+    <Teleport to="body"><StoryJournal v-if="journalOpen" :claimed="claimedAll" :story-start="ctx.storyStart" :choices="choicesAll" :now="now" :title="null" @close="journalOpen = false" /></Teleport>
   </div>
 </template>
 
@@ -432,16 +448,21 @@ button { background: linear-gradient(180deg, rgba(40,52,110,0.85), rgba(22,30,70
 .pips i.on { background: linear-gradient(135deg, #ff9a5a, #ffd76a); color: #2a1404; font-weight: 700; }
 .pips i.big { outline: 1px solid rgba(255,215,106,0.6); }
 .dice { border-color: #c9b6ff; color: #e0d4ff; font-size: 12px; }
+.pmini { position: absolute; left: 0; right: 0; bottom: 0; height: 2px; background: rgba(0,0,0,0.4); } .pmini b { display: block; height: 100%; background: #ffd76a; }
+.pill:focus-visible { outline: 2px solid var(--cyan, #7fe3ff); outline-offset: 2px; border-radius: 8px; }
+.mt { overscroll-behavior: contain; }
+@media (pointer: coarse) { .claim.sm, .show.sm { min-height: 34px; padding: 5px 12px; } .dice { min-height: 36px; } }
+@media (prefers-reduced-motion: reduce) { .claim, .chest.ready, .mt.flash, .burst { animation: none; } .bar div { transition: none; } }
 .go { cursor: pointer; transition: background .2s, border-color .2s; }
 .go:hover { background-color: rgba(127,227,255,0.08); }
 .minbtn.x { display: grid; place-items: center; width: 26px !important; height: 26px; }
 .minbtn { position: absolute; top: 4px; right: 6px; width: 22px !important; height: 22px; padding: 0 !important; line-height: 1; border-radius: 6px; z-index: 2; }
 .mt.mini { padding: 6px 10px; cursor: pointer; }
-.pill { display: flex; align-items: center; gap: 7px; white-space: nowrap; overflow: hidden; }
+.pill { position: relative; display: flex; align-items: center; gap: 7px; white-space: nowrap; overflow: hidden; }
 .pill .pt { font-weight: 600; overflow: hidden; text-overflow: ellipsis; flex: 1; }
 @media (max-width: 760px) {
   .mt { top: calc(100px + var(--bar2, 0px)); bottom: auto; left: 6px; right: 54px; width: auto; padding: 7px 10px; }
-  .mt.open { max-height: 45vh; }
+  .mt.open { max-height: 45vh; max-height: 45dvh; }
   .mt.popup { top: calc(76px + var(--bar2, 0px)); right: 6px; max-height: calc(100dvh - 90px - var(--bar2, 0px)); z-index: 12; }
   .cur .rw, .story .lore { display: none; }
 }

@@ -15,7 +15,7 @@ export function initPwa() {
   window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); deferred = e as InstallPrompt; canInstall.value = true })
   window.addEventListener('appinstalled', () => { installed.value = true; canInstall.value = false; deferred = null })
   if ('serviceWorker' in navigator && location.protocol === 'https:') {
-    window.addEventListener('load', () => { navigator.serviceWorker.register('/sw.js').catch(() => {}) })
+    window.addEventListener('load', () => { navigator.serviceWorker.register('/sw.js', { updateViaCache: 'none' }).catch(() => {}) })
   }
 }
 export async function installApp(): Promise<boolean> {

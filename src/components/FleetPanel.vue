@@ -131,7 +131,7 @@ async function spy() {
     </p>
     <p class="route"><b>{{ $t(fleet.targetName) }}</b></p>
     <p v-if="left > 0 && fleet.status !== 'stationed'" class="eta">{{ timeLabel }} <b>{{ fmtDur(left) }}</b> · {{ fmtClock(fleet.nextAt) }}</p>
-    <div v-if="fleet.status !== 'stationed'" class="bar"><i :style="{ width: progress * 100 + '%' }" /></div>
+    <div v-if="fleet.status !== 'stationed'" class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" :aria-valuenow="Math.round(progress * 100)" :aria-label="timeLabel"><i :style="{ width: progress * 100 + '%' }" /></div>
     <template v-if="!fleet.sonar && shipsList.length">
       <h4>{{ $t('Schiffe') }}</h4>
       <ul class="ships"><li v-for="s in shipsList" :key="s">{{ s }}</li></ul>
@@ -148,12 +148,12 @@ async function spy() {
       <p class="muted">{{ $t('Deine Flotte stellt die Angreifer im All, bevor sie einschlagen. Überlebende fliegen geschwächt weiter, ohne sie ist der Angriff vorbei.') }}</p>
       <template v-if="hidden"><p class="muted">{{ $t('Diese Flotte ist hinter dem Sprungtor und nicht erreichbar.') }}</p></template>
       <template v-else>
-        <div v-for="k in ROWS" v-show="live.ships[k]" :key="k" class="row"><label>{{ $t(UNITS[k].name) }}</label><input v-model.number="pick[k]" type="number" min="0" :max="live.ships[k]" inputmode="numeric" /><span class="avail">/ {{ fmt(live.ships[k]) }}</span></div>
+        <div v-for="k in ROWS" v-show="live.ships[k]" :key="k" class="row"><label>{{ $t(UNITS[k].name) }}</label><input v-model.number="pick[k]" type="number" min="0" :max="live.ships[k]" inputmode="numeric" :aria-label="$t(UNITS[k].name)" /><span class="avail">/ {{ fmt(live.ships[k]) }}</span></div>
         <button class="mini" @click="pickAll">{{ $t('Alle Kampfschiffe') }}</button>
         <label v-if="selTotal" :class="['burn', { on: boost, off: !boostOk }]"><input v-model="boost" type="checkbox" :disabled="!boostOk || busy" /> <Flame :size="14" /> {{ $t(`Nachbrenner +${Math.round((AFTERBURNER_MULT - 1) * 100)} % · ${fmt(boostCost)} Plasma`) }}</label>
         <p v-if="icChance !== null" class="eta" v-html="$tr(`Siegchance ≈ <b>${Math.round(icChance * 100)} %</b>`)" />
         <p v-else-if="selTotal && fleet.sonar" class="muted">{{ $t('Die genaue Flotte kennst du erst nach einem Spähflug.') }}</p>
-        <p v-if="icPlan && icReach" class="eta">{{ $t(`Treffpunkt ${fmtClock(icPlan.arriveAt)} (${fmtDur(icPlan.arriveAt - now)}), Einschlag wäre ${fmtClock(fleet.nextAt)}`) }}</p>
+        <p v-if="icPlan && icReach" class="eta">{{ $t(`Treffpunkt ${fmtClock(icPlan.arriveAt)} (${fmtDur(icPlan.arriveAt - now)}), Einschlag wäre ${fmtClock(fleet.nextAt)}`) }} · {{ $t(`${fmtDur(fleet.nextAt - icPlan.arriveAt)} Vorsprung`) }}</p>
         <p v-else-if="selTotal" class="miss">{{ $t('Zu langsam: Die Angreifer schlagen vorher ein. Schnellere Schiffe oder den Nachbrenner nehmen.') }}</p>
         <button class="go icgo" :disabled="busy || !selTotal || !icReach" @click="intercept"><Crosshair :size="15" /> {{ $t('Abfangen') }}</button>
       </template>
@@ -163,14 +163,14 @@ async function spy() {
       <template v-if="hidden"><p class="muted">{{ $t('Diese Flotte ist hinter dem Sprungtor und für Drohnen nicht erreichbar.') }}</p></template>
       <template v-else-if="!have"><p class="muted">{{ $t('Du hast keine Späherdrohnen. Züchte welche in der Brutwerft.') }}</p></template>
       <template v-else>
-        <div class="row"><label>{{ $t('Späherdrohnen') }}</label><input v-model.number="drones" type="number" min="1" :max="have" inputmode="numeric" /><span class="avail">/ {{ have }}</span></div>
+        <div class="row"><label>{{ $t('Späherdrohnen') }}</label><input v-model.number="drones" type="number" min="1" :max="have" inputmode="numeric" :aria-label="$t('Späherdrohnen')" /><span class="avail">/ {{ have }}</span></div>
         <p v-if="plan && reachable" class="eta">{{ $t(`Ankunft ${fmtClock(plan.arriveAt)} (${fmtDur(plan.arriveAt - now)})`) }}</p>
         <p v-else-if="n" class="miss">{{ $t('Die Flotte ist am Ziel, bevor die Drohnen sie erreichen. Nimm mehr oder schnellere Drohnen.') }}</p>
         <button class="go" :disabled="busy || !n || !reachable" @click="spy"><Radar :size="15" /> {{ $t('Drohnen losschicken') }}</button>
         <p class="muted">{{ $t('Die Drohnen vergehen nach dem Bericht. Er zeigt Schiffe, Beute und deine Siegchance.') }}</p>
       </template>
     </section>
-    <p v-if="error" class="err">{{ error }}</p>
+    <p v-if="error" class="err" role="alert">{{ error }}</p>
   </div>
 </template>
 <style scoped>

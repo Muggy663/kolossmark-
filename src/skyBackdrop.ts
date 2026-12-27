@@ -141,8 +141,11 @@ export function createSky(scene: THREE.Scene, opts: { hue: number; radius: numbe
   swarmG.visible = false
 
   const tmp = new THREE.Vector3()
+  let lastT = 0
   function update(t: number, camera: THREE.Camera, s: SkyState) {
     const cp = camera.position
+    // Bewegung nach Zeit statt nach Bildern: gleiche Geschwindigkeit bei 30 und 60 fps
+    const step = lastT ? Math.min(0.1, (t - lastT) / 1000) : 0.016; lastT = t
     dome.position.copy(cp)
     for (const l of layers) l.g.position.copy(cp).multiplyScalar(l.k)
     clouds.rotation.y = t * 0.000012; clouds.rotation.x = Math.sin(t * 0.000007) * 0.05
@@ -154,7 +157,7 @@ export function createSky(scene: THREE.Scene, opts: { hue: number; radius: numbe
     sunHalo.material.opacity = 0.7 + 0.1 * Math.sin(t * 0.0008)
     // Asteroiden
     for (const r of rd) {
-      r.x += r.v * 0.016; if (r.x > R * 0.5) r.x = -R * 0.5
+      r.x += r.v * step; if (r.x > R * 0.5) r.x = -R * 0.5
       e.set(r.rx + t * 0.0001 * r.w * 10, r.ry + t * 0.0001 * r.w * 6, 0); q.setFromEuler(e)
       ps.set(r.x, r.y + Math.sin(t * 0.0004 + r.i) * f * 0.6, r.z); sc.setScalar(r.s)
       m4.compose(ps, q, sc); rocks.setMatrixAt(r.i, m4)
@@ -180,7 +183,7 @@ export function createSky(scene: THREE.Scene, opts: { hue: number; radius: numbe
     // Sturm: violette Blitze
     if (s.storm) {
       const ph = (t % 2600) / 2600
-      flash.material.opacity = ph < 0.04 ? 0.8 : ph < 0.09 ? 0.15 : ph > 0.45 && ph < 0.48 ? 0.5 : flash.material.opacity * 0.85
+      flash.material.opacity = ph < 0.04 ? 0.8 : ph < 0.09 ? 0.15 : ph > 0.45 && ph < 0.48 ? 0.5 : flash.material.opacity * Math.pow(0.85, step * 60)
       flash.position.x = Math.sin(Math.floor(t / 2600)) * R * 0.6
     } else flash.material.opacity = 0
     // Komet
@@ -189,6 +192,7 @@ export function createSky(scene: THREE.Scene, opts: { hue: number; radius: numbe
     if (c) {
       const k = Math.min(1, Math.max(0, (s.now - c.start) / Math.max(1, c.until - c.start)))
       cometG.position.copy(cp).multiplyScalar(0.6)
+      cometHead.scale.setScalar(R * (0.1 + 0.012 * Math.sin(t * 0.006))); cometTail.material.opacity = 0.65 + 0.2 * Math.sin(t * 0.004 + 1)
       cometHead.position.set(-R * 0.5 + k * R * 1.0, R * 0.25 - k * R * 0.08, -R * 0.55)
       cometTail.position.copy(cometHead.position).add(tmp.set(-R * 0.26, R * 0.012, 0)); cometTail.lookAt(camera.position)
     }

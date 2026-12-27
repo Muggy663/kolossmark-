@@ -39,6 +39,17 @@ const salvage = () => {
   return run(salvageOne)
 }
 const salvageOne = async () => { try { await api.salvageGear({ itemIds: [sel.value] }); sel.value = '' } catch (e) { failMsg(e) } }
+// Sammel-Zerlegen: erst Anzahl zeigen, dann mit zweitem Tipp ausführen
+const lowCount = computed(() => inv.value.filter((i) => i.tier <= 1 && i.lv === 0).length)
+const confirmLow = ref(false)
+let lowTimer: ReturnType<typeof setTimeout> | null = null
+watch(lowCount, () => { confirmLow.value = false })
+function askLow() {
+  if (!confirmLow.value) { confirmLow.value = true; if (lowTimer) clearTimeout(lowTimer); lowTimer = setTimeout(() => { confirmLow.value = false }, 6000); return }
+  confirmLow.value = false
+  void salvageLow()
+}
+const nearFull = computed(() => inv.value.length >= INV_MAX - 3)
 const salvageLow = () => run(async () => {
   const ids = inv.value.filter((i) => i.tier <= 1 && i.lv === 0).map((i) => i.id)
   if (!ids.length) return
@@ -76,7 +87,8 @@ const hasLow = computed(() => inv.value.some((i) => i.tier <= 1 && i.lv === 0))
     <div class="mats">
       <span v-for="k in GEAR_MATS" :key="k" class="m" :class="k" :title="$t(MAT_HINT[k])"><b>{{ mat(k) }}</b> {{ $t(MAT_LABEL[k]) }}</span>
     </div>
-    <p class="cap">{{ $t(`Lager: ${inv.length} / ${INV_MAX} Stücke`) }}<span v-if="newCount" class="newtag">{{ $t(`${newCount} neu`) }}</span><button v-if="hasLow" class="lowbtn" :disabled="busy" @click="salvageLow()">{{ $t('Graue und grüne Stufe 0 zerlegen') }}</button></p>
+    <p class="cap">{{ $t(`Lager: ${inv.length} / ${INV_MAX} Stücke`) }}<span v-if="newCount" class="newtag">{{ $t(`${newCount} neu`) }}</span><button v-if="hasLow" :class="['lowbtn', { danger: confirmLow }]" :disabled="busy" @click="askLow()">{{ confirmLow ? $t(`Wirklich ${lowCount} Stücke zerlegen?`) : $t('Graue und grüne Stufe 0 zerlegen') }}</button></p>
+    <p v-if="nearFull" class="fullwarn" role="status">{{ inv.length >= INV_MAX ? $t('Lager voll: neue Ausrüstung verfällt. Zerlege Stücke, die du nicht brauchst.') : $t(`Das Lager ist fast voll (${inv.length} / ${INV_MAX}). Zerlege Stücke, die du nicht brauchst.`) }}</p>
     <div v-if="inv.length" class="grid">
       <button v-for="i in inv" :key="i.id" type="button" class="cell" :class="{ on: sel === i.id, new: isNew(i) }" :aria-pressed="sel === i.id" :aria-label="cellLabel(i)" @click="pick(i)">
         <GearIcon :gslot="i.slot" :tier="i.tier" :lv="i.lv" :size="46" :on="sel === i.id" />
@@ -123,6 +135,8 @@ const hasLow = computed(() => inv.value.some((i) => i.tier <= 1 && i.lv === 0))
 .m b { font-size: 15px; font-family: var(--display); color: #fff; }
 .m.schrott b { color: #c9d3ea; } .m.kern b { color: var(--cyan); } .m.essenz b { color: var(--mint); } .m.prisma b { color: var(--gold); }
 .cap { margin: 0; font-size: 11.5px; color: var(--muted); display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.fullwarn { margin: 0; font-size: 11.5px; color: #ffd9a0; }
+.lowbtn.danger { border-color: #ff6a6a !important; color: #ffb0b0 !important; }
 .lowbtn { padding: 2px 9px !important; border-radius: 999px !important; font-size: 11px; }
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(56px, 1fr)); gap: 6px; justify-items: center; }
 .newtag { padding: 1px 8px; border-radius: 999px; font-size: 10.5px; color: var(--mint); border: 1px solid rgba(125,255,176,0.45); background: rgba(125,255,176,0.12); }

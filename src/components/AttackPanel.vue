@@ -296,9 +296,9 @@ async function launch() {
     <p v-else-if="!isBoss && !isWeekly" class="unknown">{{ $t('❔ Abwehr unbekannt – schicke Späherdrohnen.') }}</p>
     <p v-if="intel?.intel.res && !isWild" class="intel">{{ $t(`💰 Lager: ${fmt(intel.intel.res.erz)} Erz · ${fmt(intel.intel.res.kristall)} Kristall · ${fmt(intel.intel.res.plasma)} Plasma`) }}<span v-if="intel.intel.loot"> · {{ $t(`höchstens ${fmt(intel.intel.loot.erz + intel.intel.loot.kristall + intel.intel.loot.plasma)} plünderbar`) }}</span></p>
 
-    <div v-if="!isBoss && !isWeekly" class="modes">
-      <button :class="{ on: mode === 'attack' }" @click="mode = 'attack'">{{ $t('⚔ Angriff') }}</button>
-      <button :class="{ on: mode === 'scout' }" @click="mode = 'scout'">{{ $t('🛰 Spionieren') }}</button>
+    <div v-if="!isBoss && !isWeekly" class="modes" role="group" :aria-label="$t('Auftrag')">
+      <button :class="{ on: mode === 'attack' }" :aria-pressed="mode === 'attack'" @click="mode = 'attack'">{{ $t('⚔ Angriff') }}</button>
+      <button :class="{ on: mode === 'scout' }" :aria-pressed="mode === 'scout'" @click="mode = 'scout'">{{ $t('🛰 Spionieren') }}</button>
     </div>
 
     <p v-if="toVorrh" :class="gateLocked ? 'gatelock' : 'gen'">{{ $t('🌀 Ziel in Vorrh-12: Der Flug führt durchs Sprungtor (15 min Sprung) – kein Rückruf möglich.') }}<template v-if="gateLocked"> {{ $t(`Dafür brauchst du einen Warpkern der Stufe ${GATE_WARPKERN} (du: ${live.buildings.warpkern ?? 0}).`) }}</template></p>
@@ -307,7 +307,7 @@ async function launch() {
     <template v-else-if="canAttack || mode === 'scout'">
       <div v-for="k in rows" :key="k" class="row">
         <label>{{ $t(UNITS[k].name) }} <small class="us">➤{{ UNITS[k].speed }}</small></label>
-        <input v-model.number="pick[k]" type="number" min="0" :max="live.ships[k]" />
+        <input v-model.number="pick[k]" type="number" min="0" :max="live.ships[k]" inputmode="numeric" :aria-label="$t(UNITS[k].name)" />
         <span class="avail">/ {{ live.ships[k] }} <small>{{ totalHint(live.ships[k], k) }}</small></span>
       </div>
       <ShipPercent :all-label="mode === 'scout' ? $t('Alle Drohnen') : $t('Alle Schiffe')" @pick="share" />
@@ -324,9 +324,9 @@ async function launch() {
       </label>
       <HeroPicker v-model="hero" />
       <p v-if="mode === 'scout'" class="hint">{{ $t('Mehr Drohnen als das Ziel besitzt = genauerer Bericht. Hat das Ziel doppelt so viele, werden deine abgefangen. Drohnen sind Einwegsonden und vergehen nach dem Bericht. Wild- und Urkolosse liefern immer einen vollständigen Bericht.') }}</p>
-      <div v-if="chance !== null" class="chance" :style="{ borderColor: chanceColor, color: chanceColor }">
+      <div v-if="chance !== null" class="chance" role="status" :style="{ borderColor: chanceColor, color: chanceColor }">
         <span v-html="$tr(`Siegchance ≈ <strong>${Math.round(chance * 100)} %</strong>`)" />
-        <div class="cbar"><div :style="{ width: chance * 100 + '%', background: chanceColor }" /></div>
+        <div class="cbar" role="meter" aria-valuemin="0" aria-valuemax="100" :aria-valuenow="Math.round(chance * 100)" :aria-label="$t('Siegchance')"><div :style="{ width: chance * 100 + '%', background: chanceColor }" /></div>
       </div>
       <p v-if="chance !== null && chance < 0.4" class="lowchance">{{ chance < 0.15 ? $t('⚠ Aussichtslos: Du verlierst fast sicher einen Großteil deiner Schiffe. Spioniere weiter oder schicke mehr.') : $t('⚠ Riskant: Gut möglich, dass du Schiffe verlierst. Mehr Schiffe oder ein Kommandant erhöhen die Chance.') }}</p>
       <p v-if="staleIntel && mode === 'attack'" class="lowchance">{{ $t(`⏳ Der Spionagebericht ist ${fmtDur(now - (intel?.at ?? now))} alt. Die Abwehr kann sich seitdem geändert haben.`) }}</p>
@@ -339,7 +339,8 @@ async function launch() {
       </div>
       <p v-if="plan" class="eta">
         <span class="spd">{{ $t(`➤ ${speed} E/h`) }}<template v-if="sMult > 1.001"> ({{ $t(`+${Math.round((sMult - 1) * 100)} % Boni`) }})</template></span><br />
-        {{ $t(`Flugzeit ${fmtDur(plan.arriveAt - now)} · Ankunft ${fmtClock(plan.arriveAt)}`) }}<br />
+        {{ mode === 'attack' && !isWeekly && !isBoss ? $t(`Flugzeit ${fmtDur(plan.arriveAt - now)} · Einschlag ${fmtClock(plan.arriveAt)}`) : $t(`Flugzeit ${fmtDur(plan.arriveAt - now)} · Ankunft ${fmtClock(plan.arriveAt)}`) }}<br />
+        <template v-if="mode === 'attack' && !boost">{{ $t(`Zurück daheim etwa ${fmtClock(plan.arriveAt + (plan.arriveAt - now))}`) }}<br /></template>
         <template v-if="homePlan">{{ $t(`vom eigenen Koloss: ${fmtDur(homePlan.arriveAt - now)} · Rückflug immer zum eigenen Koloss`) }}<br /></template>
         <template v-if="mode === 'attack'">{{ $t(`Laderaum ${fmt(fleetCargo(sel))}`) }}</template>
       </p>
@@ -357,8 +358,8 @@ async function launch() {
         {{ mode === 'scout' ? $t('🛰 Drohnen losschicken') : isBoss ? $t('🔥 Uralten angreifen') : isWeekly ? $t('🐋 Wochenwal angreifen') : $t('⚔ Angriff starten') }}
       </button>
     </template>
-    <p v-if="error" class="err">{{ error }}</p>
-    <p v-if="info" class="ok">{{ info }}</p>
+    <p v-if="error" class="err" role="alert">{{ error }}</p>
+    <p v-if="info" class="ok" role="status">{{ info }}</p>
   </div>
 </template>
 

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // Relikt-Puzzles: 6 Fragmente je Relikt sammeln, doppelte auf dem Markt tauschen, vollständige Relikte geben Boni.
-import { computed, ref } from 'vue'
+import { computed, onBeforeUnmount, ref } from 'vue'
 import { Repeat } from 'lucide-vue-next'
 import { api, errMsg, failMsg } from '../firebase'
 import { RELICS, RELIC_KEYS, RELIC_PIECES, RELIC_MAX_LEVEL, FRAGMENT_CHANCE, fragKey, fragName, hasAllPieces, spareFragments, swapCost, relicLevel, nextLevelCost, relicSpares, relicBonusPct, type RelicKey } from '../shared/relics'
@@ -32,6 +32,21 @@ const pc = (x: number) => Math.round(x * 100)
 /** Übrige Fragmente, die man gegen fehlende Teile tauschen kann. */
 const spare = computed(() => spareFragments(props.live.fragments, props.live.relics))
 const missing = (r: RelicKey) => Array.from({ length: RELIC_PIECES }, (_, i) => i + 1).filter((n) => count(r, n) === 0)
+// Tausch gibt mehrere doppelte Fragmente ab: erst Kosten zeigen, dann mit zweitem Tipp tauschen
+const armedSwap = ref('')
+let armTimer: ReturnType<typeof setTimeout> | null = null
+onBeforeUnmount(() => { if (armTimer) clearTimeout(armTimer) })
+function askSwap(r: RelicKey, n: number) {
+  const k = fragKey(r, n)
+  if (armedSwap.value !== k) {
+    armedSwap.value = k
+    if (armTimer) clearTimeout(armTimer)
+    armTimer = setTimeout(() => { armedSwap.value = '' }, 5000)
+    return
+  }
+  armedSwap.value = ''
+  void swap(r, n)
+}
 async function swap(r: RelicKey, n: number) {
   const k = fragKey(r, n)
   busy.value = k; error.value = ''
@@ -119,13 +134,14 @@ async function complete(r: RelicKey) {
         <div v-if="!done(r) && missing(r).length && spare >= swapCost(1)" class="swap">
           <span class="lbl"><Repeat :size="13" /> {{ $t('Eintauschen') }}</span>
           <button v-for="n in missing(r)" :key="n" :class="['sw', { rare: n === RELIC_PIECES }]" :disabled="!!busy || spare < swapCost(n)"
-            :title="$t(`${RELICS[r].pieces[n - 1]} für ${swapCost(n)} doppelte Fragmente`)" @click="swap(r, n)">
-            {{ $t(RELICS[r].pieces[n - 1]) }} <b>{{ swapCost(n) }}</b>
+            :title="$t(`${RELICS[r].pieces[n - 1]} für ${swapCost(n)} doppelte Fragmente`)" :aria-pressed="armedSwap === fragKey(r, n)" @click="askSwap(r, n)">
+            <template v-if="armedSwap === fragKey(r, n)">{{ $t(`Tauschen? ${swapCost(n)} abgeben`) }}</template>
+            <template v-else>{{ $t(RELICS[r].pieces[n - 1]) }} <b>{{ swapCost(n) }}</b></template>
           </button>
         </div>
         <div v-if="done(r)" class="up">
           <template v-if="cost(r)">
-            <div class="uprow"><span>{{ $t(`Nächste Stufe: ${bonusAt(r, level(r) + 1)} ${$t(unit(r))}`) }}</span><b>{{ have(r) }}/{{ cost(r) }}</b></div>
+            <div class="uprow"><span>{{ $t(`Nächste Stufe: ${bonusAt(r, level(r) + 1)} ${$t(unit(r))}`) }} <small class="from">({{ $t(`jetzt ${bonusAt(r, level(r))}`) }})</small></span><b>{{ have(r) }}/{{ cost(r) }}</b></div>
             <div class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" :aria-valuenow="pct(r)"><i :style="{ width: pct(r) + '%' }" /></div>
             <small v-if="have(r) < (cost(r) || 0)" class="need">{{ $t(`Es fehlen noch ${(cost(r) || 0) - have(r)} doppelte Fragmente`) }}</small>
             <button class="go" :disabled="!!busy || have(r) < (cost(r) || 0)" @click="upgrade(r)">{{ $t(`Auf Stufe ${level(r) + 1} verbessern (${cost(r)} doppelte Fragmente)`) }}</button>
@@ -140,6 +156,8 @@ async function complete(r: RelicKey) {
 </template>
 
 <style scoped>
+.from { color: var(--muted); }
+.sw[aria-pressed="true"] { outline: 2px solid #ffd76a; }
 .relics { display: grid; gap: 6px; margin-bottom: 8px; }
 h4 { margin: 0; font-family: var(--display); color: #ffd76a; }
 .lead { margin: 0; font-size: 11.5px; color: var(--muted); }

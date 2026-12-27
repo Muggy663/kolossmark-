@@ -15,8 +15,9 @@ export interface QuestNav {
 }
 
 /** Gebäude im Text finden (längster Name zuerst, damit „Kolossherz“ nicht in einem anderen Wort steckt). */
+const KEYS_BY_NAME_LEN = [...BUILDING_KEYS].sort((a, b) => BUILDINGS[b].name.length - BUILDINGS[a].name.length)
 function buildingIn(text: string): BuildingKey | undefined {
-  const keys = [...BUILDING_KEYS].sort((a, b) => BUILDINGS[b].name.length - BUILDINGS[a].name.length)
+  const keys = KEYS_BY_NAME_LEN
   // Im Hinweis steht das Gebäude hinter dem Pfeil („Tab Bauen → Erzbohrer“)
   const part = text.includes('→') ? text.slice(text.indexOf('→')) : text
   return keys.find((k) => part.includes(BUILDINGS[k].name)) ?? keys.find((k) => text.includes(BUILDINGS[k].name))

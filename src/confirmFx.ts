@@ -10,13 +10,16 @@ type Cost = Partial<Record<'erz' | 'kristall' | 'plasma', number>>
 
 export function useConfirmFx() {
   const fx = ref<{ key: string; text: string; id: number } | null>(null)
+  let seq = 0, timer = 0
   /** Effekt auslösen. `extra` ergänzt Text hinter den Kosten (z. B. „+2 Splitter“ oder „✓ erforscht“). */
   function fire(key: string, cost?: Cost | null, extra = '', sound: 'build' | 'reward' = 'build') {
     const parts = (['erz', 'kristall', 'plasma'] as const).filter((k) => (cost?.[k] ?? 0) > 0).map((k) => `−${fmt(cost![k]!)} ${RES_LABEL[k]}`)
     if (extra) parts.push(extra)
-    fx.value = { key, text: parts.join('  '), id: Date.now() }
+    fx.value = { key, text: parts.join('  '), id: ++seq }
     sfx(sound)
-    setTimeout(() => { if (fx.value?.key === key) fx.value = null }, 1600)
+    // Ein neuer Effekt ersetzt den alten samt Timer (sonst löscht der alte Timer den neuen zu früh)
+    window.clearTimeout(timer)
+    timer = window.setTimeout(() => { if (fx.value?.key === key) fx.value = null }, 1600)
   }
   const on = (key: string) => fx.value?.key === key
   return { fx, fire, on }
