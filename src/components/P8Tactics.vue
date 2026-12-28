@@ -8,11 +8,11 @@ import { sfx } from '../sound'
 import { fmt } from '../format'
 import { dayOf } from '../shared/daily'
 import { UNITS, type UnitKey } from '../shared/units'
-import { dailyPuzzle, playPuzzle, FORMATIONS, FORMATION_INFO, PUZZLE_REWARD, formationOf, type Formation } from '../shared/p8battle'
+import { dailyPuzzle, playPuzzle, FORMATIONS, FORMATION_INFO, PUZZLE_REWARD, formationOf, FOCI, FOCUS_INFO, focusOf, type Formation, type Focus } from '../shared/p8battle'
 import { useEscClose } from '../escClose'
 
 const props = defineProps<{ now: number; player?: object | null }>()
-const mine = computed(() => (props.player ?? {}) as { defFormation?: string; puzzle?: { day?: string; done?: boolean } })
+const mine = computed(() => (props.player ?? {}) as { defFormation?: string; defFocus?: string; puzzle?: { day?: string; done?: boolean } })
 const emit = defineEmits<{ close: [] }>()
 useEscClose(() => emit('close'))
 
@@ -42,6 +42,12 @@ async function saveDef(f: Formation) {
   defForm.value = f
   try { await api.setDefFormation({ formation: f }) } catch (e) { defForm.value = before; error.value = failMsg(e) }
 }
+const defFocus = ref<Focus>(focusOf(mine.value.defFocus))
+async function saveDefFocus(f: Focus) {
+  const before = defFocus.value
+  defFocus.value = f
+  try { await api.setDefFormation({ focus: f }) } catch (e) { defFocus.value = before; error.value = failMsg(e) }
+}
 </script>
 
 <template>
@@ -69,6 +75,10 @@ async function saveDef(f: Formation) {
           <button v-for="f in FORMATIONS" :key="f" type="button" :class="{ on: defForm === f }" :aria-pressed="defForm === f" @click="saveDef(f)">{{ $t(FORMATION_INFO[f].name) }} <small>{{ $t(FORMATION_INFO[f].short) }}</small></button>
         </div>
         <p class="sub">{{ $t(FORMATION_INFO[defForm].line) }}</p>
+        <div class="forms" role="group" :aria-label="$t('Zielwahl')">
+          <button v-for="f in FOCI" :key="f" type="button" :class="{ on: defFocus === f }" :aria-pressed="defFocus === f" @click="saveDefFocus(f)">{{ $t(FOCUS_INFO[f].name) }}</button>
+        </div>
+        <p class="sub">{{ $t(FOCUS_INFO[defFocus].line) }}</p>
       </section>
       <p v-if="error" class="err" role="alert">{{ error }}</p>
     </div>

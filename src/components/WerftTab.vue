@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, reactive, ref, watch } from 'vue'
 import { UNITS, SHIP_KEYS, DEFENSE_KEYS, MAX_ORDER, unitTime, CLASS_NAME, type UnitKey, type ShipKey, type UnitClass } from '../shared/units'
+import { colonyBreedMult } from '../shared/colonies'
 import { tractorCargo, holoBreed, hangarUsed, hangarCapacity, shipSpace, RESOURCE_KEYS, WORLD_SPEED, speedCost, refundShare, type PlayerState } from '../shared/economy'
 import QueueActions from './QueueActions.vue'
 import TipBox from './TipBox.vue'
@@ -76,7 +77,7 @@ const rates = computed(() => ratesPerHour(props.live))
 const etaLack = (k: UnitKey) => { const ms = etaAfford(props.live.res, UNITS[k].cost, rates.value); return ms == null || ms <= 0 ? '' : ' ' + t(`Etwa in ${fmtDur(ms)} leistbar.`) }
 const clock = (ts: number) => clockAt(ts, props.now, intlLocale())
 /** Zuchtzeit einer Einheit mit allen Boni. */
-const unitMs = (k: UnitKey) => unitTime(k, Math.max(1, props.live.buildings.werft), WORLD_SPEED) * breedMult(props.live.genes) * herdBreedMult(herdProjects.value) * eventBreedMult(props.now) * relicBreed(props.live.relics) * holoBreed(props.live.buildings.holokammer)
+const unitMs = (k: UnitKey) => unitTime(k, Math.max(1, props.live.buildings.werft), WORLD_SPEED) * breedMult(props.live.genes) * herdBreedMult(herdProjects.value) * eventBreedMult(props.now) * relicBreed(props.live.relics) * holoBreed(props.live.buildings.holokammer) * colonyBreedMult(props.live.colonies)
 const owned = (k: UnitKey) => UNITS[k].kind === 'ship'
   ? props.live.ships[k as keyof PlayerState['ships']]
   : props.live.defense[k as keyof PlayerState['defense']]

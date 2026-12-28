@@ -38,5 +38,15 @@
  "turm-schwarm": "/img/enemies/turm-schwarm.webp",
  "turm-koloss": "/img/enemies/turm-koloss.webp",
  "turm-bollwerk": "/img/enemies/turm-bollwerk.webp",
- "turm-nebel": "/img/enemies/turm-nebel.webp"
+ "turm-nebel": "/img/enemies/turm-nebel.webp",
+ "turmwaechter-1": "/img/enemies/turmwaechter-1.webp",
+ "turmwaechter-2": "/img/enemies/turmwaechter-2.webp",
+ "turmwaechter-3": "/img/enemies/turmwaechter-3.webp",
+ "turmwaechter-4": "/img/enemies/turmwaechter-4.webp",
+ "turmwaechter-5": "/img/enemies/turmwaechter-5.webp",
+ "turmwaechter-6": "/img/enemies/turmwaechter-6.webp",
+ "turmwaechter-7": "/img/enemies/turmwaechter-7.webp",
+ "turmwaechter-8": "/img/enemies/turmwaechter-8.webp",
+ "turmwaechter-9": "/img/enemies/turmwaechter-9.webp",
+ "turmwaechter-10": "/img/enemies/turmwaechter-10.webp"
 }

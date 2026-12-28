@@ -6,6 +6,7 @@ import * as logger from 'firebase-functions/logger'
 import { BOSSES, effectiveBoss, isBossAlive, bossKey, bossInstanceId, type BossId, type BossState } from '../../src/shared/boss'
 import { baseFleetMults } from '../../src/shared/fleetMults'
 import { motherBossMult, roleOf, goalAdd, goalOf, GOAL_POINTS, type Herd } from '../../src/shared/herds'
+import { k2RallyMax } from '../../src/shared/k2herd'
 import { RALLY_HOURS, RALLY_MAX_FLEETS, RALLY_BOSSES, RALLY_KEEP_MS, RALLY_MIN_SHIPS, rallyCounts, liveContribs, type Rally, type RallyContrib } from '../../src/shared/rally'
 import { SHIP_KEYS, UNITS, countUnits, emptyShips, type Ships } from '../../src/shared/units'
 import { type PlayerState } from '../../src/shared/economy'
@@ -143,7 +144,8 @@ export const joinRally = onCall(async (req) => {
     if (!doc.herdId || doc.herdId !== r.herdId) throw new HttpsError('failed-precondition', 'Dieser Sammelangriff gehört zu einer anderen Herde.')
     if (r.status !== 'open' || r.closesAt <= now) throw new HttpsError('failed-precondition', 'Das Sammelfenster ist geschlossen.')
     const had = r.contrib[uid]
-    if (!had && Object.keys(r.contrib).length >= RALLY_MAX_FLEETS) throw new HttpsError('failed-precondition', `Ein Sammelangriff hat höchstens ${RALLY_MAX_FLEETS} Flotten.`)
+    const maxFl = k2RallyMax(herd)
+    if (!had && Object.keys(r.contrib).length >= maxFl) throw new HttpsError('failed-precondition', `Ein Sammelangriff hat höchstens ${maxFl} Flotten.`)
     checkEligible(state, doc, r, now)
     if (!had) {
       const busy = myFleets.filter((d) => usesSlot(d)).length
@@ -286,7 +288,7 @@ async function launchTx(id: string, by: string | null, force: boolean): Promise<
     let goal = goalOf(herd!.goal, weekId(now))
     for (const p of ok) if (rallyCounts(p.c.ships)) { goal = goalAdd(goal, weekId(now), p.u, GOAL_POINTS.rally); tx.update(playerRef(p.u), { 'stats.rallies': FieldValue.increment(1) }) }
     const names = ok.map((p) => p.c.name).join(', ')
-    tx.update(herdRef(r.herdId), { goal, log: pushLog(herd!, `Sammelangriff auf ${r.targetName}: ${ok.length} Flotten fliegen gemeinsam (${names})`, now) })
+    tx.update(herdRef(r.herdId), { goal, 'k2.cnt.rallies': FieldValue.increment(1), log: pushLog(herd!, `Sammelangriff auf ${r.targetName}: ${ok.length} Flotten fliegen gemeinsam (${names})`, now) })
     tx.set(herdRef(r.herdId).collection('messages').doc(), { uid: 'system', name: 'Sammelangriff', text: `🚀 ${ok.length} Flotten (${total.toLocaleString('de-DE')} Schiffe) fliegen gemeinsam auf ${r.targetName}. Einschlag um ${new Date(arriveAt).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Berlin' })} Uhr.${noSlot.length ? ` Ohne freien Flottenslot, Schiffe zurück: ${noSlot.join(', ')}.` : ''}`, createdAt: FieldValue.serverTimestamp() })
     tx.update(rallies.doc(r.id), { status: 'launched', openUntil: FieldValue.delete(), arriveAt, leaderId: leaderRef.id, contrib: Object.fromEntries(ok.map((p) => [p.u, { ...p.c }])) })
     result = { launched: true, note: '' }

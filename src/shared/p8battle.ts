@@ -1,6 +1,6 @@
 // Paket p8 (v0.105): Kampf und Taktik. Reine, deterministische Hilfen für Client und Server:
 // Formationen, Boss-Phasen und -Schwäche, Kampfvorschau mit Prozenten, Spähberichte mit Unsicherheit, Tagesrätsel.
-import { simulate, plunder, hashSeed, formationOf, FORMATIONS, FORMATION_FX, type Army, type BattleMods, type Formation } from './combat'
+import { simulate, plunder, hashSeed, formationOf, FORMATIONS, FORMATION_FX, lineOf, focusOf, FOCI, FOCUS_SHARE, FOCUS_PERIOD, FOCUS_MALUS, type Army, type BattleMods, type Formation, type Line, type Focus } from './combat'
 import { rng } from './world'
 import { UNITS, SHIP_KEYS, fleetCargo, type Ships, type ShipKey, type UnitKey } from './units'
 import { strikeForce, genesMods } from './frontier'
@@ -8,8 +8,8 @@ import { weekId } from './sternenruf'
 import type { BossId } from './boss'
 import type { PlayerState } from './economy'
 
-export { FORMATIONS, FORMATION_FX, formationOf }
-export type { Formation }
+export { FORMATIONS, FORMATION_FX, formationOf, lineOf, focusOf, FOCI, FOCUS_SHARE, FOCUS_PERIOD, FOCUS_MALUS }
+export type { Formation, Line, Focus }
 
 // ───── Formationen ─────
 export const FORMATION_INFO: Record<Formation, { name: string; short: string; line: string }> = {
@@ -17,12 +17,11 @@ export const FORMATION_INFO: Record<Formation, { name: string; short: string; li
   keil: { name: 'Keil', short: '+12 % Schaden', line: 'Vorne dicht gestaffelt: 12 % mehr Schaden, dafür 10 % weniger Hülle (mehr Verluste vorne).' },
   schildwall: { name: 'Schildwall', short: '+15 % Hülle', line: 'Enge Schilde: 15 % mehr Hülle (weniger Verluste), dafür 8 % weniger Schaden.' },
 }
-/** Linie, in der eine Einheit steht: Schwere Schiffe vorne, leichte in der Mitte, Spähende und Frachter hinten. Nur zur Anzeige. */
-export type Line = 'vorne' | 'mitte' | 'hinten'
-export function lineOf(k: UnitKey): Line {
-  const d = UNITS[k]
-  if (d.attack <= 0 || k === 'spaeher' || k === 'frachter' || k === 'tragwal') return 'hinten'
-  return d.cls === 'schwer' ? 'vorne' : 'mitte'
+/** Zielwahl (k3): Front zuerst = Standard (wie bisher), sonst geht 30 % des Feuers auf die gewählte Linie, bei 5 % weniger Gesamtschaden. */
+export const FOCUS_INFO: Record<Focus, { name: string; line: string }> = {
+  front: { name: 'Front zuerst', line: 'Das Feuer verteilt sich wie gewohnt auf alle Gegner.' },
+  mitte: { name: 'Mitte', line: '30 % des Feuers gehen auf die mittlere Linie des Gegners, dafür 5 % weniger Gesamtschaden.' },
+  hinten: { name: 'Hinterlinie', line: '30 % des Feuers gehen auf die Hinterlinie des Gegners, dafür 5 % weniger Gesamtschaden.' },
 }
 
 // ───── Uralte: Phasen und wöchentliche Schwäche ─────
@@ -73,6 +72,7 @@ export interface Outlook8 {
 }
 export interface Outlook8Opts {
   formation?: Formation; defFormation?: Formation
+  focus?: Focus; defFocus?: Focus
   kindAttack?: Partial<Record<UnitKey, number>>
   /** Zusatzfaktoren der Verteidigung (Wal-Ringe, Elite, Boss-Phase). */
   defMult?: { hull?: number; attack?: number; shield?: number }
@@ -102,7 +102,7 @@ export function estimateOutlook8(att: Partial<Ships>, attGenes: PlayerState['gen
   const x = { hull: 1, attack: 1, shield: 1, ...(o.defMult ?? {}) }
   const mods: BattleMods = {
     ...m, defenderHull: m.defenderHull * x.hull, defenderAttack: m.defenderAttack * x.attack, defenderShield: m.defenderShield * x.shield,
-    attackerFormation: o.formation, defenderFormation: o.defFormation, attackerKindAttack: o.kindAttack, noRebuild: o.noRebuild,
+    attackerFormation: o.formation, defenderFormation: o.defFormation, attackerFocus: o.focus, defenderFocus: o.defFocus, attackerKindAttack: o.kindAttack, noRebuild: o.noRebuild,
   }
   let wins = 0, lostN = 0, loot = 0
   const shares: number[] = []

@@ -1,0 +1,21 @@
+{
+ "brutmutter": "/models/enemies/brutmutter.glb",
+ "echo": "/models/enemies/echo.glb",
+ "mutterschiff": "/models/enemies/mutterschiff.glb",
+ "piraten": "/models/enemies/piraten.glb",
+ "riss-brutmutter": "/models/enemies/riss-brutmutter.glb",
+ "riss-brutwaechter": "/models/enemies/riss-brutwaechter.glb",
+ "riss-brutwaechterin": "/models/enemies/riss-brutwaechterin.glb",
+ "riss-giftkessel": "/models/enemies/riss-giftkessel.glb",
+ "riss-nesselkoenigin": "/models/enemies/riss-nesselkoenigin.glb",
+ "riss-panzerschwarm": "/models/enemies/riss-panzerschwarm.glb",
+ "riss-schattenjaeger": "/models/enemies/riss-schattenjaeger.glb",
+ "riss-splitterschwarm": "/models/enemies/riss-splitterschwarm.glb",
+ "riss-tiefenschlund": "/models/enemies/riss-tiefenschlund.glb",
+ "sternfresser": "/models/enemies/sternfresser.glb",
+ "torhueter": "/models/enemies/torhueter.glb",
+ "urkoloss": "/models/enemies/urkoloss.glb",
+ "wal-l": "/models/enemies/wal-l.glb",
+ "wal-m": "/models/enemies/wal-m.glb",
+ "wal-s": "/models/enemies/wal-s.glb"
+}

@@ -1,7 +1,7 @@
 // Paket p8 (v0.105): Standard-Verteidigungsformation und Tagesrätsel.
 import { onCall, HttpsError } from 'firebase-functions/v2/https'
 import { dayOf } from '../../src/shared/daily'
-import { isFormation, formationOf } from '../../src/shared/combat'
+import { isFormation, formationOf, isFocus } from '../../src/shared/combat'
 import { dailyPuzzle, playPuzzle, PUZZLE_REWARD } from '../../src/shared/p8battle'
 import { db, playerRef, requireAuth, stateFields, loadPlayer } from './common'
 
@@ -9,12 +9,15 @@ import { db, playerRef, requireAuth, stateFields, loadPlayer } from './common'
 export const setDefFormation = onCall(async (req) => {
   const uid = requireAuth(req)
   const raw: unknown = req.data?.formation
-  if (!isFormation(raw)) throw new HttpsError('invalid-argument', 'Unbekannte Formation.')
+  const rawFocus: unknown = req.data?.focus
+  // k3: Zielwahl der Verteidigung. Ohne focus gilt wie bisher nur die Formation.
+  if (rawFocus !== undefined && !isFocus(rawFocus)) throw new HttpsError('invalid-argument', 'Unbekannte Zielwahl.')
+  if (!(raw === undefined && rawFocus !== undefined) && !isFormation(raw)) throw new HttpsError('invalid-argument', 'Unbekannte Formation.')
   await db.runTransaction(async (tx) => {
     await loadPlayer(tx, uid, Date.now(), req)
-    tx.update(playerRef(uid), { defFormation: raw })
+    tx.update(playerRef(uid), { ...(isFormation(raw) ? { defFormation: raw } : {}), ...(isFocus(rawFocus) ? { defFocus: rawFocus } : {}) })
   })
-  return { ok: true, formation: raw }
+  return { ok: true, formation: isFormation(raw) ? raw : undefined, focus: isFocus(rawFocus) ? rawFocus : undefined }
 })
 
 /** Tagesrätsel: Der Server rechnet den Kampf mit der gewählten Formation nach. Belohnung einmal je Tag, nur bei erreichtem Ziel. */

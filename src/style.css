@@ -402,62 +402,6 @@ html.km-perf-sparsam div.modal[class], html.akku-lite div.modal[class] { animati
 @keyframes kmWinInSimple { from { opacity: 0; transform: translateY(10px); } }
 html.km-lessmotion aside.base li, html.km-perf-sparsam aside.base li, html.akku-lite aside.base li { transform: none !important; }
 html.km-lessmotion div.overlay[class] > div.modal[class]::before, html.km-perf-sparsam div.overlay[class] > div.modal[class]::before { content: none !important; }
-
-/* v0.105 p13 */
-/* Fenster mit 3D-Charakter. Es werden nur transform/opacity bewegt; nach dem Öffnen bleibt keine Animations-Transform
-   am Fenster zurück (Ausnahme: die Mauskippung unten, nur Desktop), damit klebende Leisten, Toasts und Bottom-Sheets nicht brechen. */
-/* 1. Mehrlagiges Glas: Lichtkante oben, Innenschatten unten, zweite Randebene als Dicke, Tiefenschatten */
-div.overlay[class] > div.modal[class]:not(.tower), div.acc-back[class] > div.acc[class], div.legal-back[class] > div.legal[class], div.mg-back[class] > div {
-  box-shadow:
-    0 1px 0 rgba(255,255,255,0.16) inset, 0 -1px 0 rgba(120,150,255,0.16) inset,
-    0 14px 26px -18px rgba(255,255,255,0.06) inset, 0 -22px 34px -26px rgba(0,0,0,0.5) inset,
-    0 0 0 1px rgba(120,150,255,0.1), 0 2px 0 -1px rgba(20,28,70,0.95), 0 3px 0 -1px rgba(120,150,255,0.14),
-    0 30px 80px rgba(0,0,0,0.62), 0 10px 28px rgba(40,60,170,0.22), 0 2px 6px rgba(0,0,0,0.4);
-}
-/* 2. Öffnen mit leichter Perspektive (Tiefe, Kippung, Skalierung), 340 ms */
-@keyframes kmWinIn { from { opacity: 0; transform: perspective(900px) translate3d(0, 24px, -46px) rotateX(8deg) scale(0.96); } }
-div.overlay[class] > div.modal[class]:not(.tower), div.acc-back[class] > div.acc[class], div.legal-back[class] > div.legal[class], div.mg-back[class] > div { animation-duration: .34s; }
-/* Hintergrund: dunkle Randabdunklung wie ein Raum hinter dem Fenster */
-div.overlay[class], div.acc-back[class], div.legal-back[class], div.mg-back[class] {
-  background-image: radial-gradient(ellipse at 50% 42%, rgba(4,6,18,0.08), rgba(2,3,10,0.42) 100%);
-}
-/* Tiefenunschärfe nur bei Leistung „hoch“ (der Akku-Modus nimmt backdrop-filter ohnehin überall weg) */
-@media (hover: hover) and (pointer: fine) {
-  html.km-perf-hoch div.overlay[class], html.km-perf-hoch div.acc-back[class] { -webkit-backdrop-filter: blur(3px) saturate(1.1); backdrop-filter: blur(3px) saturate(1.1); }
-}
-/* 3. Zeiger-Neigung (windowfx.ts setzt --kx/--ky/--kl-x/--kl-y nur mit Maus): Lichtreflex wandert mit */
-@media (hover: hover) and (pointer: fine) {
-  div.overlay[class] > div.modal[class].km-tilting:not(.tower):not(.dive)::before {
-    content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; z-index: 7;
-    background: radial-gradient(circle at var(--kl-x, 50%) var(--kl-y, 0%), rgba(255,255,255,0.1), transparent 46%);
-    animation: kmLightIn .25s ease-out both;
-  }
-}
-@keyframes kmLightIn { from { opacity: 0; } }
-/* 4. Karten in Listen: leichte Hebung bei Hover (Maus) und beim Antippen */
-aside.base .blist li[class], aside.base .ulist li[class], aside.base .mlist li[class] {
-  box-shadow: 0 1px 0 rgba(255,255,255,0.08) inset, 0 2px 0 -1px rgba(6,9,24,0.9), 0 6px 14px -8px rgba(0,0,0,0.55);
-  transition: transform .26s cubic-bezier(.2,.8,.3,1), box-shadow .26s cubic-bezier(.2,.8,.3,1), border-color .2s;
-}
-@media (hover: hover) and (pointer: fine) {
-  aside.base .blist li[class]:hover, aside.base .ulist li[class]:hover, aside.base .mlist li[class]:hover {
-    transform: translateY(-2px);
-    box-shadow: 0 1px 0 rgba(255,255,255,0.14) inset, 0 2px 0 -1px rgba(6,9,24,0.9), 0 14px 26px -10px rgba(0,0,0,0.6), 0 0 0 1px rgba(127,227,255,0.14);
-  }
-}
-@media (pointer: coarse) {
-  aside.base .blist li[class]:active, aside.base .ulist li[class]:active, aside.base .mlist li[class]:active { transform: translateY(-1px) scale(0.995); }
-}
-/* Reiterleiste: Reiter als erhabene Tasten, der aktive Reiter liegt eingedrückt im Glas (nur Schatten, keine Transform an .tabs) */
-aside.base .tabs button[class] { box-shadow: 0 1px 0 rgba(255,255,255,0.08) inset, 0 2px 0 -1px rgba(4,6,18,0.9); transition: box-shadow .22s cubic-bezier(.2,.8,.3,1), border-color .2s, background .2s, color .2s; }
-aside.base .tabs button.on[class] { box-shadow: 0 2px 6px rgba(0,0,0,0.5) inset, 0 0 14px rgba(255,215,106,0.3), 0 1px 0 rgba(255,255,255,0.06); }
-/* 5. Weniger Bewegung, Sparstufe, Akku-Modus: einfache Variante ohne Neigung, Perspektive und Hebung */
-html.km-lessmotion div.overlay[class] > div.modal[class], html.km-perf-sparsam div.overlay[class] > div.modal[class], html.akku-lite div.overlay[class] > div.modal[class], html.akku-spar div.overlay[class] > div.modal[class] { transform: none !important; transition: none; }
-html.km-lessmotion div.modal[class], html.km-lessmotion div.acc[class], html.km-lessmotion div.legal[class], html.km-lessmotion .mg-back > div,
-html.km-perf-sparsam div.modal[class], html.akku-lite div.modal[class] { animation-name: kmWinInSimple; }
-@keyframes kmWinInSimple { from { opacity: 0; transform: translateY(10px); } }
-html.km-lessmotion aside.base li, html.km-perf-sparsam aside.base li, html.akku-lite aside.base li { transform: none !important; }
-html.km-lessmotion div.overlay[class] > div.modal[class]::before, html.km-perf-sparsam div.overlay[class] > div.modal[class]::before { content: none !important; }
 /* v0.105 p12: Barrierefreiheit (Größere Schrift, Hoher Kontrast, Weniger Bewegung) + Bildschirmleser-Hilfsklasse */
 .km-sr-only { position: absolute !important; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap; border: 0; }
 html.km-bigtext { font-size: 112%; -webkit-text-size-adjust: 112%; text-size-adjust: 112%; }
@@ -507,3 +451,20 @@ html.km-lessmotion *, html.km-lessmotion *::before, html.km-lessmotion *::after 
 
 /* v0.105 Koordinator: Lange Chip-Texte in es/pl/it auf schmalen PC-Fenstern kürzen (obere Leiste passt sonst nicht) */
 @media (min-width: 761px) and (max-width: 1023px) { html[lang=es] header.top .evname, html[lang=pl] header.top .evname, html[lang=it] header.top .evname, html[lang=es] header.top .wkname, html[lang=pl] header.top .wkname, html[lang=it] header.top .wkname, html[lang=es] header.top .stormchip > span, html[lang=pl] header.top .stormchip > span, html[lang=it] header.top .stormchip > span { display: none; } }
+
+/* v0.106 k4 */
+/* Fenster schließen in 3D: src/k4leave.ts hängt das entfernte Fenster als „Geist“ (inert) für 240 ms wieder an.
+   Nur der Geist wird bewegt; er ist nicht klickbar und danach weg, es bleibt keine Transform zurück. */
+.km-k4-ghost, .km-k4-ghost * { pointer-events: none !important; }
+.km-k4-ghost.km-k4-modal { animation: kmBackOut .24s ease-in both !important; }
+.km-k4-ghost.km-k4-modal > * { animation: kmWinOut .24s cubic-bezier(.4,0,.8,.5) both !important; transition: none !important; }
+.km-k4-ghost.km-k4-sheet { animation: kmSheetOut .22s cubic-bezier(.4,0,.8,.5) both !important; transition: none !important; }
+@keyframes kmBackOut { to { opacity: 0; } }
+@keyframes kmWinOut { to { opacity: 0; transform: perspective(900px) translate3d(0, 16px, -40px) rotateX(6deg) scale(0.965); } }
+.km-k4-ghost.km-k4-modal.km-k4-simple { animation-duration: .18s !important; }
+.km-k4-ghost.km-k4-modal.km-k4-simple > * { animation: kmWinOutSimple .18s ease-in both !important; }
+@keyframes kmWinOutSimple { to { opacity: 0; transform: translateY(10px); } }
+@keyframes kmSheetOut { to { opacity: 0; transform: translateY(22px) scale(0.98); } }
+
+/* v0.106 Koordinator: Ohne Weichzeichner (Touch) scheint die Rohstoffleiste durch das Zielfenster: Grund fast deckend */
+html.akku-lite .wrap .hud.panel, html.akku-spar .wrap .hud.panel { background-color: rgba(8,11,28,0.96); }

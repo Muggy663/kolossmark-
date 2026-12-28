@@ -7,7 +7,10 @@ import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { UNITS, type UnitKey } from './shared/units'
 import { createFpsGuard, guardContext, releaseRenderer } from './webgl'
-import { dprCap, aaOk } from './powerSaver'
+import { dprCap, aaOk, saver, isTouch } from './powerSaver'
+import { perfLevel, lessMotion } from './prefs'
+import { buildEnemyModel, loadEnemyGlb, type EnemyModel } from './k3models'
+import { kindOfKey, type EnemyPick } from './shared/k3enemy'
 
 export interface B3Unit { key: UnitKey; side: 'a' | 'd'; s: number; ph: number; delay: number; alive: boolean; hitAt: number }
 export interface B3Shot { kind: 'bolt' | 'beam' | 'orb' | 'bomb' | 'zap'; side: 'a' | 'd'; heavy: boolean; k: number; done: boolean; age: number; mx: number; my: number; mz: number; ex: number; ey: number; ez: number; big: number; col: string }
@@ -147,7 +150,7 @@ async function loadShips(): Promise<Map<string, ShipModel>> {
   return out
 }
 
-export async function createBattle3D(canvas: HTMLCanvasElement, units: B3Unit[], hasDome: boolean): Promise<Battle3D | null> {
+export async function createBattle3D(canvas: HTMLCanvasElement, units: B3Unit[], hasDome: boolean, enemy: EnemyPick | null = null): Promise<Battle3D | null> {
   let renderer: THREE.WebGLRenderer
   try { renderer = new THREE.WebGLRenderer({ canvas, antialias: aaOk(), powerPreference: 'low-power' }) } catch { return null }
   if (!renderer.getContext()) return null
@@ -195,6 +198,34 @@ export async function createBattle3D(canvas: HTMLCanvasElement, units: B3Unit[],
   const skin = skinTexture()
   const body = new THREE.Mesh(new THREE.SphereGeometry(1, 96, 48), new THREE.MeshStandardMaterial({ color: 0x1c2850, roughness: 0.75, metalness: 0.1, emissive: 0x6fd8ff, emissiveMap: skin, emissiveIntensity: 0.9 }))
   body.geometry.rotateZ(Math.PI / 2); body.scale.set(BODY.rx, BODY.ry, BODY.rz); body.position.y = BODY.cy; scene.add(body)
+
+  // k3: eigenes Modell des Gegners (Wal, Uralter, Riss-Gegner, Echo, Piraten). Prozedural sofort, glTF von k6 ersetzt es, sobald es geladen ist.
+  let enemyModel: EnemyModel | null = null, enemyGlb: THREE.Object3D | null = null, gone = false
+  if (enemy) {
+    try {
+      const simple = saver.value || isTouch || perfLevel.value === 'sparsam'
+      enemyModel = buildEnemyModel(enemy.key, { simple, still: lessMotion.value, body: BODY })
+      const ship = kindOfKey(enemy.key) === 'pirat'
+      if (ship) enemyModel.group.position.x = enemy.side === 'a' ? 30 : -22
+      scene.add(enemyModel.group)
+      const bm = body.material as THREE.MeshStandardMaterial
+      bm.color.setHex(enemyModel.bodyColor); bm.emissive.setHex(enemyModel.bodyEmissive)
+      void loadEnemyGlb(enemy.key).then((obj) => {
+        if (!obj || gone || !enemyModel) return
+        obj.updateMatrixWorld(true)
+        const box = new THREE.Box3().setFromObject(obj), size = box.getSize(new THREE.Vector3()), c = box.getCenter(new THREE.Vector3())
+        const len = Math.max(size.x, size.z, 0.01), target = ship ? (enemy.key === 'mutterschiff' ? 44 : 22) : BODY.rx * 2.1
+        const k = Math.min(target / len, ship ? 99 : (BODY.ry * 2.4) / Math.max(size.y, 0.01))
+        const wrap = new THREE.Group(); obj.position.set(-c.x, -c.y, -c.z); wrap.add(obj); wrap.scale.setScalar(k)
+        wrap.rotation.y = enemy.side === 'a' ? Math.PI / 2 : -Math.PI / 2
+        if (ship) wrap.position.set(enemy.side === 'a' ? 30 : -22, 12, -14); else wrap.position.set(0, BODY.cy, 0)
+        scene.add(wrap); enemyGlb = wrap
+        scene.remove(enemyModel.group); enemyModel.group.traverse((x) => { const m = x as THREE.Mesh; m.geometry?.dispose?.() })
+        if (!ship) body.visible = false
+        enemyModel = null
+      }).catch(() => { /* bleibt beim prozeduralen Modell */ })
+    } catch { enemyModel = null }
+  }
 
   // Schildkuppel (Membran): Fresnel-Rand, leuchtet bei Treffern auf
   let dome: THREE.Mesh | null = null
@@ -363,7 +394,9 @@ export async function createBattle3D(canvas: HTMLCanvasElement, units: B3Unit[],
     const tx = toX(f.cam.x), ty = toY(f.cam.y)
     look.x += (tx - look.x) * 0.08; look.y += (ty - look.y) * 0.08
     const alive = { a: 0, d: 0 }
-    for (const u of units) if (u.alive) { alive[u.side]++; const p0 = f.pos(u); lastPos[u.side].x = p0.x; lastPos[u.side].y = p0.y }
+    let enemyHit = false
+    for (const u of units) if (u.alive) { alive[u.side]++; const p0 = f.pos(u); lastPos[u.side].x = p0.x; lastPos[u.side].y = p0.y; if (enemy && u.side === enemy.side && f.st - u.hitAt < 160) enemyHit = true }
+    enemyModel?.anim(f.real, enemyHit)
     if (endSide && f.st < endAt - 50) endSide = null
     if (!endSide) for (const sd of ['a', 'd'] as const) if (prevAlive[sd] > 0 && alive[sd] === 0) { endSide = sd; endAt = f.st; endX = lastPos[sd].x; endY = lastPos[sd].y }
     prevAlive.a = alive.a; prevAlive.d = alive.d
@@ -483,6 +516,7 @@ export async function createBattle3D(canvas: HTMLCanvasElement, units: B3Unit[],
   }
 
   function dispose() {
+    gone = true
     scene.traverse((o) => {
       const m = o as THREE.Mesh
       m.geometry?.dispose?.()

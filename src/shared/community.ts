@@ -58,6 +58,23 @@ export interface ChangelogEntry { version: string; date: string; items: string[]
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.106.0', date: '2026-12-29',
+    items: [
+      '🐋 Kolonien haben ein eigenes Fenster: über den Knopf „Kolonien“ oder durch Antippen deiner Kolonie auf der Karte. Übersicht, Ausbau, Umbenennen, Auflösen und „Auf der Karte zeigen“. In der Basis bleibt nur eine kleine Kachel',
+      '🏗 Kolonien bebauen: vier neue Kolonie-Gebäude – Brutstation (kürzere Zucht), Speicherkammer (mehr Lager), Handelsposten (besserer Nomadenkurs), Sonarboje (größere Sonar-Reichweite)',
+      '🔬 Herdenforschung: sechs gemeinsame Techniken aus dem Herdenschatz',
+      '📦 Herdenlager: Mitglieder legen ein, Offiziere helfen Mitgliedern in Not',
+      '📅 Herdenplaner mit Terminen und Zusagen, dazu Umfragen im Chat',
+      '🏅 13 Herdenerfolge mit Abzeichen, Aushang für neue Mitglieder, feine Rechte für Rollen bis zum neuen Rang „Rekrut“',
+      '📰 Herden-Wochenbericht und ein gemeinsames Herdenziel als goldener Ring auf der Karte',
+      '🎯 Zielwahl im Kampf: Front zuerst, Mitte oder Hinterlinie – ein Teil der Flotte feuert gezielt, dafür etwas weniger Gesamtschaden',
+      '🐉 Kampfwiederholung in 3D mit eigenen Modellen für Wale, Uralte, Piraten, Mutterschiff, Riss-Gegner und Turm-Echos',
+      '🗼 Jeder Turmwächter hat jetzt ein eigenes Bild',
+      '🪟 Fenster schließen weich in 3D',
+      '✅ Über 150 neue automatische Prüfungen für Herdenbauwerk, Duell, Freunde, Formationen und Handel',
+    ],
+  },
+  {
     version: '0.105.0', date: '2026-12-29',
     items: [
       '🗣 Die Figuren sprechen: Kapitelkarten, Gespräche, Logbuch und Einweisung werden vorgelesen (Stimme deines Geräts, für jede Figur eigene Tonlage). Wer spricht, erscheint mit Porträt im Bild, wahlweise räumlich (3D), flach (2D) oder nur als Untertitel',

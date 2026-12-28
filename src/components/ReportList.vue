@@ -7,7 +7,7 @@ import { fragName } from '../shared/relics'
 import { gameNow } from '../clock'
 import { GOODS, GOOD_KEYS } from '../shared/frontier'
 import { UNITS, SHIP_KEYS } from '../shared/units'
-import { rangeText, FORMATION_INFO, formationOf } from '../shared/p8battle'
+import { rangeText, FORMATION_INFO, formationOf, FOCUS_INFO, focusOf } from '../shared/p8battle'
 import { BUILDINGS } from '../shared/economy'
 import { GENES } from '../shared/genome'
 import { fmt, fmtClock, stardate } from '../format'
@@ -123,6 +123,7 @@ const armyText = (a?: Record<string, number | undefined>, ranges?: Record<string
   Object.entries(a ?? {}).filter(([, n]) => n).map(([k, n]) => `${ranges?.[k] ? rangeText(ranges[k]) : fmt(n!)}× ${t(UNITS[k as keyof typeof UNITS].name)}`).join(', ') || t('keine')
 const unitName = (k: string) => UNITS[k as keyof typeof UNITS]?.name ?? k
 const formName = (f?: string) => t(FORMATION_INFO[formationOf(f)].name)
+const focusName = (f?: string) => t(FOCUS_INFO[focusOf(f)].name)
 const shipsDiff = (r: Report) => {
   const o = r.outcome
   if (o?.kind === 'ships') return Object.entries(o.ships).map(([k, n]) => `+${n} ${t(UNITS[k as keyof typeof UNITS].name)}`).join(', ')
@@ -192,6 +193,7 @@ const levelHint = ['', 'Nur Rohstoffe sichtbar. Die Abwehr siehst du ab 3 Drohne
           </div>
           <div v-if="r.boss && r.boss.phase && !r.boss.swarm && !r.boss.weekly" class="heal">{{ $t(`Phase ${r.boss.phase}: ${r.boss.phaseName ?? ''}`) }}<template v-if="r.boss.weak"> · {{ $t(`Schwäche der Woche: ${unitName(r.boss.weak)}`) }}</template></div>
           <div v-if="r.formation || r.defFormation" class="heal">{{ $t(`Formation: ${r.formation ? formName(r.formation) : '–'}`) }}<template v-if="r.defFormation"> · {{ $t(`Verteidiger: ${formName(r.defFormation)}`) }}</template></div>
+          <div v-if="r.focus || r.defFocus" class="heal">{{ $t(`Zielwahl: ${r.focus ? focusName(r.focus) : '–'}`) }}<template v-if="r.defFocus"> · {{ $t(`Verteidiger-Zielwahl: ${focusName(r.defFocus)}`) }}</template></div>
           <div v-if="r.fragment" class="frag">{{ $t(`🧩 Relikt-Fragment gefunden: ${fragName(r.fragment)}`) }}</div>
           <div v-if="r.song === 'wirr'" class="heal">{{ $t('🌀 Lied der Verwirrung: Die Angreifer kämpften mit 15 % weniger Angriffskraft.') }}</div>
           <div v-if="r.song === 'lock'" class="heal">{{ $t('🎶 Lied der Lockung: 25 % mehr Beute.') }}</div>

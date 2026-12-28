@@ -7,6 +7,7 @@ import { GOOD_KEYS, TRADE_KEYS, BAZAAR_RANGE, tradeQuote, tradeValue, TRADE_FEE,
 import { nomadBonus, tradeRep, tradeCounts, tributeRep, TRIBUTE_MIN } from '../../src/shared/factions'
 import { colossusPos, dist } from '../../src/shared/world'
 import { specTradeRate } from '../../src/shared/p9branch'
+import { colonyTradeMult } from '../../src/shared/colonies'
 import { bumpDaily, dayOf } from '../../src/shared/daily'
 import { db, system, playerRef, requireAuth, stateFields, loadPlayer } from './common'
 
@@ -31,7 +32,7 @@ export const trade = onCall(async (req) => {
     const { doc, colossus, state } = await loadPlayer(tx, uid, now, req)
     const have = (k: TradeKey) => GOOD_KEYS.includes(k as GoodKey) ? state.goods[k as GoodKey] : state.res[k as ResourceKey]
     const atBazaar = dist(colossusPos(colossus, now), station.pos) <= BAZAAR_RANGE
-    const gotFor = (n: number) => Math.floor(tradeQuote(stationId, from, to, n, dayOf(now), atBazaar) * nomadBonus(state.rep, atBazaar, TRADE_FEE) * specTradeRate(state.spec))
+    const gotFor = (n: number) => Math.floor(tradeQuote(stationId, from, to, n, dayOf(now), atBazaar) * nomadBonus(state.rep, atBazaar, TRADE_FEE) * specTradeRate(state.spec) * colonyTradeMult(state.colonies))
     if (want) {
       const need = tradeNeed(want, gotFor)
       if (need == null) throw new HttpsError('failed-precondition', 'Diese Menge ist in einem Tausch nicht zu bekommen.')

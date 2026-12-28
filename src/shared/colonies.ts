@@ -10,11 +10,16 @@ export interface Colony {
   /** Kolonie-Gebäude (Stufe je Modul). */
   modules?: Partial<Record<ColonyModuleKey, number>>
 }
-export type ColonyModuleKey = 'erzader' | 'kristallgarten' | 'plasmaquelle'
-export const COLONY_MODULES: Record<ColonyModuleKey, { name: string; icon: string; res: 'erz' | 'kristall' | 'plasma'; desc: string }> = {
+export type ColonyModuleKey = 'erzader' | 'kristallgarten' | 'plasmaquelle' | 'brutstation' | 'speicherkammer' | 'handelsposten' | 'sonarboje'
+/** Die ersten drei Gebäude steigern die Förderung der eigenen Kolonie (res), die übrigen wirken auf das ganze Reich. */
+export const COLONY_MODULES: Record<ColonyModuleKey, { name: string; icon: string; res?: 'erz' | 'kristall' | 'plasma'; desc: string }> = {
   erzader: { name: 'Erzader-Bohrer', icon: '⛏', res: 'erz', desc: '+25 % Erz dieser Kolonie je Stufe' },
   kristallgarten: { name: 'Kristallgarten', icon: '💎', res: 'kristall', desc: '+25 % Kristall dieser Kolonie je Stufe' },
   plasmaquelle: { name: 'Plasmaquelle', icon: '🔥', res: 'plasma', desc: '+25 % Plasma dieser Kolonie je Stufe' },
+  brutstation: { name: 'Brutstation', icon: '🥚', desc: "−2 % Zuchtzeit je Stufe (alle Kolonien zusammen, höchstens −15 %)" },
+  speicherkammer: { name: 'Speicherkammer', icon: '📦', desc: "+1.000 Lagerplatz je Stufe (alle Kolonien zusammen)" },
+  handelsposten: { name: 'Handelsposten', icon: '🤝', desc: "+1 % beim Nomadentausch je Stufe (alle Kolonien zusammen, höchstens +10 %)" },
+  sonarboje: { name: 'Sonarboje', icon: '📡', desc: "+4 % Sonar-Reichweite je Stufe (alle Kolonien zusammen, höchstens +40 %, nur mit Sonar)" },
 }
 export const COLONY_MODULE_KEYS = Object.keys(COLONY_MODULES) as ColonyModuleKey[]
 export const COLONY_MODULE_MAX = 5
@@ -78,4 +83,29 @@ export function colonyTotal(list: Colony[] | null | undefined): ColonyRes {
 export function colonyUpgradeCost(level: number): ColonyRes {
   const f = Math.pow(1.75, level - 1)
   return { erz: Math.round(5000 * f), kristall: Math.round(3500 * f), plasma: Math.round(1500 * f) }
+}
+/** Summe einer Gebäudestufe über alle Kolonien. */
+export const colonyModuleLevels = (list: Colony[] | null | undefined, k: ColonyModuleKey) => (list ?? []).reduce((s, c) => s + (c.modules?.[k] ?? 0), 0)
+export const COLONY_BREED_PER = 0.02
+export const COLONY_BREED_MAX = 0.15
+export const COLONY_STORAGE_PER = 1000
+export const COLONY_TRADE_PER = 0.01
+export const COLONY_TRADE_MAX = 0.1
+export const COLONY_SONAR_PER = 0.04
+export const COLONY_SONAR_MAX = 0.4
+/** Faktor auf die Zuchtzeit (1 ohne Brutstation). */
+export const colonyBreedMult = (list: Colony[] | null | undefined) => 1 - Math.min(COLONY_BREED_MAX, COLONY_BREED_PER * colonyModuleLevels(list, 'brutstation'))
+/** Zusätzlicher Lagerplatz je Rohstoff (0 ohne Speicherkammer). */
+export const colonyStorageBonus = (list: Colony[] | null | undefined) => COLONY_STORAGE_PER * colonyModuleLevels(list, 'speicherkammer')
+/** Faktor auf den Nomadentausch (1 ohne Handelsposten). */
+export const colonyTradeMult = (list: Colony[] | null | undefined) => 1 + Math.min(COLONY_TRADE_MAX, COLONY_TRADE_PER * colonyModuleLevels(list, 'handelsposten'))
+/** Faktor auf die Sonar-Reichweite (1 ohne Sonarboje). */
+export const colonySonarMult = (list: Colony[] | null | undefined) => 1 + Math.min(COLONY_SONAR_MAX, COLONY_SONAR_PER * colonyModuleLevels(list, 'sonarboje'))
+/** Kolonie-Name: 2–24 Zeichen, keine Steuerzeichen, keine Links. Gibt den bereinigten Namen oder null zurück. */
+export function cleanColonyName(raw: unknown): string | null {
+  if (typeof raw !== 'string') return null
+  const s = raw.replace(/[\u0000-\u001f\u007f<>]/g, ' ').replace(/\s+/g, ' ').trim()
+  if (s.length < 2 || s.length > 24) return null
+  if (/https?:|www\.|\.(de|com|net|org)\b/i.test(s)) return null
+  return s
 }

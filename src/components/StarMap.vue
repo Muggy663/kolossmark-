@@ -48,6 +48,8 @@ const props = defineProps<{
   players: Colossus[]; myId: string; fleets?: Fleet[]; myHerdId?: string | null; boss?: BossState | null; panelOpen?: boolean
   /** Karte verdeckt (z. B. Vorrh-12 offen): nicht zeichnen, spart Akku. */
   paused?: boolean
+  /** k2: gemeinsames Herdenziel (Koloss-ID) aus dem Herdendokument. */
+  herdTarget?: { id: string; label: string } | null
   /** Andere Hauptansicht aktiv (Stadt/Galaxie): Karte nicht zeichnen */
   offmap?: boolean
   /** Trümmerfelder (aus Firestore). */
@@ -347,6 +349,23 @@ function drawHuntCompass(ctx: CanvasRenderingContext2D, w: number, h: number) {
   ctx.fillStyle = 'rgba(6,24,18,0.72)'; ctx.strokeStyle = 'rgba(141,255,192,0.55)'; ctx.lineWidth = 1
   ctx.beginPath(); ctx.roundRect(b.x - jw / 2, jy - 12, jw, 17, 8.5); ctx.fill(); ctx.stroke()
   ctx.fillStyle = '#b8ffd8'; ctx.fillText(jl, b.x, jy)
+  ctx.restore()
+}
+/** k2: Herdenziel als ruhiger goldener Ring mit Beschriftung (ohne Animation, zeichnet nur bei Änderungen). */
+function drawHerdTarget(ctx: CanvasRenderingContext2D, w: number, h: number) {
+  const tg = props.herdTarget
+  if (!tg) return
+  const c = props.players.find((p) => p.id === tg.id)
+  if (!c || (isCloaked(c) && c.id !== props.myId)) return
+  const b = toScreen(colossusPos(c, simTime), w, h)
+  ctx.save()
+  ctx.strokeStyle = 'rgba(255,215,106,0.9)'; ctx.lineWidth = 2; ctx.shadowColor = '#ffd76a'; ctx.shadowBlur = 8; ctx.setLineDash([5, 4])
+  ctx.beginPath(); ctx.arc(b.x, b.y, 30, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([])
+  ctx.shadowBlur = 0; ctx.font = '600 10.5px Inter, system-ui'; ctx.textAlign = 'center'
+  const lb = tl(`Herdenziel · ${tg.label}`), lw = ctx.measureText(lb).width + 16, ly = b.y + 52
+  ctx.fillStyle = 'rgba(30,22,4,0.74)'; ctx.strokeStyle = 'rgba(255,215,106,0.55)'; ctx.lineWidth = 1
+  ctx.beginPath(); ctx.roundRect(b.x - lw / 2, ly - 12, lw, 17, 8.5); ctx.fill(); ctx.stroke()
+  ctx.fillStyle = '#ffe9a8'; ctx.fillText(lb, b.x, ly)
   ctx.restore()
 }
 /** Größenfaktor aus dem Kolossherz: Herz 1 = 1, Herz 9 ≈ 1,45, Herz 30 = 2,4. */
@@ -1216,6 +1235,7 @@ function frame(now: number) {
   for (const c of allColossi.value) { filterDim = !filterHit(c); const dim = filterDim || isLockedWild(c); if (dim) ctx.globalAlpha = filterDim ? 0.16 : 0.38; drawColossus(ctx, c, simTime, w, h); if (dim) ctx.globalAlpha = 1 }
   filterDim = false
   drawHuntCompass(ctx, w, h)
+  drawHerdTarget(ctx, w, h)
   flushLabels()
   if (threeOn) map3d.value!.render({ w, h, camX: cam.x, camY: cam.y, zoom: cam.zoom, tilt: TILT, planets: framePlanets, bodies: frameBodies })
 
@@ -1517,6 +1537,17 @@ function focusWild() {
   selected.value = best
   return true
 }
+/** Kamera auf einen Koloss (z. B. eigene Kolonie) setzen, ohne ihn auszuwählen. */
+function focusColony(id: string) {
+  const c = sys.colossi.find((x) => x.id === id)
+  if (!c) return false
+  const p = colossusPos(c, simTime)
+  const el = canvas.value
+  const w = el?.clientWidth ?? 1000, h = el?.clientHeight ?? 800
+  cam.zoom = w < 760 || h < 520 ? 1.0 : 1.2
+  cam.x = p.x; cam.y = p.y
+  return true
+}
 /** Suche: erst Spieler, dann Wale; Treffer anfliegen und auswählen. */
 function runSearch() {
   const q = searchText.value.trim().toLowerCase()
@@ -1619,7 +1650,7 @@ function focusWeekly() {
   selInfo.value = null; parkSpot.value = null; selField.value = null; selOutpost.value = null; selFleetId.value = null; selPlanet.value = null
   selected.value = c
 }
-defineExpose({ focusMe, focusWild, focusWeekly, clearSelection: () => { selInfo.value = null; parkSpot.value = null; parkMode.value = false; selected.value = null; selField.value = null; selOutpost.value = null; selFleetId.value = null } })
+defineExpose({ focusMe, focusWild, focusColony, focusWeekly, clearSelection: () => { selInfo.value = null; parkSpot.value = null; parkMode.value = false; selected.value = null; selField.value = null; selOutpost.value = null; selFleetId.value = null } })
 watch(selected, (s) => { emit('select', s); if (s && s.id !== meRef.value.id) pushRecent(s.id, s.name) })
 function whoText(c: NonNullable<typeof selected.value>) {
   if (!c.owner) return tl(`Wilder Koloss · Stufe ${wildLevel(c)} (herrenlos)`)
@@ -1634,7 +1665,7 @@ function resetTime() { timeScale.value = 1; previewOffset = 0; simTime = gameNow
 watch(timeScale, (v) => { if (v === 1) resetTime() })
 
 // v0.105 p1: Aenderungen an Daten, Fenstergroesse oder Auswahl wecken die Karte aus dem Ruhemodus
-watch(() => [props.players, props.fleets, props.fields, props.outposts, props.pubOutposts, props.boss, props.bosses, props.tamed, props.myId, props.rift, props.panelOpen, selected.value, selField.value, selOutpost.value, selPlanet.value, selFleetId.value, saver.value, perfLevel.value], markDirty)
+watch(() => [props.herdTarget, props.players, props.fleets, props.fields, props.outposts, props.pubOutposts, props.boss, props.bosses, props.tamed, props.myId, props.rift, props.panelOpen, selected.value, selField.value, selOutpost.value, selPlanet.value, selFleetId.value, saver.value, perfLevel.value], markDirty)
 onMounted(() => { raf = requestAnimationFrame(frame); window.addEventListener('resize', markDirty, { passive: true }) })
 onBeforeUnmount(() => { cancelAnimationFrame(raf); window.removeEventListener('resize', markDirty) })
 
@@ -1863,7 +1894,9 @@ canvas { width: 100%; height: 100%; display: block; touch-action: none; cursor: 
 @media (max-width: 1699px) { .hint { display: none; } }
 .wrap.offmap > canvas, .wrap.offmap .zoomcol, .wrap.offmap .legend, .wrap.offmap .gps, .wrap.offmap .mapmode, .wrap.offmap .hint, .wrap.offmap .preview, .wrap.offmap .prev { display: none !important; }
 @media (max-width: 760px), (max-height: 520px) { .wrap.picking .zoomcol, .wrap.picking .legend, .wrap.picking .gps, .wrap.picking .zonechip, .wrap.picking .ringbtn, .wrap.picking .mapmode, .wrap.picking .huntbtn, .wrap.picking .huntmenu { display: none; } }
-.wrap.offmap .huntbtn, .wrap.offmap .huntmenu { display: none !important; }
+.wrap.offmap .huntbtn, .wrap.offmap .huntmenu, .wrap.offmap .ringbtn { display: none !important; }
+/* Merken gibt es schon oben im Kartenfenster: den zweiten Knopf im Zielfenster darunter ausblenden */
+.panel:has(.seltools) :deep(.attack button.star) { display: none; }
 .zoomcol { position: absolute; right: 14px; bottom: 70px; z-index: 3; display: flex; flex-direction: column; gap: 6px; }
 .zoomcol button { width: 44px; height: 44px; padding: 0 !important; border-radius: 12px; display: grid; place-items: center; background: rgba(8,12,30,0.75) !important; border-color: rgba(170,200,255,0.45) !important; color: #dfe8ff !important; }
 .zoomcol button.on { border-color: var(--cyan) !important; color: var(--cyan) !important; }

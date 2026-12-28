@@ -19,6 +19,10 @@ import P3NewbieBay from './P3NewbieBay.vue'
 import P6Banner from './P6Banner.vue'
 import P6HerdExtras from './P6HerdExtras.vue'
 import P7War from './P7War.vue'
+import K2Panel from './K2Panel.vue'
+import K2Ads from './K2Ads.vue'
+import K2AdLine from './K2AdLine.vue'
+import { k2RallyMax } from '../shared/k2herd'
 import { shareOrCopy, inviteLink } from '../invite'
 import { toast } from '../toast'
 import type { HerdRaid } from '../shared/raids'
@@ -53,6 +57,7 @@ const props = defineProps<{
   colossus: Colossus; allies: Colossus[]; now: number; allColossi: Colossus[]
   raids?: HerdRaid[]
 }>()
+const rallyMax = computed(() => props.herd ? k2RallyMax(props.herd) : RALLY_MAX_FLEETS)
 const openRaids = computed(() => (props.raids ?? []).filter((r) => r.arriveAt > props.now).sort((a, b) => a.arriveAt - b.arriveAt))
 
 // ── Herden-Alarm: Angriffe auf Mitglieder, verstärken oder abfangen ──
@@ -415,6 +420,7 @@ function doGrant() {
         </ul>
       </template>
 
+      <K2Ads :herds="list" />
       <h4>{{ $t('Herden im System') }}</h4>
       <p v-if="!list.length" class="empty">{{ $t('Noch keine Herden. Gründe die erste!') }}</p>
       <div v-if="list.length > 3" class="hfind">
@@ -451,6 +457,7 @@ function doGrant() {
             <span :title="$t('Wie oft Mitglieder in den nächsten 24 h in deiner Nähe schwimmen')">📡 {{ $t(`Nähe ${Math.round(r.near * 100)} %`) }}</span>
           </div>
           <p v-if="r.h.description" class="d">{{ r.h.description }}</p>
+          <K2AdLine :herd="r.h" />
           <button :disabled="busy || r.h.memberCount >= HERD_MAX_MEMBERS"
             @click="run(() => api.joinHerd({ herdId: r.h.id }), r.h.open ? 'Willkommen in der Herde!' : 'Anfrage gesendet. Ein Anführer muss zustimmen.')">
             {{ r.h.memberCount >= HERD_MAX_MEMBERS ? $t('Voll') : r.h.open ? $t('Beitreten') : $t('Anfrage senden') }}
@@ -572,6 +579,7 @@ function doGrant() {
 
       <P6HerdExtras :herd="herd" :my-id="myId" :res="live.res" :can-manage="canManage" :now="now" />
       <P7War :herd-id="herd.id" :now="now" />
+      <K2Panel v-if="!herd.newbie" :herd="herd" :my-id="myId" :res="live.res" :now="now" :all-colossi="allColossi" />
 
       <h4>{{ $t('🤝 Herdenhilfe') }}</h4>
       <p class="d">{{ $t(`Verkürzt die laufenden Bau- und Forschungsaufträge deiner Herdenmitglieder um ein paar Minuten (je Auftrag helfen höchstens ${HELP_MAX_PER_JOB} Mitglieder, du kannst ${HELP_DAILY_MAX} Aufträge am Tag verkürzen).`) }}</p>
@@ -665,10 +673,10 @@ function doGrant() {
         <div class="rally">
           <div class="head"><strong>{{ openRally.targetName }}</strong><span :class="['rleft', rallyPh]">{{ $t(`Start in ${fmtDur(Math.max(0, openRally.closesAt - now))}`) }} · {{ fmtClock(openRally.closesAt) }}</span></div>
           <div class="rprog">
-            <div class="bar" role="progressbar" :aria-label="$t('Flotten im Sammelpunkt')" aria-valuemin="0" :aria-valuemax="RALLY_MAX_FLEETS" :aria-valuenow="contribList.length"><i :style="{ width: (contribList.length / RALLY_MAX_FLEETS) * 100 + '%' }" /></div>
-            <small>{{ $t(`${contribList.length} von ${RALLY_MAX_FLEETS} Flotten, zusammen ${fmt(rallyShipSum)} Schiffe`) }}</small>
+            <div class="bar" role="progressbar" :aria-label="$t('Flotten im Sammelpunkt')" aria-valuemin="0" :aria-valuemax="rallyMax" :aria-valuenow="contribList.length"><i :style="{ width: (contribList.length / rallyMax) * 100 + '%' }" /></div>
+            <small>{{ $t(`${contribList.length} von ${rallyMax} Flotten, zusammen ${fmt(rallyShipSum)} Schiffe`) }}</small>
           </div>
-          <p class="d">{{ $t(`Organisator: ${openRally.organizerName}. Die Flotten sammeln sich an seinem Koloss und fliegen zusammen los (höchstens ${RALLY_MAX_FLEETS} Flotten, je Mitglied eine). Der Einschlag richtet sich nach der langsamsten Flotte.`) }}</p>
+          <p class="d">{{ $t(`Organisator: ${openRally.organizerName}. Die Flotten sammeln sich an seinem Koloss und fliegen zusammen los (höchstens ${rallyMax} Flotten, je Mitglied eine). Der Einschlag richtet sich nach der langsamsten Flotte.`) }}</p>
           <ul class="rl">
             <li v-for="c in contribList" :key="c.uid" :class="{ me: c.uid === myId }"><b>{{ c.name }}</b><template v-if="c.uid === myId"> {{ $t('(du)') }}</template> {{ $t(`${fmt(c.n)} Schiffe`) }}</li>
             <li v-if="!contribList.length" class="d">{{ $t('Noch keine Flotte im Sammelpunkt.') }}</li>

@@ -15,7 +15,7 @@ import { fleetSpeedMult } from '../shared/genome'
 import { BOSSES, isBossId, bossHealth, bossReward, bossBonus, isBossAlive, type BossState, type BossId } from '../shared/boss'
 import type { ScoutIntel } from '../shared/frontier'
 import { chanceWords, lossWords, recommendFraction, scaleShips, cargoTopUp, tameMissing } from '../shared/r2fleet'
-import { estimateOutlook8, lossRangeText, bossMods, rangeText, FORMATIONS, FORMATION_INFO, formationOf, type Formation } from '../shared/p8battle'
+import { estimateOutlook8, lossRangeText, bossMods, rangeText, FORMATIONS, FORMATION_INFO, formationOf, FOCI, FOCUS_INFO, focusOf, type Formation, type Focus } from '../shared/p8battle'
 import { t } from '../i18n'
 import type { Army } from '../shared/combat'
 import { api, errMsg, failMsg } from '../firebase'
@@ -147,6 +147,10 @@ const defMods = computed(() => isWild.value ? { hull: wildRingMult(wLvl.value) *
 const FORM_KEY = 'km-formation'
 const formation = ref<Formation>((() => { try { return formationOf(localStorage.getItem(FORM_KEY)) } catch { return 'ausgewogen' } })())
 function setFormation(f: Formation) { formation.value = f; try { localStorage.setItem(FORM_KEY, f) } catch { /* Speicher voll: egal */ } }
+/** Zielwahl (k3): wird je Gerät gemerkt, ohne Wahl gilt „Front zuerst“ wie bisher. */
+const FOCUS_KEY = 'km-focus'
+const focus = ref<Focus>((() => { try { return focusOf(localStorage.getItem(FOCUS_KEY)) } catch { return 'front' } })())
+function setFocus(f: Focus) { focus.value = f; try { localStorage.setItem(FOCUS_KEY, f) } catch { /* Speicher voll: egal */ } }
 /** Phase und Wochen-Schwäche des Uralten (nur wenn er lebt). */
 const bossFx = computed(() => isBoss.value && props.boss && bossAlive.value ? bossMods(bossId.value, hp.value, props.now) : null)
 /** Zusatzfaktoren der Abwehr als Objekt (Phase des Uralten, Wal-Ringe, Elite, Wochenwal). */
@@ -161,7 +165,7 @@ const outlook = computed(() => {
   if (mode.value !== 'attack' || !total.value || !known.value) return null
   const l = props.intel?.intel.loot
   const res = l && !isWild.value && !isBoss.value ? { erz: l.erz * 2, kristall: l.kristall * 2, plasma: l.plasma * 2 } : undefined
-  return estimateOutlook8(sel.value, props.live.genes, known.value.army, known.value.genes, { formation: formation.value, defMult: defFx.value, kindAttack: myKindAttack.value, res, runs: 12, noRebuild: isBoss.value })
+  return estimateOutlook8(sel.value, props.live.genes, known.value.army, known.value.genes, { formation: formation.value, focus: focus.value, defMult: defFx.value, kindAttack: myKindAttack.value, res, runs: 12, noRebuild: isBoss.value })
 })
 /** Bekannte Abwehr als Text; bei ungenauem Spähbericht gerundete Spannen („ca. 120–160“). */
 const knownLine = computed(() => {
@@ -220,11 +224,12 @@ const TAME_LABEL: Record<string, string> = { erz: 'Erz', kristall: 'Kristall', p
 const tameMissText = computed(() => tameMiss.value.map((m) => `${fmt(m.need)} ${t(TAME_LABEL[m.key])}`).join(' · '))
 const canTame = computed(() => isWild.value && !props.tamed && tameLeft.value === 0 && coloniesUsed.value < slots.value)
 const taming = ref(false)
+const openColonyWin = () => window.dispatchEvent(new CustomEvent('km-colonies', { detail: props.target.id }))
 async function tame() {
   taming.value = true; error.value = ''
   try {
     await api.tameColossus({ wildId: props.target.id })
-    toast('🐋 Koloss gezähmt!', `${props.target.name} ist jetzt deine Kolonie und liefert Rohstoffe. Ausbauen im Tab „Bauen“.`, 'epic', 6000)
+    toast('🐋 Koloss gezähmt!', `${props.target.name} ist jetzt deine Kolonie und liefert Rohstoffe. Ausbauen und bebauen im Kolonie-Fenster.`, 'epic', 6000)
     sfx('reward')
   } catch (e) { error.value = failMsg(e) } finally { taming.value = false }
 }
@@ -257,7 +262,7 @@ function pickRecommended() {
   const k = known.value
   if (!k) return
   const fighters = rows.value.filter(isFighter)
-  const rec = recommendFraction((f) => estimateOutlook8({ ...emptyShips(), ...scaleShips(props.live.ships, fighters, f) }, props.live.genes, k.army, k.genes, { formation: formation.value, defMult: defFx.value, kindAttack: myKindAttack.value, runs: 8, noRebuild: isBoss.value }).chance, 0.8)
+  const rec = recommendFraction((f) => estimateOutlook8({ ...emptyShips(), ...scaleShips(props.live.ships, fighters, f) }, props.live.genes, k.army, k.genes, { formation: formation.value, focus: focus.value, defMult: defFx.value, kindAttack: myKindAttack.value, runs: 8, noRebuild: isBoss.value }).chance, 0.8)
   const sc = scaleShips(props.live.ships, fighters, rec.share)
   for (const key of rows.value) pick[key] = sc[key] ?? 0
   recNote.value = rec.reached ? t(`Empfohlen: ${Math.round(rec.share * 100)} % deiner Kampfschiffe (Siegchance etwa ${Math.round(rec.chance * 100)} %).`) : t(`Auch alle Kampfschiffe reichen nur für etwa ${Math.round(rec.chance * 100)} % Siegchance.`)
@@ -303,7 +308,7 @@ async function launch() {
   error.value = ''; info.value = ''; busy.value = true
   try {
     sfx('launch')
-    await api.launchFleet({ target: props.target.id, ships: { ...sel.value }, mission: mode.value, ...(fromId.value && origin.value !== props.home ? { from: fromId.value } : {}), ...(joining.value ? { joinFleet: openRaid.value!.leaderId } : {}), ...(hero.value ? { hero: hero.value } : {}), ...(boost.value && !firstRaid.value ? { boost: true } : {}), ...(mode.value === 'attack' && formation.value !== 'ausgewogen' ? { formation: formation.value } : {}) })
+    await api.launchFleet({ target: props.target.id, ships: { ...sel.value }, mission: mode.value, ...(fromId.value && origin.value !== props.home ? { from: fromId.value } : {}), ...(joining.value ? { joinFleet: openRaid.value!.leaderId } : {}), ...(hero.value ? { hero: hero.value } : {}), ...(boost.value && !firstRaid.value ? { boost: true } : {}), ...(mode.value === 'attack' && formation.value !== 'ausgewogen' ? { formation: formation.value } : {}), ...(mode.value === 'attack' && focus.value !== 'front' ? { focus: focus.value } : {}) })
     try { localStorage.setItem(LAST_KEY + '-' + mode.value, JSON.stringify(sel.value)) } catch { /* Speicher voll: egal */ }
     saveLastFleetAt(props.target.id + '|' + mode.value, { ...sel.value })
     pushRecent(props.target.id, props.target.name)
@@ -364,7 +369,8 @@ async function launch() {
     </div>
 
     <!-- Kolonie / Zähmung -->
-    <div v-if="tamed" class="colony" v-html="$tr(`🐋 Gezähmt – Kolonie von <b>${tamed.tamedName}</b>. Kolonien kann man nicht überfallen.`)" />
+    <div v-if="tamed" class="colony"><span v-html="$tr(`🐋 Gezähmt – Kolonie von <b>${tamed.tamedName}</b>. Kolonien kann man nicht überfallen.`)" />
+      <button v-if="tamed.tamedBy === myId" type="button" class="sm" style="margin-left:6px" @click="openColonyWin">{{ $t('Kolonie öffnen') }}</button></div>
     <div v-else-if="isWild && (slots > 0 || coloniesUsed > 0)" class="tame">
       <div :class="['tbar', { ready: tameLeft === 0 }]" role="progressbar" aria-valuemin="0" :aria-valuemax="TAME_WINS" :aria-valuenow="Math.min(wildWins ?? 0, TAME_WINS)" :aria-label="$t('Zähmung')"><span>{{ $t(`Zähmung: ${Math.min(wildWins ?? 0, TAME_WINS)}/${TAME_WINS} Siege`) }}</span><i :style="{ width: Math.min(1, (wildWins ?? 0) / TAME_WINS) * 100 + '%' }" /></div>
       <p v-if="tameLeft > 0" class="thint next">{{ tameLeft === 1 ? $t('Noch 1 Sieg bis zur Zähmung.') : $t(`Noch ${tameLeft} Siege bis zur Zähmung.`) }}</p>
@@ -415,6 +421,10 @@ async function launch() {
       <div v-if="mode === 'attack'" class="forms" role="group" :aria-label="$t('Formation')">
         <button v-for="f in FORMATIONS" :key="f" type="button" :class="{ on: formation === f }" :aria-pressed="formation === f" :title="$t(FORMATION_INFO[f].line)" @click="setFormation(f)">{{ $t(FORMATION_INFO[f].name) }} <small>{{ $t(FORMATION_INFO[f].short) }}</small></button>
         <p class="fline">{{ $t(FORMATION_INFO[formation].line) }}</p>
+      </div>
+      <div v-if="mode === 'attack'" class="forms k3focus" role="group" :aria-label="$t('Zielwahl')">
+        <button v-for="f in FOCI" :key="f" type="button" :class="{ on: focus === f }" :aria-pressed="focus === f" :title="$t(FOCUS_INFO[f].line)" @click="setFocus(f)">{{ $t(FOCUS_INFO[f].name) }}</button>
+        <p class="fline">{{ $t(FOCUS_INFO[focus].line) }}</p>
       </div>
       <FleetStats :ships="sel" :mult="sMult" />
       <p v-if="compare" class="cmp">{{ $t(`Du: Angriff ${fmt(compare.me.attack)} · Hülle ${fmt(compare.me.hull)} | Ziel: Angriff ${fmt(compare.foe.attack)} · Hülle ${fmt(compare.foe.hull)}`) }}</p>

@@ -1,6 +1,7 @@
 // Herden (Gilden): Regeln und Schwarmresonanz.
 import { colossusPos, dist, type Colossus } from './world'
 import type { MonumentDoc, HerdBanner, HerdRolesDoc, ChatPin } from './p6herd'
+import type { K2Doc } from './k2herd'
 
 export const HERD_MAX_MEMBERS = 20
 export const HERD_COST = { erz: 1000, kristall: 500, plasma: 0 }
@@ -48,6 +49,8 @@ export interface Herd {
   roles?: HerdRolesDoc
   /** p6: angeheftete Chatnachrichten (höchstens drei). */
   pins?: ChatPin[]
+  /** k2 (v0.106): Forschung, Lager, Kalender, Umfragen, Erfolge, Aushang, Rechte, Kartenziel. */
+  k2?: K2Doc
 }
 
 // ---- Herdenschatz und Herdenprojekte ----

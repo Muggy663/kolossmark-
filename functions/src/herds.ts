@@ -7,11 +7,12 @@ import {
   HERD_PROJECTS, HERD_PROJECT_KEYS, HERD_PROJECT_MAX, HERD_LOG_MAX, DONATE_MAX, herdProjectCost,
   type HerdProjectKey, type HerdRes, type HerdLogEntry,
   MOTHER_MAX, motherCost, motherPending,
-  HELP_MAX_PER_JOB, HELP_DAILY_MAX, helpCut, goalAdd, goalDone, donatePoints, GOAL_POINTS, GOAL_CHRONIT, GOAL_RES_DAYS,
+  HELP_MAX_PER_JOB, helpCut, goalAdd, goalDone, donatePoints, GOAL_POINTS, GOAL_CHRONIT, GOAL_RES_DAYS,
 } from '../../src/shared/herds'
 import { dailyReward } from '../../src/shared/daily'
 import { cleanText, parseHerdLang, REQUESTS_MAX } from '../../src/shared/r3herd'
 import { weekId } from '../../src/shared/sternenruf'
+import { k2Can, k2HelpDaily, k2HelpMult } from '../../src/shared/k2herd'
 import { db, herdRef, playerRef, colossusRef, usageDay, requireAuth, stateFields, loadPlayer, checkSession, type PlayerDoc } from './common'
 
 const herds = db.collection('herds')
@@ -150,7 +151,7 @@ export const inviteToHerd = onCall(async (req) => {
     const target = nameDoc.data()!.uid as string
     if (target === uid) throw new HttpsError('invalid-argument', 'Du kannst dich nicht selbst einladen.')
     const [h, t] = await Promise.all([getHerd(tx, me.herdId), tx.get(playerRef(target))])
-    if (roleOf(h, uid) === 'member') throw new HttpsError('permission-denied', 'Nur Anführer und Offiziere dürfen einladen.')
+    if (!k2Can(h, uid, 'invite')) throw new HttpsError('permission-denied', 'Dir fehlt das Recht zum Einladen. Der Anführer stellt die Rechte der Herde ein.')
     if ((t.data() as PlayerDoc | undefined)?.herdId) throw new HttpsError('failed-precondition', 'Dieser Kommandant ist bereits in einer Herde.')
     if (h.members.length >= HERD_MAX_MEMBERS) throw new HttpsError('failed-precondition', 'Die Herde ist voll.')
     tx.set(inviteRef(target, h.id), { uid: target, herdId: h.id, herdName: h.name, tag: h.tag, fromName: me.name, at: Date.now() })
@@ -338,8 +339,9 @@ export const herdHelp = onCall(async (req) => {
     checkSession(me, req)
     const h = await getHerd(tx, me.herdId)
     const day = usageDay(now)
+    const dailyMax = k2HelpDaily(h)
     let used = me.helpDay?.day === day ? me.helpDay.n : 0
-    if (used >= HELP_DAILY_MAX) throw new HttpsError('resource-exhausted', `Du hast heute schon ${HELP_DAILY_MAX} Aufträge verkürzt. Morgen geht es weiter.`)
+    if (used >= dailyMax) throw new HttpsError('resource-exhausted', `Du hast heute schon ${dailyMax} Aufträge verkürzt. Morgen geht es weiter.`)
     const others = h.members.filter((m) => m !== uid)
     if (!others.length) throw new HttpsError('failed-precondition', 'Deine Herde hat noch keine anderen Mitglieder.')
     const snaps = await tx.getAll(...others.map((m) => playerRef(m)))
@@ -352,12 +354,12 @@ export const herdHelp = onCall(async (req) => {
       const helps = { ...(t.helps ?? {}) }
       for (const slot of ['queue', 'queue2', 'research', 'research2'] as const) {
         const j = t[slot]
-        if (!j || j.finishAt <= now + 10_000 || used >= HELP_DAILY_MAX) continue
+        if (!j || j.finishAt <= now + 10_000 || used >= dailyMax) continue
         const jobKey = `${slot}:${j.building ?? j.gene}:${j.level}`
         const by = helps[slot]?.[0] === jobKey ? helps[slot].slice(1) : []
         if (by.includes(uid) || by.length >= HELP_MAX_PER_JOB) continue
         const total = j.startAt ? j.finishAt - j.startAt : j.finishAt - now
-        const cut = helpCut(total, j.finishAt - now)
+        const cut = Math.max(0, Math.min(Math.round(helpCut(total, j.finishAt - now) * k2HelpMult(h)), j.finishAt - now - 10_000))
         if (cut <= 0) continue
         upd[`${slot}.finishAt`] = j.finishAt - cut
         helps[slot] = [jobKey, ...by, uid]
@@ -368,7 +370,7 @@ export const herdHelp = onCall(async (req) => {
     }
     if (!helped) throw new HttpsError('failed-precondition', 'Gerade gibt es nichts zu verkürzen. Aufträge der Mitglieder, denen du schon geholfen hast, zählen nicht doppelt.')
     for (const w of writes) tx.update(playerRef(w.uid), w.upd)
-    members = writes.length; left = Math.max(0, HELP_DAILY_MAX - used)
+    members = writes.length; left = Math.max(0, dailyMax - used)
     tx.update(playerRef(uid), { helpDay: { day, n: used }, 'stats.helps': FieldValue.increment(helped) })
     tx.update(herdRef(h.id), { goal: goalAdd(h.goal, weekId(now), uid, helped * GOAL_POINTS.help) })
   })

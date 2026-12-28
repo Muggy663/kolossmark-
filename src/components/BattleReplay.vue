@@ -14,7 +14,8 @@ import { summarize } from '../shared/battleSummary'
 import type { Battle3D, B3Shot } from '../battle3d'
 import { HEROES, isHeroKey } from '../shared/heroes'
 
-const props = defineProps<{ report: Report; myName?: string }>()
+import { enemyOf } from '../shared/k3enemy'
+const props = defineProps<{ report: Report; myName?: string; /** k3: Riss-Gegner (Schlüssel aus FOES), falls der Aufrufer ihn kennt. */ foe?: string }>()
 const emit = defineEmits<{ close: [] }>()
 
 const canvas = ref<HTMLCanvasElement | null>(null)
@@ -564,7 +565,7 @@ async function init3d() {
   b3Job = (async () => {
     try {
       const { createBattle3D } = await import('../battle3d')
-      b3 = canvas3d.value ? await createBattle3D(canvas3d.value, all, defenders.some((u) => u.key === 'membran')) : null
+      b3 = canvas3d.value ? await createBattle3D(canvas3d.value, all, defenders.some((u) => u.key === 'membran'), enemyOf(props.report, props.foe)) : null
     } catch { b3 = null }
     if (b3) ready3d.value = true; else { mode3d.value = false }
     b3Job = null

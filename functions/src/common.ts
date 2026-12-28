@@ -6,6 +6,7 @@ import { generateSystem, WORLD_ID, WORLD_SEED, type Colossus } from '../../src/s
 import { resolve, type PlayerState } from '../../src/shared/economy'
 import type { Herd } from '../../src/shared/herds'
 import { monumentMult } from '../../src/shared/p6herd'
+import { k2FoerderMult } from '../../src/shared/k2herd'
 import type { DailyState } from '../../src/shared/daily'
 import { isDocId, pruneWindows, slidingWindow } from '../../src/shared/guards'
 import { shortHash } from '../../src/shared/p11ops'
@@ -158,7 +159,7 @@ export async function loadPlayer(tx: Transaction, uid: string, now: number, req?
   if (req) checkSession(doc, req)
   const colossus = c.data() as Colossus
   const { allies, herd } = await loadAllies(tx, uid, doc.herdId)
-  return { doc, colossus, allies, herd, state: resolve(doc, colossus, belts, now, allies, monumentMult(herd?.monument)) }
+  return { doc, colossus, allies, herd, state: resolve(doc, colossus, belts, now, allies, monumentMult(herd?.monument) * k2FoerderMult(herd)) }
 }
 
 /** Welche dieser Spieler-IDs haben noch ein Spielerdokument? Vor Belohnungen mit set+merge lesen, sonst entstehen halbe Dokumente gelöschter Konten. */

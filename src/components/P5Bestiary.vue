@@ -8,6 +8,8 @@ import { UNITS, UNIT_KEYS } from '../shared/units'
 import { loadEnemyImages } from '../p5media'
 import { intlLocale } from '../i18n'
 import PortraitImg from './PortraitImg.vue'
+import { guardianImage } from '../k6tower'
+const GUARD_FLOORS = [5, 10, 15, 20, 25, 30, 35, 40, 45, 50]
 const props = defineProps<{ ctx?: QuestContext | null }>()
 const manifest = ref<Record<string, string> | null>(null)
 onMounted(() => { void loadEnemyImages().then((m) => { manifest.value = m }) })
@@ -35,6 +37,7 @@ const armyList = (b: Beast) => UNIT_KEYS.filter((k) => (b.army?.[k] ?? 0) > 0).m
         </button>
         <div v-if="openKey === r.b.key && r.seen" class="det">
           <p class="bl">{{ $t(r.b.blurb) }}</p>
+          <p v-if="r.b.key === 'turmwaechter'" class="k6gs"><img v-for="f in GUARD_FLOORS" :key="f" :src="guardianImage(f)" :alt="$t(`Etage ${f}`)" :title="$t(`Etage ${f}`)" width="48" height="48" loading="lazy" /></p>
           <p class="wh"><Swords :size="12" /> {{ $t(r.b.where) }}</p>
           <p v-if="r.b.weak" class="wk">{{ $t(`${r.b.weak.pct} % der Hülle sind ${classLabel(r.b.weak.cls)}.`) }}
             <template v-if="r.b.weak.counters.length"> {{ $t('Stark dagegen:') }} {{ r.b.weak.counters.map((k) => $t(UNITS[k].name)).join(', ') }}.</template></p>
@@ -57,5 +60,6 @@ const armyList = (b: Beast) => UNIT_KEYS.filter((k) => (b.army?.[k] ?? 0) > 0).m
 .det { padding: 2px 12px 10px; display: grid; gap: 5px; font-size: 12px; line-height: 1.5; } .det p { margin: 0; }
 .bl { color: #dcd6f5; font-style: italic; } .wh { display: flex; align-items: center; gap: 5px; color: var(--cyan, #7fe3ff); }
 .wk { padding: 5px 8px; border-radius: 9px; color: #ffe6a8; background: rgba(255,215,106,0.08); border: 1px solid rgba(255,215,106,0.28); }
+.k6gs { display: flex; flex-wrap: wrap; gap: 5px; } .k6gs img { width: 48px; height: 48px; border-radius: 9px; object-fit: cover; border: 1px solid rgba(255,90,190,0.35); }
 .ar { display: flex; flex-wrap: wrap; gap: 3px 10px; font-size: 11.5px; color: var(--muted); }
 </style>

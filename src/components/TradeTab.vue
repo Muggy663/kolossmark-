@@ -17,6 +17,7 @@ import RelicPanel from './RelicPanel.vue'
 import ReplicatorPanel from './ReplicatorPanel.vue'
 import FactionsPanel from './FactionsPanel.vue'
 import { nomadBonus } from '../shared/factions'
+import { colonyTradeMult } from '../shared/colonies'
 import { t, intlLocale } from '../i18n'
 
 const props = defineProps<{ live: PlayerState; colossus: Colossus; now: number }>()
@@ -36,7 +37,7 @@ const from = ref<TradeKey>('erz')
 const to = ref<TradeKey>('kristall')
 const amount = ref(1000)
 const have = (k: TradeKey) => GOOD_KEYS.includes(k as GoodKey) ? props.live.goods[k as GoodKey] : props.live.res[k as ResourceKey]
-const gotFor = (f: TradeKey, t2: TradeKey, n: number) => Math.floor(tradeQuote(stationId.value, f, t2, Math.floor(n || 0), day.value, atBazaar.value) * nomadBonus(props.live.rep, atBazaar.value, TRADE_FEE))
+const gotFor = (f: TradeKey, t2: TradeKey, n: number) => Math.floor(tradeQuote(stationId.value, f, t2, Math.floor(n || 0), day.value, atBazaar.value) * nomadBonus(props.live.rep, atBazaar.value, TRADE_FEE) * colonyTradeMult(props.live.colonies))
 const quote = computed(() => gotFor(from.value, to.value, amount.value))
 // „Ich brauche …“: Wunschmenge eingeben, der Einsatz wird zurückgerechnet (Server rechnet bei der Ausführung selbst nach)
 const mode = ref<'give' | 'need'>('give')

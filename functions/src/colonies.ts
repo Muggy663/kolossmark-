@@ -4,7 +4,7 @@ import { FieldValue } from 'firebase-admin/firestore'
 import { RESOURCE_KEYS } from '../../src/shared/economy'
 import {
   TAME_WINS, TAME_COST, COLONY_MAX_LEVEL, colonySlots, colonyUpgradeCost, wildTier, type Colony,
-  COLONY_MODULES, colonyModuleBlock, colonyModuleCost, type ColonyModuleKey,
+  COLONY_MODULES, colonyModuleBlock, colonyModuleCost, cleanColonyName, type ColonyModuleKey,
 } from '../../src/shared/colonies'
 import { VORRH_COLOSSI } from '../../src/shared/vorrh'
 import { db, system, worldRef, playerRef, requireAuth, stateFields, loadPlayer } from './common'
@@ -107,6 +107,23 @@ export const upgradeColonyModule = onCall(async (req) => {
     if (RESOURCE_KEYS.some((k) => state.res[k] < cost[k])) throw new HttpsError('failed-precondition', 'Nicht genug Rohstoffe.')
     for (const k of RESOURCE_KEYS) state.res[k] -= cost[k]
     state.colonies = list.map((x) => x.id === id ? { ...x, modules: { ...(x.modules ?? {}), [mod]: next } } : x)
+    written = stateFields(state)
+    tx.update(playerRef(uid), written)
+  })
+  return { ok: true, state: written }
+})
+/** Kolonie umbenennen (2–24 Zeichen, keine Links). Der wilde Koloss und andere Spieler sehen den Namen nicht. */
+export const renameColony = onCall(async (req) => {
+  const uid = requireAuth(req)
+  const id = String(req.data?.id ?? '')
+  const name = cleanColonyName(req.data?.name)
+  if (!name) throw new HttpsError('invalid-argument', 'Der Name braucht 2 bis 24 Zeichen und darf keine Links enthalten.')
+  let written: ReturnType<typeof stateFields> | null = null
+  await db.runTransaction(async (tx) => {
+    const { state } = await loadPlayer(tx, uid, Date.now(), req)
+    const list = state.colonies ?? []
+    if (!list.some((x) => x.id === id)) throw new HttpsError('not-found', 'Kolonie nicht gefunden.')
+    state.colonies = list.map((x) => x.id === id ? { ...x, name } : x)
     written = stateFields(state)
     tx.update(playerRef(uid), written)
   })

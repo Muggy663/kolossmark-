@@ -14,6 +14,8 @@ import {
 } from '../../src/shared/p6herd'
 import { db, herdRef, playerRef, requireAuth, docIdOf, loadPlayer, checkSession, stateFields, worldRef, type PlayerDoc } from './common'
 import { getHerd, pushLog } from './herds'
+import { k2Can, k2MonumentFactor } from '../../src/shared/k2herd'
+import { writeWeekReports } from './k2herd'
 
 type Stats = Record<string, number | undefined>
 const statsOf = (d: unknown): Stats => ((d as { stats?: Stats } | undefined)?.stats ?? {}) as Stats
@@ -35,7 +37,7 @@ function parseRes(raw: unknown): HerdRes {
 export const donateMonument = onCall(async (req) => {
   const uid = requireAuth(req)
   const give = parseRes(req.data?.res)
-  const pts = monumentPoints(give)
+  const pts0 = monumentPoints(give)
   let level = 0, ups = 0
   await db.runTransaction(async (tx) => {
     const now = Date.now()
@@ -43,6 +45,8 @@ export const donateMonument = onCall(async (req) => {
     if (!doc.herdId) throw new HttpsError('failed-precondition', 'Du bist in keiner Herde.')
     const h = await getHerd(tx, doc.herdId)
     if ((h.monument?.level ?? 0) >= MONUMENT_MAX) throw new HttpsError('failed-precondition', 'Das Herdenbauwerk ist vollendet.')
+    // k2: Die Forschung Steinmetzgilde wertet Spenden auf (-5 % Kosten je Stufe)
+    const pts = Math.floor(pts0 * k2MonumentFactor(h))
     let all = 0
     for (let l = 1; l <= MONUMENT_MAX; l++) all += monumentCost(l)
     const left = all - monumentTotal(h.monument)
@@ -177,7 +181,7 @@ export const pinChat = onCall(async (req) => {
     if (!doc?.herdId) throw new HttpsError('failed-precondition', 'Du bist in keiner Herde.')
     checkSession(doc, req)
     const h = await getHerd(tx, doc.herdId)
-    if (roleOf(h, uid) === 'member') throw new HttpsError('permission-denied', 'Nur Anführer und Offiziere heften Nachrichten an.')
+    if (!k2Can(h, uid, 'pin')) throw new HttpsError('permission-denied', 'Dir fehlt das Recht zum Anheften. Der Anführer stellt die Rechte der Herde ein.')
     let entry: ChatPin | null = null
     if (pin) {
       const m = await tx.get(herdRef(h.id).collection('messages').doc(msgId))
@@ -219,5 +223,7 @@ export async function writeTeamRank(now: number, herdDocs: { id: string; data: H
   rows.sort((a, b) => b.pts - a.pts)
   const out: TeamRank = { updatedAt: now, week: teamWeek(now), herds: rows.slice(0, 50) }
   await worldRef.collection('meta').doc('teamRank').set(out)
+  // k2: Wochenbericht der Herden sichern (einmal je Herde und Woche, nutzt die schon geladenen Herdendokumente)
+  await writeWeekReports(now, herdDocs).catch((e) => console.error('Wochenbericht fehlgeschlagen', e))
   return out
 }

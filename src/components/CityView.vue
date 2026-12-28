@@ -62,7 +62,8 @@ const shownTags = computed(() => {
   for (const t of [...tags.value].sort((a, b) => pri(b) - pri(a))) {
     let bx = box(t, !!t.mini)
     if (placed.some((p) => hit(bx, p))) {
-      if (t.mini || t.lm || pri(t) >= 8) { if (pri(t) < 8) continue } else { bx = box(t, true); if (placed.some((p) => hit(bx, p))) continue; t.mini = true }
+      // Bauwerke (Turm, Dock, Basar) werden notfalls zur Plakette mit Symbol, statt ganz zu verschwinden
+      if (t.mini || pri(t) >= 8) { if (pri(t) < 8) continue } else { bx = box(t, true); if (placed.some((p) => hit(bx, p))) continue; t.mini = true }
     }
     placed.push(bx); out.push(t)
   }
@@ -240,6 +241,7 @@ function toggle3D() {
       <button v-for="t in shownTags" :key="t.id" :class="['tag', { lm: !!t.lm, busy: t.progress !== undefined, on: sel?.id === t.id, locked: !!t.locked, empty: !!t.b && !t.level && !t.locked && t.progress === undefined, room: !!t.b && !t.mini, mini: !!t.mini }]" :data-tag="t.id"
         :style="{ transform: `translate(${t.x}px, ${t.y}px) ${t.mini ? 'translate(-50%, -50%)' : 'translate(-50%, -100%)'}` }" @pointerdown="view3d?.pointerDown($event)" @wheel.prevent="view3d?.wheel($event)" @contextmenu.prevent @click.stop="tagTap(t.id)">
         <span v-if="!t.mini" class="nm">{{ $t(tagName(t)) }}</span>
+        <component :is="LM[t.lm].icon" v-else-if="t.lm" :size="12" :aria-label="$t(tagName(t))" />
         <span v-if="t.locked" class="lk"><Lock :size="10" /> {{ t.locked }}</span>
         <span v-else-if="t.b" :class="['lv', { up: t.up }]"><ArrowUp v-if="t.up" :size="10" :stroke-width="3" />{{ t.level }}</span>
         <i v-if="t.progress !== undefined" class="pg"><b :style="{ width: Math.round(t.progress * 100) + '%' }" /></i>

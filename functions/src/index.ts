@@ -14,7 +14,7 @@ import { gearDropWrite } from './heroes'
 import type { GearDrop } from '../../src/shared/gear'
 import { eliteToday, ELITE_FRAGMENT_CHANCE } from '../../src/shared/elite'
 import { WILD_IDS, wildMaxOf, wildUnlocked, wildBelow, wildRingOf, wildEff, wildKey, wildRingMult, wildRepeatCount, wildRepeatMult, wildDayCount, WILD_DAY_SOFT, firstClearReward, type WildHit, type WildDay } from '../../src/shared/wild'
-import { wildLevel } from '../../src/shared/colonies'
+import { wildLevel, colonySonarMult, type Colony } from '../../src/shared/colonies'
 import { equipHull, equipAttack, equipSpeed, equipCargo, MODULE_KEYS, MODULE_MAX, MODULES, moduleCost, moduleWerft, moduleResearchMissing, type ModuleKey } from '../../src/shared/equipment'
 import { eventAt, eventBreedMult, eventRaidCargoMult, eventSplitterMult } from '../../src/shared/events'
 import { SWARM_ID, SWARM_COLOSSUS, SWARM_MAX_WAVES, swarmArmy, swarmReward, swarmWins, type SwarmProgress } from '../../src/shared/swarm'
@@ -106,7 +106,7 @@ export * from './fleetslots'
 export * from './comeback'
 export * from './weekly'
 export * from './p8'
-import { formationOf as p8FormationOf, type Formation as P8Formation } from '../../src/shared/combat'
+import { formationOf as p8FormationOf, focusOf as k3FocusOf, type Formation as P8Formation, type Focus as K3Focus } from '../../src/shared/combat'
 import { bossMods as p8BossMods, scoutAccuracy as p8ScoutAccuracy, fuzzArmy as p8FuzzArmy } from '../../src/shared/p8battle'
 export * from './season'
 export * from './song'
@@ -149,6 +149,7 @@ interface FleetDoc {
   songMult?: number            // Anteil des Kolossgesangs „Ruf“ an speedMult (gilt nur auf dem Hinflug)
   firstRaid?: boolean          // erster Raubzug eines Neulings (kurzer Flug hin und zurück)
   formation?: P8Formation      // Formation des Angriffs (p8); ohne Angabe ausgewogen
+  focus?: K3Focus              // Zielwahl des Angriffs (k3); ohne Angabe Front zuerst
   hullMult?: number            // Gen Panzerhaut beim Start
   attackMult?: number          // Gen Klingenkiefer beim Start
   shieldMult?: number          // Gen Schildgewebe beim Start
@@ -455,6 +456,7 @@ export const launchFleet = onCall(async (req) => {
   const hero: HeroKey | null = isHeroKey(rawHero) ? rawHero : null
   // Formation (p8): nur bekannte Werte, sonst ausgewogen (wird dann gar nicht erst gespeichert)
   const formation = p8FormationOf(req.data?.formation)
+  const focus = k3FocusOf(req.data?.focus)
 
   const fleetRef = fleets.doc()
   let incoming: Push | null = null
@@ -562,6 +564,7 @@ export const launchFleet = onCall(async (req) => {
       hullMult: baseM.hull * heroMult(hero, hxp, 'hull'), attackMult: baseM.attack * heroMult(hero, hxp, 'attack'), shieldMult: baseM.shield, cargoMult: baseM.cargo * heroMult(hero, hxp, 'cargo'), launchAt: now, status: 'outbound' as const,
       returnAt: null, loot: null, reportId: null, mission, ...(hero ? { hero } : {}), ...(boost ? { boosted: true } : {}), ...(songMult !== 1 ? { songMult } : {}),
       ...(formation !== 'ausgewogen' && mission === 'attack' ? { formation } : {}),
+      ...(focus !== 'front' && mission === 'attack' ? { focus } : {}),
     }
     let fleet: FleetDoc
     let weeklyNext: WeeklyMine | null = null
@@ -1219,6 +1222,7 @@ let firstClear: { level: number; chronit: number; splitter: number; perlen: numb
     let songAttack = 1
     /** p8: Formation des Verteidigers (am Spieler gespeichert) und Schadensbonus der Wochen-Schwäche eines Uralten. */
     let p8DefForm: P8Formation = 'ausgewogen'
+let k3DefFocus: K3Focus = 'front'
     let p8KindAttack: Partial<Record<UnitKey, number>> | undefined
     let bossNote: Record<string, unknown> | null = null
     let defenderGoods: Partial<Goods> | null = null
@@ -1426,6 +1430,7 @@ let firstClear: { level: number; chronit: number; splitter: number; perlen: numb
       defenderShield = shieldMult(d.state.genes)
       towerMods = { defenderTowerHull: towerHullMult(d.state.genes), defenderTowerAttack: towerAttackMult(d.state.genes), defenderRebuild: rebuildBonus(d.state.genes) }
       p8DefForm = p8FormationOf((d.doc as { defFormation?: unknown }).defFormation)
+      k3DefFocus = k3FocusOf((d.doc as { defFocus?: unknown }).defFocus)
       applyDefender = (end, rebuilt, loot, winner) => {
         // Heilnest: Reparaturschwärme flicken einen Teil der zerstörten Schiffe
         // Verluste anteilig auf eigene Schiffe und Verstärkungen verteilen
@@ -1465,7 +1470,7 @@ let firstClear: { level: number; chronit: number; splitter: number; perlen: numb
     const battle = simulate({ ...atkShips }, defenderArmy, hashSeed(fleetId), {
       attackerHull: wavg((x) => x.hullMult), defenderHull, noRebuild: f.targetKind === 'boss',
       attackerAttack: wavg((x) => x.attackMult) * songAttack, attackerShield: wavg((x) => x.shieldMult), defenderAttack, defenderShield, ...towerMods,
-      attackerFormation: p8FormationOf(f.formation), defenderFormation: p8DefForm, ...(p8KindAttack ? { attackerKindAttack: p8KindAttack } : {}),
+      attackerFormation: p8FormationOf(f.formation), defenderFormation: p8DefForm, attackerFocus: k3FocusOf(f.focus), defenderFocus: k3DefFocus, ...(p8KindAttack ? { attackerKindAttack: p8KindAttack } : {}),
     })
     // Überlebende anteilig auf die Flotten verteilen (Rest an die Anführer-Flotte)
     const groupSurv: Ships[] = group.map(() => emptyShips())
@@ -1577,6 +1582,8 @@ let firstClear: { level: number; chronit: number; splitter: number; perlen: numb
       boss: bossNote,
       ...(f.formation ? { formation: f.formation } : {}),
       ...(p8DefForm !== 'ausgewogen' ? { defFormation: p8DefForm } : {}),
+      ...(f.focus ? { focus: f.focus } : {}),
+      ...(k3DefFocus !== 'front' ? { defFocus: k3DefFocus } : {}),
       ...(Object.keys(repaired).length ? { repaired } : {}),
       ...(guards.length ? { allies: guards.map((g) => ({ name: g.f.ownerName, before: g.f.ships, after: g.after })) } : {}),
       ...(members.length ? { joint: group.map((x, i) => ({ name: x.f.ownerName, before: x.f.ships, after: groupSurv[i], loot: lootShare(i) })), lootTotal } : {}),
@@ -1718,7 +1725,7 @@ export const sonarScan = onCall(async (req) => {
   const lv = ((pSnap.data() as PlayerDoc | undefined)?.buildings as Record<string, number> | undefined)?.sonar ?? 0
   if (!lv || !cSnap.exists) return { ok: true, range: 0, contacts: [] }
   const now = Date.now()
-  const range = sonarRange(lv) * berufungSonar((pSnap.data() as { berufung?: string } | undefined)?.berufung)
+  const range = sonarRange(lv) * berufungSonar((pSnap.data() as { berufung?: string } | undefined)?.berufung) * colonySonarMult((pSnap.data() as { colonies?: Colony[] } | undefined)?.colonies)
   const me = colossusPos(cSnap.data() as Colossus, now)
   const snap = await fleets.where('status', 'in', ['outbound', 'returning']).limit(SONAR_MAX_FLEETS).get()
   if (snap.size >= SONAR_MAX_FLEETS) logger.warn(`sonarScan: Obergrenze von ${SONAR_MAX_FLEETS} Flotten erreicht, weiter entfernte Kontakte fehlen`)
@@ -1747,3 +1754,4 @@ export * from './p7war'
 export * from './p7friends'
 export * from './p9'
 export * from './p9trade'
+export * from './k2herd'

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // Rohstoffleiste oben unter der Kopfleiste (Stadt und Galaxie). Gelb ab 90 % Lager, rot, wenn das Lager voll ist.
 import { computed, onBeforeUnmount, ref } from 'vue'
-import { RESOURCE_KEYS, capacity, baseProduction, type PlayerState } from '../shared/economy'
+import { RESOURCE_KEYS, storeCap, baseProduction, type PlayerState } from '../shared/economy'
 import { productionMult, resGeneMult } from '../shared/genome'
 import { relicProd } from '../shared/relics'
 import { rebirthMult } from '../shared/evolution'
@@ -13,10 +13,10 @@ import { t } from '../i18n'
 import { requestJump } from '../reqJump'
 const props = defineProps<{ live: PlayerState }>()
 const state = (k: (typeof RESOURCE_KEYS)[number]) => {
-  const cap = capacity(props.live.buildings.lager)
+  const cap = storeCap(props.live)
   return props.live.res[k] >= cap ? 'full' : props.live.res[k] >= cap * 0.9 ? 'near' : ''
 }
-const pctOf = (k: (typeof RESOURCE_KEYS)[number]) => Math.round(Math.min(1, props.live.res[k] / Math.max(1, capacity(props.live.buildings.lager))) * 100)
+const pctOf = (k: (typeof RESOURCE_KEYS)[number]) => Math.round(Math.min(1, props.live.res[k] / Math.max(1, storeCap(props.live))) * 100)
 /** Lager fast voll oder voll: Antippen springt zur Lager-Karte (Frachtgewölbe ausbauen). */
 function toStorage() {
   open.value = null
@@ -41,11 +41,11 @@ function toggle(k: (typeof RESOURCE_KEYS)[number]) {
 const detail = computed(() => {
   const k = open.value
   if (!k) return null
-  const cap = capacity(props.live.buildings.lager), ph = perHour(k)
+  const cap = storeCap(props.live), ph = perHour(k)
   return { k, ph, full: props.live.res[k] >= cap, ms: fullInMs(props.live.res[k], cap, ph), warn: !!state(k), est: !sharedProd.value }
 })
 const tip = (k: (typeof RESOURCE_KEYS)[number]) => {
-  const cap = capacity(props.live.buildings.lager)
+  const cap = storeCap(props.live)
   const s = state(k)
   const base = `${t(RES_LABEL[k])}: ${fmt(props.live.res[k])} / ${fmt(cap)}`
   return s === 'full' ? `${base} · ${t('Lager voll, Zuwachs geht verloren. Gib Rohstoffe aus oder baue das Lager aus.')}` : s === 'near' ? `${base} · ${t('Lager fast voll')}` : base

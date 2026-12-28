@@ -69,6 +69,9 @@ export interface Report {
   /** p8: Formation des Angreifers bzw. Verteidigers (fehlt = ausgewogen) */
   formation?: string
   defFormation?: string
+  /** k3: Zielwahl des Angreifers bzw. Verteidigers (fehlt = Front zuerst) */
+  focus?: string
+  defFocus?: string
   /** Herdenangriff: alle beteiligten Flotten mit Beuteanteil. */
   joint?: { name: string; before: Partial<Ships>; after: Partial<Ships>; loot: Resources }[]
   /** Vom Heilnest des Verteidigers reparierte Schiffe. */

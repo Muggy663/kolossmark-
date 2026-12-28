@@ -2,6 +2,8 @@
 import { computed, defineAsyncComponent, ref } from 'vue'
 import { Castle, X, Swords, Coins, Crown, Play, ScrollText, Flag, Clock, TrendingUp } from 'lucide-vue-next'
 import { useEscClose } from '../escClose'
+import { guardianImage } from '../k6tower'
+const hideImg = (e: Event) => { const el = e.target as HTMLElement | null; if (el) el.style.display = 'none' }
 // 3D-Szene als eigener Teil des Pakets, damit der Turm-Dialog schnell aufgeht
 const TowerScene = defineAsyncComponent(() => import('./TowerScene.vue'))
 import { api, errMsg, failMsg } from '../firebase'
@@ -175,6 +177,7 @@ function watchFight() {
 
         <section class="floor">
           <h3>{{ $t(`Etage ${next.floor}`) }}<span v-if="next.guardian" class="gtag">{{ $t('Wächter') }}</span></h3>
+          <img v-if="next.guardian" class="k6guard" :src="guardianImage(next.floor)" alt="" width="120" height="120" loading="lazy" decoding="async" @error="hideImg" />
           <p class="rule"><b>{{ $t(next.rule.name) }}:</b> {{ $t(next.rule.desc) }}<template v-if="next.guardian"> {{ $t('Der Wächter ist 30 % stärker und kämpft 10 % härter.') }}</template></p>
           <div class="cols">
             <div>
@@ -266,6 +269,7 @@ h4 { margin: 0 0 3px; font-size: 12px; color: var(--muted); font-weight: 600; }
 .ladder li.done { border-style: dashed; border-color: rgba(255,215,106,0.35); }
 .ladder li.done .no { color: var(--gold); }
 .floor { padding: 10px 12px; border-radius: 16px; background: rgba(20,26,60,0.5); border: 1px solid rgba(150,180,255,0.18); }
+.k6guard { float: right; width: 96px; height: 96px; margin: 0 0 6px 10px; border-radius: 14px; object-fit: cover; border: 1px solid rgba(255,90,190,0.4); box-shadow: 0 8px 24px rgba(0,0,0,.4); }
 .gtag { font-size: 11px; padding: 2px 8px; border-radius: 999px; background: rgba(255,90,190,0.18); color: var(--pink, #ff7ad0); border: 1px solid rgba(255,90,190,0.4); font-family: var(--font); }
 .rule { margin: 0 0 8px; font-size: 12px; color: #d6ccff; }
 .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }

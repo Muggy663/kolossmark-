@@ -418,6 +418,254 @@ await adb.doc(`players/${uidB}`).update({ queue: null })
 await asA()
 }
 
+// v0.106 k2: Herde ausbauen (B = Anführer, A = Mitglied; am Ende wieder als A angemeldet)
+{
+const hRef = adb.doc(`herds/${herdId}`)
+const hk = async () => (await hRef.get()).data()
+const resOf = async (u) => (await adb.doc(`players/${u}`).get()).data().res
+await hRef.update({ treasury: { erz: 30000, kristall: 20000, plasma: 10000 }, mothership: null })
+// Forschung
+await asA()
+await rejects(call('k2Tech', { key: 'foerderung', level: 1 }), 'k2: Mitglied startet keine Forschung', 'Recht')
+await asB()
+await rejects(call('k2Tech', { key: 'quatsch', level: 1 }), 'k2: unbekannte Forschung abgelehnt', 'Unbekannte')
+await rejects(call('k2Tech', { key: 'foerderung', level: 9 }), 'k2: ungültige Stufe abgelehnt', 'Stufe')
+await rejects(call('k2Tech', { key: 'foerderung', level: 2 }), 'k2: Stufen nur der Reihe nach', 'Reihe')
+const t1 = await call('k2Tech', { key: 'foerderung', level: 1 })
+let k2h = await hk()
+ok(t1.data.level === 1 && k2h.k2.tech.foerderung === 1 && k2h.treasury.erz === 24000, 'k2: Forschung Stufe 1 aus dem Herdenschatz bezahlt')
+const t1b = await call('k2Tech', { key: 'foerderung', level: 1 })
+k2h = await hk()
+ok(t1b.data.dup === true && k2h.treasury.erz === 24000, 'k2: Wiederholung der Forschung kostet nichts')
+await hRef.update({ treasury: { erz: 0, kristall: 0, plasma: 0 } })
+await rejects(call('k2Tech', { key: 'hilfe', level: 1 }), 'k2: zu wenig im Herdenschatz abgelehnt', 'fehlt')
+// Rechte und Rekruten
+await asA()
+await rejects(call('k2Perms', { perms: { pin: 'member' } }), 'k2: nur der Anführer stellt Rechte ein', 'Anführer')
+const msgs = await getDocs(collection(db, 'herds', herdId, 'messages'))
+const msgId = msgs.docs.find((d) => d.data().uid === uidA).id
+await rejects(call('pinChat', { msgId, pin: true }), 'k2: Mitglied heftet ohne Recht nichts an', 'Recht')
+await asB()
+await rejects(call('k2Perms', { perms: { give: 'member' } }), 'k2: Rohstoffrecht nicht an Mitglieder', 'Ungültige')
+await rejects(call('k2Perms', { perms: { quatsch: 'officer' } }), 'k2: unbekanntes Recht abgelehnt', 'Ungültige')
+await rejects(call('k2Perms', {}), 'k2: leere Rechte-Änderung abgelehnt', 'Nichts')
+await call('k2Perms', { perms: { pin: 'member', poll: 'member' } })
+ok((await hk()).k2.perms.pin === 'member', 'k2: Rechte gespeichert')
+await asA()
+await call('pinChat', { msgId, pin: true })
+ok(((await hk()).pins ?? []).some((p) => p.id === msgId), 'k2: Mitglied heftet an, weil der Anführer es erlaubt hat')
+await call('pinChat', { msgId, pin: false })
+await asB()
+await call('k2Perms', { perms: { pin: 'officer', poll: 'member' } })
+await call('k2Perms', { recruit: { uid: uidA, on: true } })
+ok((await hk()).k2.recruits.includes(uidA), 'k2: Rekrut ernannt')
+await rejects(call('k2Perms', { recruit: { uid: uidB, on: true } }), 'k2: Anführer wird kein Rekrut', 'Rekrut')
+// Herdenlager
+await adb.doc(`players/${uidB}`).update({ res: { erz: 2500, kristall: 2500, plasma: 2500 }, lastUpdate: Date.now() })
+await adb.doc(`players/${uidA}`).update({ res: { erz: 4900, kristall: 100, plasma: 100 }, lastUpdate: Date.now() })
+await rejects(call('k2Store', { op: 'deposit', res: { erz: 10 } }), 'k2: Lager ohne Anfrage-Kennung abgelehnt', 'Anfrage')
+await rejects(call('k2Store', { op: 'deposit', res: { erz: 1.5 }, reqId: 'e2e-req-00' }), 'k2: Dezimalmenge abgelehnt', 'Mengen')
+await rejects(call('k2Store', { op: 'deposit', res: {}, reqId: 'e2e-req-00' }), 'k2: leere Einlage abgelehnt', 'Mengen')
+await rejects(call('k2Store', { op: 'deposit', res: { erz: 40000 }, reqId: 'e2e-req-01' }), 'k2: Einlage über Besitz abgelehnt', 'nicht')
+await call('k2Store', { op: 'deposit', res: { erz: 2000 }, reqId: 'e2e-req-02' })
+k2h = await hk()
+const erzB1 = (await resOf(uidB)).erz
+ok(k2h.k2.store.res.erz === 2000 && k2h.k2.cnt.stored === 2000 && erzB1 < 700, 'k2: Einlage im Herdenlager, Rohstoffe abgezogen')
+const dupS = await call('k2Store', { op: 'deposit', res: { erz: 2000 }, reqId: 'e2e-req-02' })
+ok(dupS.data.dup === true && (await hk()).k2.store.res.erz === 2000 && (await resOf(uidB)).erz >= erzB1 && (await resOf(uidB)).erz < erzB1 + 100, 'k2: Wiederholte Anfrage legt nichts doppelt ein')
+await asA()
+await rejects(call('k2Store', { op: 'give', to: uidA, res: { erz: 100 }, reqId: 'e2e-req-03' }), 'k2: Mitglied verteilt nicht', 'Recht')
+await asB()
+await rejects(call('k2Store', { op: 'give', to: uidB, res: { erz: 100 }, reqId: 'e2e-req-04' }), 'k2: nicht an sich selbst verteilen', 'selbst')
+await rejects(call('k2Store', { op: 'give', to: uidA, res: { erz: 100 }, reqId: 'e2e-req-05' }), 'k2: nur an Mitglieder in Not', 'Not')
+await adb.doc(`players/${uidA}`).update({ res: { erz: 100, kristall: 100, plasma: 100 }, lastUpdate: Date.now() })
+await rejects(call('k2Store', { op: 'give', to: uidA, res: { erz: 3000 }, reqId: 'e2e-req-06' }), 'k2: mehr als im Lager abgelehnt', 'Herdenlager')
+await call('k2Store', { op: 'give', to: uidA, res: { erz: 1500 }, reqId: 'e2e-req-08' })
+k2h = await hk()
+ok(k2h.k2.store.res.erz === 500 && k2h.k2.store.got[uidA] === 1500 && (await resOf(uidA)).erz >= 1600 && k2h.k2.store.log.length >= 2, 'k2: Verteilung an Mitglied in Not, mit Protokoll')
+await call('k2Store', { op: 'give', to: uidA, res: { erz: 1500 }, reqId: 'e2e-req-08' })
+ok((await hk()).k2.store.res.erz === 500, 'k2: Wiederholte Verteilung zahlt nicht doppelt')
+// Kalender
+const inH = (h) => Date.now() + h * 3_600_000
+await asA()
+await rejects(call('k2Event', { op: 'add', kind: 'meet', at: inH(2) }), 'k2: Mitglied legt ohne Recht keinen Termin an', 'Recht')
+await asB()
+await rejects(call('k2Event', { op: 'add', kind: 'quatsch', at: inH(2) }), 'k2: unbekannte Terminart abgelehnt', 'Terminart')
+await rejects(call('k2Event', { op: 'add', kind: 'meet', at: Date.now() - 1000 }), 'k2: Termin in der Vergangenheit abgelehnt', 'Zukunft')
+await rejects(call('k2Event', { op: 'add', kind: 'meet', at: inH(24 * 40) }), 'k2: Termin zu weit voraus abgelehnt', '30 Tage')
+await call('k2Event', { op: 'add', kind: 'rally', title: 'Urkoloss um acht', at: inH(2) })
+k2h = await hk()
+const evId = k2h.k2.events[0].id
+ok(k2h.k2.events.length === 1 && k2h.k2.events[0].rsvp[uidB] === 'y' && k2h.k2.events[0].title === 'Urkoloss um acht', 'k2: Termin angelegt, Ersteller sagt zu')
+await asA()
+await call('k2Event', { op: 'rsvp', id: evId, v: 'm' })
+await call('k2Event', { op: 'rsvp', id: evId, v: 'm' })
+ok((await hk()).k2.events[0].rsvp[uidA] === 'm', 'k2: Zusage „vielleicht“ gespeichert (Wiederholung unschädlich)')
+await rejects(call('k2Event', { op: 'rsvp', id: evId, v: 'x' }), 'k2: unbekannte Zusage abgelehnt', 'Zusage')
+await rejects(call('k2Event', { op: 'del', id: evId }), 'k2: Mitglied löscht fremden Termin nicht', 'Recht')
+await rejects(call('k2Event', { op: 'rsvp', id: 'gibtsnicht', v: 'y' }), 'k2: unbekannter Termin abgelehnt', 'nicht mehr')
+await asB()
+await call('k2Event', { op: 'del', id: evId })
+ok((await hk()).k2.events.length === 0, 'k2: Ersteller löscht den Termin')
+// Umfragen
+await rejects(call('k2Poll', { op: 'create', q: 'Wann?', opts: ['nur eine'] }), 'k2: Umfrage mit einer Antwort abgelehnt', '2 bis 4')
+await call('k2Poll', { op: 'create', q: 'Wann greifen wir an?', opts: ['Heute', 'Morgen', 'Am Wochenende'] })
+k2h = await hk()
+const pollId = k2h.k2.polls[0].id
+ok(k2h.k2.polls.length === 1 && k2h.k2.polls[0].until - k2h.k2.polls[0].at === 48 * 3_600_000, 'k2: Umfrage mit 48 Stunden Laufzeit')
+await asA()
+await call('k2Poll', { op: 'vote', id: pollId, choice: 1 })
+await call('k2Poll', { op: 'vote', id: pollId, choice: 2 })
+ok((await hk()).k2.polls[0].votes[uidA] === 2, 'k2: Stimme ändern erlaubt, nur eine Stimme je Mitglied')
+await rejects(call('k2Poll', { op: 'vote', id: pollId, choice: 7 }), 'k2: unbekannte Antwort abgelehnt', 'Antwort')
+await asB()
+await call('k2Poll', { op: 'close', id: pollId })
+await asA()
+await rejects(call('k2Poll', { op: 'vote', id: pollId, choice: 0 }), 'k2: nach dem Ende keine Stimmen mehr', 'beendet')
+// Aushang
+await rejects(call('k2Recruit', { on: true, lang: 'de', act: 'mid', goal: 'build', text: 'Hallo' }), 'k2: Mitglied bearbeitet den Aushang nicht', 'Recht')
+await asB()
+await rejects(call('k2Recruit', { on: true, lang: 'xx', act: 'mid', goal: 'build', text: '' }), 'k2: Aushang mit unbekannter Sprache abgelehnt', 'Sprache')
+await call('k2Recruit', { on: true, lang: 'de', act: 'high', goal: 'fight', text: 'Wir jagen Urkolosse' })
+const adDoc = (await getDoc(doc(db, 'herds', herdId))).data()
+ok(adDoc.k2.recruit.on === true && adDoc.k2.recruit.goal === 'fight', 'k2: Aushang öffentlich in der Herdenliste lesbar')
+// Kartenziel
+await rejects(call('k2Target', { id: 'gibtsnicht' }), 'k2: unbekanntes Kartenziel abgelehnt', 'gibt es nicht')
+await call('k2Target', { id: uidA })
+k2h = await hk()
+ok(k2h.k2.target.id === uidA && k2h.k2.target.label.length > 0, 'k2: Kartenziel gesetzt')
+await asA()
+await rejects(call('k2Target', { clear: true }), 'k2: Mitglied entfernt das Kartenziel nicht', 'Recht')
+await asB()
+await call('k2Target', { clear: true })
+ok((await hk()).k2.target === null, 'k2: Kartenziel entfernt')
+// Erfolge
+await hRef.update({ bossKills: 1 })
+const ac1 = await call('k2Achieve')
+ok(ac1.data.added.includes('boss1') && typeof (await hk()).k2.ach.boss1 === 'number', 'k2: Erfolg „Kolossjäger“ eingetragen')
+const ac2 = await call('k2Achieve')
+ok(ac2.data.added.length === 0, 'k2: Erfolge werden nicht doppelt eingetragen')
+// Forschung „Gemeinsame Werkbank“ verstärkt die Herdenhilfe
+await hRef.update({ 'k2.tech.hilfe': 5 })
+await adb.doc(`players/${uidB}`).update({ queue: { building: 'erzbohrer', level: 10, startAt: Date.now() - 1000, finishAt: Date.now() + 3_600_000 }, lastUpdate: Date.now() })
+const qB0 = (await adb.doc(`players/${uidB}`).get()).data().queue.finishAt
+await asA()
+await call('herdHelp')
+const qB1 = (await adb.doc(`players/${uidB}`).get()).data().queue.finishAt
+ok(qB0 - qB1 >= 200_000 && qB0 - qB1 <= 450_000, `k2: Herdenhilfe mit Forschung kürzt stärker (${Math.round((qB0 - qB1) / 1000)} s)`)
+await adb.doc(`players/${uidB}`).update({ queue: null })
+await asB()
+await call('k2Perms', { recruit: { uid: uidA, on: false } })
+await asA()
+}
+
+// v0.106 k5: Herde p6 – Bauwerk, Banner, Rollen, Chat-Reaktionen, Anheften
+// (Voraussetzung: A ist Mitglied, B Anführer von `herdId`; aktuell angemeldet ist A. Der Zustand wird am Ende zurückgesetzt.)
+{
+  const { FieldValue: FV } = requireFn('firebase-admin/firestore')
+  const hRef = adb.doc(`herds/${herdId}`)
+  const keepA = (await adb.doc(`players/${uidA}`).get()).data()
+  const keepH = (await hRef.get()).data()
+  await asA()
+  await adb.doc(`players/${uidA}`).update({ res: { erz: 40000, kristall: 20000, plasma: 5000 }, queue: null, queue2: null, lastUpdate: Date.now() })
+  const donated0 = (await adb.doc(`players/${uidA}`).get()).data().stats?.donated ?? 0
+  // Herdenbauwerk: Spenden, Stufenaufstieg, Grenzen
+  await rejects(call('donateMonument', { res: { erz: 0 } }), 'Bauwerk: leere Spende abgelehnt', 'Menge')
+  await rejects(call('donateMonument', { res: { erz: 99_000_000 } }), 'Bauwerk: Übermenge abgelehnt', 'Menge')
+  await rejects(call('donateMonument', { res: { erz: 1.5 } }), 'Bauwerk: Kommazahl abgelehnt', 'Menge')
+  await rejects(call('donateMonument', { res: { plasma: 500_000 } }), 'Bauwerk: mehr als vorhanden abgelehnt', 'So viel')
+  await call('donateMonument', { res: { erz: 2000, kristall: 1000 } })
+  let h6 = (await hRef.get()).data()
+  ok(h6.monument?.level === 0 && h6.monument.pts === 3500 && h6.monument.donors?.[uidA] === 3500, `Bauwerk: Spende zählt (Erz 1, Kristall 1,5): ${h6.monument?.pts} Punkte`)
+  ok(((await adb.doc(`players/${uidA}`).get()).data().stats?.donated ?? 0) === donated0 + 3000, 'Bauwerk: Spende zählt für die Spendenstatistik')
+  const up6 = await call('donateMonument', { res: { erz: 16500 } })
+  h6 = (await hRef.get()).data()
+  ok(up6.data.level === 1 && up6.data.ups === 1 && h6.monument.level === 1 && h6.monument.pts === 0 && h6.log.some((e) => e.text.includes('Herdenbauwerk')), 'Bauwerk: Stufe 1 erreicht, Chronik nennt es')
+  await hRef.update({ monument: { level: 10, pts: 0, donors: { [uidA]: 1 } } })
+  await rejects(call('donateMonument', { res: { erz: 100 } }), 'Bauwerk: Stufe 10 nimmt nichts mehr an', 'vollendet')
+  // Bonus in der Produktion: Stufe 5 = +5 % Förderung, vom Server eingerechnet
+  await hRef.update({ monument: { level: 5, pts: 0, donors: {} } })
+  const t6 = Date.now() - 3_600_000
+  await adb.doc(`players/${uidA}`).update({ res: { erz: 0, kristall: 0, plasma: 0 }, lastUpdate: t6, queue: null, queue2: null, buildQueue: [], nightPlan: [] })
+  await call('sync')
+  const pM = (await adb.doc(`players/${uidA}`).get()).data()
+  const cA6 = (await adb.doc(`world/seraph7/colossi/${uidA}`).get()).data()
+  const allies6 = (await Promise.all((keepH.members ?? []).filter((m) => m !== uidA).map(async (m) => (await adb.doc(`world/seraph7/colossi/${m}`).get()).data()))).filter(Boolean)
+  const belts6 = libWorld.generateSystem(libWorld.WORLD_SEED).belts
+  let k2m = 1   // Forschung „Erzadern-Kartografie“ der Herde (k2) wirkt zusätzlich, falls vorhanden
+  try { k2m = requireFn('./lib/src/shared/k2herd.js').k2FoerderMult(keepH) } catch { k2m = 1 }
+  const withM = lib.produce({ ...pM, lastUpdate: t6 }, cA6, belts6, t6, pM.lastUpdate, allies6, 1.05 * k2m)
+  const noM = lib.produce({ ...pM, lastUpdate: t6 }, cA6, belts6, t6, pM.lastUpdate, allies6, k2m)
+  ok(Math.abs(pM.res.erz - withM.erz) < 1 && withM.erz > noM.erz * 1.04 && withM.erz < noM.erz * 1.06, `Bauwerk Stufe 5: Server rechnet +5 % Förderung (${pM.res.erz.toFixed(1)} Erz statt ${noM.erz.toFixed(1)})`)
+  // Banner: nur Anführung (Anführer und Offiziere)
+  await rejects(call('setHerdBanner', { c: 1, c2: 2, i: 'crown', p: 'stars' }), 'Banner: einfaches Mitglied darf nicht', 'Anführer')
+  await asB()
+  await rejects(call('setHerdBanner', { c: 99, c2: 2, i: 'crown', p: 'stars' }), 'Banner: ungültige Farbe abgelehnt', 'Ungültig')
+  await rejects(call('setHerdBanner', { c: 1, c2: 2, i: 'drache', p: 'stars' }), 'Banner: unbekanntes Symbol abgelehnt', 'Ungültig')
+  await rejects(call('setHerdBanner', { c: 1, c2: 2, i: 'crown', p: 'karo' }), 'Banner: unbekanntes Muster abgelehnt', 'Ungültig')
+  await call('setHerdBanner', { c: 1, c2: 2, i: 'crown', p: 'stars' })
+  h6 = (await hRef.get()).data()
+  ok(h6.banner?.c === 1 && h6.banner.c2 === 2 && h6.banner.i === 'crown' && h6.banner.p === 'stars', 'Banner gespeichert')
+  await call('setHerdRole', { uid: uidA, role: 'officer' })
+  await asA()
+  await call('setHerdBanner', { c: 3, c2: 4, i: 'shield', p: 'rings' })
+  ok((await hRef.get()).data().banner?.p === 'rings', 'Banner: Offizier darf es ändern')
+  await asB()
+  await call('setHerdRole', { uid: uidA, role: 'member' })
+  // Rollen der Woche
+  await asA()
+  await rejects(call('pickHerdRole', { role: 'zauberer' }), 'Rolle: unbekannte Rolle abgelehnt', 'Unbekannte')
+  await call('pickHerdRole', { role: 'sammler' })
+  h6 = (await hRef.get()).data()
+  ok(h6.roles?.picks?.[uidA]?.role === 'sammler', 'Rolle gewählt')
+  await rejects(call('pickHerdRole', { role: 'kaempfer' }), 'Rolle: zweite Wahl in derselben Woche abgelehnt', 'schon')
+  await rejects(call('claimHerdRole'), 'Rolle: Belohnung ohne Beitrag abgelehnt', 'Trage zuerst')
+  await adb.doc(`players/${uidA}`).update({ 'stats.trades': FV.increment(5) })
+  const sy6 = await call('syncHerdRole')
+  ok(sy6.data.contrib === 5 && (await hRef.get()).data().roles.prog[uidA] === 5, 'Rolle: Beitrag 5 gemeldet')
+  await rejects(call('claimHerdRole'), 'Rolle: Belohnung vor erreichtem Ziel abgelehnt', 'noch nicht erreicht')
+  await adb.doc(`players/${uidA}`).update({ 'stats.trades': FV.increment(30) })
+  ok((await call('syncHerdRole')).data.contrib === 20, 'Rolle: Beitrag je Mitglied bei 20 gedeckelt')
+  const chr0 = (await adb.doc(`players/${uidA}`).get()).data().chronit ?? 0
+  const cl6 = await call('claimHerdRole')
+  const aAfter6 = (await adb.doc(`players/${uidA}`).get()).data()
+  ok(cl6.data.chronit === 3 && aAfter6.chronit === chr0 + 3 && !!aAfter6.roleClaimed, 'Rolle: Ziel erreicht, 3 Chronit und Rohstoffe abgeholt')
+  await rejects(call('claimHerdRole'), 'Rolle: Belohnung nur einmal je Woche', 'schon abgeholt')
+  // Chat: Reaktionen
+  const mref6 = await addDoc(collection(db, 'herds', herdId, 'messages'), { uid: uidA, name: `Nova${rnd}`, text: 'k5: Reaktionen und Anheften', createdAt: serverTimestamp() })
+  const msg6 = mref6.id
+  await rejects(call('reactChat', { msgId: msg6, emoji: 'skull' }), 'Chat: unbekannte Reaktion abgelehnt', 'Unbekannte')
+  await rejects(call('reactChat', { msgId: '../x', emoji: 'fire' }), 'Chat: ungültige Nachrichtenkennung abgelehnt', 'Ungültig')
+  await rejects(call('reactChat', { msgId: 'gibtsnicht', emoji: 'fire' }), 'Chat: Reaktion auf fehlende Nachricht abgelehnt', 'nicht mehr')
+  await call('reactChat', { msgId: msg6, emoji: 'fire' })
+  let m6 = (await adb.doc(`herds/${herdId}/messages/${msg6}`).get()).data()
+  ok(m6.react?.fire?.includes(uidA), 'Chat: Reaktion gesetzt')
+  await call('reactChat', { msgId: msg6, emoji: 'heart' })
+  await call('reactChat', { msgId: msg6, emoji: 'fire' })
+  m6 = (await adb.doc(`herds/${herdId}/messages/${msg6}`).get()).data()
+  ok(!m6.react?.fire && m6.react?.heart?.includes(uidA), 'Chat: zweiter Klick nimmt die Reaktion zurück, andere bleibt')
+  await rejects(setDoc(doc(db, 'herds', herdId, 'messages', msg6), { react: { fire: [uidA] } }, { merge: true }), 'Chat: Reaktion direkt schreiben abgelehnt', 'permission')
+  // Chat: Anheften (nur Anführung, höchstens drei)
+  await rejects(call('pinChat', { msgId: msg6, pin: true }), 'Chat: Mitglied darf nicht anheften', 'Anführer')
+  await asB()
+  const ids6 = [msg6]
+  for (let i = 0; i < 3; i++) ids6.push((await addDoc(collection(db, 'herds', herdId, 'messages'), { uid: uidB, name: `Kraal${rnd}`, text: `k5 Pin ${i}`, createdAt: serverTimestamp() })).id)
+  await rejects(call('pinChat', { msgId: 'gibtsnicht', pin: true }), 'Chat: fehlende Nachricht anheften abgelehnt', 'nicht mehr')
+  for (let i = 0; i < 3; i++) await call('pinChat', { msgId: ids6[i], pin: true })
+  h6 = (await hRef.get()).data()
+  ok(h6.pins?.length === 3 && h6.pins[0].id === ids6[2] && h6.pins[2].text.includes('Reaktionen'), 'Chat: drei Nachrichten angeheftet (neueste zuerst)')
+  await rejects(call('pinChat', { msgId: ids6[3], pin: true }), 'Chat: vierte Anheftung abgelehnt', 'drei')
+  await call('pinChat', { msgId: ids6[0], pin: false })
+  await call('pinChat', { msgId: ids6[3], pin: true })
+  h6 = (await hRef.get()).data()
+  ok(h6.pins.length === 3 && !h6.pins.some((p) => p.id === ids6[0]) && h6.pins[0].id === ids6[3], 'Chat: Lösen schafft Platz für eine neue Anheftung')
+  // Zustand zurücksetzen
+  for (const id of ids6) await adb.doc(`herds/${herdId}/messages/${id}`).delete()
+  await hRef.update({ monument: FV.delete(), banner: FV.delete(), roles: FV.delete(), pins: FV.delete(), goal: keepH.goal ?? FV.delete(), officers: keepH.officers ?? [] })
+  await adb.doc(`players/${uidA}`).set(keepA)
+  await asA()
+}
+// v0.106 k5 Ende: Herde p6
 // Ränge, Führungswechsel, Austritt
 await rejects(call('kickHerdMember', { uid: uidB }), 'Mitglied kann Anführer nicht rauswerfen', 'Rang')
 await asB()
@@ -510,6 +758,14 @@ const bossDoc = (await getDoc(doc(db, vhaalPath))).data()
 ok(bossDoc.damage[uidA] === bossRep.boss.damage && !bossDoc.killedAt, 'Schaden im Boss-Zustand gespeichert, Spieler können ihn lesen')
 ok(Object.keys(bossRep.battle.defenderRebuilt).length === 0, 'Urkoloss regeneriert keine Verteidigung')
 
+// v0.106 k5: Boss-Phase 1 und Wochenschwäche (p8)
+{
+  const libP8b = requireFn('./lib/src/shared/p8battle.js')
+  ok(bossRep.boss.phase === 1 && bossRep.boss.phaseName === 'Panzerphase' && bossRep.boss.damage > 0, `Urkoloss bei voller Lebenskraft: Phase ${bossRep.boss.phase} (${bossRep.boss.phaseName}), Schaden ${Math.round(bossRep.boss.damage)} > 0`)
+  ok(libP8b.BOSS_WEAK_SHIPS.includes(bossRep.boss.weak) && bossRep.boss.weak === libP8b.bossWeakness('urkoloss', Date.now()), `Wochenschwäche des Urkoloss im Bericht: ${bossRep.boss.weak}`)
+}
+// v0.106 k5 Ende: Boss-Phase 1
+
 // Fast erlegt → letzter Schlag
 await adb.doc(vhaalPath).update({ defense: { stachel: 3 } })
 const erzBeforeKill = (await getDoc(doc(db, 'players', uidA))).data().res.erz
@@ -518,6 +774,12 @@ await adb.doc(`fleets/${kf.data.fleetId}`).update({ arriveAt: Date.now() - 1000,
 await call('sync')
 const killed = (await getDoc(doc(db, vhaalPath))).data()
 ok(killed.killedAt && killed.respawnAt > Date.now() && killed.lastKiller === `Nova${rnd}`, 'Urkoloss erlegt, Wiedererwachen geplant')
+// v0.106 k5: Boss-Phase 3 beim letzten Schlag (p8)
+{
+  const killRep = (await getDocs(query(collection(db, 'reports'), where('participants', 'array-contains', uidA)))).docs.map((d) => d.data()).filter((r) => r.targetKind === 'boss').sort((a, b) => b.createdAt - a.createdAt)[0]
+  ok(killRep?.boss?.phase === 3 && killRep.boss.phaseName === 'Raserei' && killRep.boss.damage > 0, `Urkoloss fast erlegt: Phase ${killRep?.boss?.phase} (${killRep?.boss?.phaseName}), Schaden ${Math.round(killRep?.boss?.damage ?? 0)} > 0`)
+}
+// v0.106 k5 Ende: Boss-Phase 3
 const erzAfterKill = (await getDoc(doc(db, 'players', uidA))).data().res.erz
 ok(erzAfterKill - erzBeforeKill > 30000, `Beute nach Schadensanteil ausgezahlt (+${Math.round(erzAfterKill - erzBeforeKill)} Erz)`)
 const myHerd = (await getDoc(doc(db, 'players', uidA))).data().herdId
@@ -651,6 +913,89 @@ ok(scoutRep?.intel?.level === 3 && scoutRep.intel.army && typeof scoutRep.intel.
   `Spionagebericht Stufe ${scoutRep?.intel?.level}, Siegchance ${Math.round((scoutRep?.intel?.winChance ?? 0) * 100)} %`)
 ok(!(await adb.doc(`fleets/${sf.data.fleetId}`).get()).exists, 'Drohnen vergehen nach dem Bericht')
 
+// v0.106 k5: Kampf p8 – Formationen, Verteidigungsformation, Tagesrätsel, Spähbericht mit Spannen
+// (Der Spielstand von A und B wird am Ende wiederhergestellt; angemeldet ist am Ende A.)
+{
+  const { FieldValue: FV } = requireFn('firebase-admin/firestore')
+  const libCombat = requireFn('./lib/src/shared/combat.js')
+  const libP8 = requireFn('./lib/src/shared/p8battle.js')
+  const dayNow = requireFn('./lib/src/shared/daily.js').dayOf(Date.now())
+  await asA()
+  const keepA = (await adb.doc(`players/${uidA}`).get()).data()
+  const keepB = (await adb.doc(`players/${uidB}`).get()).data()
+  // Rechnung: ohne Formation = Ausgewogen (bitgleich), Keil und Schildwall ändern den Kampf
+  const sim = (m) => JSON.stringify(libCombat.simulate({ jaeger: 40, lanze: 10 }, { stachel: 30, nessel: 8 }, 4711, m))
+  ok(sim({}) === sim({ attackerFormation: 'ausgewogen', defenderFormation: 'ausgewogen' }), 'Formation: Ausgewogen liefert genau das bisherige Ergebnis')
+  ok(sim({}) !== sim({ attackerFormation: 'keil' }) && sim({}) !== sim({ attackerFormation: 'schildwall' }) && sim({ attackerFormation: 'keil' }) !== sim({ attackerFormation: 'schildwall' }), 'Formation: Keil und Schildwall verändern den Kampf')
+  const kw = libCombat.simulate({ jaeger: 40, lanze: 10 }, { stachel: 30, nessel: 8 }, 4711, { attackerFormation: 'keil' })
+  const bw = libCombat.simulate({ jaeger: 40, lanze: 10 }, { stachel: 30, nessel: 8 }, 4711, {})
+  ok(kw.rounds.length !== bw.rounds.length || JSON.stringify(kw.attackerEnd) !== JSON.stringify(bw.attackerEnd), 'Formation: Keil ändert Verluste oder Dauer')
+  // Server: die Formation wird mit der Flotte gespeichert, unbekannte Werte gelten als Ausgewogen
+  await adb.doc(`players/${uidA}`).update({ ships: { ...keepA.ships, jaeger: 200, lanze: 20, spaeher: 8 }, lastUpdate: Date.now() })
+  for (const [form, expect] of [['keil', 'keil'], ['schildwall', 'schildwall'], ['ausgewogen', undefined], ['quatsch', undefined], [undefined, undefined]]) {
+    const lf = await call('launchFleet', { target: 'wild4', ships: { jaeger: 5 }, ...(form ? { formation: form } : {}) })
+    const fd = (await adb.doc(`fleets/${lf.data.fleetId}`).get()).data()
+    ok(fd.formation === expect, `Flotte mit Formation ${form ?? '(ohne)'} gespeichert als ${fd.formation ?? 'Ausgewogen (kein Feld)'}`)
+    await adb.doc(`fleets/${lf.data.fleetId}`).delete()
+    await adb.doc(`players/${uidA}`).update({ 'ships.jaeger': 200 })
+  }
+  // Server: Kampf mit Keil, Bericht nennt die Formation
+  const kf = await call('launchFleet', { target: 'wild4', ships: { jaeger: 80 }, formation: 'keil' })
+  await adb.doc(`fleets/${kf.data.fleetId}`).update({ arriveAt: Date.now() - 1000, nextAt: Date.now() - 1000 })
+  await call('sync')
+  const kfd = (await adb.doc(`fleets/${kf.data.fleetId}`).get()).data()
+  const krep = kfd?.reportId ? (await adb.doc(`reports/${kfd.reportId}`).get()).data() : null
+  ok(krep?.formation === 'keil' && krep.battle?.rounds?.length > 0, `Kampfbericht nennt die Formation (${krep?.formation})`)
+  if (kfd?.reportId) await adb.doc(`reports/${kfd.reportId}`).delete()
+  await adb.doc(`fleets/${kf.data.fleetId}`).delete().catch(() => {})
+  // Verteidigungsformation speichern
+  await rejects(call('setDefFormation', { formation: 'quatsch' }), 'Verteidigungsformation: unbekannter Wert abgelehnt', 'Unbekannte Formation')
+  await rejects(call('setDefFormation', {}), 'Verteidigungsformation: ohne Angabe abgelehnt', 'Unbekannte Formation')
+  await call('setDefFormation', { formation: 'schildwall' })
+  ok((await adb.doc(`players/${uidA}`).get()).data().defFormation === 'schildwall', 'Verteidigungsformation Schildwall gespeichert')
+  await call('setDefFormation', { formation: 'ausgewogen' })
+  ok((await adb.doc(`players/${uidA}`).get()).data().defFormation === 'ausgewogen', 'Verteidigungsformation zurück auf Ausgewogen')
+  // Tagesrätsel: einmal je Tag, serverseitig nachgerechnet
+  const pz = libP8.dailyPuzzle(dayNow)
+  ok(pz.solutions.length >= 1, `Tagesrätsel hat eine Lösung (${pz.solutions.join(', ')})`)
+  const wrong = ['ausgewogen', 'keil', 'schildwall'].find((f) => !pz.solutions.includes(f))
+  await adb.doc(`players/${uidA}`).update({ puzzle: FV.delete(), lastUpdate: Date.now() })
+  await rejects(call('claimDailyPuzzle', { formation: 'quatsch' }), 'Tagesrätsel: unbekannte Formation abgelehnt', 'Unbekannte Formation')
+  if (wrong) {
+    const wr = await call('claimDailyPuzzle', { formation: wrong })
+    ok(wr.data.rewarded === false && wr.data.already === false && !(await adb.doc(`players/${uidA}`).get()).data().puzzle?.done, `Tagesrätsel: falsche Formation (${wrong}) bringt nichts`)
+  }
+  const chz = (await adb.doc(`players/${uidA}`).get()).data().chronit ?? 0
+  const good = await call('claimDailyPuzzle', { formation: pz.solutions[0] })
+  const pa6 = (await adb.doc(`players/${uidA}`).get()).data()
+  ok(good.data.rewarded === true && pa6.chronit === chz + 2 && pa6.puzzle?.day === dayNow && pa6.puzzle.done === true, 'Tagesrätsel gelöst: 2 Chronit und 600 Erz, Tag vermerkt')
+  const again = await call('claimDailyPuzzle', { formation: pz.solutions[0] })
+  ok(again.data.already === true && again.data.rewarded === false && (await adb.doc(`players/${uidA}`).get()).data().chronit === chz + 2, 'Tagesrätsel: zweite Belohnung am selben Tag abgelehnt')
+  // Spähbericht: wenige Späher gegen Abwehr-Späher liefern Spannen, die die wahre Zahl enthalten
+  await adb.doc(`players/${uidB}`).update({ 'ships.spaeher': 4, defense: { stachel: 15, plasmawerfer: 0, membran: 0 }, lastUpdate: Date.now() })
+  await adb.doc(`players/${uidA}`).update({ 'ships.spaeher': 8, lastUpdate: Date.now() })
+  const sfz = await call('launchFleet', { target: uidB, ships: { spaeher: 8 }, mission: 'scout' })
+  await adb.doc(`fleets/${sfz.data.fleetId}`).update({ arriveAt: Date.now() - 1000, nextAt: Date.now() - 1000 })
+  await call('sync')
+  const repsA = (await getDocs(query(collection(db, 'reports'), where('participants', 'array-contains', uidA)))).docs.map((d) => ({ id: d.id, ...d.data() })).filter((r) => r.kind === 'scout').sort((a, b) => b.createdAt - a.createdAt)
+  const fz = repsA[0]
+  ok(fz?.intel?.level === 2 && fz.intel.fuzz === 0.2 && fz.intel.armyRange?.stachel?.length === 2, `Spähbericht mit Spannen (Stufe ${fz?.intel?.level}, Unschärfe ${fz?.intel?.fuzz})`)
+  ok(fz.intel.armyRange.stachel[0] <= 15 && fz.intel.armyRange.stachel[1] >= 15 && fz.intel.armyRange.spaeher[0] <= 4 && fz.intel.armyRange.spaeher[1] >= 4, `Spanne enthält die wahre Zahl (Stachel ${fz.intel.armyRange.stachel.join('–')})`)
+  ok(typeof fz.intel.winChance === 'number' && !fz.intel.buildings, 'Spähbericht Stufe 2: Siegchance, aber keine Gebäude')
+  if (fz) await adb.doc(`reports/${fz.id}`).delete()
+  // Mit vielen Spähern bleibt der Bericht exakt (ab 4× Abwehr-Späher + 6)
+  await adb.doc(`players/${uidA}`).update({ 'ships.spaeher': 30, lastUpdate: Date.now() })
+  const sfx = await call('launchFleet', { target: uidB, ships: { spaeher: 30 }, mission: 'scout' })
+  await adb.doc(`fleets/${sfx.data.fleetId}`).update({ arriveAt: Date.now() - 1000, nextAt: Date.now() - 1000 })
+  await call('sync')
+  const repsX = (await getDocs(query(collection(db, 'reports'), where('participants', 'array-contains', uidA)))).docs.map((d) => ({ id: d.id, ...d.data() })).filter((r) => r.kind === 'scout').sort((a, b) => b.createdAt - a.createdAt)
+  ok(repsX[0]?.intel?.fuzz === undefined && repsX[0].intel.army?.stachel === 15 && !repsX[0].intel.armyRange, 'Spähbericht mit vielen Spähern bleibt exakt (keine Spannen)')
+  if (repsX[0]) await adb.doc(`reports/${repsX[0].id}`).delete()
+  // Zustand zurücksetzen
+  await adb.doc(`players/${uidA}`).set(keepA)
+  await adb.doc(`players/${uidB}`).set(keepB)
+}
+// v0.106 k5 Ende: Kampf p8
 // Expedition
 await rejects(call('launchFleet', { ships: { jaeger: 5 }, mission: 'expedition', hours: 3 }), 'ungültige Expeditionsdauer abgelehnt', 'Dauer')
 const ef = await call('launchFleet', { ships: { jaeger: 20, frachter: 3 }, mission: 'expedition', hours: 2 })
@@ -1049,6 +1394,23 @@ ok((await adb.doc(`players/${uidA}`).get()).data().colonies[0]?.id === wild1.id,
 await adb.doc(`players/${uidA}`).update({ colonies: [colM] })
 await adb.doc(`world/seraph7/wild/${wild1.id}`).set({ tamedBy: requireFn('firebase-admin/firestore').FieldValue.delete() }, { merge: true })
 await adb.doc(`world/seraph7/wild/${wild0.id}`).set({ tamedBy: uidA, tamedName: 'Test', tamedAt: Date.now() }, { merge: true })
+// Kolonie-Gebäude und Umbenennen (v0.106 k1)
+{
+  const k1Before = (await adb.doc(`players/${uidA}`).get()).data()
+  await adb.doc(`players/${uidA}`).update({ colonies: [{ ...colM, level: 6, modules: {} }], res: { erz: 400000, kristall: 400000, plasma: 200000 }, lastUpdate: Date.now() })
+  for (const m of ['brutstation', 'speicherkammer', 'handelsposten', 'sonarboje']) await call('upgradeColonyModule', { id: wild0.id, module: m })
+  const k1Col = (await adb.doc(`players/${uidA}`).get()).data().colonies[0]
+  ok(k1Col.modules?.brutstation === 1 && k1Col.modules?.speicherkammer === 1 && k1Col.modules?.handelsposten === 1 && k1Col.modules?.sonarboje === 1, 'Neue Kolonie-Gebäude (Brutstation, Speicherkammer, Handelsposten, Sonarboje) gebaut')
+  await call('upgradeColonyModule', { id: wild0.id, module: 'brutstation' })
+  await call('upgradeColonyModule', { id: wild0.id, module: 'brutstation' })
+  await rejects(call('upgradeColonyModule', { id: wild0.id, module: 'brutstation' }), 'Brutstation über Kolonie-Bauplätze hinaus abgelehnt', 'Bauplätze')
+  await rejects(call('renameColony', { id: wild0.id, name: 'x' }), 'Kolonie-Name zu kurz abgelehnt', '2 bis 24')
+  await rejects(call('renameColony', { id: wild0.id, name: 'Besuche www.beispiel.de' }), 'Kolonie-Name mit Link abgelehnt', '2 bis 24')
+  await rejects(call('renameColony', { id: 'gibtsnicht', name: 'Perlenbucht' }), 'fremde Kolonie nicht umbenennbar', 'nicht gefunden')
+  await call('renameColony', { id: wild0.id, name: '  Perlenbucht ' })
+  ok((await adb.doc(`players/${uidA}`).get()).data().colonies[0].name === 'Perlenbucht', 'Kolonie umbenannt')
+  await adb.doc(`players/${uidA}`).update({ colonies: [colM], res: k1Before.res, lastUpdate: Date.now() })
+}
 // Außenposten in den Gürteln
 const herzBeforeOp = (await adb.doc(`players/${uidA}`).get()).data().buildings.nervenzentrum
 await adb.doc(`players/${uidA}`).update({ 'buildings.nervenzentrum': 5, outposts: [], res: { erz: 90000, kristall: 90000, plasma: 30000 }, lastUpdate: Date.now() })
@@ -1225,6 +1587,179 @@ const of2 = await call('createOffer', { give: { key: 'plasma', amount: 1000 }, w
 await call('cancelOffer', { id: of2.data.id })
 ok(!(await adb.doc(`market/${of2.data.id}`).get()).exists, 'Angebot zurückgezogen')
 ok(erzAfterOffer < pa.res.erz, 'Ware liegt beim Einstellen in Treuhand')
+// v0.106 k5: Wirtschaft p9 – Handelsaufträge, Forschungszweig, Nachtliste
+// (A und B werden am Ende vollständig auf ihren Stand vor dem Abschnitt zurückgesetzt; angemeldet ist am Ende A.)
+{
+  const { FieldValue: FV } = requireFn('firebase-admin/firestore')
+  const DAY = 86_400_000
+  const keepA = (await adb.doc(`players/${uidA}`).get()).data()
+  const keepB = (await adb.doc(`players/${uidB}`).get()).data()
+  const fakeHerd = `k5herd${rnd}`
+  const N = (s) => `k5${s}${rnd}`
+  const erzOf = async (u) => (await adb.doc(`players/${u}`).get()).data().res
+  const dropOrders = async () => { for (const d of (await adb.collection('tradeOrders').get()).docs) if ([uidA, uidB].includes(d.data().maker)) await d.ref.delete() }
+  await dropOrders()
+  const base = { res: { erz: 50000, kristall: 50000, plasma: 5000 }, queue: null, queue2: null, buildQueue: [], nightPlan: [], p9od: FV.delete(), herdId: null, lastUpdate: Date.now() }
+  await adb.doc(`players/${uidA}`).update({ ...base, joinedAt: Date.now() })
+  await adb.doc(`players/${uidB}`).update({ ...base, res: { erz: 1000, kristall: 30000, plasma: 1000 }, joinedAt: Date.now() })
+  await asA()
+  const give = { key: 'erz', amount: 10000 }, want = { key: 'kristall', amount: 6250 }   // Kurs 1,0
+  // Neue Konten (unter 3 Tagen) handeln nicht mit Spielern
+  await rejects(call('p9OrderCreate', { give, want, nonce: N('jung') }), 'Handelsauftrag: Konto unter 3 Tagen abgelehnt', 'Neue Konten')
+  await adb.doc(`players/${uidA}`).update({ joinedAt: Date.now() - 5 * DAY })
+  await adb.doc(`players/${uidB}`).update({ joinedAt: Date.now() - 5 * DAY })
+  // Eingaben und Kursgrenze
+  await rejects(call('p9OrderCreate', { give, want: { key: 'erz', amount: 100 }, nonce: N('gleich') }), 'Handelsauftrag: gleiche Ware abgelehnt', 'verschiedene')
+  await rejects(call('p9OrderCreate', { give: { key: 'erz', amount: 1000 }, want: { key: 'kristall', amount: 4000 }, nonce: N('kurs') }), 'Handelsauftrag: Kurs über dem Dreifachen abgelehnt', 'Kurs')
+  await rejects(call('p9OrderCreate', { give: { key: 'kristall', amount: 4000 }, want: { key: 'erz', amount: 1000 }, nonce: N('kurs2') }), 'Handelsauftrag: Kurs unter einem Drittel abgelehnt', 'Kurs')
+  await rejects(call('p9OrderCreate', { give: { key: 'gold', amount: 10 }, want, nonce: N('ware') }), 'Handelsauftrag: unbekannte Ware abgelehnt', 'nicht handelbar')
+  await rejects(call('p9OrderCreate', { give: { key: 'erz', amount: -5 }, want, nonce: N('menge') }), 'Handelsauftrag: negative Menge abgelehnt', 'Menge')
+  await rejects(call('p9OrderCreate', { give, want, nonce: 'a/b' }), 'Handelsauftrag: ungültige Anfragenummer abgelehnt', 'Ungültig')
+  await rejects(call('p9OrderCreate', { give: { key: 'erz', amount: 400000 }, want: { key: 'kristall', amount: 250000 }, nonce: N('tag') }), 'Handelsauftrag: Tageslimit (Wert) greift', 'Tageslimit')
+  // Anlegen: Ware geht in Treuhand, doppelte Anfragenummer legt nichts doppelt an
+  const a0 = await erzOf(uidA)
+  const o1 = await call('p9OrderCreate', { give, want, nonce: N('eins') })
+  const o1doc = (await adb.doc(`tradeOrders/${o1.data.id}`).get()).data()
+  const a1 = await erzOf(uidA)
+  ok(o1.data.dup === false && o1doc?.maker === uidA && o1doc.give.amount === 10000 && o1doc.expiresAt - o1doc.createdAt === 48 * 3_600_000, 'Handelsauftrag angelegt (48 h Laufzeit)')
+  ok(Math.abs(a0.erz - a1.erz - 10000) < 150, `Angebotene Ware liegt in Treuhand (Erz ${Math.round(a0.erz)} → ${Math.round(a1.erz)})`)
+  const o1b = await call('p9OrderCreate', { give, want, nonce: N('eins') })
+  const a1b = await erzOf(uidA)
+  ok(o1b.data.dup === true && o1b.data.id === o1.data.id && Math.abs(a1b.erz - a1.erz) < 150, 'Wiederholter Aufruf mit derselben Nummer legt nichts doppelt an')
+  // Liste
+  const lst = await call('p9OrderList', { limit: 30 })
+  ok(lst.data.orders.some((o) => o.id === o1.data.id && o.mine === true && o.rate === 1), 'Auftragsliste zeigt den Auftrag samt Kurs')
+  const mine = await call('p9OrderList', { mine: true })
+  ok(mine.data.orders.some((o) => o.id === o1.data.id) && mine.data.returned === 0, 'Eigene Aufträge abrufbar')
+  await rejects(call('p9OrderTake', { id: o1.data.id }), 'Handelsauftrag: eigenen Auftrag nicht annehmbar', 'Eigene Aufträge')
+  // Annehmen: B ist zuerst zu jung, dann älter
+  await asB()
+  await adb.doc(`players/${uidB}`).update({ joinedAt: Date.now() })
+  await rejects(call('p9OrderTake', { id: o1.data.id }), 'Handelsauftrag: Annehmen mit Konto unter 3 Tagen abgelehnt', 'Neue Konten')
+  await adb.doc(`players/${uidB}`).update({ joinedAt: Date.now() - 5 * DAY })
+  await rejects(call('p9OrderTake', { id: 'gibtsnicht' }), 'Handelsauftrag: unbekannter Auftrag abgelehnt', 'nicht mehr')
+  await rejects(call('p9OrderCancel', { id: o1.data.id }), 'Handelsauftrag: fremder Auftrag nicht stornierbar', 'nicht dein')
+  const b0 = await erzOf(uidB), am0 = await erzOf(uidA)
+  const tk = await call('p9OrderTake', { id: o1.data.id })
+  const b1 = await erzOf(uidB), am1 = await erzOf(uidA)
+  ok(tk.data.got === 9500 && Math.abs(b1.erz - b0.erz - 9500) < 150 && Math.abs(b0.kristall - b1.kristall - 6250) < 150, `Annahme: 5 % Gebühr verbrennen (B bekommt ${tk.data.got} Erz, zahlt 6250 Kristall)`)
+  ok(Math.abs(am1.kristall - am0.kristall - 5937) < 150, `Ausstellerin bekommt nach 5 % Gebühr ${Math.round(am1.kristall - am0.kristall)} Kristall`)
+  ok(!(await adb.doc(`tradeOrders/${o1.data.id}`).get()).exists, 'Auftrag nach Annahme gelöscht')
+  await rejects(call('p9OrderTake', { id: o1.data.id }), 'Handelsauftrag: zweite Annahme abgelehnt', 'nicht mehr')
+  ok((await adb.doc(`players/${uidB}`).get()).data().p9od?.n === 1, 'Tageszähler des Annehmers zählt')
+  // Innerhalb einer Herde gilt höchstens der Kurs 1,5 (hier: ein beliebiger Herdenbezug, auch ohne echtes Herdendokument)
+  await adb.doc(`players/${uidA}`).update({ herdId: fakeHerd, 'p9od': FV.delete() })
+  await adb.doc(`players/${uidB}`).update({ herdId: fakeHerd, res: { erz: 1000, kristall: 30000, plasma: 1000 } })
+  await asA()
+  const oUnfair = await call('p9OrderCreate', { give, want: { key: 'kristall', amount: 10000 }, nonce: N('herd1') })   // Kurs 1,6
+  await asB()
+  await rejects(call('p9OrderTake', { id: oUnfair.data.id }), 'Handelsauftrag: in derselben Herde Kurs über 1,5 abgelehnt', 'Herde')
+  await asA()
+  const oFair = await call('p9OrderCreate', { give, want: { key: 'kristall', amount: 8750 }, nonce: N('herd2') })   // Kurs 1,4
+  await asB()
+  const tkf = await call('p9OrderTake', { id: oFair.data.id })
+  ok(tkf.data.got === 9500, 'Handelsauftrag: in derselben Herde ist Kurs 1,4 erlaubt')
+  // Dieselbe unfaire Annahme klappt, sobald B die Herde verlassen hat (Kurs zählt nur innerhalb der Herde)
+  await adb.doc(`players/${uidB}`).update({ herdId: null })
+  const tku = await call('p9OrderTake', { id: oUnfair.data.id })
+  ok(tku.data.got === 9500, 'Handelsauftrag: derselbe Kurs 1,6 geht für Spieler außerhalb der Herde')
+  await adb.doc(`players/${uidA}`).update({ herdId: null })
+  // Zurückziehen und Ablauf: Ware kommt vollständig zurück
+  await asA()
+  const a2 = await erzOf(uidA)
+  const oc = await call('p9OrderCreate', { give: { key: 'erz', amount: 2000 }, want: { key: 'kristall', amount: 1250 }, nonce: N('stor') })
+  await call('p9OrderCancel', { id: oc.data.id })
+  const a3 = await erzOf(uidA)
+  ok(!(await adb.doc(`tradeOrders/${oc.data.id}`).get()).exists && Math.abs(a3.erz - a2.erz) < 150, 'Stornieren gibt die Ware vollständig zurück')
+  await rejects(call('p9OrderCancel', { id: oc.data.id }), 'Handelsauftrag: zweites Stornieren abgelehnt', 'nicht mehr')
+  const oe = await call('p9OrderCreate', { give: { key: 'erz', amount: 3000 }, want: { key: 'kristall', amount: 1875 }, nonce: N('alt') })
+  const a4 = await erzOf(uidA)
+  await adb.doc(`tradeOrders/${oe.data.id}`).update({ expiresAt: Date.now() - 1000 })
+  await asB()
+  await rejects(call('p9OrderTake', { id: oe.data.id }), 'Handelsauftrag: abgelaufener Auftrag nicht annehmbar', 'abgelaufen')
+  await asA()
+  const ex = await call('p9OrderList', { mine: true })
+  const a5 = await erzOf(uidA)
+  ok(ex.data.returned === 1 && !(await adb.doc(`tradeOrders/${oe.data.id}`).get()).exists && Math.abs(a5.erz - a4.erz - 3000) < 150, 'Abgelaufener Auftrag: Ware kommt beim nächsten Abruf zurück')
+  // Höchstens fünf offene Aufträge
+  await adb.doc(`players/${uidA}`).update({ p9od: FV.delete() })
+  for (let i = 0; i < 5; i++) await call('p9OrderCreate', { give: { key: 'erz', amount: 100 }, want: { key: 'kristall', amount: 62 }, nonce: N('k' + i) })
+  await rejects(call('p9OrderCreate', { give: { key: 'erz', amount: 100 }, want: { key: 'kristall', amount: 62 }, nonce: N('k5') }), 'Handelsauftrag: sechster offener Auftrag abgelehnt', 'Höchstens 5')
+  await dropOrders()
+  // Forschungszweig im Genlabor
+  await adb.doc(`players/${uidA}`).update({ 'buildings.genlabor': 2, spec: FV.delete(), chronit: 0, lastUpdate: Date.now() })
+  await rejects(call('p9SetSpec', { key: 'haendlerin' }), 'Zweig: ohne Genlabor 3 abgelehnt', 'Genlabor')
+  await adb.doc(`players/${uidA}`).update({ 'buildings.genlabor': 3 })
+  await rejects(call('p9SetSpec', { key: 'zauberer' }), 'Zweig: unbekannter Zweig abgelehnt', 'gibt es nicht')
+  await call('p9SetSpec', { key: 'haendlerin' })
+  let sa = (await adb.doc(`players/${uidA}`).get()).data()
+  ok(sa.spec?.key === 'haendlerin' && sa.chronit === 0, 'Zweig Händlerin gewählt (erste Wahl gratis)')
+  await rejects(call('p9SetSpec', { key: 'haendlerin' }), 'Zweig: gleicher Zweig abgelehnt', 'schon gewählt')
+  await rejects(call('p9SetSpec', { key: 'kriegerin' }), 'Zweig: Wechsel direkt danach gesperrt', 'gerade erst')
+  // Händlerin: Förderung +5 %, vom Server eingerechnet
+  const t9 = Date.now() - 3_600_000
+  await adb.doc(`players/${uidA}`).update({ res: { erz: 0, kristall: 0, plasma: 0 }, lastUpdate: t9, queue: null, queue2: null })
+  await call('sync')
+  const pS = (await adb.doc(`players/${uidA}`).get()).data()
+  const cA9 = (await adb.doc(`world/seraph7/colossi/${uidA}`).get()).data()
+  const belts9 = libWorld.generateSystem(libWorld.WORLD_SEED).belts
+  const withS = lib.produce({ ...pS, lastUpdate: t9 }, cA9, belts9, t9, pS.lastUpdate, [], 1)
+  const noS = lib.produce({ ...pS, spec: undefined, lastUpdate: t9 }, cA9, belts9, t9, pS.lastUpdate, [], 1)
+  ok(Math.abs(pS.res.erz - withS.erz) < 1 && withS.erz > noS.erz * 1.02 && withS.erz < noS.erz * 1.06, `Händlerin: Server rechnet +5 % auf die Förderung (Kolonien zählen nicht mit) (${pS.res.erz.toFixed(1)} Erz statt ${noS.erz.toFixed(1)})`)
+  // Händlerin zahlt nur 4 % Gebühr auf Handelsaufträge (Ausstellerin bekommt 6000 statt 5937 Kristall)
+  await adb.doc(`players/${uidB}`).update({ res: { erz: 1000, kristall: 30000, plasma: 1000 }, lastUpdate: Date.now() })
+  await adb.doc(`players/${uidA}`).update({ res: { erz: 50000, kristall: 50000, plasma: 5000 }, lastUpdate: Date.now(), p9od: FV.delete() })
+  const of4 = await call('p9OrderCreate', { give, want, nonce: N('vier') })
+  const af0 = await erzOf(uidA)
+  await asB()
+  await call('p9OrderTake', { id: of4.data.id })
+  const af1 = await erzOf(uidA)
+  ok(Math.abs(af1.kristall - af0.kristall - 6000) < 150, `Händlerin: 4 % Gebühr (${Math.round(af1.kristall - af0.kristall)} Kristall statt 5937)`)
+  await asA()
+  // Wechsel: kostet 25 Chronit und braucht drei Tage Wartezeit
+  await adb.doc(`players/${uidA}`).update({ 'spec.at': Date.now() - 4 * DAY, chronit: 10 })
+  await rejects(call('p9SetSpec', { key: 'kriegerin' }), 'Zweig: Wechsel ohne 25 Chronit abgelehnt', 'Chronit')
+  await adb.doc(`players/${uidA}`).update({ chronit: 30 })
+  await call('p9SetSpec', { key: 'kriegerin' })
+  sa = (await adb.doc(`players/${uidA}`).get()).data()
+  ok(sa.spec?.key === 'kriegerin' && sa.chronit === 5, 'Zweig Kriegerin: Wechsel kostet 25 Chronit')
+  // Nachtliste: Vormerken ohne Zahlung, Start nach Bauende mit Zahlung
+  await adb.doc(`players/${uidA}`).update({ 'buildings.nervenzentrum': 8, queue: null, queue2: null, buildQueue: [], nightPlan: [], res: { erz: 50000, kristall: 50000, plasma: 5000 }, lastUpdate: Date.now() })
+  await unlockBuild(uidA, 'lager', (keepA.buildings.lager ?? 1) + 2)
+  await unlockBuild(uidA, 'kristallsieb', (keepA.buildings.kristallsieb ?? 1) + 1)
+  const bl = (await adb.doc(`players/${uidA}`).get()).data().buildings   // Voraussetzungen können Gebäude mit anheben
+  const lagerLv = bl.lager ?? 1, ksLv = bl.kristallsieb ?? 1, ebLv = bl.erzbohrer ?? 1
+  const fin = Date.now() + 3_600_000
+  await adb.doc(`players/${uidA}`).update({ queue: { building: 'erzbohrer', level: ebLv + 1, startAt: Date.now() - 1000, finishAt: fin } })
+  await rejects(call('p9NightAdd', { building: 'atombombe' }), 'Nachtliste: unbekanntes Gebäude abgelehnt', 'Unbekanntes')
+  const resBefore = (await adb.doc(`players/${uidA}`).get()).data().res
+  await call('p9NightAdd', { building: 'kristallsieb' })
+  await call('p9NightAdd', { building: 'lager' })
+  await call('p9NightAdd', { building: 'lager' })
+  sa = (await adb.doc(`players/${uidA}`).get()).data()
+  ok(JSON.stringify(sa.nightPlan) === JSON.stringify(['kristallsieb', 'lager', 'lager']) && sa.queue?.building === 'erzbohrer' && sa.res.erz >= resBefore.erz - 5, 'Nachtliste: drei Ausbauten vorgemerkt, nichts bezahlt, Bauplatz unverändert')
+  await rejects(call('p9NightAdd', { building: 'lager' }), 'Nachtliste: vierter Eintrag abgelehnt', 'voll')
+  await rejects(call('p9NightRemove', { index: 7 }), 'Nachtliste: ungültiger Eintrag abgelehnt', 'nicht mehr')
+  await call('p9NightRemove', { index: 1 })
+  sa = (await adb.doc(`players/${uidA}`).get()).data()
+  ok(JSON.stringify(sa.nightPlan) === JSON.stringify(['kristallsieb']), 'Nachtliste: Streichen entfernt auch spätere Einträge desselben Gebäudes')
+  await call('p9NightAdd', { building: 'lager' })
+  // Bauende: der erste Eintrag startet automatisch und wird erst jetzt bezahlt
+  await adb.doc(`players/${uidA}`).update({ 'queue.finishAt': Date.now() - 1000, lastUpdate: Date.now() - 5000 })
+  const before = (await adb.doc(`players/${uidA}`).get()).data()
+  await call('sync')
+  sa = (await adb.doc(`players/${uidA}`).get()).data()
+  const price = lib.cost('kristallsieb', ksLv + 1)
+  ok(sa.buildings.erzbohrer === ebLv + 1 && sa.queue?.building === 'kristallsieb' && sa.queue.level === ksLv + 1 && JSON.stringify(sa.nightPlan) === JSON.stringify(['lager']), 'Nachtliste: nach Bauende startet der nächste Eintrag automatisch')
+  const paid = ['erz', 'kristall', 'plasma'].reduce((s, k) => s + before.res[k] - sa.res[k], 0)
+  const priceSum = price.erz + price.kristall + price.plasma
+  ok(paid > priceSum - 100 && paid < priceSum + 100, `Nachtliste: Bezahlt wird erst beim Start (Kosten ca. ${Math.round(paid)}, Preis ${priceSum})`)
+  // Zurücksetzen
+  await dropOrders()
+  await adb.doc(`players/${uidA}`).set(keepA)
+  await adb.doc(`players/${uidB}`).set(keepB)
+}
+// v0.106 k5 Ende: Wirtschaft p9
 // Zweiter Forschungsplatz
 await adb.doc(`players/${uidA}`).update({ chronit: 40, research: null, research2: null, 'buildings.genlabor': 2, lastUpdate: Date.now() })
 await call('research', { gene: 'stoffwechsel' })
@@ -1515,6 +2050,149 @@ ok(!!fameTw?.firsts?.['tower-10'], 'Ruhmeshalle: erste(r) auf Etage 10')
   ok(r3.purged >= 1 && !(await adb.doc(`players/${uidF}`).get()).exists, 'Archiv wird nach einem Jahr endgültig gelöscht')
   await asA()
 }
+// v0.106 k5: Herdenduell p7 – Herausfordern, Antworten, Schutzregeln, Punkte, Ergebnis abholen
+// (Zwei eigene Konten C und D mit je einer Herde; alles wird am Ende wieder gelöscht. Angemeldet ist am Ende A.)
+{
+  const { FieldValue: FV } = requireFn('firebase-admin/firestore')
+  const DAY = 86_400_000
+  const mkPlayer = async (key, name) => {
+    await signOut(auth)
+    const u = await createUserWithEmailAndPassword(auth, `${key}${rnd}@test.de`, 'geheim123')
+    await call('joinWorld', { name: `${name}${rnd}`, colossusName: 'Streiter' })
+    await adb.doc(`players/${u.user.uid}`).update({ res: { erz: 20000, kristall: 20000, plasma: 5000 }, lastUpdate: Date.now() })
+    return u.user.uid
+  }
+  const uidC = await mkPlayer('duelc', 'DuelC')
+  const tagC = `C${rnd.slice(0, 3).toUpperCase()}`
+  const hidC = (await call('createHerd', { name: `Duellbund C ${rnd}`, tag: tagC, open: false })).data.herdId
+  const uidD = await mkPlayer('dueld', 'DuelD')
+  const tagD = `E${rnd.slice(0, 3).toUpperCase()}`
+  const hidD = (await call('createHerd', { name: `Duellbund D ${rnd}`, tag: tagD, open: false })).data.herdId
+  const asC = async () => { await signOut(auth); await signInWithEmailAndPassword(auth, `duelc${rnd}@test.de`, 'geheim123') }
+  const asD = async () => { await signOut(auth); await signInWithEmailAndPassword(auth, `dueld${rnd}@test.de`, 'geheim123') }
+  const fakeC = [`k5fc1${rnd}`, `k5fc2${rnd}`], fakeD = [`k5fd1${rnd}`, `k5fd2${rnd}`]
+  const hC = adb.doc(`herds/${hidC}`), hD = adb.doc(`herds/${hidD}`)
+  const duelOf = async (h) => (await adb.doc(`herds/${h}`).get()).data().p7duel
+  await asC()
+  // Schutzregeln: zu neu, zu klein, Einsteiger-Herde, zu unterschiedlich groß
+  await rejects(call('p7DuelChallenge', { target: tagD }), 'Duell: zu neue Herde abgelehnt', 'zu neu')
+  await hC.update({ createdAt: Date.now() - 10 * DAY })
+  await hD.update({ createdAt: Date.now() - 10 * DAY })
+  await rejects(call('p7DuelChallenge', { target: tagD }), 'Duell: weniger als 3 Mitglieder abgelehnt', 'mindestens 3 Mitglieder')
+  await hC.update({ members: FV.arrayUnion(...fakeC), memberCount: 3 })
+  await hD.update({ members: FV.arrayUnion(...fakeD), memberCount: 3 })
+  await rejects(call('p7DuelChallenge', { target: 'gibtsnicht' }), 'Duell: unbekannte Herde abgelehnt', 'gibt es nicht')
+  await rejects(call('p7DuelChallenge', { target: tagC }), 'Duell: die eigene Herde nicht herausfordern', 'eigene Herde')
+  await hD.update({ newbie: true })
+  await rejects(call('p7DuelChallenge', { target: tagD }), 'Duell: Einsteiger-Herde ist ausgenommen', 'zu neu')
+  await hD.update({ newbie: FV.delete() })
+  const bigD = Array.from({ length: 8 }, (_, i) => `k5fx${i}${rnd}`)
+  await hD.update({ members: FV.arrayUnion(...bigD) })
+  await rejects(call('p7DuelChallenge', { target: tagD }), 'Duell: Herden mit mehr als doppelter Größe abgelehnt', 'zu unterschiedlich')
+  await hD.update({ members: FV.arrayRemove(...bigD) })
+  // Herausfordern, Antwortfrist, Ablehnen
+  const ch1 = await call('p7DuelChallenge', { target: tagD })
+  const d1 = (await adb.doc(`p7duels/${ch1.data.id}`).get()).data()
+  ok(d1.status === 'proposed' && d1.a === hidC && d1.b === hidD && d1.options.length === 3 && d1.respondBy - d1.createdAt === 24 * 3_600_000, 'Duell: Herausforderung mit drei Zeitfenstern und 24 h Frist')
+  ok(d1.options.every((t) => t - d1.createdAt >= 72 * 3_600_000 - 1000) && new Set(d1.options).size === 3, 'Duell: alle Fenster liegen mindestens 48 h nach der Antwortfrist')
+  ok(await duelOf(hidC) === ch1.data.id && await duelOf(hidD) === ch1.data.id, 'Duell: beide Herden verweisen auf das Duell')
+  await rejects(call('p7DuelChallenge', { target: tagD }), 'Duell: zweite Herausforderung abgelehnt', 'schon ein Duell')
+  await rejects(call('p7DuelRespond', { id: ch1.data.id, pick: 0 }), 'Duell: der Herausforderer kann nicht selbst antworten', 'herausgeforderten')
+  await asD()
+  await rejects(call('p7DuelRespond', { id: ch1.data.id, pick: 7 }), 'Duell: ungültiges Zeitfenster abgelehnt', 'Zeitfenster')
+  await rejects(call('p7DuelRespond', { id: 'gibtsnicht', pick: 0 }), 'Duell: unbekanntes Duell abgelehnt', 'gibt es nicht')
+  await rejects(call('p7DuelCancel', { id: ch1.data.id }), 'Duell: nur der Herausforderer zieht zurück', 'Herausforderers')
+  await call('p7DuelRespond', { id: ch1.data.id, pick: 'decline' })
+  ok((await adb.doc(`p7duels/${ch1.data.id}`).get()).data().status === 'declined' && !(await duelOf(hidC)) && !(await duelOf(hidD)), 'Duell: Ablehnen gibt beide Herden frei')
+  const cool = (await hC.get()).data().p7cool
+  ok(cool > Date.now() + 23 * 3_600_000, 'Duell: Herausforderer pausiert 24 Stunden nach der Ablehnung')
+  await asC()
+  await rejects(call('p7DuelChallenge', { target: tagD }), 'Duell: Herausforderer in der Pause abgelehnt', 'Duellpause')
+  const st0 = await call('p7DuelStatus')
+  ok(st0.data.inHerd && st0.data.isLeader && st0.data.duel === null && st0.data.cool > Date.now(), 'Duell: Status zeigt die Pause')
+  // Zurückziehen
+  await hC.update({ p7cool: FV.delete() })
+  const ch2 = await call('p7DuelChallenge', { target: tagD })
+  await call('p7DuelCancel', { id: ch2.data.id })
+  ok((await adb.doc(`p7duels/${ch2.data.id}`).get()).data().status === 'cancelled' && !(await duelOf(hidC)) && !(await duelOf(hidD)), 'Duell: Zurückziehen gibt beide Herden frei')
+  // Zweiter Versuch: Gegenseite wählt ein Fenster
+  const ch3 = await call('p7DuelChallenge', { target: tagD })
+  await asD()
+  const rs = await call('p7DuelRespond', { id: ch3.data.id, pick: 0 })
+  const d3 = (await adb.doc(`p7duels/${ch3.data.id}`).get()).data()
+  ok(d3.status === 'scheduled' && d3.start === rs.data.start && d3.end - d3.start === 2 * 3_600_000 && d3.start - Date.now() >= 48 * 3_600_000, 'Duell: Fenster gewählt (2 Stunden, mindestens 48 h Vorlauf)')
+  await rejects(call('p7DuelRespond', { id: ch3.data.id, pick: 1 }), 'Duell: zweite Antwort abgelehnt', 'nicht mehr offen')
+  const st1 = await call('p7DuelStatus')
+  ok(st1.data.duel?.phase === 'scheduled' && st1.data.duel.side === 'b' && st1.data.duel.score === null, 'Duell: Status „geplant“ ohne Punkte')
+  await rejects(call('p7DuelClaim', { id: ch3.data.id }), 'Duell: Ergebnis vor dem Fenster nicht abholbar', 'noch nicht vorbei')
+  // Fenster läuft: ein echter Angriff von C auf D zählt als Ereignis, dazu eingestreute Ereignisse
+  const t0 = Date.now()
+  await adb.doc(`p7duels/${ch3.data.id}`).update({ start: t0 - 10 * 60_000, end: t0 + 100 * 60_000 })
+  await adb.doc(`players/${uidC}`).update({ ships: { jaeger: 200, frachter: 0, lanze: 0 }, lastUpdate: Date.now() })
+  await adb.doc(`players/${uidD}`).update({ defense: { stachel: 0, plasmawerfer: 0, membran: 0 }, lastUpdate: Date.now() })
+  await adb.doc(`world/seraph7/colossi/${uidD}`).update({ protectedUntil: 0 })
+  await adb.doc(`players/${uidC}`).update({ [`foes.${uidD}`]: Date.now() - 60_000 })   // Vergeltung hebt den Stärkeschutz auf
+  await asC()
+  const stRun = await call('p7DuelStatus')
+  ok(stRun.data.duel?.phase === 'running' && stRun.data.duel.side === 'a' && stRun.data.duel.score?.a === 0, 'Duell: Status „läuft“ mit 0 : 0')
+  const af = await call('launchFleet', { target: uidD, ships: { jaeger: 120 } })
+  await adb.doc(`fleets/${af.data.fleetId}`).update({ arriveAt: Date.now() - 1000, nextAt: Date.now() - 1000 })
+  await asD()
+  await call('sync')
+  const evReal = await adb.doc(`p7ev/${af.data.fleetId}`).get()
+  ok(evReal.exists && evReal.data().ah === hidC && evReal.data().a === uidC && evReal.data().d === uidD && evReal.data().won === true, 'Duell: der echte Angriff schreibt ein Ereignis (Sieg von C über D)')
+  const evs = [
+    { a: uidC, ah: hidC, d: fakeD[0], won: true }, { a: uidC, ah: hidC, d: fakeD[1], won: true },
+    { a: uidC, ah: hidC, d: fakeD[0], won: true },     // zweites Mal gegen dasselbe Ziel (zählt noch)
+    { a: uidC, ah: hidC, d: fakeD[0], won: true },     // drittes Mal gegen dasselbe Ziel (zählt nicht mehr)
+    { a: uidC, ah: hidC, d: uidD, won: false },        // abgewehrt: 2 Punkte für D
+    { a: 'k5fremd', ah: 'andereherde', d: uidD, won: true }, // gehört nicht zu diesem Duell
+  ]
+  for (let i = 0; i < evs.length; i++) await adb.doc(`p7ev/k5-${rnd}-${i}`).set({ at: Date.now() - 5 * 60_000 + i, k: 'atk', ...evs[i] })
+  await adb.doc(`p7ev/k5-${rnd}-boss`).set({ at: Date.now() - 4 * 60_000, k: 'boss', a: uidD, ah: hidD, dmg: 70_000 })   // 3 Punkte für D
+  await adb.doc(`p7ev/k5-${rnd}-alt`).set({ at: t0 - 3 * 3_600_000, k: 'atk', a: uidC, ah: hidC, d: uidD, won: true })   // vor dem Fenster
+  await asC()
+  const stRun2 = await call('p7DuelStatus')
+  // C: echter Sieg 3 + 3 + 3 + 3 (viertes gegen fakeD[0] zählt nicht) = 9 … plus fakeD[1] = 3 → 12; D: Abwehr 2 + Urkoloss 3 = 5
+  ok(stRun2.data.duel.score.a === 12 && stRun2.data.duel.score.b === 5 && stRun2.data.duel.score.mine === 12, `Duell: Punkte ${stRun2.data.duel.score.a} : ${stRun2.data.duel.score.b} (3 je Sieg, 2 je Abwehr, Urkoloss 1 je 20.000, derselbe Gegner höchstens 2-mal)`)
+  await asD()
+  await rejects(call('p7DuelClaim', { id: ch3.data.id }), 'Duell: Ergebnis während des Fensters nicht abholbar', 'noch nicht vorbei')
+  await asA()
+  await rejects(call('p7DuelClaim', { id: ch3.data.id }), 'Duell: fremde Herde kann nicht abholen', 'nicht das Duell deiner Herde')
+  // Fenster vorbei: Ergebnis abholen, Chronit nur einmal
+  await adb.doc(`p7duels/${ch3.data.id}`).update({ end: Date.now() - 500 })
+  const chC0 = (await adb.doc(`players/${uidC}`).get()).data().chronit ?? 0, chD0 = (await adb.doc(`players/${uidD}`).get()).data().chronit ?? 0
+  await asD()
+  const cl1 = await call('p7DuelClaim', { id: ch3.data.id })
+  const chC1 = (await adb.doc(`players/${uidC}`).get()).data().chronit ?? 0, chD1 = (await adb.doc(`players/${uidD}`).get()).data().chronit ?? 0
+  ok(cl1.data.winner === 'a' && cl1.data.a === 12 && cl1.data.b === 5 && cl1.data.mine === 5 && cl1.data.chronit === 5 && cl1.data.side === 'b', `Duell: Ergebnis ${cl1.data.a} : ${cl1.data.b}, Sieger Herausforderer`)
+  ok(chC1 - chC0 === 10 && chD1 - chD0 === 5, 'Duell: Chronit für alle Beteiligten (Sieger 10, übrige 5)')
+  const hCd = (await hC.get()).data(), hDd = (await hD.get()).data()
+  ok(hCd.p7wins === 1 && hCd.p7badge === 'duell-1' && hCd.p7cool > Date.now() + 4.9 * DAY && !hCd.p7duel && hCd.p7last?.r === 'Sieg', 'Duell: Sieger bekommt Ehrentitel, 5 Tage Pause, Herde ist frei')
+  ok((hDd.p7wins ?? 0) === 0 && hDd.p7last?.r === 'Niederlage' && hDd.p7cool > Date.now() + 4.9 * DAY && !hDd.p7duel, 'Duell: Verlierer pausiert ebenfalls, ohne Titel')
+  ok(hCd.log.some((e) => e.text.includes('Herdenduell gegen')), 'Duell: Chronik der Herde nennt das Ergebnis')
+  await asC()
+  const cl2 = await call('p7DuelClaim', { id: ch3.data.id })
+  const chC2 = (await adb.doc(`players/${uidC}`).get()).data().chronit ?? 0
+  ok(cl2.data.winner === 'a' && cl2.data.mine === 12 && cl2.data.chronit === 0 && chC2 === chC1 && ((await hC.get()).data().p7wins === 1), 'Duell: zweites Abholen liefert dasselbe Ergebnis ohne Doppel-Chronit')
+  await rejects(call('p7DuelChallenge', { target: tagD }), 'Duell: nach dem Duell 5 Tage Pause', 'Duellpause')
+  const st2 = await call('p7DuelStatus')
+  ok(st2.data.duel === null && st2.data.wins === 1 && st2.data.title === 'Herausforderer' && st2.data.last?.r === 'Sieg', 'Duell: Status zeigt Titel und letztes Ergebnis')
+  // Aufräumen: Ereignisse, Duelle, Flotten, dann Konten (die Herden lösen sich mit dem letzten Mitglied auf)
+  for (const q of [adb.collection('p7ev').where('ah', 'in', [hidC, hidD, 'andereherde'])]) for (const x of (await q.get()).docs) await x.ref.delete()
+  for (const x of (await adb.collection('p7ev').get()).docs) if (x.id.startsWith(`k5-${rnd}`)) await x.ref.delete()
+  for (const id of [ch1.data.id, ch2.data.id, ch3.data.id]) await adb.doc(`p7duels/${id}`).delete()
+  for (const u of [uidC, uidD]) for (const f of (await adb.collection('fleets').where('owner', '==', u).get()).docs) await f.ref.delete()
+  await hC.update({ members: [uidC], memberCount: 1 })
+  await hD.update({ members: [uidD], memberCount: 1 })
+  await asC()
+  await call('deleteMyAccount', { confirm: 'löschen' })
+  await asD()
+  await call('deleteMyAccount', { confirm: 'löschen' })
+  ok(!(await hC.get()).exists && !(await hD.get()).exists && !(await adb.doc(`players/${uidC}`).get()).exists && !(await adb.doc(`players/${uidD}`).get()).exists, 'Duell: Testkonten und Herden wieder entfernt')
+  await asA()
+}
+// v0.106 k5 Ende: Herdenduell p7
 // Berufung wählen
 {
   const herz0 = (await adb.doc(`players/${uidA}`).get()).data().buildings.nervenzentrum
@@ -1618,6 +2296,116 @@ ok(!!fameTw?.firsts?.['tower-10'], 'Ruhmeshalle: erste(r) auf Etage 10')
     await rejects(call('startDive', { depth: 1, ally: uidB }), 'gleiche Rolle wie der Leiter abgelehnt', 'dieselbe Rolle')
     await adb.doc(`players/${uidB}`).update({ berufung: pb0.berufung ?? null, 'buildings.nervenzentrum': pb0.buildings.nervenzentrum, diveAssist: null, marken: pb0.marken ?? 0, herdId: pb0.herdId ?? null })
   }
+// v0.106 k5: Freunde p7 – Anfrage, Annahme, Geschenke, Tageslimits, Konten unter 3 Tagen, Begleiter im Tauchgang
+// (A und B werden am Ende vollständig auf ihren Stand vor dem Abschnitt zurückgesetzt; angemeldet ist am Ende A.)
+{
+  const { FieldValue: FV } = requireFn('firebase-admin/firestore')
+  const libFr = requireFn('./lib/src/shared/p7friends.js')
+  const DAY = 86_400_000
+  const keepA = (await adb.doc(`players/${uidA}`).get()).data()
+  const keepB = (await adb.doc(`players/${uidB}`).get()).data()
+  const herdOfA = keepA.herdId ? (await adb.doc(`herds/${keepA.herdId}`).get()).data() : null
+  const bWasMember = !!herdOfA?.members?.includes(uidB)
+  const wipeFriends = async () => {
+    for (const u of [uidA, uidB]) {
+      const s = await adb.doc(`p7friends/${u}`).get()
+      const c = s.data()?.code
+      if (c) await adb.doc(`p7codes/${c}`).delete()
+      if (s.exists) await s.ref.delete()
+    }
+  }
+  await wipeFriends()
+  await adb.doc(`players/${uidA}`).update({ joinedAt: Date.now(), lastUpdate: Date.now() })
+  await adb.doc(`players/${uidB}`).update({ joinedAt: Date.now() - 5 * DAY, lastUpdate: Date.now() })
+  await asA()
+  // Code, Anfrage, Annahme
+  const g0 = await call('p7FriendsGet')
+  const codeA = g0.data.code
+  ok(/^KM-[A-HJ-NP-Z2-9]{8}$/.test(codeA) && g0.data.friends.length === 0 && g0.data.giftsLeft === 5, `Freunde: eigener Code ${codeA}, noch keine Freunde`)
+  ok((await call('p7FriendsGet')).data.code === codeA, 'Freunde: der Code bleibt gleich')
+  await rejects(call('p7FriendRequest', { q: codeA }), 'Freunde: Anfrage an sich selbst abgelehnt', 'selbst')
+  await rejects(call('p7FriendRequest', { q: 'KM-ZZZZZZZZ' }), 'Freunde: unbekannter Code abgelehnt', 'gibt es nicht')
+  await rejects(call('p7FriendRequest', { q: '<b>' }), 'Freunde: ungültige Eingabe abgelehnt', 'Freundescode')
+  await asB()
+  const rq = await call('p7FriendRequest', { q: codeA })
+  ok(rq.data.result === 'sent', 'Freunde: B schickt A eine Anfrage per Code')
+  await rejects(call('p7FriendRequest', { q: codeA }), 'Freunde: zweite Anfrage abgelehnt', 'schon eine Anfrage')
+  await asA()
+  const g1 = await call('p7FriendsGet')
+  ok(g1.data.incoming.some((x) => x.uid === uidB), 'Freunde: A sieht die offene Anfrage')
+  await rejects(call('p7FriendRespond', { uid: 'fremd1234', accept: true }), 'Freunde: Antwort auf fehlende Anfrage abgelehnt', 'nicht mehr')
+  await call('p7FriendRespond', { uid: uidB, accept: true })
+  const g2 = await call('p7FriendsGet')
+  ok(g2.data.incoming.length === 0 && g2.data.friends.length === 1 && g2.data.friends[0].uid === uidB && g2.data.friends[0].activity === 'week', 'Freunde: Annahme macht beide zu Freunden (Aktivität grob: diese Woche)')
+  await adb.doc(`players/${uidB}`).update({ joinedAt: Date.now() - 20 * DAY })
+  ok((await call('p7FriendsGet')).data.friends[0].activity === 'longer', 'Freunde: Aktivität „länger nicht da“')
+  await adb.doc(`players/${uidB}`).update({ joinedAt: Date.now() - 5 * DAY })
+  await asB()
+  await rejects(call('p7FriendRequest', { q: codeA }), 'Freunde: erneute Anfrage an einen Freund abgelehnt', 'schon dein Freund')
+  // Geschenke: Konto unter 3 Tagen, einmal täglich je Freund, Empfangslimit
+  await asA()
+  await rejects(call('p7FriendGift', { uid: uidB }), 'Geschenk: Konto unter 3 Tagen abgelehnt', 'zu neu')
+  await adb.doc(`players/${uidA}`).update({ joinedAt: Date.now() - 5 * DAY })
+  const eB0 = (await adb.doc(`players/${uidB}`).get()).data().res
+  const gf = await call('p7FriendGift', { uid: uidB })
+  const eB1 = (await adb.doc(`players/${uidB}`).get()).data().res
+  ok(gf.data.gift.erz === 250 && eB1.erz - eB0.erz === 250 && eB1.kristall - eB0.kristall === 150 && eB1.plasma - eB0.plasma === 60, 'Geschenk: B bekommt 250 Erz, 150 Kristall, 60 Plasma')
+  await rejects(call('p7FriendGift', { uid: uidB }), 'Geschenk: zweites am selben Tag abgelehnt', 'schon etwas geschickt')
+  await rejects(call('p7FriendGift', { uid: uidA }), 'Geschenk: an sich selbst abgelehnt', 'nur an andere')
+  await rejects(call('p7FriendGift', { uid: 'fremd1234' }), 'Geschenk: an einen Unbekannten abgelehnt', 'nicht mehr')
+  ok((await call('p7FriendsGet')).data.friends[0].gifted === true, 'Geschenk: Liste merkt sich „heute schon beschenkt“')
+  await adb.doc(`p7friends/${uidA}`).set({ recv: { day: libFr.giftDay(Date.now()), n: 5, from: ['a', 'b', 'c', 'd', 'e'] } }, { merge: true })
+  await asB()
+  await rejects(call('p7FriendGift', { uid: uidA }), 'Geschenk: Empfänger mit 5 Geschenken am Tag abgelehnt', 'genug Geschenke')
+  await adb.doc(`p7friends/${uidA}`).update({ recv: FV.delete() })
+  const eA0 = (await adb.doc(`players/${uidA}`).get()).data().res
+  await call('p7FriendGift', { uid: uidA })
+  const eA1 = (await adb.doc(`players/${uidA}`).get()).data().res
+  ok(eA1.erz - eA0.erz === 250, 'Geschenk: nach dem Zurücksetzen der Empfangszahl geht es wieder')
+  const gB = (await call('p7FriendsGet')).data
+  ok(gB.giftsLeft === 4 && gB.receivedToday.length === 1, 'Geschenk: B hat heute ein Geschenk bekommen, vier Plätze frei')
+  // Tauchen mit einem Freund außerhalb der Herde
+  await asA()
+  if (bWasMember) await adb.doc(`herds/${keepA.herdId}`).update({ members: FV.arrayRemove(uidB) })
+  await adb.doc(`players/${uidA}`).update({ 'buildings.nervenzentrum': 5, berufung: 'bollwerk', berufungAt: Date.now(), tester: false, dive: null, diveDay: null, diveDone: null, marken: 0, ships: { ...keepA.ships, jaeger: 700, lanze: 120 }, lastUpdate: Date.now() })
+  await adb.doc(`players/${uidB}`).update({ berufung: 'quellwal', 'buildings.nervenzentrum': 5, diveAssist: null, marken: 0, 'stats.diveAssists': 0, herdId: null })
+  const al1 = (await call('diveAllies')).data.allies.find((x) => x.uid === uidB)
+  ok(al1?.friend === true && /kurzem/.test(al1.why ?? ''), 'Tauchgang: ein neuer Freund steht mit Hinweis „erst seit kurzem“ in der Liste')
+  await rejects(call('startDive', { depth: 1, ally: uidB }), 'Tauchgang: Freund unter 24 Stunden abgelehnt', 'kurzem')
+  await adb.doc(`p7friends/${uidA}`).update({ [`friends.${uidB}.since`]: Date.now() - 25 * 3_600_000 })
+  await adb.doc(`p7friends/${uidB}`).update({ [`friends.${uidA}.since`]: Date.now() - 25 * 3_600_000 })
+  const al2 = (await call('diveAllies')).data.allies.find((x) => x.uid === uidB)
+  ok(al2?.friend === true && !al2.why, 'Tauchgang: nach 24 Stunden ist der Freund wählbar')
+  await call('startDive', { depth: 1, ally: uidB })
+  const pd1 = (await adb.doc(`players/${uidA}`).get()).data()
+  ok(pd1.dive.ally?.uid === uidB && pd1.dive.ally.friend === true && pd1.dive.slots.some((x) => x.id === uidB && !x.npc), 'Tauchgang: das Echo des Freundes kämpft mit (Freund-Marke)')
+  for (let i = 0; i < 3; i++) await call('diveAct', { auto: true })
+  const pd2 = (await adb.doc(`players/${uidA}`).get()).data(), pbd = (await adb.doc(`players/${uidB}`).get()).data()
+  const share = Math.max(1, Math.floor(pd2.dive.reward.marken / 3))
+  ok(pd2.dive.over === 'won' && pd2.dive.reward.allyMarken === share && pbd.marken === share && pbd.stats.diveAssists === 1, `Tauchgang: der Freund bekommt ein Drittel (${pbd.marken} von ${pd2.dive.reward.marken} Marken)`)
+  // Freundschaft beenden: kein Geschenk, kein Tauchen mehr
+  await call('p7FriendRemove', { uid: uidB })
+  const g3 = await call('p7FriendsGet')
+  ok(g3.data.friends.length === 0, 'Freunde: Entfernen löscht die Freundschaft')
+  await rejects(call('p7FriendGift', { uid: uidB }), 'Geschenk: nach dem Entfernen abgelehnt', 'keine Freunde')
+  await adb.doc(`players/${uidA}`).update({ dive: null, diveDay: null })
+  await rejects(call('startDive', { depth: 1, ally: uidB }), 'Tauchgang: Nicht-Freund außerhalb der Herde abgelehnt', 'Freunde')
+  // Anfrage ablehnen
+  await asB()
+  await call('p7FriendRequest', { q: codeA })
+  await asA()
+  await call('p7FriendRespond', { uid: uidB, accept: false })
+  const g4 = await call('p7FriendsGet')
+  ok(g4.data.friends.length === 0 && g4.data.incoming.length === 0, 'Freunde: abgelehnte Anfrage verschwindet')
+  // Zurücksetzen
+  await wipeFriends()
+  if (bWasMember) await adb.doc(`herds/${keepA.herdId}`).update({ members: FV.arrayUnion(uidB) })
+  await adb.doc(`players/${uidA}`).set(keepA)
+  await adb.doc(`players/${uidB}`).set(keepB)
+  await adb.doc(`world/seraph7/colossi/${uidA}`).update({ divingUntil: 0 })
+  await asA()
+}
+// v0.106 k5 Ende: Freunde p7
   await adb.doc(`players/${uidA}`).update({ tester: false, dive: null, diveDay: null, diveDone: null, marken: 0, ships: keep.ships, 'buildings.nervenzentrum': keep.herz, chronit: keep.chronit, lastUpdate: Date.now() })
   await adb.doc(`world/seraph7/colossi/${uidA}`).update({ divingUntil: 0 })
 }

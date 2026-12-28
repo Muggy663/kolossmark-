@@ -48,12 +48,17 @@ export function damageVs(shooter: UnitKey, target: UnitKey, attackMult = 1): num
   const s = UNITS[shooter]
   return s.attack * (s.vs?.[UNITS[target].cls] ?? 1) * attackMult
 }
-function fire(shooters: Unit[], targets: Unit[], r: () => number, attackMult: number, towerAttack = 1, kindMult?: Partial<Record<UnitKey, number>>): number {
+function fire(shooters: Unit[], targets: Unit[], r: () => number, attackMult: number, towerAttack = 1, kindMult?: Partial<Record<UnitKey, number>>, focus?: Line): number {
   let shots = 0
   if (!targets.length) return 0
+  // k3: Zielschwerpunkt. 3 von 10 Schützen zielen auf die gewählte Linie, falls dort noch jemand steht.
+  const pool = focus ? targets.filter((u) => lineOf(u.key) === focus) : []
+  let n = 0
   for (const s of shooters) {
     if (UNITS[s.key].attack <= 0) continue
-    const t = targets[Math.floor(r() * targets.length)]
+    const aimed = pool.length > 0 && (n++ % FOCUS_PERIOD) < FOCUS_SHARE
+    const pick = aimed ? pool : targets
+    const t = pick[Math.floor(r() * pick.length)]
     shots++
     let dmg = damageVs(s.key, t.key, attackMult) * (UNITS[s.key].kind === 'defense' ? towerAttack : 1) * (kindMult?.[s.key] ?? 1)
     // Schüsse unter 1 % des maximalen Schilds prallen ab
@@ -75,7 +80,26 @@ export interface BattleMods {
   attackerFormation?: Formation; defenderFormation?: Formation
   /** Zusatzschaden je Schiffsart des Angreifers (z. B. wöchentliche Schwäche eines Uralten: 1.2 = +20 %). */
   attackerKindAttack?: Partial<Record<UnitKey, number>>
+  /** Zielschwerpunkt je Seite (v0.106 k3). Ohne Angabe oder 'front' bleibt alles bitgleich wie zuvor. */
+  attackerFocus?: Focus; defenderFocus?: Focus
 }
+/** Linie einer Einheit: Schwere Schiffe vorne, leichte in der Mitte, Späher/Frachter/Unbewaffnete hinten. */
+export type Line = 'vorne' | 'mitte' | 'hinten'
+export function lineOf(k: UnitKey): Line {
+  const d = UNITS[k]
+  if (d.attack <= 0 || k === 'spaeher' || k === 'frachter' || k === 'tragwal') return 'hinten'
+  return d.cls === 'schwer' ? 'vorne' : 'mitte'
+}
+/** Zielwahl: 'front' = wie bisher (alle Ziele gleich wahrscheinlich), sonst geht ein Teil des Feuers auf die Linie. */
+export type Focus = 'front' | 'mitte' | 'hinten'
+export const FOCI: Focus[] = ['front', 'mitte', 'hinten']
+export const isFocus = (v: unknown): v is Focus => typeof v === 'string' && (FOCI as string[]).includes(v)
+export const focusOf = (v: unknown): Focus => isFocus(v) ? v : 'front'
+/** 3 von 10 Schützen zielen auf die Linie; dafür −5 % Gesamtschaden. */
+export const FOCUS_SHARE = 3, FOCUS_PERIOD = 10, FOCUS_MALUS = 0.95
+/** Gewählte Linie (Mitte/hinten) oder undefined bei „Front zuerst“. */
+export const focusLine = (f: unknown): Line | undefined => { const v = focusOf(f); return v === 'front' ? undefined : v }
+const focusMult = (f: unknown) => focusLine(f) ? FOCUS_MALUS : 1
 export type Formation = 'ausgewogen' | 'keil' | 'schildwall'
 export const FORMATIONS: Formation[] = ['ausgewogen', 'keil', 'schildwall']
 /** Wirkung einer Formation auf Schaden und Hülle (Hülle unter 1 = mehr Verluste). */
@@ -107,8 +131,8 @@ export function simulate(attacker: Army, defender: Army, seed: number, mods: Bat
     const mb = membraneBonus(def)
     for (const u of att) u.shield = UNITS[u.key].shield * (mods.attackerShield ?? 1)
     for (const u of def) u.shield = UNITS[u.key].shield * (mods.defenderShield ?? 1) * (u.key === 'membran' ? 1 : 1 + mb)
-    const as = fire(att, def, r, (mods.attackerAttack ?? 1) * fxA.attack, 1, mods.attackerKindAttack)
-    const ds = fire(def, att, r, (mods.defenderAttack ?? 1) * fxD.attack, mods.defenderTowerAttack ?? 1)
+    const as = fire(att, def, r, (mods.attackerAttack ?? 1) * fxA.attack * focusMult(mods.attackerFocus), 1, mods.attackerKindAttack, focusLine(mods.attackerFocus))
+    const ds = fire(def, att, r, (mods.defenderAttack ?? 1) * fxD.attack * focusMult(mods.defenderFocus), mods.defenderTowerAttack ?? 1, undefined, focusLine(mods.defenderFocus))
     att = att.filter((u) => u.hull > 0)
     def = def.filter((u) => u.hull > 0)
     rounds.push({ attacker: count(att), defender: count(def), attackerShots: as, defenderShots: ds })

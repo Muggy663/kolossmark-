@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { requestJump } from './reqJump'
 import { onAuthStateChanged, signOut, sendEmailVerification, type User } from 'firebase/auth'
 import {
   collection, doc, getDocFromServer, limit, onSnapshot, orderBy, query, where, disableNetwork, enableNetwork, type Unsubscribe,
@@ -32,6 +33,7 @@ import { tickDelay, countTick } from './r8tick'
 import { slowTickDue, shouldPauseSubs, nextPauseCheckIn } from './p1power'
 import { logTick } from './p1log'
 import { Leaf, Settings } from 'lucide-vue-next'
+import { Fish as K1Fish } from 'lucide-vue-next'
 import TutorialOverlay from './components/TutorialOverlay.vue'
 import P3Hub from './components/P3Hub.vue'
 import { p3Away } from './p3state'
@@ -59,6 +61,7 @@ import { effectiveBoss, BOSS_IDS, BOSSES, bossKey, bossInstanceId, type BossStat
 import { generateSystem, WORLD_ID, WORLD_SEED, type Colossus } from './shared/world'
 import { resolve, type PlayerState } from './shared/economy'
 import { monumentMult } from './shared/p6herd'
+import { k2FoerderMult } from './shared/k2herd'
 import type { Fleet, Report } from './shared/types'
 import type { Herd } from './shared/herds'
 import { fmtDur, fmt } from './format'
@@ -177,6 +180,8 @@ const vorrhRef = ref<{ clearSelection: () => void } | null>(null)
 /** Zielfenster offen: Missionsleiste ausblenden, damit sie nicht unter dem Fenster hervorschaut. */
 const hasTarget = ref(false)
 function onSelect(c: Colossus | null) {
+  // Eigene Kolonie antippen: Kolonie-Fenster statt Zielfenster
+  if (c && live.value?.colonies?.some((x) => x.id === c.id)) { k1OpenColonies(c.id); setTimeout(() => mapRef.value?.clearSelection(), 0); return }
   hasTarget.value = !!c
   if (!isSmall()) return
   if (c && baseBeforeSelect === null) { baseBeforeSelect = showBase.value; showBase.value = false }
@@ -255,6 +260,20 @@ const isAdmin = ref(false)
 const needsVerify = ref(false)
 const accountOpen = ref(false)
 const settingsOpen = ref(false)
+// Kolonie-Fenster (v0.106 k1)
+const K1ColonyModal = defineAsyncComponent(() => import('./components/K1ColonyModal.vue'))
+const k1Open = ref(false)
+const k1Focus = ref<string | null>(null)
+const k1Shown = computed(() => !!live.value && ((live.value.buildings.nervenzentrum ?? 0) >= 7 || (live.value.colonies?.length ?? 0) > 0))
+function k1OpenColonies(id: string | null = null) { k1Focus.value = id; k1Open.value = true; moreOpen.value = false }
+function k1Heart(level: number | null) {
+  k1Open.value = false; showBase.value = true
+  setTimeout(() => { baseRef.value?.openFor(null, 'bauen'); requestJump({ kind: 'building', key: 'nervenzentrum', ...(level ? { level } : {}) }) }, 60)
+}
+function k1Map(id: string) { k1Open.value = false; setView('system'); if (isSmall()) showBase.value = false; setTimeout(() => mapRef.value?.focusColony?.(id), 250) }
+const k1OnEvent = (e: Event) => k1OpenColonies(String((e as CustomEvent).detail ?? '') || null)
+onMounted(() => window.addEventListener('km-colonies', k1OnEvent))
+onBeforeUnmount(() => window.removeEventListener('km-colonies', k1OnEvent))
 const SettingsModal105 = defineAsyncComponent(() => import('./components/SettingsModal105.vue'))
 async function verifyEmail() {
   if (!auth.currentUser) return
@@ -521,7 +540,7 @@ function restartHerd(id: string | null) {
   }, () => { herd.value = null })
 }
 // Lokale Vorschau. Die verbindlichen Werte berechnet der Server.
-const live = computed(() => player.value && myColossus.value ? resolve(player.value, myColossus.value, belts, now.value, allies.value, monumentMult(herd.value?.monument)) : null)
+const live = computed(() => player.value && myColossus.value ? resolve(player.value, myColossus.value, belts, now.value, allies.value, monumentMult(herd.value?.monument) * k2FoerderMult(herd.value)) : null)
 // ── Rivalen (KI, src/shared/rivals.ts) ──
 // Punkte wie in der Rangliste (gleiche Formel wie der Server). Ticker-Meldungen werden nur hier berechnet, ohne Serverdaten.
 const myRankScore = computed(() => live.value ? playerScore(live.value).total : null)
@@ -685,7 +704,7 @@ onBeforeUnmount(() => { window.clearTimeout(pauseTimer); stopAuth(); stopListene
   <LoginView v-else-if="!user" />
   <div v-else-if="loadError" class="screen"><p class="err">{{ $t(`Fehler: ${loadError}`) }}</p></div>
   <JoinView v-else-if="!player" />
-  <StarMap v-else :weekly-left="weeklyLeft" :players="colossi" :my-id="user.uid" :fleets="fleets" :my-herd-id="myHerdId" :boss="boss" :bosses="bosses" :tamed="tamed" :wild-max="wildMax" :wild-raid="wildRaid"
+  <StarMap v-else :herd-target="herd?.k2?.target ?? null" :weekly-left="weeklyLeft" :players="colossi" :my-id="user.uid" :fleets="fleets" :my-herd-id="myHerdId" :boss="boss" :bosses="bosses" :tamed="tamed" :wild-max="wildMax" :wild-raid="wildRaid"
     ref="mapRef" :panel-open="showBase" :rift="diveShown" :paused="vorrhOpen" :offmap="mainView !== 'system'" :fields="fields" :outposts="live?.outposts" :pub-outposts="pubOutposts" @select="onSelect" @gate="vorrhOpen = true" @rift="diveOpen = true">
     <template #toolbar>
       <button :class="['tb', 'basebtn', { on: showBase }]" :title="$t('Basis')" @click="showBase = !showBase"><Building2 :size="16" /><span class="lbl">{{ $t('Basis') }}</span></button>
@@ -707,9 +726,10 @@ onBeforeUnmount(() => { window.clearTimeout(pauseTimer); stopAuth(); stopListene
         <button class="tb monly" @click="community = true"><MessageSquareHeart :size="16" /><span class="mlbl">{{ $t('Feedback & Ideen') }}</span></button>
         <button class="tb monly" @click="ranking = true"><Trophy :size="16" /><span class="mlbl">{{ $t('Ranglisten') }}</span></button>
         <button v-if="diveShown" class="tb divemenu" @click="diveOpen = true"><Waves :size="16" /><span class="mlbl">{{ $t('Tauchgänge') }}</span></button>
+          <button v-if="k1Shown" class="tb k1colmenu" @click="k1OpenColonies()"><K1Fish :size="16" /><span class="mlbl">{{ $t('Kolonien') }}</span></button>
           <button v-if="towerShown" class="tb towermenu" @click="towerOpen = true"><Castle :size="16" /><span class="mlbl">{{ $t('Leerenturm') }}</span></button>
 <button class="tb p7friendsmenu" @click="p7FriendsOpen = true"><Users :size="16" /><span class="mlbl">{{ $t('Freunde') }}</span></button>
-          <button v-if="tutDone || isExpert(live)" class="tb towermenu" @click="p8Open = true"><P8Swords :size="16" /><span class="mlbl">{{ $t('Taktik') }}</span></button>
+          <button v-if="tutDone || isExpert(live)" class="tb p8menu" @click="p8Open = true"><P8Swords :size="16" /><span class="mlbl">{{ $t('Taktik') }}</span></button>
         <button class="tb titlesbtn" @click="titlesOpen = true"><Award :size="16" /><span class="mlbl">{{ $t('Ehrentitel') }}</span></button>
         <button class="tb invitebtn" @click="mentorOpen = true"><UserPlus :size="16" /><span class="mlbl">{{ $t('Freunde einladen') }}</span></button>
         <button class="tb mentorbtn" @click="mentorOpen = true"><GraduationCap :size="16" /><span class="mlbl">{{ $t('Mentoren') }}</span></button>
@@ -758,7 +778,7 @@ onBeforeUnmount(() => { window.clearTimeout(pauseTimer); stopAuth(); stopListene
     <ResourceHud v-if="live" :live="live" />
     <BasePanel v-if="showBase && myColossus && live" ref="baseRef" :hide-view="mainView === 'stadt' || small" :hide-res="true" :live="live" :now="now" :colossus="myColossus" :belts="belts"
       :fleets="fleets" :reports="reports" :my-id="user.uid" :my-name="player.name" :berufung="berufungOf" :berufung-at="berufungAtOf" :marken-gate="markenGate" :fleet-slots="fleetSlotsOf"
-      :herd="herd" :allies="allies" :all-colossi="colossi" :raids="herdRaids" :quests="player.quests ?? []" :in-herd="!!myHerdId" @replay="replay = $event" @protection="protOpen = true" />
+      :herd="herd" :allies="allies" :all-colossi="colossi" :raids="herdRaids" :quests="player.quests ?? []" :in-herd="!!myHerdId" @replay="replay = $event" @protection="protOpen = true" @colonies="k1OpenColonies()" />
     <TickerBar class="incity" :items="tickerAll" :now="now" />
     <nav class="viewswitch" :aria-label="$t('Ansicht')">
       <button :class="{ on: mainView === 'stadt' }" data-view="stadt" @click="setView('stadt')"><House :size="17" /><span>{{ $t('Stadt') }}</span></button>
@@ -797,6 +817,7 @@ onBeforeUnmount(() => { window.clearTimeout(pauseTimer); stopAuth(); stopListene
     <CelebrateHost />
     <LegalModal />
     <SettingsModal105 v-if="settingsOpen" @close="settingsOpen = false" />
+  <K1ColonyModal v-if="k1Open && live" :live="live" :now="now" :focus="k1Focus" @close="k1Open = false" @heart="k1Heart" @map="k1Map" />
     <AccountModal v-if="accountOpen && user" @close="accountOpen = false" />
   <TutorialOverlay v-if="user && player && alphaAck && tutorial.active && !otherDevice" :live="live" :in-herd="!!myHerdId" />
   <P3Hub v-if="user && player && live && alphaAck && !otherDevice" :uid="user.uid" :player="player" :live="live" :reports="reports" :herd="herd" :busy="!!awayInfo || tutorial.active || notifyAsk || installAsk || mentorOpen" />

@@ -3,6 +3,7 @@
 // (Selektoren ohne Leerzeichen, damit der i18n-Extraktor sie nicht für Texte hält.)
 import { t } from './i18n'
 import { tiltActive, tiltVars } from './p13depth'
+import { initLeaveFx, GHOST_CLASS } from './k4leave'
 const SCROLLERS = '.overlay>.modal,.acc-back>.acc,.legal-back>.legal>article'
 const CLOSERS = '.overlay>.modal>:is(.x,.close):first-child,.acc-back>.acc>.x:first-child,.legal-back>.legal>header>.x'
 let hint: HTMLButtonElement | null = null
@@ -86,7 +87,7 @@ function onKey(e: KeyboardEvent) {
   if (e.key !== 'Escape' || e.defaultPrevented) return
   const el = e.target as HTMLElement | null
   if (el && /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName)) { el.blur(); return }
-  const xs = document.querySelectorAll<HTMLButtonElement>(CLOSERS)
+  const xs = [...document.querySelectorAll<HTMLButtonElement>(CLOSERS)].filter((b) => !b.closest('.' + GHOST_CLASS))
   const x = xs[xs.length - 1]
   if (x && !x.disabled) { e.preventDefault(); x.click() }
 }
@@ -94,6 +95,7 @@ function onKey(e: KeyboardEvent) {
 export function initWindowFx() {
   if (typeof document === 'undefined') return
   document.addEventListener('keydown', onKey)
+  initLeaveFx()
   document.addEventListener('scroll', (e) => { const el = e.target as Element | null; if (el instanceof HTMLElement && el.scrollTop > 4) scrolled.add(el); queue() }, { capture: true, passive: true })
   window.addEventListener('resize', queue, { passive: true })
   window.addEventListener('orientationchange', queue, { passive: true })

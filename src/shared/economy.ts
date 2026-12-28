@@ -7,7 +7,7 @@ import {
 } from './genome'
 import { inStorm, stormFactors } from './storm'
 import { planetFactors } from './planets'
-import { colonyTotal, type Colony } from './colonies'
+import { colonyTotal, colonyStorageBonus, colonyBreedMult, type Colony } from './colonies'
 import { outpostOutput, outpostCapStock, hasOutpost, OUTPOST_BELT_BONUS, type Outpost } from './outposts'
 import { relicProd, relicBuild, relicBreed } from './relics'
 import { emptyGoods, type Goods } from './frontier'
@@ -277,13 +277,15 @@ export function buildingEffect(b: BuildingKey, level: number): string {
 /** Verdunstungsrate des Überschusses über dem Lager (pro Stunde). */
 export const OVERLOAD_DECAY = 0.03
 export function isOverloaded(s: PlayerState) {
-  const cap = capacity(s.buildings.lager)
+  const cap = storeCap(s)
   return RESOURCE_KEYS.some((k) => s.res[k] > cap * 1.001)
 }
 
-export function capacity(lagerLevel: number): number {
-  return Math.round(5000 * Math.pow(1.8, lagerLevel))
+export function capacity(lagerLevel: number, extra = 0): number {
+  return Math.round(5000 * Math.pow(1.8, lagerLevel)) + extra
 }
+/** Lagerkapazität eines Spielstands inklusive Speicherkammern der Kolonien (ohne Kolonie-Gebäude = capacity). */
+export const storeCap = (s: Pick<PlayerState, 'buildings' | 'colonies'>): number => capacity(s.buildings.lager, colonyStorageBonus(s.colonies))
 
 /** Grundproduktion pro Stunde (ohne Gürtelbonus). */
 export function baseProduction(buildings: Record<BuildingKey, number>): Resources {
@@ -391,7 +393,7 @@ export function resolve(state: PlayerState, c: Colossus, belts: Belt[], now: num
   const step = (until: number) => {
     if (until <= s.lastUpdate) return
     const g = produce(s, c, belts, s.lastUpdate, until, allies, herdMult)
-    const cap = capacity(s.buildings.lager)
+    const cap = storeCap(s)
     const dtH = (until - s.lastUpdate) / HOUR
     for (const k of RESOURCE_KEYS) {
       if (s.res[k] < cap) s.res[k] = Math.min(cap, s.res[k] + g[k])
@@ -631,7 +633,7 @@ function nightReadyAt(s: PlayerState, c: Colossus, belts: Belt[], now: number, a
   if (RESOURCE_KEYS.every((k) => s.res[k] >= need[k])) return s.lastUpdate
   if (now <= s.lastUpdate) return null
   const g = produce(cloneState(s), c, belts, s.lastUpdate, now, allies, herdMult)
-  const cap = capacity(s.buildings.lager)
+  const cap = storeCap(s)
   let frac = 0
   for (const k of RESOURCE_KEYS) {
     const d = need[k] - s.res[k]
@@ -832,7 +834,7 @@ export function orderUnits(s: PlayerState, key: UnitKey, count: number, now: num
   for (const k of RESOURCE_KEYS) n.res[k] -= d.cost[k] * count
   const last = n.unitQueue[n.unitQueue.length - 1]
   const startAt = last ? Math.max(now, last.startAt + last.count * last.unitMs) : now
-  n.unitQueue.push({ key, count, unitMs: Math.max(1000, Math.round(unitTime(key, s.buildings.werft, WORLD_SPEED) * breedMult(s.genes) * herdMult * relicBreed(s.relics) * holoBreed(s.buildings.holokammer))), startAt })
+  n.unitQueue.push({ key, count, unitMs: Math.max(1000, Math.round(unitTime(key, s.buildings.werft, WORLD_SPEED) * breedMult(s.genes) * herdMult * relicBreed(s.relics) * holoBreed(s.buildings.holokammer) * colonyBreedMult(s.colonies))), startAt })
   return n
 }
 

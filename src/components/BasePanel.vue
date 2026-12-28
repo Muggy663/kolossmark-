@@ -9,7 +9,7 @@ import { sfx } from '../sound'
 import { useConfirmFx } from '../confirmFx'
 import { UNITS, UNIT_KEYS, type UnitKey } from '../shared/units'
 import {
-  BUILDINGS, BUILDING_KEYS, RESOURCE_KEYS, cost, buildTime, capacity, buildingEffect,
+  BUILDINGS, BUILDING_KEYS, RESOURCE_KEYS, cost, buildTime, capacity, storeCap, buildingEffect,
   baseProduction, beltAt, BELT_BONUS, type BuildingKey, type PlayerState,
 } from '../shared/economy'
 import type { Belt, Colossus } from '../shared/world'
@@ -32,7 +32,7 @@ import QueueActions from './QueueActions.vue'
 import P9Plan from './P9Plan.vue'
 import { buildingImage } from '../buildingImages'
 import { t as tl, intlLocale } from '../i18n'
-import { Shield, CloudFog, Hammer, Dna, Rocket, Navigation, ScrollText, Scale, Users, Pickaxe, Gem, Droplets, Warehouse, Heart, FlaskConical, HeartPulse, Egg, Container, Radar, ChevronUp, ChevronDown, Satellite, Boxes, Magnet, Atom, RadioTower, ShieldHalf, Grid3x3, Vault, Lock, Lightbulb } from 'lucide-vue-next'
+import { Shield, CloudFog, Hammer, Dna, Rocket, Navigation, ScrollText, Scale, Users, Pickaxe, Gem, Droplets, Warehouse, Heart, FlaskConical, HeartPulse, Egg, Container, Radar, ChevronUp, ChevronDown, Satellite, Boxes, Magnet, Atom, RadioTower, ShieldHalf, Grid3x3, Vault, Lock, Lightbulb, Fish } from 'lucide-vue-next'
 import { vaultSafe, speedCost, speedFree, refundShare, isOverloaded, OVERLOAD_DECAY, hasSlot2, SLOT2_COST, SLOT2_HOURS, BUILD_QUEUE_MAX, plannedLevel, queuedCost, buildingRequirements, missingRequirement } from '../shared/economy'
 import TradeTab from './TradeTab.vue'
 import RebirthBox from './RebirthBox.vue'
@@ -69,7 +69,7 @@ const props = defineProps<{
   /** Stadtansicht zeigt die Rohstoffe schon oben: Kacheln weglassen. */
   hideRes?: boolean
 }>()
-defineEmits<{ replay: [r: Report]; protection: [] }>()
+defineEmits<{ replay: [r: Report]; protection: []; colonies: [] }>()
 const shieldOn = computed(() => (props.colossus.shieldUntil ?? 0) > props.now)
 
 type Tab = 'bau' | 'genom' | 'werft' | 'flotten' | 'berichte' | 'handel' | 'herde'
@@ -250,7 +250,7 @@ async function upOp(belt: string) {
   const oc = outpostCost((opOf(belt)?.level ?? 0) + 1), nl = (opOf(belt)?.level ?? 0) + 1
   try { await api.upgradeOutpost({ belt }); fire('o:' + belt, oc, tl(`⬆ Stufe ${nl}`)) } catch (e) { error.value = failMsg(e) } finally { busy.value = false }
 }
-const cap = computed(() => capacity(props.live.buildings.lager))
+const cap = computed(() => storeCap(props.live))
 /** Von der Tresorkammer gesicherte Menge je Rohstoff. */
 const safeAmt = computed(() => vaultSafe(props.live.buildings.tresor ?? 0))
 const overloaded = computed(() => isOverloaded(props.live))
@@ -779,52 +779,13 @@ watch(() => UNIT_KEYS.map(unitCount), (now, old) => {
       </TipBox>
       <p v-if="hiddenBuildings" class="colhint more">{{ $t(`✨ ${hiddenBuildings} weitere Gebäude schalten sich mit höherem Kolossherz frei.`) }}</p>
       <template v-if="live.buildings.nervenzentrum >= COLONY_FIRST_HERZ - 1 || live.colonies?.length">
-      <h4 class="colh">{{ $t('🐋 Kolonien') }} <span>{{ live.colonies?.length ?? 0 }}/{{ colonySlots(live.buildings.nervenzentrum) }}</span></h4>
-      <p v-if="live.colonies?.length" class="colhint colsum" role="status">{{ $t(`Gesamt: +${fmt(colSum.erz)} Erz · +${fmt(colSum.kristall)} Kristall · +${fmt(colSum.plasma)} Plasma /h`) }}<template v-if="colFreeModules"> · {{ $t(`${colFreeModules} Gebäudeplätze frei`) }}</template></p>
-      <p v-if="colNextHerz" class="colhint colslot">
-        <template v-if="(live.colonies?.length ?? 0) >= colonySlots(live.buildings.nervenzentrum)">{{ $t(`Alle Kolonieplätze belegt. Der nächste Platz öffnet sich mit Kolossherz ${colNextHerz} (du hast ${live.buildings.nervenzentrum}).`) }}</template>
-        <template v-else>{{ $t(`Weitere Kolonieplätze: ab Kolossherz ${colNextHerz}.`) }}</template>
-        <button class="sm ghost" @click="requestJump({ kind: 'building', key: 'nervenzentrum', level: colNextHerz })">{{ $t('Zum Kolossherz') }}</button>
-      </p>
-      <p v-if="!live.colonies?.length" class="colhint">
-        {{ $t(`Besiege einen wilden Koloss ${TAME_WINS}-mal, dann kannst du ihn im Zielfenster zähmen. Kolonien ziehen ihre eigene Bahn und liefern rund um die Uhr Rohstoffe. Erste Kolonie ab Kolossherz ${COLONY_FIRST_HERZ}, weitere ab 11, 14 und 18.`) }}
-      </p>
-      <ul v-else class="clist">
-        <li v-for="c in live.colonies" :key="c.id" :class="{ 'fx-on': on('c:' + c.id) }">
-          <span v-if="on('c:' + c.id)" :key="fx!.id" class="fx-float">{{ fx!.text }}</span>
-          <div class="head"><strong class="bname"><span class="bico">🐋</span>{{ c.name }}</strong><span class="lvl">{{ $t(`Stufe ${c.level}`) }}<small> / {{ Math.min(COLONY_MAX_LEVEL, live.buildings.nervenzentrum + 2) }}</small></span></div>
-          <p class="effect"><span class="now">{{ $t(`+${fmt(colonyOutput(c).erz)} Erz · +${fmt(colonyOutput(c).kristall)} Kristall · +${fmt(colonyOutput(c).plasma)} Plasma /h`) }}</span></p>
-          <p class="colhint">{{ c.level >= COLONY_LAUNCH_LEVEL ? $t('🚀 Brutbucht offen: Angriffe und Spionage können hier starten (Zielfenster → Start von).') : $t(`🚀 Ab Kolonie-Stufe ${COLONY_LAUNCH_LEVEL} können Flotten von hier starten.`) }}</p>
-          <template v-if="c.level < Math.min(COLONY_MAX_LEVEL, live.buildings.nervenzentrum + 2)">
-            <p class="effect"><span class="arrow">➜</span><span class="up">{{ $t(`+${fmt(colonyOutput({ ...c, level: c.level + 1 }).erz)} Erz · +${fmt(colonyOutput({ ...c, level: c.level + 1 }).kristall)} Kristall · +${fmt(colonyOutput({ ...c, level: c.level + 1 }).plasma)} Plasma /h`) }}</span></p>
-            <div class="cost">
-              <span v-for="k in RESOURCE_KEYS" :key="k" :class="k" :style="{ opacity: live.res[k] >= colonyUpgradeCost(c.level + 1)[k] ? 1 : 0.45 }">{{ $t(labels[k]) }} {{ fmt(colonyUpgradeCost(c.level + 1)[k]) }}</span>
-            </div>
-            <p v-if="lackLine(colonyUpgradeCost(c.level + 1))" class="lack">{{ lackLine(colonyUpgradeCost(c.level + 1)) }}</p>
-            <button :disabled="busy || RESOURCE_KEYS.some((k) => live.res[k] < colonyUpgradeCost(c.level + 1)[k])" @click="upColony(c.id)">{{ $t('Kolonie ausbauen (sofort)') }}</button>
-          </template>
-          <div class="cmods">
-            <p class="cmhead">{{ $t('Kolonie-Gebäude') }} <span>{{ $t(`${colonyModuleSum(c)}/${c.level} Bauplätze`) }}</span></p>
-            <div v-for="k in COLONY_MODULE_KEYS" :key="k" class="cmod">
-              <span class="cmname">{{ COLONY_MODULES[k].icon }} {{ $t(COLONY_MODULES[k].name) }} <b>{{ c.modules?.[k] ?? 0 }}/{{ COLONY_MODULE_MAX }}</b></span>
-              <small>{{ $t(COLONY_MODULES[k].desc) }}</small>
-              <span v-if="!colonyModuleBlock(c, k)" class="cmcost">
-                <span v-for="r in RESOURCE_KEYS" :key="r" :class="r" :style="{ opacity: live.res[r] >= colonyModuleCost((c.modules?.[k] ?? 0) + 1)[r] ? 1 : 0.45 }">{{ $t(labels[r]) }} {{ fmt(colonyModuleCost((c.modules?.[k] ?? 0) + 1)[r]) }}</span>
-              </span>
-              <p v-if="!colonyModuleBlock(c, k) && lackLine(colonyModuleCost((c.modules?.[k] ?? 0) + 1))" class="lack cmlack">{{ lackLine(colonyModuleCost((c.modules?.[k] ?? 0) + 1)) }}</p>
-              <button class="cmbtn" :disabled="busy || !!colonyModuleBlock(c, k) || !modAffordable((c.modules?.[k] ?? 0) + 1)" :title="$t(colonyModuleBlock(c, k) ?? '')" @click="upModule(c.id, k)">{{ colonyModuleBlock(c, k) ? (c.modules?.[k] ?? 0) >= COLONY_MODULE_MAX ? $t('Max') : $t('Voll') : $t('Ausbauen') }}</button>
-            </div>
-          </div>
-          <div class="crel">
-            <button v-if="releaseAsk !== c.id" class="sm ghost danger" :disabled="busy" @click="releaseAsk = c.id">{{ $t('Kolonie auflösen') }}</button>
-            <template v-else>
-              <p class="colhint">{{ $t(`${c.name} wird wieder wild und zieht frei weiter. Stufe und Kolonie-Gebäude gehen verloren, es gibt nichts zurück. Deine Siege über ihn bleiben gezählt, du kannst ihn später erneut zähmen.`) }}</p>
-              <button class="sm danger" :disabled="busy" @click="relColony(c.id)">{{ $t('Ja, auflösen') }}</button>
-              <button class="sm ghost" :disabled="busy" @click="releaseAsk = ''">{{ $t('Abbrechen') }}</button>
-            </template>
-          </div>
-        </li>
-      </ul>
+      <button type="button" class="coltile" data-colonies="open" @click="$emit('colonies')">
+        <Fish :size="18" />
+        <span class="ct"><b>{{ $t('Kolonien') }} {{ live.colonies?.length ?? 0 }}/{{ colonySlots(live.buildings.nervenzentrum) }}</b>
+          <small v-if="live.colonies?.length">{{ $t(`+${fmt(colSum.erz)} Erz · +${fmt(colSum.kristall)} Kristall · +${fmt(colSum.plasma)} Plasma /h`) }}<template v-if="colFreeModules"> · {{ $t(`${colFreeModules} Gebäudeplätze frei`) }}</template></small>
+          <small v-else>{{ colNextHerz && !colonySlots(live.buildings.nervenzentrum) ? $t(`Erste Kolonie ab Kolossherz ${colNextHerz}`) : $t(`Besiege einen wilden Koloss ${TAME_WINS}-mal und zähme ihn.`) }}</small></span>
+        <span class="go">{{ $t('Öffnen') }} ➜</span>
+      </button>
       </template>
       <template v-if="live.buildings.nervenzentrum >= OUTPOST_FIRST_HERZ - 1 || live.outposts?.length">
       <h4 class="colh">{{ $t('🛰 Außenposten') }} <span>{{ live.outposts?.length ?? 0 }}/{{ outpostSlots(live.buildings.nervenzentrum) }}</span></h4>
@@ -1010,6 +971,12 @@ h2 { font-size: 17px; }
 .bcats .busyico { position: absolute; top: -5px; right: -3px; width: 16px; height: 16px; border-radius: 50%; display: grid; place-items: center; color: #06202a; background: var(--cyan); box-shadow: 0 0 8px var(--cyan); animation: busyPulse 1.6s ease-in-out infinite; }
 @keyframes busyPulse { 50% { box-shadow: 0 0 14px var(--cyan); } }
 .colhint.more { margin: 8px 0 4px; text-align: center; color: #c9b6ff; }
+.coltile { width: 100%; margin: 14px 0 6px; display: flex; align-items: center; gap: 10px; text-align: left; padding: 10px 12px; min-height: 48px; border-radius: 14px; background: linear-gradient(160deg, rgba(60,40,120,0.4), rgba(10,14,34,0.55)); border: 1px solid rgba(201,182,255,0.3); color: var(--text); cursor: pointer; transition: border-color .25s cubic-bezier(.2,.8,.3,1); }
+.coltile:hover, .coltile:focus-visible { border-color: rgba(201,182,255,0.7); }
+.coltile .ct { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.coltile .ct b { font-family: var(--display); color: #c9b6ff; }
+.coltile .ct small { font-size: 11px; color: var(--muted); }
+.coltile .go { font-size: 12px; color: var(--cyan, #7fe3ff); white-space: nowrap; }
 .clist { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; }
 .clist li { --acc: #c9b6ff; position: relative; border-radius: 14px; padding: 10px 11px; background: linear-gradient(160deg, rgba(60,40,120,0.4), rgba(10,14,34,0.55)); border: 1px solid rgba(201,182,255,0.3); }
 .clist button { width: 100%; border-radius: 10px; padding: 7px; font-weight: 600; }
