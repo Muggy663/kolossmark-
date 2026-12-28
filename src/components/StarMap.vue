@@ -1477,6 +1477,7 @@ function onKey(e: KeyboardEvent) {
   else if (e.key === 'f' || e.key === 'F') { if (!toggleStarSel()) return }
   else if (e.key === 'h' || e.key === 'H') { if (!nextMate()) return }
   else if (e.key === 'g' || e.key === 'G') { if (!nextFav()) return }
+  else if (e.key === 'w' || e.key === 'W') { if (!focusWild()) return }
   else return
   e.preventDefault()
 }
@@ -1897,10 +1898,10 @@ canvas { width: 100%; height: 100%; display: block; touch-action: none; cursor: 
 .wrap.offmap .huntbtn, .wrap.offmap .huntmenu, .wrap.offmap .ringbtn { display: none !important; }
 /* Merken gibt es schon oben im Kartenfenster: den zweiten Knopf im Zielfenster darunter ausblenden */
 .panel:has(.seltools) :deep(.attack button.star) { display: none; }
-.zoomcol { position: absolute; right: 14px; bottom: 70px; z-index: 3; display: flex; flex-direction: column; gap: 6px; }
+.zoomcol { position: absolute; right: 14px; top: 120px; z-index: 2; display: flex; flex-direction: column; gap: 6px; }
 .zoomcol button { width: 44px; height: 44px; padding: 0 !important; border-radius: 12px; display: grid; place-items: center; background: rgba(8,12,30,0.75) !important; border-color: rgba(170,200,255,0.45) !important; color: #dfe8ff !important; }
 .zoomcol button.on { border-color: var(--cyan) !important; color: var(--cyan) !important; }
-.legend { right: 70px; bottom: 70px; z-index: 5; width: 220px; padding: 10px 12px; }
+.legend { right: 70px; top: 120px; z-index: 5; width: 220px; padding: 10px 12px; }
 .legend h4 { margin: 0 0 6px; font-family: var(--display); color: var(--cyan); }
 .legend ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 5px; font-size: 12px; }
 .legend li { display: flex; align-items: center; gap: 8px; }

@@ -3,6 +3,7 @@
 // Alle refreshMs wird kurz neu gerendert, damit Uhr-abhaengige Dinge (Fortschrittsringe, Tag/Nacht) nicht ewig stehen.
 import { perfLevel } from './prefs'
 import { shouldFreezeScene } from './p1power'
+import { isTouch } from './powerSaver'
 
 export interface Freezer {
   /** Direkt NACH renderer.render() im selben Bild aufrufen (zaehlt Bilder, macht ggf. das Standbild). */
@@ -53,11 +54,12 @@ export function createFreezer(o: FreezerOpts): Freezer {
   function onFrame() {
     if (frozen) return
     frames++
-    if (!(o.enabled?.() ?? true)) { frames = 0; return }
+    // v0.106.1: Auf Handys/Tablets kein Standbild (Bildtausch flackerte, JPEG ohne Transparenz zeigte kurz schwarze Flächen)
+    if (isTouch || !(o.enabled?.() ?? true)) { frames = 0; return }
     const interacting = performance.now() - lastTouch < afterMs
     if (!shouldFreezeScene(perfLevel.value, frames, interacting)) return
     try {
-      const url = o.canvas.toDataURL('image/jpeg', 0.9)
+      const url = o.canvas.toDataURL('image/png')
       if (url.length < 200) return // leeres Bild: nicht einfrieren
       const next = new Image()
       next.src = url
@@ -65,8 +67,10 @@ export function createFreezer(o: FreezerOpts): Freezer {
       next.setAttribute('aria-hidden', 'true')
       next.setAttribute('style', 'position:absolute;inset:0;width:100%;height:100%;object-fit:fill;pointer-events:none;display:block')
       if (getComputedStyle(o.host).position === 'static') o.host.style.position = 'relative'
-      o.host.appendChild(next)
-      dropImg(); img = next
+      const host = o.host
+      const place = () => { if (!frozen) return; host.appendChild(next); dropImg(); img = next }
+      if (typeof next.decode === 'function') next.decode().then(place, () => { /* nicht dekodierbar: Leinwand bleibt stehen */ })
+      else place()
     } catch { return /* Bild nicht lesbar: weiter normal zeichnen */ }
     frozen = true
     o.pause()

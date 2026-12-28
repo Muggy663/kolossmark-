@@ -342,11 +342,8 @@ html.akku-idle *, html.akku-idle *::before, html.akku-idle *::after { animation-
 .akku-leaf { color: #7dffb0 !important; padding: 4px 7px !important; min-width: 0 !important; }
 /* ===== Ende Akku ===== */
 
-/* v0.104 r8 */
-/* Handy/Tablet: Endlos-Zierbewegung laeuft nur 3 Durchgaenge (Ladekreisel, Fortschritt und Warnungen bleiben) */
-html.akku-lite *:not([class*="spin"]):not([class*="load"]):not([class*="progress"]):not([class*="warn"]):not([class*="alert"]):not([class*="danger"]):not([class*="attack"]),
-html.akku-lite *:not([class*="spin"]):not([class*="load"]):not([class*="progress"]):not([class*="warn"]):not([class*="alert"]):not([class*="danger"]):not([class*="attack"])::before,
-html.akku-lite *:not([class*="spin"]):not([class*="load"]):not([class*="progress"]):not([class*="warn"]):not([class*="alert"]):not([class*="danger"]):not([class*="attack"])::after { animation-iteration-count: 3; }
+/* v0.104 r8 (v0.106.1 entfernt): Die Regel „jede Animation 3 Durchgänge“ auf Touch-Geräten ließ auch einmalige
+   Öffnungs-Animationen dreimal laufen – Fenster flackerten beim Öffnen. Leerlauf/Hintergrund pausieren Animationen weiter über akku-idle/akku-away. */
 /* v0.105 p13 */
 /* Fenster mit 3D-Charakter. Es werden nur transform/opacity bewegt; nach dem Öffnen bleibt keine Animations-Transform
    am Fenster zurück (Ausnahme: die Mauskippung unten, nur Desktop), damit klebende Leisten, Toasts und Bottom-Sheets nicht brechen. */
@@ -468,3 +465,11 @@ html.km-lessmotion *, html.km-lessmotion *::before, html.km-lessmotion *::after 
 
 /* v0.106 Koordinator: Ohne Weichzeichner (Touch) scheint die Rohstoffleiste durch das Zielfenster: Grund fast deckend */
 html.akku-lite .wrap .hud.panel, html.akku-spar .wrap .hud.panel { background-color: rgba(8,11,28,0.96); }
+
+/* v0.106.1: Touch-Geräte haben keinen Weichzeichner. Fenster und Basis brauchen dann einen fast deckenden Grund,
+   sonst scheinen obere Leiste und Karte durch (unruhig, wirkt wie Flackern beim Scrollen). */
+html.akku-lite .overlay > .modal, html.akku-lite .acc-back > .acc, html.akku-lite .legal-back > .legal, html.akku-lite .mg-back > *:first-child { background-color: rgba(10,14,34,0.97); }
+html.akku-lite .overlay, html.akku-lite .acc-back, html.akku-lite .legal-back, html.akku-lite .mg-back { background-color: rgba(3,5,14,0.82); }
+html.akku-lite aside.base { background-color: rgba(10,14,34,0.95); }
+/* v0.106.1: Zahlen in der oberen Leiste mit fester Ziffernbreite, damit die Leiste beim Sekundentakt nicht zuckt oder umbricht */
+header.top .stormchip, header.top .eventchip, header.top .weeklychip, header.top .alarmchip, header.top .gbadge { font-variant-numeric: tabular-nums; }

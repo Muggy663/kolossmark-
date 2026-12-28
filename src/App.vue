@@ -99,6 +99,12 @@ import { dayOf } from './shared/daily'
 const BattleReplay = defineAsyncComponent(() => import('./components/BattleReplay.vue'))
 import ResourceHud from './components/ResourceHud.vue'
 const TowerModal = defineAsyncComponent(() => import('./components/TowerModal.vue'))
+// v0.106.1: Häufige Fenster im Leerlauf vorladen, damit der erste Tipp (z. B. Leerenturm) sofort öffnet statt erst nachzuladen
+{
+  const pre = () => { void import('./components/TowerModal.vue'); void import('./components/TowerScene.vue'); void import('./components/K1ColonyModal.vue'); void import('./components/DiveModal.vue') }
+  const w = window as Window & { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number }
+  setTimeout(() => { if (w.requestIdleCallback) w.requestIdleCallback(pre, { timeout: 4000 }); else pre() }, 4000)
+}
 import { Users } from 'lucide-vue-next'
 const P7Friends = defineAsyncComponent(() => import('./components/P7Friends.vue'))
 const p7FriendsOpen = ref(false)

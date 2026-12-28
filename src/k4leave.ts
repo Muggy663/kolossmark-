@@ -41,7 +41,8 @@ export type LeaveStyle = 'full' | 'simple' | null
  */
 export function leaveStyle(c: LeaveContext): LeaveStyle {
   if (c.webdriver || c.reduced || c.lessMotion || c.akkuSpar || c.hidden || c.perf === 'sparsam') return null
-  return c.akkuLite ? 'simple' : 'full'
+  // v0.106.1: Auf Touch-Geräten kein Geist mehr (das Wiedereinhängen entfernter Knoten flackerte auf Handys)
+  return c.akkuLite ? null : 'full'
 }
 export const leaveAnimates = (c: LeaveContext): boolean => leaveStyle(c) !== null
 

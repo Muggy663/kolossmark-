@@ -58,6 +58,17 @@ export interface ChangelogEntry { version: string; date: string; items: string[]
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.106.1', date: '2026-12-29',
+    items: [
+      '📱 Handy: Fenster flackern nicht mehr beim Öffnen (Animationen liefen auf Touch-Geräten dreimal hintereinander)',
+      '📱 Fenster, Basis und Zielfenster haben auf dem Handy einen deckenden Grund – obere Leiste und Karte scheinen nicht mehr durch',
+      '🗼 Leerenturm, Kolonien und Tauchgang werden im Hintergrund vorgeladen und öffnen beim ersten Tippen sofort',
+      '🌐 Startseite auf dem Handy ohne Lücken: alle Abschnitte sind sofort sichtbar',
+      '🔢 Obere Leiste zuckt nicht mehr im Sekundentakt (Ziffern mit fester Breite)',
+      '🏙 3D-Ansichten auf dem Handy ohne Standbild-Tausch (kein kurzes Aufblitzen mehr)',
+    ],
+  },
+  {
     version: '0.106.0', date: '2026-12-29',
     items: [
       '🐋 Kolonien haben ein eigenes Fenster: über den Knopf „Kolonien“ oder durch Antippen deiner Kolonie auf der Karte. Übersicht, Ausbau, Umbenennen, Auflösen und „Auf der Karte zeigen“. In der Basis bleibt nur eine kleine Kachel',

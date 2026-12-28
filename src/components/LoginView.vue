@@ -96,7 +96,8 @@ const landingEl = ref<HTMLElement | null>(null)
 const reduceMotion = !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
 const hasIO = typeof IntersectionObserver !== 'undefined'
 /** Ohne IntersectionObserver oder bei reduzierter Bewegung ist alles sofort sichtbar. */
-const rvoff = reduceMotion || !hasIO
+// Handy/Touch: keine Einblendung beim Scrollen (iOS meldet beim Schwung-Scrollen verspätet, dann bleiben leere Lücken stehen)
+const rvoff = reduceMotion || !hasIO || (typeof window !== 'undefined' && !!window.matchMedia?.('(hover: none), (pointer: coarse), (max-width: 760px)').matches)
 const stickyOn = ref(false)
 let ioReveal: IntersectionObserver | null = null, ioCard: IntersectionObserver | null = null
 onMounted(() => {

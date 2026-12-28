@@ -76,10 +76,15 @@ async function joinGame(page, tag) {
 }
 
 /** Klickt die Karte ab, bis ein fremder Koloss mit Angriffs-Panel ausgewählt ist. */
-async function selectTarget(page) {
+async function selectTarget(page, wide = false) {
   const box = await page.locator('.wrap > canvas').boundingBox()
-  for (let y = 0.15; y < 0.95; y += 0.04) {
-    for (let x = 0.3; x < 0.98; x += 0.04) {
+  // Die Wale ziehen mit der Uhrzeit weiter: erst rechts suchen, dann auch den linken Rand (Basis ist zu)
+  const xs = []; for (let x = 0.3; x < 0.98; x += 0.04) xs.push(x); if (wide) for (let x = 0.04; x < 0.3; x += 0.04) xs.push(x)
+  for (const x of xs) {
+    for (let y = 0.15; y < 0.95; y += 0.04) {
+      // Nur dort tippen, wo wirklich die Karte oben liegt (sonst trifft der Test Knöpfe in Basis oder Leisten, z. B. „Beitreten“)
+      const px = box.x + box.width * x, py = box.y + box.height * y
+      if (!(await page.evaluate(([a, b]) => { const e = document.elementFromPoint(a, b); return !!e && e.matches('.wrap > canvas') }, [px, py]))) continue
       await page.mouse.click(box.x + box.width * x, box.y + box.height * y)
       // Sprungtor getroffen: Vorrh-12 wieder schließen und weitersuchen
       if (await page.locator('.vorrh').count()) { await page.click('.vorrh .back'); await page.waitForSelector('.vorrh', { state: 'detached', timeout: 5000 }).catch(() => {}); continue }
@@ -203,7 +208,13 @@ async function desktop() {
   await page.click('button[title="Basis"]')
   await page.mouse.wheel(0, 600)
   await page.waitForTimeout(400)
-  const found = await selectTarget(page)
+  let found = await selectTarget(page, true)
+  // Je nach Uhrzeit steht kein passender wilder Wal im Bild: Taste W wählt den nächsten (wie „Raubzug“-Missionen)
+  if (!found) {
+    await page.focus('.wrap > canvas').catch(() => {})
+    await page.keyboard.press('w')
+    found = await page.waitForSelector('.attack .pct', { timeout: 4000 }).then(() => true, () => false)
+  }
   console.log(`[desktop] Ziel auswählbar: ${found}`)
   if (!found) throw new Error('Kein angreifbares Ziel gefunden')
   await page.click('text=Alle Schiffe')

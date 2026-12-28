@@ -15,9 +15,9 @@ describe('k4leave: Animation ja/nein', () => {
     expect(leaveAnimates({ ...base, akkuSpar: true })).toBe(false)
     expect(leaveAnimates({ ...base, hidden: true })).toBe(false)
   })
-  it('Touch-Geräte (akku-lite) bekommen die einfache Variante, Maus-Geräte die volle', () => {
+  it('Touch-Geräte (akku-lite) schließen ohne Animation, Maus-Geräte mit der vollen', () => {
     expect(leaveStyle(base)).toBe('full')
-    expect(leaveStyle({ ...base, akkuLite: true })).toBe('simple')
+    expect(leaveStyle({ ...base, akkuLite: true })).toBeNull() // v0.106.1: auf Touch-Geräten kein Geist
     expect(leaveStyle({ ...base, akkuLite: true, webdriver: true })).toBeNull()
     expect(leaveStyle({ ...base, akkuLite: true, akkuSpar: true })).toBeNull()
   })
