@@ -151,6 +151,7 @@ export const api = {
   buyFleetSlot: fn<void, { ok: true }>('buyFleetSlot'),
   tameColossus: fn<{ wildId: string }, { ok: true }>('tameColossus'),
   upgradeColony: fn<{ id: string }, { ok: true }>('upgradeColony'),
+  releaseColony: fn<{ id: string }, { ok: true }>('releaseColony'),
   buildOutpost: fn<{ belt: string }, { ok: true }>('buildOutpost'),
   upgradeOutpost: fn<{ belt: string }, { ok: true }>('upgradeOutpost'),
   upgradeColonyModule: fn<{ id: string; module: string }, { ok: true }>('upgradeColonyModule'),

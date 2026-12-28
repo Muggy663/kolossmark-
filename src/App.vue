@@ -24,7 +24,8 @@ import { BUILDINGS } from './shared/economy'
 import { GENES } from './shared/genome'
 import { UNITS, emptyShips } from './shared/units'
 import { soundOn, ambientOn, toggleSound, setAmbient } from './sound'
-import { saver, setSaver } from './powerSaver'
+import { saver, setSaver, idleMs } from './powerSaver'
+import { tickDelay, countTick } from './r8tick'
 import { Leaf } from 'lucide-vue-next'
 import TutorialOverlay from './components/TutorialOverlay.vue'
 const MissionTracker = defineAsyncComponent(() => import('./components/MissionTracker.vue'))
@@ -199,6 +200,7 @@ const mState = ref({ tut: true, ready: 0 })
 function goQuest(nav: QuestNav) {
   if (nav.gate) { vorrhOpen.value = true; return }
   if (nav.tower) { towerOpen.value = true; return }
+  if (nav.dive && diveShown.value) { diveOpen.value = true; return }
   if (nav.view) { setView(nav.view); if (isSmall()) showBase.value = false; if (nav.wild) setTimeout(() => mapRef.value?.focusWild?.(), 250); return }
   if (nav.tab) openFromCity(nav.building ?? null, nav.tab)
 }
@@ -605,14 +607,12 @@ watch(() => incomingFleets.value.filter(hostile).map((f) => f.id).join(), (ids, 
 let syncing = false
 let lastSync = 0
 let lastTick = Date.now()
-let tickSkip = false
-const timer = window.setInterval(async () => {
+let timer = 0
+const tickBody = async () => {
   // Takt setzte länger aus (Seite war eingefroren, ohne dass ein Ereignis kam): wie eine Rückkehr behandeln
   const gap = Date.now() - lastTick; lastTick = Date.now()
-  // Seite im Hintergrund: nichts neu berechnen (spart Akku). Bei der Rueckkehr stellt onVisibility Uhr und Abos wieder her.
   if (document.hidden) return
-  // Sparmodus: Uhr nur jede zweite Sekunde stellen (halb so viele Neuberechnungen der ganzen Oberflaeche)
-  if (saver.value && (tickSkip = !tickSkip)) return
+  countTick()
   if (gap > 90_000) void resume(gap)
   now.value = gameNow()
   if (Date.now() - lastSonar > 60_000 && live.value?.buildings.sonar) void scanSonar()
@@ -623,9 +623,22 @@ const timer = window.setInterval(async () => {
   if (!due) return
   syncing = true; lastSync = now.value
   try { await api.sync(); syncError.value = '' } catch (e) { syncError.value = errMsg(e) } finally { syncing = false }
-}, 1000)
+}
+// v0.104 r8: Takt als Zeitkette. Versteckt = angehalten (die Rueckkehr stellt Uhr und Abos), Sparmodus 2 s, Sparmodus + 3 min Ruhe 5 s.
+function scheduleTick() {
+  const d = tickDelay({ hidden: document.hidden, saver: saver.value, idleMs: idleMs() })
+  if (d === Infinity) { timer = 0; return }
+  timer = window.setTimeout(() => { void tickBody(); scheduleTick() }, d)
+}
+const restartTick = () => {
+  if (document.hidden) return
+  window.clearTimeout(timer); lastTick = Date.now() // kein falscher Langzeit-Aussetzer nach dem Verstecken
+  scheduleTick()
+}
+document.addEventListener('visibilitychange', restartTick)
+scheduleTick()
 
-onBeforeUnmount(() => { stopAuth(); stopListeners(); stopBoss(); unsubWeekly(); unsubHerd(); unsubRaids(); unsubAlerts(); clearInterval(timer); window.removeEventListener('resize', onResize); window.removeEventListener('pointerdown', onPointerDown); document.removeEventListener('visibilitychange', onVisibility); window.removeEventListener('pageshow', onPageShow); window.removeEventListener('online', onOnline) })
+onBeforeUnmount(() => { stopAuth(); stopListeners(); stopBoss(); unsubWeekly(); unsubHerd(); unsubRaids(); unsubAlerts(); window.clearTimeout(timer); document.removeEventListener('visibilitychange', restartTick); window.removeEventListener('resize', onResize); window.removeEventListener('pointerdown', onPointerDown); document.removeEventListener('visibilitychange', onVisibility); window.removeEventListener('pageshow', onPageShow); window.removeEventListener('online', onOnline) })
 </script>
 
 <template>
@@ -777,6 +790,8 @@ onBeforeUnmount(() => { stopAuth(); stopListeners(); stopBoss(); unsubWeekly(); 
 .grow { flex: 1; }
 /* Obere Leiste: Hauptaktionen in der Leiste, alles Weitere im Menü (auf allen Größen) */
 @media (max-width: 1599px) { .lbl.wide { display: none; } }
+/* Der Name des Minispiels wechselt täglich und ist unterschiedlich lang: erst ab breiten Bildschirmen ausschreiben */
+@media (max-width: 1799px) { .tb.game .lbl.wide { display: none; } }
 .tbmore .tb.coffeebtn { color: #ffe3b0; }
 .tbmore .tb.invitebtn { color: var(--mint); }
 .tb.gate { color: #9fe8ff; border-color: rgba(127,227,255,0.45); white-space: nowrap; }

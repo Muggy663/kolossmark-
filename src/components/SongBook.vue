@@ -16,6 +16,7 @@ const effect = (k: SongKey, lvl: number) => { const p = songEffectParts(k, lvl);
 <template>
   <div class="book">
     <h4>{{ $t('Liederbuch') }} <small>{{ $t(`${learnedN} von ${SONG_KEYS.length} Liedern gelernt`) }}</small></h4>
+    <p v-if="!learnedN" class="empty">{{ $t('Noch kein Lied gelernt. Tippe ein Lied an: Es zeigt dir, wie du es freischaltest.') }}</p>
     <ul>
       <li v-for="k in SONG_KEYS" :key="k" :class="{ off: !byKey(entries, k)?.learned, open: open === k }" :style="{ '--sc': SONGS[k].color }">
         <button type="button" class="head" :aria-expanded="open === k" @click="toggle(k)">
@@ -47,11 +48,12 @@ const effect = (k: SongKey, lvl: number) => { const p = songEffectParts(k, lvl);
 </template>
 <style scoped>
 .book { margin-top: 10px; padding-top: 8px; border-top: 1px solid rgba(127,227,255,0.18); }
+.empty { margin: 0 0 6px; font-size: 11.5px; color: var(--gold); }
 h4 { margin: 0 0 6px; font-family: var(--display); font-size: 13px; color: #dff6ff; }
 ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
 li { border-radius: 12px; border: 1px solid color-mix(in srgb, var(--sc) 30%, transparent); background: rgba(14,20,48,0.55); }
 li.off { opacity: 0.7; border-color: rgba(255,255,255,0.12); }
-.head { width: 100%; display: grid; grid-template-columns: 26px minmax(0, 1fr); column-gap: 8px; align-items: center; text-align: left; padding: 8px 10px !important; background: transparent !important; border: 0 !important; }
+.head { width: 100%; display: grid; grid-template-columns: 26px minmax(0, 1fr); column-gap: 8px; align-items: center; text-align: left; min-height: 44px; padding: 8px 10px !important; background: transparent !important; border: 0 !important; }
 .head .ic { grid-row: span 2; font-size: 18px; text-align: center; }
 .head b { font-size: 13px; color: var(--sc); }
 .head small { font-size: 11px; color: var(--muted); line-height: 1.35; }

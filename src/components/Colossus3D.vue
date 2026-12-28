@@ -4,6 +4,7 @@
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { createFpsGuard, guardContext, releaseRenderer } from '../webgl'
 import { makeGate, dprCap, aaOk } from '../powerSaver'
+import { watchLoop } from '../r8loop'
 const gate = makeGate()
 import * as THREE from 'three'
 import { buildTime, BUILDINGS, TECH_BUILDINGS, type BuildingKey, type PlayerState } from '../shared/economy'
@@ -42,6 +43,7 @@ let renderer: THREE.WebGLRenderer | null = null
 let unguard: (() => void) | null = null, fpsTick: ((now: number) => void) | null = null
 let scene: THREE.Scene, camera: THREE.PerspectiveCamera, root: THREE.Group, bodyMat: THREE.MeshStandardMaterial
 let buildingsGroup: THREE.Group, shipsGroup: THREE.Group, rings: { m: THREE.Mesh; t: number }[] = []
+let stopLoopWatch: (() => void) | null = null
 let raf = 0, yaw = -0.5, pitch = 0.32, targetYaw = -0.5, dragging = false, lastX = 0, lastY = 0, moved = 0
 const anim: ((t: number) => void)[] = []
 const pickables: { obj: THREE.Object3D; b?: BuildingKey; lm?: Landmark }[] = []
@@ -431,12 +433,13 @@ onMounted(() => {
   resize()
   if (props.full) { yaw = targetYaw = 0; pitch = 0.58; camDist = targetDist = defaultDist() }
   raf = requestAnimationFrame(frame)
+  stopLoopWatch = watchLoop(host.value, () => { if (!raf) raf = requestAnimationFrame(frame) }, () => { cancelAnimationFrame(raf); raf = 0 })
 })
 // Neu aufbauen, wenn sich Stufen, Bauaufträge oder Schiffe ändern
 watch(() => [[...ORDER, ...TECH_BUILDINGS, 'hangar' as BuildingKey, 'tresor' as BuildingKey].map((b) => props.live.buildings[b]).join(), props.live.queue?.building, props.live.queue2?.building, props.live.queue?.finishAt, props.live.queue2?.finishAt].join('|'), () => { rebuildBuildings(); rebuildShips() })
 watch(() => Object.values(props.live.ships).reduce((a, b) => a + b, 0), () => { const a = anim.length; void a; rebuildBuildings(); rebuildShips() })
 onBeforeUnmount(() => {
-  cancelAnimationFrame(raf); ro?.disconnect()
+  cancelAnimationFrame(raf); stopLoopWatch?.(); ro?.disconnect()
   sky?.dispose(); sky = null
   scene?.traverse((o) => { const m = o as THREE.Mesh; m.geometry?.dispose(); const mat = m.material as THREE.Material | THREE.Material[] | undefined; (Array.isArray(mat) ? mat : mat ? [mat] : []).forEach((x) => x.dispose()) })
   unguard?.(); unguard = null; fpsTick = null

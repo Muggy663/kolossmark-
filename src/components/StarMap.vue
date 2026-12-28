@@ -34,12 +34,12 @@ import { kolossTier } from '../shared/economy'
 import { WILD_IDS, wildVisible, wildUnlocked, wildAbove, wildNextLevel, wildRingOf, wildEff, WILD_TANK_H } from '../shared/wild'
 import { eliteToday } from '../shared/elite'
 import { dayOf } from '../shared/daily'
-import { Crosshair, Telescope, CloudLightning, Target, Anchor, Compass, Search } from 'lucide-vue-next'
+import { Crosshair, Telescope, CloudLightning, Target, Anchor, Compass, Search, ZoomIn, ZoomOut, Info } from 'lucide-vue-next'
 import { PARK_RADIUS } from '../shared/parking'
 import { WEEKLY_ID, weeklyColossusW } from '../shared/weekly'
 import { weekIndex } from '../shared/sternenruf'
 import type { Fleet } from '../shared/types'
-import { favTargets, recentTargets, isFav, toggleFav, pushRecent } from '../targetMemory'
+import { favTargets, recentTargets, isFav, toggleFav, pushRecent, focusRequest } from '../targetMemory'
 
 const props = defineProps<{
   players: Colossus[]; myId: string; fleets?: Fleet[]; myHerdId?: string | null; boss?: BossState | null; panelOpen?: boolean
@@ -76,18 +76,20 @@ const loadHunt = (): Hunt => { const v = localStorage.getItem('km-hunt'); if (!v
 const hunt = ref<Hunt>(loadHunt())
 const huntOpen = ref(false)
 // Kartenfilter: nur eigene, nur Herde oder nur wilde Kolosse hervorheben, der Rest wird blass
-type MapFilter = 'all' | 'mine' | 'herd' | 'wild'
-const FILTERS: MapFilter[] = ['all', 'mine', 'herd', 'wild']
+type MapFilter = 'all' | 'mine' | 'herd' | 'player' | 'wild' | 'boss'
+const FILTERS: MapFilter[] = ['all', 'mine', 'herd', 'player', 'wild', 'boss']
 const mapFilter = ref<MapFilter>((() => { const v = localStorage.getItem('km-mapfilter') as MapFilter | null; return v && FILTERS.includes(v) ? v : 'all' })())
 function setMapFilter(f: MapFilter) { mapFilter.value = f; localStorage.setItem('km-mapfilter', f) }
-const filterName = (f: MapFilter) => f === 'all' ? tl('Alle') : f === 'mine' ? tl('Meine') : f === 'herd' ? tl('Herde') : tl('Wilde')
+const filterName = (f: MapFilter) => f === 'all' ? tl('Alle') : f === 'mine' ? tl('Meine') : f === 'herd' ? tl('Herde') : f === 'player' ? tl('Spieler') : f === 'boss' ? tl('Uralte') : tl('Wilde')
 /** Passt der Koloss zum Filter? Eigene Herde und Wale gelten als Bosse nicht als wild. */
 function filterHit(c: Colossus): boolean {
   const f = mapFilter.value
   if (f === 'all') return true
   if (f === 'mine') return c.id === props.myId
   if (f === 'herd') return c.id === props.myId || isAlly(c)
-  return !c.owner && !props.tamed?.[c.id]
+  if (f === 'player') return !!c.owner
+  if (f === 'boss') return isBossId(c.id) || c.id === SWARM_ID
+  return !c.owner && !isBossId(c.id) && c.id !== SWARM_ID && c.id !== WEEKLY_ID && !props.tamed?.[c.id]
 }
 let filterDim = false
 // Suche: Name eintippen, die Karte springt zum Treffer
@@ -1225,9 +1227,17 @@ function frame(now: number) {
     const color = f.sonar ? '#ffe39a' : f.mission === 'defend' && f.status !== 'returning' ? '#7dffb0' : mine
       ? (f.status === 'returning' ? '#7dffb0' : f.mission === 'scout' ? '#7fe3ff' : f.mission === 'expedition' ? '#c9b6ff' : '#ffb36a')
       : f.owner.startsWith('npc:') ? '#ff3ad0' : '#ff4a4a'
-    ctx.strokeStyle = color; ctx.globalAlpha = 0.35; ctx.setLineDash([2, 5])
+    // Eigene Flotten: kräftigere Linie (Hinflug gepunktet, Rückflug gestrichelt) mit Pfeilspitze am Ziel
+    ctx.save()
+    ctx.strokeStyle = color; ctx.globalAlpha = mine ? 0.62 : 0.35; ctx.lineWidth = mine ? 1.6 : 1; ctx.setLineDash(f.status === 'returning' ? [7, 4] : [2, 5])
     ctx.beginPath(); ctx.moveTo(s.x, s.y); ctx.lineTo(e.x, e.y); ctx.stroke()
-    ctx.setLineDash([]); ctx.globalAlpha = 1
+    ctx.setLineDash([])
+    if (mine && Math.hypot(e.x - s.x, e.y - s.y) > 40) {
+      const aa = Math.atan2(e.y - s.y, e.x - s.x), ax = e.x - Math.cos(aa) * 12, ay = e.y - Math.sin(aa) * 12
+      ctx.globalAlpha = 0.85; ctx.fillStyle = color
+      ctx.beginPath(); ctx.moveTo(ax + Math.cos(aa) * 7, ay + Math.sin(aa) * 7); ctx.lineTo(ax - Math.cos(aa) * 3 + Math.sin(aa) * 5, ay - Math.sin(aa) * 3 - Math.cos(aa) * 5); ctx.lineTo(ax - Math.cos(aa) * 3 - Math.sin(aa) * 5, ay - Math.sin(aa) * 3 + Math.cos(aa) * 5); ctx.closePath(); ctx.fill()
+    }
+    ctx.restore()
     const ang = Math.atan2(e.y - s.y, e.x - s.x)
     if (selFleetId.value === f.id) { ctx.save(); ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1.6; ctx.shadowColor = color; ctx.shadowBlur = 12; ctx.beginPath(); ctx.arc(s.x, s.y, 15 + Math.sin(now / 220) * 1.5, 0, Math.PI * 2); ctx.stroke(); ctx.restore() }
     ctx.save(); ctx.translate(s.x, s.y); ctx.rotate(ang)
@@ -1424,9 +1434,26 @@ function onKey(e: KeyboardEvent) {
   else if (e.key === 'Home') focusMe()
   else if (e.key === 'f' || e.key === 'F') { if (!toggleStarSel()) return }
   else if (e.key === 'h' || e.key === 'H') { if (!nextMate()) return }
+  else if (e.key === 'g' || e.key === 'G') { if (!nextFav()) return }
   else return
   e.preventDefault()
 }
+/** Zoomknöpfe für Handy und Maus (Faktor wie die Plus- und Minus-Taste). */
+function zoomBy(f: number) { cam.zoom = clampZoom(cam.zoom * f) }
+const legendOpen = ref(false)
+/** Legende: Farben der Kolosse und Flottenlinien (wie auf der Karte gezeichnet). */
+const LEGEND: { color: string; label: string }[] = [
+  { color: '#ffd76a', label: 'Dein Koloss' }, { color: '#7dffc8', label: 'Spieler und Herde' }, { color: '#96c8ff', label: 'Wilde Wale' }, { color: '#ff783c', label: 'Uralte und Mutterschiff' },
+  { color: '#ffb36a', label: 'Deine Angriffsflotte' }, { color: '#7fe3ff', label: 'Deine Drohnen' }, { color: '#c9b6ff', label: 'Deine Expedition' }, { color: '#7dffb0', label: 'Heimflug und Verstärkung' },
+  { color: '#ff4a4a', label: 'Fremde Flotte' }, { color: '#ff3ad0', label: 'Piraten' }, { color: '#ffe39a', label: 'Sonar-Kontakt' },
+]
+/** Entfernung eines gemerkten Ziels zu dir (null, wenn es gerade nicht auf der Karte ist). */
+function favDist(id: string): number | null { const c = colossiById.value.get(id) ?? props.players.find((x) => x.id === id); return c ? distTo(c) : null }
+let favIdx = 0
+/** Taste G: das nächste gemerkte Ziel anfliegen. */
+function nextFav() { const l = favTargets.value; if (!l.length) return false; flyToId(l[favIdx++ % l.length].id); return true }
+// Anfrage aus anderen Fenstern (z. B. „Nochmal angreifen“ im Bericht): Ziel anfliegen und auswählen
+watch(focusRequest, (rq) => { if (rq) flyToId(rq.id) })
 /** Kleinster Zoom: Das ganze System (Durchmesser 4000) passt auch auf ein schmales Handy (390 px). */
 const MIN_ZOOM = 0.07
 const clampZoom = (z: number) => Math.min(3, Math.max(MIN_ZOOM, z))
@@ -1696,7 +1723,7 @@ const fmtTime = (t: number) => new Date(t).toLocaleString(intlLocale(), { weekda
       </form>
       <p v-if="searchMiss" class="hn" role="status">{{ $t('Nichts gefunden.') }}</p>
       <div v-if="searchHits.length" class="chips" role="list" :aria-label="$t('Suchtreffer')"><button v-for="c in searchHits" :key="c.id" type="button" role="listitem" @click="flyTo(c)">{{ c.owner ? c.name : $t(c.name) }}</button></div>
-      <template v-if="favTargets.length"><div class="hl">{{ $t('Merkliste:') }}</div><div class="chips" role="list"><button v-for="x in favTargets" :key="x.id" type="button" role="listitem" @click="flyToId(x.id)">★ {{ x.name }}</button></div></template>
+      <template v-if="favTargets.length"><div class="hl">{{ $t('Merkliste (Taste G):') }}</div><div class="chips" role="list"><button v-for="x in favTargets" :key="x.id" type="button" role="listitem" @click="flyToId(x.id)">★ {{ x.name }}<small v-if="favDist(x.id) != null"> · {{ favDist(x.id) }}</small></button></div></template>
       <template v-if="recentTargets.length"><div class="hl">{{ $t('Zuletzt:') }}</div><div class="chips" role="list"><button v-for="x in recentTargets" :key="x.id" type="button" role="listitem" @click="flyToId(x.id)">{{ x.name }}</button></div></template>
       <template v-if="herdMates.length"><div class="hl">{{ $t('Herde (Taste H):') }}</div><div class="chips" role="list"><button v-for="c in herdMates" :key="c.id" type="button" role="listitem" @click="flyTo(c)">{{ c.name }}</button></div></template>
       <div class="hl">{{ $t('Springen zu:') }}</div>
@@ -1708,6 +1735,16 @@ const fmtTime = (t: number) => new Date(t).toLocaleString(intlLocale(), { weekda
       <div class="hl">{{ $t('Nur diese Stufe:') }}</div>
       <div class="lvs"><button v-for="n in huntLevels" :key="n" :class="{ on: hunt === n }" :aria-pressed="hunt === n" :aria-label="$t(`Nur Stufe ${n}`)" @click="setHunt(n)">{{ n }}</button></div>
       <p class="hn">{{ wildNextLevel(wildMax ?? 0) > seraphTop ? $t(`Besiegt bis Stufe ${wildMax ?? 0}. Nächstes Ziel: Stufe ${wildNextLevel(wildMax ?? 0)} (in Vorrh-12). Höhere Wale erscheinen, sobald du sie freischaltest.`) : $t(`Besiegt bis Stufe ${wildMax ?? 0}. Nächstes Ziel: Stufe ${wildNextLevel(wildMax ?? 0)}. Höhere Wale erscheinen, sobald du sie freischaltest.`) }}</p>
+    </div>
+    <div class="zoomcol" role="group" :aria-label="$t('Karte zoomen')">
+      <button type="button" :title="$t('Hineinzoomen (Taste +)')" :aria-label="$t('Hineinzoomen')" @click="zoomBy(1.4)"><ZoomIn :size="18" /></button>
+      <button type="button" :title="$t('Herauszoomen (Taste -)')" :aria-label="$t('Herauszoomen')" @click="zoomBy(1 / 1.4)"><ZoomOut :size="18" /></button>
+      <button type="button" :class="{ on: legendOpen }" :title="$t('Legende: Farben auf der Karte')" :aria-label="$t('Legende')" :aria-expanded="legendOpen" @click="legendOpen = !legendOpen"><Info :size="18" /></button>
+    </div>
+    <div v-if="legendOpen" class="hud legend" role="region" :aria-label="$t('Legende')">
+      <h4>{{ $t('Legende') }}</h4>
+      <ul><li v-for="x in LEGEND" :key="x.label"><i :style="{ background: x.color, boxShadow: '0 0 8px ' + x.color }" />{{ $t(x.label) }}</li></ul>
+      <p>{{ $t('Gepunktete Linie: Hinflug. Gestrichelt: Rückflug. Die Zahl am Ziel ist die Ankunft.') }}</p>
     </div>
     <button class="gps" :title="$t('Zu meinem Koloss')" :aria-label="$t('Zu meinem Koloss')" @click="focusMe"><Crosshair :size="22" /></button>
     <button :class="['ringbtn', { on: travelRings }]" :aria-pressed="travelRings" :aria-label="$t('Reisezeit-Ringe')" :title="$t(`Reisezeit-Ringe: so weit fliegt eine Flotte in 1, 3 und 8 Stunden (Tempo ${fleetSpeed} E/h)`)" @click="toggleTravelRings"><Compass :size="20" /></button>
@@ -1799,9 +1836,19 @@ canvas { width: 100%; height: 100%; display: block; touch-action: none; cursor: 
 .miss { color: #999; }
 .hint { bottom: 12px; right: 124px; opacity: 0.65; font-size: 11.5px; }
 @media (max-width: 1699px) { .hint { display: none; } }
-.wrap.offmap > canvas, .wrap.offmap .gps, .wrap.offmap .mapmode, .wrap.offmap .hint, .wrap.offmap .preview, .wrap.offmap .prev { display: none !important; }
-@media (max-width: 760px), (max-height: 520px) { .wrap.picking .gps, .wrap.picking .zonechip, .wrap.picking .ringbtn, .wrap.picking .mapmode, .wrap.picking .huntbtn, .wrap.picking .huntmenu { display: none; } }
+.wrap.offmap > canvas, .wrap.offmap .zoomcol, .wrap.offmap .legend, .wrap.offmap .gps, .wrap.offmap .mapmode, .wrap.offmap .hint, .wrap.offmap .preview, .wrap.offmap .prev { display: none !important; }
+@media (max-width: 760px), (max-height: 520px) { .wrap.picking .zoomcol, .wrap.picking .legend, .wrap.picking .gps, .wrap.picking .zonechip, .wrap.picking .ringbtn, .wrap.picking .mapmode, .wrap.picking .huntbtn, .wrap.picking .huntmenu { display: none; } }
 .wrap.offmap .huntbtn, .wrap.offmap .huntmenu { display: none !important; }
+.zoomcol { position: absolute; right: 14px; bottom: 70px; z-index: 3; display: flex; flex-direction: column; gap: 6px; }
+.zoomcol button { width: 44px; height: 44px; padding: 0 !important; border-radius: 12px; display: grid; place-items: center; background: rgba(8,12,30,0.75) !important; border-color: rgba(170,200,255,0.45) !important; color: #dfe8ff !important; }
+.zoomcol button.on { border-color: var(--cyan) !important; color: var(--cyan) !important; }
+.legend { right: 70px; bottom: 70px; z-index: 5; width: 220px; padding: 10px 12px; }
+.legend h4 { margin: 0 0 6px; font-family: var(--display); color: var(--cyan); }
+.legend ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 5px; font-size: 12px; }
+.legend li { display: flex; align-items: center; gap: 8px; }
+.legend li i { width: 10px; height: 10px; border-radius: 50%; flex: 0 0 auto; }
+.legend p { margin: 8px 0 0; font-size: 11px; color: var(--muted); }
+.huntmenu .chips small { opacity: 0.7; }
 .gps { position: absolute; right: 14px; bottom: 12px; width: 48px; height: 48px; border-radius: 50%; display: grid; place-items: center; z-index: 3;
   color: #fff !important; border: 1px solid rgba(160,200,255,0.6) !important;
   background: radial-gradient(circle at 35% 30%, rgba(120,170,255,0.9), rgba(60,40,180,0.85)) !important;
@@ -1835,6 +1882,9 @@ select { background: rgba(22,30,70,0.7); color: var(--text); border: 1px solid r
   .mapmode { bottom: auto; top: 102px; right: 8px; width: 40px; height: 32px; font-size: 11px; }
   .huntbtn { bottom: auto; top: 140px; right: 8px; width: 40px; height: 32px; }
   .ringbtn { bottom: auto; top: 178px; right: 8px; width: 40px; height: 32px; }
+  .zoomcol { bottom: auto; top: 216px; right: 8px; gap: 4px; }
+  .zoomcol button { width: 40px; height: 40px; }
+  .legend { right: 56px; bottom: auto; top: 216px; }
   .huntmenu { bottom: auto; top: 140px; right: 56px; width: 210px; }
 }
 /* Schmale Handys (360 px und darunter): Leiste enger, damit auch mit Angriffsalarm alles passt */
@@ -1866,6 +1916,8 @@ select { background: rgba(22,30,70,0.7); color: var(--text); border: 1px solid r
   .mapmode { top: calc(102px + var(--bar2)); }
   .huntbtn { top: calc(140px + var(--bar2)); }
   .ringbtn { top: calc(178px + var(--bar2)); }
+  .zoomcol { top: calc(216px + var(--bar2)); }
+  .legend { top: calc(216px + var(--bar2)); }
   .huntmenu { top: calc(140px + var(--bar2)); }
 }
 /* ───────── Handy quer: Panels links/rechts statt übereinander ───────── */
@@ -1879,6 +1931,9 @@ select { background: rgba(22,30,70,0.7); color: var(--text); border: 1px solid r
   .huntbtn { bottom: 10px; right: 100px; width: 38px; height: 34px; }
   .ringbtn { top: auto; bottom: 10px; right: 142px; width: 38px; height: 34px; }
   .huntmenu { bottom: 52px; right: 100px; width: 200px; }
+  .zoomcol { top: auto; bottom: 8px; left: 8px; right: auto; flex-direction: row; }
+  .zoomcol button { width: 42px; height: 42px; }
+  .legend { top: auto; bottom: 58px; left: 8px; right: auto; }
   .preview { top: 46px; }
 }
 </style>

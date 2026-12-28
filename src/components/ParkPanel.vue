@@ -32,6 +32,7 @@ const plan = computed(() => {
   const speed = fleetSpeed(sel.value) * sMult.value
   return speed ? planToField(colossusPos(props.home, props.now), props.now, speed, () => props.spot) : null
 })
+const hasShips = computed(() => rows.some((k) => props.live.ships[k] > 0))
 const busy = ref(false)
 const error = ref('')
 function share(p: number) { for (const k of rows) pick[k] = shareOfTotal(props.live.ships[k], k, p) }
@@ -50,6 +51,7 @@ async function go() {
 <template>
   <div class="park">
     <p class="info">{{ $t('Die Flotte wartet hier bis zum Rückruf, höchstens 24 Stunden. Sie ist dort für andere nicht sichtbar und nimmt an keinem Kampf teil.') }}</p>
+    <p v-if="!hasShips" class="hintline">{{ $t('So schaltest du es frei: Züchte in der Werft Schiffe, dann kannst du eine Flotte hier parken.') }}</p>
     <div v-for="k in rows" :key="k" class="row">
       <label>{{ $t(UNITS[k].name) }} <small>➤{{ UNITS[k].speed }}</small></label>
       <input v-model.number="pick[k]" type="number" min="0" :max="live.ships[k]" inputmode="numeric" :aria-label="$t(UNITS[k].name)" />
@@ -60,6 +62,7 @@ async function go() {
     <p v-if="allGone" class="emptyhome">{{ $t('⚠ Du schickst fast alle Schiffe weg. Daheim fehlen sie bei einem Angriff.') }}</p>
     <p class="eta" v-if="plan && total">{{ $t(`Ankunft ${fmtClock(plan.arriveAt)} (${fmtDur(plan.arriveAt - now)})`) }} · {{ $t(`Rückruf spätestens ${fmtClock(plan.arriveAt + 24 * 3_600_000)}`) }}</p>
     <p v-else-if="total" class="err">{{ $t('Innerhalb von 48 h nicht erreichbar.') }}</p>
+    <p v-if="hasShips && !total" class="hintline">{{ $t('Wähle Schiffe aus oder tippe auf einen Anteil.') }}</p>
     <button class="go" :disabled="busy || !plan || !total" @click="go">{{ $t('⚓ Hier parken') }}</button>
     <p v-if="error" class="err" role="alert">{{ error }}</p>
   </div>
@@ -74,6 +77,8 @@ async function go() {
 .quick { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
 .emptyhome { margin: 0; font-size: 12px; color: #ffd76a; padding: 6px 9px; border-radius: 10px; border: 1px solid rgba(255,215,106,0.35); background: rgba(60,50,20,0.25); }
 .eta { margin: 0; font-size: 12px; color: var(--mint); }
-.go { width: 100%; padding: 7px !important; }
+.go { width: 100%; min-height: 44px; padding: 7px !important; }
+.row input { min-height: 40px; }
+.hintline { margin: 0; font-size: 12px; color: var(--gold); }
 .err { color: #ff8a8a; margin: 0; font-size: 12px; }
 </style>

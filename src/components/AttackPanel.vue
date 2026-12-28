@@ -13,7 +13,9 @@ import { generateSystem, WORLD_SEED, type Colossus } from '../shared/world'
 import { warpSpeed, type PlayerState } from '../shared/economy'
 import { fleetSpeedMult } from '../shared/genome'
 import { BOSSES, isBossId, bossHealth, bossReward, bossBonus, isBossAlive, type BossState, type BossId } from '../shared/boss'
-import { estimateWin, type ScoutIntel } from '../shared/frontier'
+import type { ScoutIntel } from '../shared/frontier'
+import { estimateOutlook, chanceWords, lossWords, recommendFraction, scaleShips, cargoTopUp, tameMissing } from '../shared/r2fleet'
+import { t } from '../i18n'
 import type { Army } from '../shared/combat'
 import { api, errMsg, failMsg } from '../firebase'
 import { cachedRankings } from '../rankCache'
@@ -24,7 +26,7 @@ import { toast } from '../toast'
 import { fmt, fmtDur, fmtClock } from '../format'
 import { totalHint, herdProjects, shareOfTotal } from '../away'
 import { SWARM_ID, SWARM_MAX_WAVES, swarmArmy, swarmReward } from '../shared/swarm'
-import { TAME_WINS, TAME_COST, colonySlots, launchColonies, COLONY_LAUNCH_LEVEL, wildLevel } from '../shared/colonies'
+import { TAME_WINS, TAME_COST, colonySlots, nextColonySlotHerz, launchColonies, COLONY_LAUNCH_LEVEL, wildLevel } from '../shared/colonies'
 import { eliteToday, type EliteRule } from '../shared/elite'
 import { dayOf } from '../shared/daily'
 import { WILD_IDS, wildUnlocked, wildBelow, wildRepeatCount, wildRepeatMult, WILD_TANK_H, firstClearReward, wildRingOf, wildEff, wildRingMult } from '../shared/wild'
@@ -138,9 +140,20 @@ const known = computed<{ army: Army; source: string; genes?: PlayerState['genes'
   if (i?.intel.army) return { army: i.intel.army, source: `Spionage von ${fmtClock(i.at)}`, genes: i.intel.genes as PlayerState['genes'] }
   return null
 })
-const chance = computed(() => {
+/** Zusatzwucht der Abwehr (Wal-Ringe, Elite, Wochenwal) für Siegchance und Verlust-Schätzung. */
+const defMods = computed(() => isWild.value ? { hull: wildRingMult(wLvl.value) * (elite.value?.hull ?? 1), attack: wildRingMult(wLvl.value) * (elite.value?.attack ?? 1), shield: elite.value?.shield ?? 1 } : isWeekly.value ? { hull: (wkDef.value.mods.defenderHull ?? 1) * (wkDef.value.mods.defenderTowerHull ?? 1), attack: wkDef.value.mods.defenderAttack ?? 1, shield: wkDef.value.mods.defenderShield ?? 1 } : 1)
+/** Siegchance und erwartete Verluste aus Probekämpfen. */
+const outlook = computed(() => {
   if (mode.value !== 'attack' || !total.value || !known.value) return null
-  return estimateWin(sel.value, props.live.genes, known.value.army, known.value.genes, isWild.value ? { hull: wildRingMult(wLvl.value) * (elite.value?.hull ?? 1), attack: wildRingMult(wLvl.value) * (elite.value?.attack ?? 1), shield: elite.value?.shield ?? 1 } : isWeekly.value ? { hull: (wkDef.value.mods.defenderHull ?? 1) * (wkDef.value.mods.defenderTowerHull ?? 1), attack: wkDef.value.mods.defenderAttack ?? 1, shield: wkDef.value.mods.defenderShield ?? 1 } : 1)
+  return estimateOutlook(sel.value, props.live.genes, known.value.army, known.value.genes, defMods.value, 16)
+})
+const chance = computed(() => outlook.value ? outlook.value.chance : null)
+const words = computed(() => chance.value === null ? null : chanceWords(chance.value))
+/** Fast alle Kampfschiffe verlassen den Koloss: daheim fehlt dann die Abwehr. */
+const allGone = computed(() => {
+  if (mode.value !== 'attack') return false
+  const have = SHIP_KEYS.reduce((a, k) => a + (k === 'spaeher' ? 0 : props.live.ships[k]), 0)
+  return have >= 10 && total.value >= have * 0.9
 })
 /** Spionagebericht älter als 3 Stunden (nur bei Spielern). */
 const staleIntel = computed(() => !!props.intel && !isWild.value && !isBoss.value && !isSwarm.value && !isWeekly.value && props.now - props.intel.at > 3 * 3_600_000)
@@ -172,8 +185,13 @@ const fcr = computed(() => firstClearReward(wLvl.value))
 const canAttack = computed(() => (!isBoss.value || (herdOk.value && herzOk.value && bossAlive.value)) && (!isWeekly.value || (wkHerzOk.value && wkLeft.value > 0)) && !props.tamed && !wildLocked.value)
 // Zähmen
 const slots = computed(() => colonySlots(props.live.buildings.nervenzentrum))
+const nextSlotHerz = computed(() => nextColonySlotHerz(props.live.buildings.nervenzentrum))
 const coloniesUsed = computed(() => props.live.colonies?.length ?? 0)
-const canTame = computed(() => isWild.value && !props.tamed && (props.wildWins ?? 0) >= TAME_WINS && coloniesUsed.value < slots.value)
+const tameLeft = computed(() => Math.max(0, TAME_WINS - (props.wildWins ?? 0)))
+const tameMiss = computed(() => tameMissing({ res: props.live.res, goods: props.live.goods }, TAME_COST))
+const TAME_LABEL: Record<string, string> = { erz: 'Erz', kristall: 'Kristall', plasma: 'Plasma', splitter: '✴ Splitter', perlen: '🔮 Perlen' }
+const tameMissText = computed(() => tameMiss.value.map((m) => `${fmt(m.need)} ${t(TAME_LABEL[m.key])}`).join(' · '))
+const canTame = computed(() => isWild.value && !props.tamed && tameLeft.value === 0 && coloniesUsed.value < slots.value)
 const taming = ref(false)
 async function tame() {
   taming.value = true; error.value = ''
@@ -204,10 +222,31 @@ const compare = computed(() => {
   const me = statsOf(sel.value), foe = statsOf(known.value.army as Partial<Record<string, number>>)
   return foe.count ? { me, foe } : null
 })
-function pickNone() { for (const k of rows.value) pick[k] = 0 }
+function pickNone() { for (const k of rows.value) pick[k] = 0; recNote.value = '' }
+/** Hinweis nach „Empfohlen“ bzw. „Laderaum ergänzen“. */
+const recNote = ref('')
+/** Kleinste Kampfflotte, die laut Probekämpfen mit mindestens 80 % gewinnt (ohne Frachter). */
+function pickRecommended() {
+  const k = known.value
+  if (!k) return
+  const fighters = rows.value.filter(isFighter)
+  const rec = recommendFraction((f) => estimateOutlook({ ...emptyShips(), ...scaleShips(props.live.ships, fighters, f) }, props.live.genes, k.army, k.genes, defMods.value, 8).chance, 0.8)
+  const sc = scaleShips(props.live.ships, fighters, rec.share)
+  for (const key of rows.value) pick[key] = sc[key] ?? 0
+  recNote.value = rec.reached ? t(`Empfohlen: ${Math.round(rec.share * 100)} % deiner Kampfschiffe (Siegchance etwa ${Math.round(rec.chance * 100)} %).`) : t(`Auch alle Kampfschiffe reichen nur für etwa ${Math.round(rec.chance * 100)} % Siegchance.`)
+}
+/** Gewählte Schiffe plus Frachter und Tragwale, bis der Laderaum die plünderbare Beute fasst. */
+function pickWithCargo() {
+  const l = lootShort.value
+  if (!l) return
+  const sc = cargoTopUp(props.live.ships, { ...sel.value }, l.loot)
+  for (const key of rows.value) pick[key] = sc[key] ?? 0
+  recNote.value = t('Frachter und Tragwale ergänzt. Sie machen die Flotte langsamer.')
+}
 /** Anteil der verfügbaren Schiffe übernehmen (0 … 1). */
 function share(p: number) { for (const k of rows.value) pick[k] = shareOfTotal(props.live.ships[k], k, p) }
 // Erster Raubzug: Wer noch keinen Wal besiegt hat, bekommt alle Schiffe vorgewählt (sonst steht alles auf 0 und der Startknopf ist gesperrt)
+watch(() => props.target.id, () => { recNote.value = '' })
 watch(() => props.target.id, () => {
   if (isWild.value && mode.value === 'attack' && !(props.wildMax ?? 0) && total.value === 0) share(1)
 }, { immediate: true })
@@ -299,9 +338,13 @@ async function launch() {
     <!-- Kolonie / Zähmung -->
     <div v-if="tamed" class="colony" v-html="$tr(`🐋 Gezähmt – Kolonie von <b>${tamed.tamedName}</b>. Kolonien kann man nicht überfallen.`)" />
     <div v-else-if="isWild && (slots > 0 || coloniesUsed > 0)" class="tame">
-      <div class="tbar"><span>{{ $t(`Zähmung: ${Math.min(wildWins ?? 0, TAME_WINS)}/${TAME_WINS} Siege`) }}</span><i :style="{ width: Math.min(1, (wildWins ?? 0) / TAME_WINS) * 100 + '%' }" /></div>
+      <div :class="['tbar', { ready: tameLeft === 0 }]" role="progressbar" aria-valuemin="0" :aria-valuemax="TAME_WINS" :aria-valuenow="Math.min(wildWins ?? 0, TAME_WINS)" :aria-label="$t('Zähmung')"><span>{{ $t(`Zähmung: ${Math.min(wildWins ?? 0, TAME_WINS)}/${TAME_WINS} Siege`) }}</span><i :style="{ width: Math.min(1, (wildWins ?? 0) / TAME_WINS) * 100 + '%' }" /></div>
+      <p v-if="tameLeft > 0" class="thint next">{{ tameLeft === 1 ? $t('Noch 1 Sieg bis zur Zähmung.') : $t(`Noch ${tameLeft} Siege bis zur Zähmung.`) }}</p>
+      <p v-else-if="coloniesUsed < slots && tameMiss.length" class="thint next miss">{{ $t(`Bereit zum Zähmen, es fehlen noch: ${tameMissText}`) }}</p>
+      <p v-else-if="coloniesUsed < slots" class="thint next ok">{{ $t('✓ Alles bereit: Du kannst diesen Koloss zähmen.') }}</p>
       <p class="thint">{{ $t(`Nach ${TAME_WINS} Siegen lässt sich der Koloss zähmen (${fmt(TAME_COST.res.erz)} Erz · ${fmt(TAME_COST.res.kristall)} Kristall · ${fmt(TAME_COST.res.plasma)} Plasma · ✴ ${TAME_COST.splitter} · 🔮 ${TAME_COST.perlen}). Kolonien: ${coloniesUsed}/${slots} (mehr mit höherem Kolossherz).`) }}</p>
-      <button v-if="canTame" class="tamebtn" :disabled="taming" @click="tame">{{ $t('🐋 Koloss zähmen') }}</button>
+      <p v-if="coloniesUsed >= slots && nextSlotHerz" class="thint full">{{ $t(`Alle Kolonieplätze belegt. Der nächste Platz öffnet sich mit Kolossherz ${nextSlotHerz} (du hast ${live.buildings.nervenzentrum}). Alternativ löst du in der Basis unter „Kolonien“ eine Kolonie auf.`) }}</p>
+      <button v-if="canTame" class="tamebtn" :disabled="taming || tameMiss.length > 0" @click="tame">{{ $t('🐋 Koloss zähmen') }}</button>
     </div>
     <div v-if="isWild && !tamed" class="wildinfo">
       <p class="wl">{{ $t(`🐋 Stufe ${wLvl} · Beute-Tank ${tankPct} %`) }}</p>
@@ -329,15 +372,17 @@ async function launch() {
       <div v-for="k in rows" :key="k" class="row">
         <label>{{ $t(UNITS[k].name) }} <small class="us">➤{{ UNITS[k].speed }}</small></label>
         <input v-model.number="pick[k]" type="number" min="0" :max="live.ships[k]" inputmode="numeric" :aria-label="$t(UNITS[k].name)" />
-        <span class="avail">/ {{ live.ships[k] }} <small>{{ totalHint(live.ships[k], k) }}</small></span>
+        <button type="button" class="avail maxb" :title="$t('Alle von dieser Sorte einsetzen')" :aria-label="$t(`Alle ${live.ships[k]} einsetzen: ${$t(UNITS[k].name)}`)" :disabled="!live.ships[k]" @click="pick[k] = live.ships[k]">/ {{ live.ships[k] }} <small>{{ totalHint(live.ships[k], k) }}</small></button>
       </div>
       <ShipPercent :all-label="mode === 'scout' ? $t('Alle Drohnen') : $t('Alle Schiffe')" @pick="share" />
       <div class="presets">
+        <button v-if="mode === 'attack' && known" type="button" class="rec" :title="$t('Die kleinste Kampfflotte mit mindestens 80 % Siegchance')" @click="pickRecommended">{{ $t('Empfohlen') }}</button>
         <button v-if="mode === 'attack'" type="button" :title="$t('Alle Kampfschiffe, ohne Frachter und Tragwale')" @click="pickFighters">{{ $t('Nur Kampfschiffe') }}</button>
         <button v-if="hasLast()" type="button" :title="$t('Die Flotte, die du zuletzt losgeschickt hast')" @click="pickLast">{{ $t('Wie zuletzt') }}</button>
         <button v-if="lastAtTarget" type="button" :title="$t('Die Flotte, die zuletzt gegen dieses Ziel geflogen ist')" @click="pickLastAt">{{ $t('Wie gegen dieses Ziel') }}</button>
         <button v-if="total" type="button" @click="pickNone">{{ $t('Leeren') }}</button>
       </div>
+      <p v-if="recNote" class="recnote" role="status">{{ recNote }}</p>
       <FleetStats :ships="sel" :mult="sMult" />
       <p v-if="compare" class="cmp">{{ $t(`Du: Angriff ${fmt(compare.me.attack)} · Hülle ${fmt(compare.me.hull)} | Ziel: Angriff ${fmt(compare.foe.attack)} · Hülle ${fmt(compare.foe.hull)}`) }}</p>
       <label v-if="origins.length" class="origin">{{ $t('Start von') }}
@@ -351,10 +396,14 @@ async function launch() {
       <div v-if="chance !== null" class="chance" role="status" :style="{ borderColor: chanceColor, color: chanceColor }">
         <span v-html="$tr(`Siegchance ≈ <strong>${Math.round(chance * 100)} %</strong>`)" />
         <div class="cbar" role="meter" aria-valuemin="0" aria-valuemax="100" :aria-valuenow="Math.round(chance * 100)" :aria-label="$t('Siegchance')"><div :style="{ width: chance * 100 + '%', background: chanceColor }" /></div>
+        <p v-if="words && outlook" class="outl"><b>{{ $t(words.text) }}</b> · {{ $t('Erwartet:') }} {{ $t(lossWords(outlook.lossShare)) }}<template v-if="outlook.lostShips > 0"> ({{ $t(`etwa ${fmt(outlook.lostShips)} Schiffe`) }})</template></p>
       </div>
       <p v-if="chance !== null && chance < 0.4" class="lowchance">{{ chance < 0.15 ? $t('⚠ Aussichtslos: Du verlierst fast sicher einen Großteil deiner Schiffe. Spioniere weiter oder schicke mehr.') : $t('⚠ Riskant: Gut möglich, dass du Schiffe verlierst. Mehr Schiffe oder ein Kommandant erhöhen die Chance.') }}</p>
-      <p v-if="staleIntel && mode === 'attack'" class="lowchance">{{ $t(`⏳ Der Spionagebericht ist ${fmtDur(now - (intel?.at ?? now))} alt. Die Abwehr kann sich seitdem geändert haben.`) }}</p>
-      <p v-if="lootShort" class="hint">{{ $t(`📦 Laderaum reicht für ${fmt(lootShort.cap)} von bis zu ${fmt(lootShort.loot)} Beute. Mehr Frachter oder Tragwale mitschicken.`) }}</p>
+      <p v-if="staleIntel && mode === 'attack'" class="lowchance">{{ $t(`⏳ Der Spionagebericht ist ${fmtDur(now - (intel?.at ?? now))} alt. Die Abwehr kann sich seitdem geändert haben.`) }}
+        <button v-if="live.ships.spaeher > 0" type="button" class="rescan" @click="mode = 'scout'">{{ $t('🛰 Neu ausspähen') }}</button></p>
+      <p v-if="allGone" class="lowchance">{{ $t('⚠ Du schickst fast alle Schiffe weg. Daheim fehlen sie, falls Piraten oder Spieler angreifen.') }}</p>
+      <p v-if="lootShort" class="hint">{{ $t(`📦 Laderaum reicht für ${fmt(lootShort.cap)} von bis zu ${fmt(lootShort.loot)} Beute. Mehr Frachter oder Tragwale mitschicken.`) }}
+        <button type="button" class="rescan" @click="pickWithCargo">{{ $t('Laderaum ergänzen') }}</button></p>
       <div v-if="openRaid" :class="['raid', { on: joining, late: joining && lateMin > 0 }]">
         <label><input v-model="joinRaid" type="checkbox" /> <span v-html="$tr(`⚔ Dem Herdenangriff von <b>${openRaid.ownerName}</b> anschließen`)" /></label>
         <small>{{ $t(`Gemeinsamer Einschlag um ${fmtClock(openRaid.arriveAt)}`) }}<template v-if="openRaid.members.length"> · {{ $t(`schon dabei: ${openRaid.members.join(', ')}`) }}</template>. {{ $t('Alle Schiffe kämpfen zusammen, Beute nach Laderaum, Bossschaden nach Flottenwert.') }}</small>
@@ -442,6 +491,23 @@ async function launch() {
 .tame { border: 1px dashed rgba(125,255,176,0.4); border-radius: 12px; padding: 7px 8px; margin-bottom: 6px; display: grid; gap: 4px; }
 .tbar { position: relative; height: 18px; border-radius: 9px; background: rgba(255,255,255,0.06); overflow: hidden; font-size: 11px; display: flex; align-items: center; padding: 0 8px; }
 .tbar span { position: relative; z-index: 1; }
+.tbar.ready { border: 1px solid rgba(125,255,176,0.55); box-shadow: 0 0 12px rgba(125,255,176,0.2); }
+.thint.next { color: var(--text); font-size: 11.5px; } .thint.next.miss { color: #ffd76a; } .thint.next.ok { color: var(--mint); }
+.tamebtn:disabled { opacity: 0.45; }
+.outl { margin: 4px 0 0; font-size: 11.5px; color: var(--text); } .outl b { color: inherit; }
+.recnote { margin: 0; font-size: 11.5px; color: var(--mint); }
+.presets .rec { border-color: rgba(125,255,176,0.55) !important; color: var(--mint) !important; }
+.rescan { margin-left: 6px; font-size: 11px; padding: 3px 9px !important; border-radius: 999px !important; min-height: 30px; }
+.maxb { background: transparent !important; border: 1px dashed rgba(160,190,255,0.25) !important; border-radius: 9px !important; color: var(--muted) !important; text-align: right; padding: 4px 6px !important; cursor: pointer; font-variant-numeric: tabular-nums; }
+.maxb:hover:not(:disabled) { border-color: var(--cyan) !important; color: var(--text) !important; }
+.maxb:disabled { opacity: 0.4; cursor: default; }
+.eta { padding: 7px 10px; border-radius: 10px; background: rgba(255,215,106,0.07); border: 1px solid rgba(255,215,106,0.22); line-height: 1.5; }
+.go { min-height: 44px; font-weight: 700; }
+@media (max-width: 760px), (max-height: 520px) {
+  .row { grid-template-columns: 1fr 76px minmax(72px, auto); }
+  .row input, .maxb, .presets button, .modes button, .star, .rescan { min-height: 40px; }
+  .go { position: sticky; bottom: 0; z-index: 2; box-shadow: 0 -10px 14px rgba(8,11,28,0.85); }
+}
 .tbar i { position: absolute; left: 0; top: 0; bottom: 0; background: linear-gradient(90deg, rgba(125,255,176,0.45), rgba(127,227,255,0.45)); }
 .thint { margin: 0; font-size: 11px; color: var(--muted); }
 .tamebtn { padding: 7px !important; font-weight: 700; color: #04140b !important; border: none !important; background: linear-gradient(100deg, #7dffb0, #7fe3ff) !important; border-radius: 10px; }

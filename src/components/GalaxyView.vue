@@ -177,10 +177,11 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block
 .sys.locked .nm { color: #b8c2e6; }
 .sys:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
 .sys.unknown { opacity: 0.55; }
+.sys { min-height: 40px; }
 .sys:disabled { opacity: 0.7; cursor: default; }
 .sys.unknown:disabled { opacity: 0.45; }
 @media (min-width: 761px) and (min-height: 521px) { .title { left: calc(50% + 170px); } }
-@media (max-width: 760px) { .sys { padding: 3px 8px !important; } .sys .nm { font-size: 12px; } .sys small { display: none; } .sys.home small { display: block; font-size: 9.5px; } .title { top: calc(150px + var(--bar2, 0px)); } .title h2 { font-size: 15px; } .title p { display: none; } }
+@media (max-width: 760px) { .sys { padding: 3px 8px !important; } .sys .nm { font-size: 12px; } .sys small { display: none; } .sys.home small, .sys.locked small, .sys.open small { display: block; font-size: 9.5px; max-width: 150px; white-space: normal; } .title { top: calc(150px + var(--bar2, 0px)); } .title h2 { font-size: 15px; } .title p { display: none; } }
 @media (min-width: 761px) and (min-height: 521px) { .title { top: 156px; } }
 @media (max-height: 520px) { .title { top: 50px; left: 74vw; } .title p { display: none; } }
 </style>

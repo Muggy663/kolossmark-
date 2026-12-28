@@ -33,6 +33,10 @@ export function pushRecent(id: string, name: string) {
   recentTargets.value = [{ id, name }, ...recentTargets.value.filter((x) => x.id !== id)].slice(0, REC_MAX)
   write(REC_KEY, recentTargets.value)
 }
+/** Bitte an die Sternenkarte: dieses Ziel anfliegen und auswählen (z. B. „Nochmal angreifen“ im Bericht). `n` zählt hoch, damit dasselbe Ziel erneut auslöst. */
+export const focusRequest = ref<{ id: string; n: number } | null>(null)
+let focusN = 0
+export function requestFocus(id: string) { if (id) focusRequest.value = { id, n: ++focusN } }
 /** Zuletzt gegen genau dieses Ziel gesendete Flotte (für „Nochmal wie gegen dieses Ziel“). */
 export function lastFleetAt(id: string): Record<string, number> | null {
   try { const r = localStorage.getItem(LAST_PREFIX + id); return r ? JSON.parse(r) : null } catch { return null }

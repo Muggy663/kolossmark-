@@ -7,6 +7,7 @@ import { toast } from '../toast'
 import { t } from '../i18n'
 import { useConfirmFx } from '../confirmFx'
 import { Boxes } from 'lucide-vue-next'
+import { halfOf } from '../shared/r5util'
 
 const props = defineProps<{ live: PlayerState }>()
 const lv = computed(() => props.live.buildings.replikator ?? 0)
@@ -21,6 +22,8 @@ const busy = ref(false)
 const error = ref('')
 const { fx, fire, on } = useConfirmFx()
 function flip() { const f = from.value; from.value = to.value; to.value = f }
+function half() { amount.value = halfOf(Math.min(max.value, Math.floor(props.live.res[from.value]))) }
+const lossPct = computed(() => Math.max(0, Math.round((1 - rate.value) * 100)))
 function all() { amount.value = Math.min(max.value, Math.floor(props.live.res[from.value])) }
 async function run() {
   busy.value = true; error.value = ''
@@ -46,7 +49,12 @@ async function run() {
         <select v-model="to" :aria-label="$t('Nach')"><option v-for="k in RESOURCE_KEYS" :key="k" :value="k">{{ $t(RES_LABEL[k]) }}</option></select>
         <b class="got" aria-live="polite">{{ fmt(got) }}</b>
       </div>
-      <small>{{ $t(`Höchstens ${fmt(max)} je Vorgang · vorhanden ${fmt(live.res[from])} ·`) }} <a href="#" @click.prevent="all">{{ $t('alles') }}</a>.
+      <div class="quick" role="group" :aria-label="$t('Menge wählen')">
+        <button type="button" :disabled="live.res[from] < 2" @click="half">{{ $t('Hälfte') }}</button>
+        <button type="button" :disabled="live.res[from] < 1" @click="all">{{ $t('Alles') }}</button>
+      </div>
+      <small v-if="amt > 0 && from !== to" class="after">{{ $t(`Danach bleiben ${fmt(Math.max(0, live.res[from] - amt))} ${$t(RES_LABEL[from])} · du bekommst ${fmt(got)} ${$t(RES_LABEL[to])} (Verlust ${lossPct} %).`) }}</small>
+      <small>{{ $t(`Höchstens ${fmt(max)} je Vorgang · vorhanden ${fmt(live.res[from])}.`) }}
         {{ $t('Fester Kurs nach Wert (Kristall 1,6 · Plasma 3 Erz), unabhängig von den Nomaden.') }}</small>
       <small v-if="live.res[from] < amt" class="short">{{ $t(`Dir fehlen ${fmt(Math.ceil(amt - live.res[from]))} ${$t(RES_LABEL[from])}.`) }}</small>
       <button class="go" :disabled="busy || from === to || got < 1 || amt < 1 || live.res[from] < amt" @click="run">{{ $t('Replizieren') }}</button>
@@ -70,5 +78,10 @@ small { font-size: 10px; color: var(--muted); } small a { color: #9fb4ff; }
 .err { color: #ff8a8a; margin: 0; font-size: 12px; }
 .short { color: #ff9f7a; }
 @media (max-width: 380px) { .row { grid-template-columns: 1fr 1fr; } .arrow { display: none; } }
-.flip { padding: 2px 9px; min-height: 30px; }
+.flip { padding: 2px 9px; min-height: 40px; min-width: 40px; }
+.row select, .row input { min-height: 40px; font-size: 13px; }
+.quick { display: flex; gap: 6px; }
+.quick button { min-height: 40px; padding: 4px 14px !important; border-radius: 10px; font-size: 12px; }
+.after { color: #cbbfff; font-size: 11px; }
+.go { min-height: 40px; }
 </style>

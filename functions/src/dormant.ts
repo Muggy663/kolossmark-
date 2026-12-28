@@ -1,4 +1,5 @@
 // Winterschlaf und Archiv für Spieler, die nicht mehr kommen (Regeln in src/shared/dormant.ts).
+import { logId, logErr } from '../../src/shared/harden104r6'
 import { FieldValue } from 'firebase-admin/firestore'
 import { onSchedule } from 'firebase-functions/v2/scheduler'
 import { logger } from 'firebase-functions/v2'
@@ -35,7 +36,7 @@ export async function hibernatePlayer(uid: string, now: number): Promise<boolean
       tx.update(colossusRef(uid), { cloakedSince: now, shieldUntil: 0, hibernating: true })
       did = true
     })
-  } catch (e) { logger.warn(`Winterschlaf für ${uid} fehlgeschlagen`, e) }
+  } catch (e) { logger.warn(`Winterschlaf für ${logId(uid)} fehlgeschlagen`, logErr(e)) }
   return did
 }
 
@@ -69,7 +70,7 @@ export async function archivePlayer(uid: string, now: number): Promise<boolean> 
       const snap = await db.collection('fleets').where('target', '>=', `op:${uid}:`).where('target', '<', `op:${uid};`).get()
       for (const f of snap.docs.filter((x) => x.data().status === 'stationed')) await f.ref.update({ nextAt: Date.now() }).catch(() => {})
     }
-  } catch (e) { logger.warn(`Archivierung für ${uid} fehlgeschlagen`, e) }
+  } catch (e) { logger.warn(`Archivierung für ${logId(uid)} fehlgeschlagen`, logErr(e)) }
   return did
 }
 
@@ -89,7 +90,7 @@ export async function sweepDormant(now = Date.now()): Promise<{ slept: number; a
   // Archivierte Konten nach zwölf Monaten endgültig löschen
   const dead = await db.collection('players').where('archivedAt', '<', now - PURGE_AFTER_ARCHIVE).limit(20).get()
   for (const s of dead.docs) {
-    try { await deleteAccountData(s.id); purged++ } catch (e) { logger.warn(`Löschung von ${s.id} fehlgeschlagen`, e) }
+    try { await deleteAccountData(s.id); purged++ } catch (e) { logger.warn(`Löschung von ${logId(s.id)} fehlgeschlagen`, logErr(e)) }
   }
   return { slept, archived, purged }
 }

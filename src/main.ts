@@ -20,6 +20,8 @@ import { initPwa } from './pwa'
 initPwa()
 import { initPowerSaver } from './powerSaver'
 initPowerSaver()
+import { initFpsOverlay } from './r8fps'
+initFpsOverlay()
 import { captureInvite } from './invite'
 captureInvite()
 // iPhone ignoriert user-scalable=no: Pinch-Gesten der Seite selbst abfangen. Karten und Stadt bekommen

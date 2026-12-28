@@ -15,6 +15,8 @@ import { ELITE, type EliteId } from '../shared/elite'
 import { t } from '../i18n'
 import { shareOrCopy } from '../invite'
 import { toast } from '../toast'
+import { reportTotals, matchesResult, type ResultFilter, type ResultClass } from '../shared/r2fleet'
+import { requestFocus } from '../targetMemory'
 
 const props = defineProps<{ reports: Report[]; myName: string }>()
 /** Bei Herdenangriffen zählt der eigene Anteil an der Beute. */
@@ -59,21 +61,33 @@ const countOf = (f: Filter) => f === 'all' ? allVisible.value.length : allVisibl
 // Suche nach Name und „nur ungelesen“ (nur auf diesem Gerät)
 const rq = ref('')
 const onlyNew = ref(false)
+// Ergebnis: Siege, Niederlagen oder Unentschieden (nur Kämpfe)
+const resFilter = ref<ResultFilter>('any')
+const RES_FILTERS: { key: ResultFilter; label: string }[] = [{ key: 'any', label: 'Jedes Ergebnis' }, { key: 'win', label: 'Siege' }, { key: 'loss', label: 'Niederlagen' }, { key: 'draw', label: 'Unentschieden' }]
+const resCls = (r: Report): ResultClass => outcome(r).cls as ResultClass
+const resCount = (f: ResultFilter) => f === 'any' ? totals.value.battles : f === 'win' ? totals.value.win : f === 'loss' ? totals.value.loss : totals.value.draw
 const visible = computed(() => {
   const q = rq.value.trim().toLowerCase()
   return allVisible.value.filter((r) => (filter.value === 'all' || groupOf(r) === filter.value) && (!onlyNew.value || isNew(r))
+    && matchesResult(resFilter.value, kind(r) === 'battle' ? resCls(r) : null)
     && (!q || [r.attackerName, r.defenderName, r.text ?? ''].some((x) => (x ?? '').toLowerCase().includes(q))))
 })
-// Bilanz der Kämpfe in den letzten 48 h
-const tally = computed(() => {
-  let win = 0, loss = 0, draw = 0
-  for (const r of allVisible.value) {
-    if (kind(r) !== 'battle') continue
-    const c = outcome(r).cls
-    if (c === 'win') win++; else if (c === 'loss') loss++; else draw++
-  }
-  return { win, loss, draw }
-})
+// Bilanz der Kämpfe in den letzten 48 h: Siege, Beute (nur aus eigenen Angriffen) und Verluste beider Seiten
+const lootSum = (r: Report) => { const l = myLoot(r); return l.erz + l.kristall + l.plasma }
+const battleInfo = computed(() => allVisible.value.filter((r) => kind(r) === 'battle').map((r) => {
+  const l = summarize(r, props.myName)
+  return { r, mineLoot: l.iAttacked && l.known && !r.pirates, l }
+}))
+const totals = computed(() => reportTotals(battleInfo.value.map((b) => ({ cls: resCls(b.r), loot: b.mineLoot ? lootSum(b.r) : 0, lost: b.l.me.lost, foeLost: b.l.foe.lost }))))
+/** Beute, die Piraten oder Angreifer dir abgenommen haben. */
+const robbed = computed(() => battleInfo.value.reduce((a, b) => a + (!b.mineLoot && b.l.known ? lootSum(b.r) : 0), 0))
+const canAgain = (r: Report) => kind(r) === 'battle' && !!r.target && !r.pirates && r.targetKind !== 'fleet' && r.targetKind !== 'void' && summarize(r, props.myName).iAttacked && summarize(r, props.myName).known
+/** Ziel auf der Sternenkarte anfliegen und auswählen. */
+function again(r: Report) {
+  if (!r.target) return
+  requestFocus(r.target)
+  toast(t('Ziel auf der Karte gewählt'), t('Wähle dort die Schiffe und starte den Angriff.'), 'info', 3500)
+}
 function openReport(r: Report) {
   markSeen([r.id])
   if (kind(r) === 'battle') emit('open', r)
@@ -123,7 +137,15 @@ const levelHint = ['', 'Nur Rohstoffe sichtbar. Die Abwehr siehst du ab 3 Drohne
       <input v-model="rq" type="search" :placeholder="$t('Name suchen …')" :aria-label="$t('Berichte nach Name durchsuchen')" autocomplete="off" spellcheck="false" />
       <label><input v-model="onlyNew" type="checkbox" /> {{ $t('Nur ungelesene') }}</label>
     </div>
-    <p v-if="tally.win + tally.loss + tally.draw > 1" class="tally">{{ $t(`Kämpfe (48 h): ${tally.win} Siege · ${tally.loss} Niederlagen`) }}</p>
+    <div v-if="totals.battles" class="rfilter res" role="group" :aria-label="$t('Nach Ergebnis filtern')">
+      <button v-for="x in RES_FILTERS" v-show="x.key === 'any' || resCount(x.key) > 0" :key="x.key" :class="{ on: resFilter === x.key }" :aria-pressed="resFilter === x.key" @click="resFilter = x.key">{{ $t(x.label) }} <small>{{ resCount(x.key) }}</small></button>
+    </div>
+    <div v-if="totals.battles" class="rsum" role="status">
+      <span>{{ $t(`${totals.battles} Kämpfe in 48 h`) }}: <b class="win">{{ $t(`${totals.win} Siege`) }}</b> · <b class="loss">{{ $t(`${totals.loss} Niederlagen`) }}</b><template v-if="totals.draw"> · {{ $t(`${totals.draw} unentschieden`) }}</template></span>
+      <span v-if="totals.loot > 0" class="loot">{{ $t(`Beute +${fmt(totals.loot)}`) }}</span>
+      <span v-if="robbed > 0" class="lostc">{{ $t(`Dir geraubt: ${fmt(robbed)}`) }}</span>
+      <span>{{ $t(`Verluste: ${fmt(totals.lost)} eigene, ${fmt(totals.foeLost)} gegnerische Einheiten`) }}</span>
+    </div>
     <p v-if="!allVisible.length" class="empty">{{ $t('Noch keine Berichte. Sie entstehen nach Kämpfen, Spionageflügen und Expeditionen.') }}</p>
     <p v-else-if="!visible.length" class="empty">{{ $t('In dieser Gruppe gibt es keine Berichte.') }}</p>
     <ul class="rlist">
@@ -164,7 +186,8 @@ const levelHint = ['', 'Nur Rohstoffe sichtbar. Die Abwehr siehst du ab 3 Drohne
           <div v-if="r.song === 'wirr'" class="heal">{{ $t('🌀 Lied der Verwirrung: Die Angreifer kämpften mit 15 % weniger Angriffskraft.') }}</div>
           <div v-if="r.song === 'lock'" class="heal">{{ $t('🎶 Lied der Lockung: 25 % mehr Beute.') }}</div>
           <div v-if="r.repaired" class="heal">{{ $t(`🩹 Heilnest repariert: ${armyText(r.repaired)}`) }}</div>
-          <div class="play">{{ $t('▶ Kampf ansehen') }}</div>
+          <div class="play">{{ $t('▶ Kampf ansehen') }}
+            <button v-if="canAgain(r)" type="button" class="again" :title="$t('Das Ziel auf der Karte anfliegen und neu angreifen')" @click.stop="again(r)">{{ $t('⚔ Nochmal angreifen') }}</button></div>
         </template>
 
         <!-- Spionage -->
@@ -183,6 +206,7 @@ const levelHint = ['', 'Nur Rohstoffe sichtbar. Die Abwehr siehst du ab 3 Drohne
             <div class="back">{{ $t('✦ Die Drohnen haben ihre Daten gesendet und sind danach vergangen (Einwegsonden).') }}</div>
           </template>
           <div v-else class="lossx">{{ $t(`Abgefangen: Das Ziel hat mindestens doppelt so viele Späherdrohnen oder liegt im Tarnnebel. Deine ${r.scouts} Drohnen sind verloren. Schicke beim nächsten Mal mehr.`) }}</div>
+          <div v-if="r.target && r.targetKind !== 'fleet' && r.targetKind !== 'void'" class="play"><button type="button" class="again" :title="$t('Das Ziel auf der Karte anfliegen')" @click.stop="again(r)">{{ $t('⚔ Ziel auf der Karte') }}</button></div>
         </template>
 
         <!-- Ausspioniert worden -->
@@ -231,7 +255,16 @@ const levelHint = ['', 'Nur Rohstoffe sichtbar. Die Abwehr siehst du ab 3 Drohne
 .rsearch { display: flex; gap: 10px; align-items: center; margin-bottom: 6px; font-size: 11.5px; color: var(--muted); }
 .rsearch input[type=search] { flex: 1; min-width: 0; background: #0d1430; color: #fff; border: 1px solid #3a4a8a; border-radius: 999px; padding: 4px 10px; font-size: 12px; }
 .rsearch label { display: inline-flex; gap: 4px; align-items: center; white-space: nowrap; }
-.tally { margin: 0 0 6px; font-size: 11.5px; color: var(--muted); }
+.rsum { display: flex; flex-wrap: wrap; gap: 3px 14px; margin: 0 0 8px; padding: 6px 10px; border-radius: 10px; font-size: 11.5px; color: var(--muted); background: rgba(120,160,255,0.07); border: 1px solid rgba(120,160,255,0.16); }
+.rsum b.win { color: #7dffb0; } .rsum b.loss { color: #ff8a8a; }
+.rfilter.res button.on { border-color: var(--gold); color: var(--gold); }
+.again { margin-left: 8px; padding: 3px 10px !important; border-radius: 999px !important; font-size: 11.5px; color: #ffd0a0 !important; border-color: rgba(255,179,106,0.5) !important; min-height: 30px; }
+@media (pointer: coarse), (max-width: 760px) {
+  .del, .shr { min-width: 40px; min-height: 40px; font-size: 14px; top: 2px; }
+  .del { right: 2px; } .shr { right: 44px; }
+  .rlist li.battle { padding-right: 92px !important; }
+  .rfilter button, .again, .delall, .rsearch input[type=search] { min-height: 40px; }
+}
 .rfilter { display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 6px; }
 .rfilter button { padding: 3px 10px; border-radius: 999px; font-size: 11.5px; }
 .rfilter button.on { border-color: var(--cyan); color: var(--cyan); }

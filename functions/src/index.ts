@@ -1,4 +1,5 @@
 import './options'
+import { boundedKey, strictInt, logErr, logId } from '../../src/shared/harden104r6'
 import { FieldValue, type Transaction } from 'firebase-admin/firestore'
 import {
   BOSSES, isBossId, type BossId, effectiveBoss, isBossAlive, armyValue, bossHealth, liveDamagers, bossReward, bossKey, bossInstanceId, bossBonus,
@@ -174,8 +175,8 @@ const NAME_RE = /^[A-Za-z0-9ÄÖÜäöüß _-]{3,20}$/
 /** Spieler betritt die Welt: Name reservieren, Koloss erzeugen, Startzustand anlegen. */
 export const joinWorld = onCall(async (req) => {
   const uid = requireAuth(req)
-  const name = String(req.data?.name ?? '').trim()
-  const colossusName = String(req.data?.colossusName ?? '').trim()
+  const name = String(req.data?.name ?? '').slice(0, 64).trim()
+  const colossusName = String(req.data?.colossusName ?? '').slice(0, 64).trim()
   // Herkunft (?von=…), nur für die eigene Auswertung
   const source = /^[a-z0-9-]{1,20}$/.test(String(req.data?.source ?? '')) ? String(req.data.source) : null
   if (!NAME_RE.test(name)) throw new HttpsError('invalid-argument', 'Name: 3–20 Zeichen, Buchstaben, Ziffern, Leerzeichen, _ oder -.')
@@ -205,7 +206,7 @@ export const joinWorld = onCall(async (req) => {
 /** Startet den Ausbau eines Gebäudes. */
 export const build = onCall(async (req) => {
   const uid = requireAuth(req)
-  const b = String(req.data?.building ?? '') as BuildingKey
+  const b = boundedKey(req.data?.building, 40) as BuildingKey
   if (!BUILDING_KEYS.includes(b)) throw new HttpsError('invalid-argument', 'Unbekanntes Gebäude.')
   let written: ReturnType<typeof stateFields> | null = null
   await db.runTransaction(async (tx) => {
@@ -241,7 +242,7 @@ const UNIT_ERRORS: Record<string, string> = {
 /** Gibt Schiffe oder Türme in der Brutwerft in Auftrag. */
 export const buildUnits = onCall(async (req) => {
   const uid = requireAuth(req)
-  const key = String(req.data?.unit ?? '') as UnitKey
+  const key = boundedKey(req.data?.unit, 40) as UnitKey
   const count = Number(req.data?.count)
   if (!UNIT_KEYS.includes(key)) throw new HttpsError('invalid-argument', UNIT_ERRORS.unknown)
   let written: ReturnType<typeof stateFields> | null = null
@@ -272,8 +273,8 @@ const RESEARCH_ERRORS: Record<string, string> = {
 /** Bau, Forschung oder Zuchtauftrag abbrechen (Erstattung anteilig nach Restzeit, max. 95 %). */
 export const cancelQueue = onCall(async (req) => {
   const uid = requireAuth(req)
-  const kind = String(req.data?.kind ?? '')
-  const index = Number(req.data?.index ?? 0)
+  const kind = boundedKey(req.data?.kind, 20)
+  const index = strictInt(req.data?.index ?? 0, 0, 1000) ?? -1
   if (!['build', 'build2', 'research', 'research2', 'units'].includes(kind)) throw new HttpsError('invalid-argument', 'Unbekannter Auftrag.')
   let written: ReturnType<typeof stateFields> | null = null
   await db.runTransaction(async (tx) => {
@@ -300,7 +301,8 @@ const QUEUE_ERRORS: Record<string, string> = {
 /** Bauauftrag in die Warteschlange stellen (Aufschlag je Platz). */
 export const queueBuild = onCall(async (req) => {
   const uid = requireAuth(req)
-  const b = String(req.data?.building ?? '') as BuildingKey
+  const b = boundedKey(req.data?.building, 40) as BuildingKey
+  if (!BUILDING_KEYS.includes(b)) throw new HttpsError('invalid-argument', 'Unbekanntes Gebäude.')
   let written: ReturnType<typeof stateFields> | null = null
   await db.runTransaction(async (tx) => {
     const { state, doc } = await loadPlayer(tx, uid, Date.now(), req)
@@ -314,7 +316,7 @@ export const queueBuild = onCall(async (req) => {
 /** Wartenden Auftrag streichen (volle Erstattung). */
 export const unqueueBuild = onCall(async (req) => {
   const uid = requireAuth(req)
-  const i = Number(req.data?.index ?? -1)
+  const i = strictInt(req.data?.index ?? -1, -1, 1000) ?? -1
   let written: ReturnType<typeof stateFields> | null = null
   await db.runTransaction(async (tx) => {
     const { state } = await loadPlayer(tx, uid, Date.now(), req)
@@ -354,7 +356,7 @@ export const buyLabSlot = onCall(async (req) => {
 /** Mit Chronit sofort fertigstellen. */
 export const speedUpQueue = onCall(async (req) => {
   const uid = requireAuth(req)
-  const kind = String(req.data?.kind ?? '') as SpeedKind
+  const kind = boundedKey(req.data?.kind, 20) as SpeedKind
   if (!['build', 'build2', 'research', 'research2', 'units'].includes(kind)) throw new HttpsError('invalid-argument', 'Unbekannter Auftrag.')
   let paid = 0
   let written: ReturnType<typeof stateFields> | null = null
@@ -373,7 +375,7 @@ export const speedUpQueue = onCall(async (req) => {
 /** Startet die Erforschung einer Gensequenz. */
 export const research = onCall(async (req) => {
   const uid = requireAuth(req)
-  const gene = String(req.data?.gene ?? '') as GeneKey
+  const gene = boundedKey(req.data?.gene, 40) as GeneKey
   if (!GENE_KEYS.includes(gene)) throw new HttpsError('invalid-argument', RESEARCH_ERRORS.unknown)
   let written: ReturnType<typeof stateFields> | null = null
   await db.runTransaction(async (tx) => {
@@ -763,10 +765,10 @@ export const launchFleet = onCall(async (req) => {
   // Herdenwarnung im Chat, damit Verbündete reagieren können
   const alarm = herdAlarm as { herdId: string; text: string } | null   // im Callback gesetzt
   const aPush = alertPush as { herdId: string; victim: string; text: string } | null
-  if (aPush) await pushHerdAlert(aPush.herdId, aPush.victim, uid, aPush.text).catch((e) => logger.warn('Herden-Alarm-Push fehlgeschlagen', e))
+  if (aPush) await pushHerdAlert(aPush.herdId, aPush.victim, uid, aPush.text).catch((e) => logger.warn('Herden-Alarm-Push fehlgeschlagen', logErr(e)))
   if (alarm) {
     await herdRef(alarm.herdId).collection('messages').add({ uid: 'system', name: 'Herdenwarnung', text: alarm.text, createdAt: FieldValue.serverTimestamp() })
-      .catch((e) => logger.warn('Herdenwarnung fehlgeschlagen', e))
+      .catch((e) => logger.warn('Herdenwarnung fehlgeschlagen', logErr(e)))
   }
   return { ok: true, fleetId: fleetRef.id }
 })
@@ -1561,7 +1563,7 @@ let firstClear: { level: number; chronit: number; splitter: number; perlen: numb
 async function processDue(query: FirebaseFirestore.Query) {
   const snap = await query.where('nextAt', '<=', Date.now()).limit(50).get()
   for (const d of snap.docs) {
-    try { await processFleet(d.id) } catch (e) { logger.error('Flotte fehlgeschlagen', d.id, e) }
+    try { await processFleet(d.id) } catch (e) { logger.error('Flotte fehlgeschlagen', d.id, logErr(e)) }
   }
   return snap.size
 }
@@ -1586,7 +1588,7 @@ export const tick = onSchedule({ schedule: 'every 1 minutes', region: 'europe-we
   const n = await processDue(fleets)
   if (n) logger.info(`tick: ${n} Flotten verarbeitet`)
   // Abgelaufene Sammelangriffe der Herden starten (eine Abfrage, meist leer)
-  await rallySweep().catch((e) => logger.warn('rallySweep fehlgeschlagen', e))
+  await rallySweep().catch((e) => logger.warn('rallySweep fehlgeschlagen', logErr(e)))
 })
 
 // ───────── Piraten ─────────
@@ -1659,7 +1661,7 @@ export const piratesTick = onSchedule({ schedule: 'every 30 minutes', region: 'e
     if (pirateCooldownActive(pd.lastPirateAt, PIRATE_COOLDOWN * pirateCooldownMult((pd as PlayerDoc & { rep?: Reputation }).rep), Date.now()) || !tutorialDone(pd.quests)) continue
     const chance = pd.buildings && isOverloaded(pd as PlayerState) ? 0.24 : 0.12
     if (Math.random() > chance) continue
-    try { if (await spawnPirates(d.id)) n++ } catch (e) { logger.error('Piraten', d.id, e) }
+    try { if (await spawnPirates(d.id)) n++ } catch (e) { logger.error('Piraten', logId(d.id), logErr(e)) }
   }
   if (n) logger.info(`piratesTick: ${n} Überfälle`)
 })

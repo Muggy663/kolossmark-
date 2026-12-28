@@ -581,7 +581,7 @@ if (import.meta.env.DEV) {
       <header>
         <strong><Sparkles :size="16" /> {{ game.icon }} {{ $t(game.name) }}</strong>
         <span v-if="phase === 'play'" class="hud">⏱ {{ left }} s · ✦ {{ score }}<template v-if="combo >= 3"> · {{ $t(`Combo ${combo}`) }}</template><template v-if="hud"> · {{ hud }}</template></span>
-        <button class="x" :disabled="phase === 'play' || phase === 'ready'" :title="$t('Schließen')" @click="emit('close')"><X :size="16" /></button>
+        <button class="x" :disabled="phase === 'play' || phase === 'ready'" :title="phase === 'play' || phase === 'ready' ? $t('Während der Runde nicht möglich') : $t('Schließen')" :aria-label="$t('Schließen')" @click="emit('close')"><X :size="16" /></button>
       </header>
       <div class="stage">
         <canvas ref="back" class="layer" v-show="use3d" />
@@ -604,6 +604,7 @@ if (import.meta.env.DEV) {
           <li v-else-if="!week.length">{{ $t('Noch keine Ergebnisse aus den letzten Tagen.') }}</li>
           <li v-for="w in week" :key="w.day"><span>{{ w.game.icon }} {{ $t(w.game.name) }}</span><b>{{ w.win ? w.win.name + ' · ' + w.win.score : '–' }}</b><small v-if="w.mine">{{ $t(`du: ${w.mine}`) }}</small></li>
         </ul>
+        <p v-if="playsLeft <= 0" class="small">{{ $t(`Heute sind alle ${MINIGAME_PLAYS} Runden gespielt. Morgen wartet ${tomorrow.icon} ${$t(tomorrow.name)}.`) }}</p>
         <button class="go" :disabled="playsLeft <= 0" @click="start">{{ playsLeft > 0 ? $t('Los geht’s') : $t('Morgen wieder') }}</button>
       </div>
       <div v-else-if="phase === 'done'" class="over" aria-live="polite">
@@ -631,7 +632,7 @@ if (import.meta.env.DEV) {
 header { display: flex; align-items: center; gap: 10px; padding: 10px 12px; font-family: var(--display); }
 header strong { display: inline-flex; align-items: center; gap: 6px; color: #bdf4ff; white-space: nowrap; }
 .hud { margin-left: auto; font-variant-numeric: tabular-nums; color: #ffe39a; font-size: 13px; text-align: right; }
-.x { margin-left: auto; padding: 4px 6px; border-radius: 8px; }
+.x { margin-left: auto; display: grid; place-items: center; min-width: 40px; min-height: 40px; padding: 0 !important; border-radius: 10px; }
 .hud + .x { margin-left: 8px; }
 .stage { position: relative; min-height: 0; }
 .layer { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }

@@ -2,6 +2,9 @@
 // Start: npm run e2e
 import { initializeApp } from 'firebase/app'
 import { createRequire } from 'node:module'
+import { readFileSync as readSrc } from 'node:fs'
+// Alle Ereignis-Schlüssel im Riss aus den Quellen (die Liste wächst mit neuen Inhalten)
+const RIFT_KEYS = ['src/shared/dungeon.ts', 'src/shared/content104r7.ts'].flatMap((p) => { try { return [...readSrc(new URL('../' + p, import.meta.url), 'utf8').matchAll(/\{ key: '(\w+)', name: '/g)].map((m) => m[1]) } catch { return [] } })
 import { getAuth, connectAuthEmulator, createUserWithEmailAndPassword, signInWithEmailAndPassword, signOut } from 'firebase/auth'
 import {
   getFirestore, connectFirestoreEmulator, doc, getDoc, setDoc, updateDoc, collection, getDocs, query, where,
@@ -1010,6 +1013,17 @@ await call('upgradeColonyModule', { id: wild0.id, module: 'erzader' })
 const colM = (await adb.doc(`players/${uidA}`).get()).data().colonies[0]
 ok(colM.modules?.erzader === 2, 'Kolonie-Gebäude Erzader-Bohrer auf Stufe 2')
 await rejects(call('upgradeColonyModule', { id: wild0.id, module: 'kristallgarten' }), 'Kolonie-Bauplätze begrenzt durch Kolonie-Stufe', 'Bauplätze')
+// Kolonie auflösen (v0.104): Platz wird frei, der Koloss wieder wild, ein anderer lässt sich zähmen
+await rejects(call('releaseColony', { id: 'gibtsnicht' }), 'fremde/unbekannte Kolonie nicht auflösbar', 'nicht gefunden')
+await call('releaseColony', { id: wild0.id })
+const relP = (await adb.doc(`players/${uidA}`).get()).data()
+ok(relP.colonies.length === 0 && !(await adb.doc(`world/seraph7/wild/${wild0.id}`).get()).data().tamedBy && relP.wildWins[wild0.id] === 3, 'Kolonie aufgelöst: Platz frei, Koloss wieder wild, Siege bleiben')
+await call('tameColossus', { wildId: wild1.id })
+ok((await adb.doc(`players/${uidA}`).get()).data().colonies[0]?.id === wild1.id, 'Nach dem Auflösen lässt sich ein anderer Koloss zähmen')
+// Zustand für die folgenden Tests wiederherstellen
+await adb.doc(`players/${uidA}`).update({ colonies: [colM] })
+await adb.doc(`world/seraph7/wild/${wild1.id}`).set({ tamedBy: requireFn('firebase-admin/firestore').FieldValue.delete() }, { merge: true })
+await adb.doc(`world/seraph7/wild/${wild0.id}`).set({ tamedBy: uidA, tamedName: 'Test', tamedAt: Date.now() }, { merge: true })
 // Außenposten in den Gürteln
 const herzBeforeOp = (await adb.doc(`players/${uidA}`).get()).data().buildings.nervenzentrum
 await adb.doc(`players/${uidA}`).update({ 'buildings.nervenzentrum': 5, outposts: [], res: { erz: 90000, kristall: 90000, plasma: 30000 }, lastUpdate: Date.now() })
@@ -1513,11 +1527,11 @@ ok(!!fameTw?.firsts?.['tower-10'], 'Ruhmeshalle: erste(r) auf Etage 10')
   await rejects(call('diveAct', { orders: { card: 'rammen_gibts_nicht', ability: false } }), 'falsche Karte abgelehnt', 'Karte')
   await call('diveAct', { orders: { card: 'schildwall', ability: false } })
   { const mid = (await adb.doc(`players/${uidA}`).get()).data().dive
-    ok(mid.act === 1 && ['wrack', 'stimme', 'nest', 'strom', 'bake', 'schrein', 'flotte'].includes(mid.event) && mid.acts[0].fx && typeof mid.acts[0].fx === 'object' && Array.isArray(mid.acts[0].tl), 'Ereignis wartet nach dem ersten Akt, Wirkung der Befehle wird gespeichert: ' + mid.event) }
+    ok(mid.act === 1 && RIFT_KEYS.includes(mid.event) && mid.acts[0].fx && typeof mid.acts[0].fx === 'object' && Array.isArray(mid.acts[0].tl), 'Ereignis wartet nach dem ersten Akt, Wirkung der Befehle wird gespeichert: ' + mid.event) }
   await rejects(call('diveAct', { auto: true, choice: 'x' }), 'unbekannte Ereignis-Antwort abgelehnt', 'Antwort')
   await call('diveAct', { auto: true, choice: 'a' })
   { const mid2 = (await adb.doc(`players/${uidA}`).get()).data().dive
-    ok(mid2.acts[1].event?.opt === 'a' && ['wrack', 'stimme', 'nest', 'strom', 'bake', 'schrein', 'flotte'].includes(mid2.acts[1].event.key), 'Antwort auf das Ereignis wird im Verlauf gespeichert') }
+    ok(mid2.acts[1].event?.opt === 'a' && RIFT_KEYS.includes(mid2.acts[1].event.key), 'Antwort auf das Ereignis wird im Verlauf gespeichert') }
   const r3 = (await call('diveAct', { auto: true })).data
   ok('gear' in r3, 'diveAct liefert die Beute (gear) in der Antwort')
   const pd = (await adb.doc(`players/${uidA}`).get()).data()

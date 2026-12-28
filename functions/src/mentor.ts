@@ -1,4 +1,5 @@
 // Mentoren: Neulinge wählen in den ersten Tagen einen erfahrenen Kommandanten.
+import { nameLookup } from '../../src/shared/harden104r6'
 import { FieldValue } from 'firebase-admin/firestore'
 import { onCall, HttpsError } from 'firebase-functions/v2/https'
 import {
@@ -12,7 +13,7 @@ type MentorDoc = PlayerDoc & { joinedAt?: number; mentor?: string | null; mentee
 /** Schützling wählt seinen Mentor (per Spielername). */
 export const setMentor = onCall(async (req) => {
   const uid = requireAuth(req)
-  const name = String(req.data?.name ?? '').trim().toLowerCase()
+  const name = nameLookup(req.data?.name) ?? ''
   if (!/^[a-z0-9äöüß _-]{3,20}$/.test(name)) throw new HttpsError('invalid-argument', 'Bitte den Spielernamen deines Mentors eingeben.')
   await db.runTransaction(async (tx) => {
     const nameSnap = await tx.get(db.doc(`names/${name}`))

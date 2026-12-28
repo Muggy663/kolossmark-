@@ -19,6 +19,8 @@ import Q7Card from './Q7Card.vue'
 import { winterShown } from '../winterView'
 import { tutFocus } from '../tutfocus'
 import { whatNow, storageNearFull, catchUp } from '../onboarding'
+import { storyBlockFor } from '../shared/storyBlock'
+import { STORY_GATES } from '../shared/r4gates'
 import SeasonCard from './SeasonCard.vue'
 import { SEASON_MIN_HERZ, seasonId, seasonDef, seasonClaimable, type SeasonSnap, type SeasonGot } from '../shared/season'
 import StoryCard from './StoryCard.vue'
@@ -48,6 +50,27 @@ const claimedAll = computed(() => [...new Set([...props.claimed, ...localClaimed
 
 const tut = computed(() => currentTutorial(claimedAll.value))
 const story = computed(() => currentStory(claimedAll.value))
+// Versteckte Hürde der aktuellen Story-Mission (z. B. dritter Kolonieplatz erst mit Kolossherz 14)
+const storyBlk = computed(() => {
+  const q = story.value
+  if (!q || isDone(q, props.ctx)) return null
+  return storyBlockFor(q, props.ctx)
+})
+// „Was jetzt?“ auch für Story-Missionen, die ein Gebäude verlangen: nächster Bauschritt samt Rechnung (nur ohne versteckte Hürde)
+const storyNow = computed(() => {
+  const q = story.value
+  if (!q || chapWait.value > 0 || storyBlk.value || isDone(q, props.ctx)) return ''
+  const g = (STORY_GATES[q.id] ?? []).find((x) => x.k === 'build')
+  if (!g || g.k !== 'build' || (props.ctx.s.buildings[g.key] ?? 0) >= g.level) return ''
+  const n = whatNow(props.ctx.s, q, false, props.now, g.key)
+  if (!n) return ''
+  if (n.kind === 'wait') return tl(`Dein Bau läuft noch ${fmtDur(n.remainMs ?? 0)}.`)
+  if (n.kind === 'build') return tl(`Alles da: Baue ${n.name} auf Stufe ${n.level}.`) + (n.via ? ' ' + tl(`Danach kommt ${n.via} an die Reihe.`) : '')
+  if (n.kind !== 'save') return ''
+  const miss = (n.missing ?? []).map((m) => `${m.n.toLocaleString(intlLocale())} ${tl(RES_NAME[m.k])}`).join(', ')
+  const via = n.via ? tl(`Für ${n.via} brauchst du zuerst ${n.name} auf Stufe ${n.level}.`) + ' ' : ''
+  return via + tl(`Es fehlen ${miss}.`) + (n.minutes != null ? ' ' + tl(`Deine Minen liefern das in ${nowMin(n.minutes)}. Du kannst die App zwischendurch schließen.`) : '')
+})
 // Kapitel: Karte beim Beginn, Tagebuch, Wartezeit und Entscheidung
 const chap = computed(() => tut.value ? null : currentChapter(claimedAll.value))
 const chapCnt = computed(() => chap.value ? chapterCounts(chap.value, claimedAll.value) : [0, 0])
@@ -376,6 +399,8 @@ watch(() => tut.value && isDone(tut.value, props.ctx), (d, old) => {
         <p v-if="open && story.lore" class="lore">„{{ $t(story.lore) }}“</p>
         <p v-if="talk" class="talk"><PortraitImg v-if="talkCastId" class="tav" :src="`/img/cast/${talkCastId}.webp`" :name="talk.who" :size="28" round /><span><b>{{ talk.who }}:</b> „{{ $t(talk.line) }}“</span></p>
         <p class="desc">{{ $t(story.desc) }}</p>
+        <p v-if="storyBlk" class="sblk">{{ $t(storyBlk.text) }} <button v-if="storyBlk.nav" class="sm" @click.stop="go(storyBlk.nav)">{{ $t(storyBlk.label ?? 'Dorthin') }}</button></p>
+        <p v-else-if="storyNow" class="wn" @click.stop>💡 {{ storyNow }}</p>
         <div class="bar"><div :style="{ width: pct(story) + '%' }" /></div>
         <div class="row">
           <span class="rw">🎁 {{ $t(rewardText(story.reward)) }}</span>
@@ -470,7 +495,7 @@ watch(() => tut.value && isDone(tut.value, props.ctx), (d, old) => {
     <p v-if="error" class="err">{{ error }}</p>
     <!-- An die Seite gehängt: Der Kasten hat backdrop-filter und overflow:hidden, darin würden feste Fenster abgeschnitten (v0.102) -->
     <Teleport to="body"><StoryCard v-if="card" :chapter="card.chapter" :mode="card.mode" :choices="choicesAll" @close="closeCard" /></Teleport>
-    <Teleport to="body"><StoryJournal v-if="journalOpen" :claimed="claimedAll" :story-start="ctx.storyStart" :choices="choicesAll" :now="now" :title="null" @close="journalOpen = false" /></Teleport>
+    <Teleport to="body"><StoryJournal v-if="journalOpen" :claimed="claimedAll" :story-start="ctx.storyStart" :choices="choicesAll" :now="now" :title="null" :ctx="ctx" @close="journalOpen = false" @go="journalOpen = false; go($event)" /></Teleport>
   </div>
 </template>
 
@@ -511,6 +536,8 @@ button { background: linear-gradient(180deg, rgba(40,52,110,0.85), rgba(22,30,70
 .claim { border-color: #7dffb0; color: #0a2a1a; background: linear-gradient(90deg, #7dffb0, #c8ffdf); font-weight: 700; animation: glow 1s infinite alternate; }
 @keyframes glow { to { box-shadow: 0 0 14px #7dffb0; } }
 .sm { width: auto; padding: 3px 8px; font-size: 12px; flex: 0 0 auto; }
+.sblk { margin: 4px 0 6px; padding: 7px 9px; border-radius: 10px; font-size: 12px; line-height: 1.45; color: #ffe6a8; background: rgba(255,215,106,0.08); border: 1px solid rgba(255,215,106,0.3); }
+.sblk .sm { margin-left: 4px; min-height: 30px; }
 .show { border-color: #ffd76a; color: #ffd76a; }
 .head { display: flex; align-items: center; gap: 6px; border: none; background: none; padding: 0; font-weight: 600; text-align: left; }
 .chev { margin-left: auto; }

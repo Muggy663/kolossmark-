@@ -47,6 +47,12 @@ export const COLONY_FIRST_HERZ = 8
 export function colonySlots(herz: number) {
   return herz >= 18 ? 4 : herz >= 14 ? 3 : herz >= 11 ? 2 : herz >= COLONY_FIRST_HERZ ? 1 : 0
 }
+/** Kolossherz-Stufen, ab denen sich ein Kolonieplatz öffnet (Platz 1, 2, 3, 4). */
+export const COLONY_SLOT_HERZ = [COLONY_FIRST_HERZ, 11, 14, 18]
+/** Kolossherz-Stufe für den n-ten Kolonieplatz (1-basiert) oder null, wenn es ihn nicht gibt. */
+export const herzForColonySlot = (n: number): number | null => COLONY_SLOT_HERZ[n - 1] ?? null
+/** Ab welcher Kolossherz-Stufe sich der nächste Kolonieplatz öffnet (null: alle Plätze offen). */
+export const nextColonySlotHerz = (herz: number): number | null => COLONY_SLOT_HERZ.find((h) => h > herz) ?? null
 export const wildTier = (size: number) => Math.max(0, Math.floor((size - 10) / 2.5))
 /**
  * Stufe eines wilden Kolosses (1–10): je größer, desto stärker die Verteidigung und desto reicher die Beute.

@@ -24,6 +24,8 @@ import TipBox from './TipBox.vue'
 import FleetStats from './FleetStats.vue'
 import { activeSlots, usesSlot, BASE_FLEETS, FLEET_SLOT_COST, FLEET_SLOT_MAX, FLEET_SLOT_HOURS } from '../shared/fleetslots'
 import { Swords, Radar, Orbit, ShieldPlus, Undo2, Siren } from 'lucide-vue-next'
+import { sortFleets, groupFleets, GROUP_LABEL, recallEta, lootCarried, type FleetSort } from '../shared/r2fleet'
+import { statsOf } from '../fleetStats'
 import { t } from '../i18n'
 
 const props = defineProps<{ fleets: Fleet[]; myId: string; now: number; live: PlayerState; fleetSlots?: number[] | null }>()
@@ -35,13 +37,23 @@ async function buySlot() {
   slotBusy.value = true; error.value = ''; info.value = ''
   try { await api.buyFleetSlot(); sfx('done'); info.value = t('+1 Flottenslot für 24 Stunden.') } catch (e) { error.value = failMsg(e) } finally { slotBusy.value = false }
 }
-const own = computed(() => props.fleets.filter((f) => f.owner === props.myId && !f.sonar).sort((a, b) => a.nextAt - b.nextAt))
+// Sortierung und Gruppierung der eigenen Flotten (nur auf diesem Gerät gemerkt)
+const SORTS: { key: FleetSort; label: string }[] = [{ key: 'arrival', label: 'Ankunft' }, { key: 'mission', label: 'Auftrag' }, { key: 'size', label: 'Größe' }]
+const sortMode = ref<FleetSort>((() => { try { const v = localStorage.getItem('km-fleet-sort'); return v === 'mission' || v === 'size' ? v : 'arrival' } catch { return 'arrival' } })())
+const grouped = ref((() => { try { return localStorage.getItem('km-fleet-group') === '1' } catch { return false } })())
+function setSort(k: FleetSort) { sortMode.value = k; try { localStorage.setItem('km-fleet-sort', k) } catch { /* Speicher voll: egal */ } }
+function toggleGroup() { grouped.value = !grouped.value; try { localStorage.setItem('km-fleet-group', grouped.value ? '1' : '0') } catch { /* Speicher voll: egal */ } }
+const own = computed(() => sortFleets(props.fleets.filter((f) => f.owner === props.myId && !f.sonar), sortMode.value))
+const groupLabel = (k: string) => GROUP_LABEL[k as keyof typeof GROUP_LABEL] ?? k
+const ownView = computed<{ key: string | null; items: Fleet[] }[]>(() => grouped.value ? groupFleets(own.value) : [{ key: null, items: own.value }])
+/** Eigene Abwehr daheim (Schiffe und Türme) zum Vergleich mit anfliegenden Flotten. */
+const homeStats = computed(() => statsOf({ ...props.live.ships, ...props.live.defense }))
 /** Kurzbilanz der eigenen Flotten: Schiffe unterwegs und nächste Ankunft. */
 const ownSum = computed(() => {
   const away = own.value.filter((f) => f.status !== 'stationed')
   const ships = own.value.reduce((a, f) => a + SHIP_KEYS.reduce((b, k) => b + (f.ships?.[k] ?? 0), 0), 0)
   const next = away.length ? Math.min(...away.map((f) => f.nextAt)) : 0
-  return { ships, next, parked: own.value.length - away.length }
+  return { ships, next, parked: own.value.length - away.length, loot: lootCarried(own.value) }
 })
 const toMe = computed(() => props.fleets.filter((f) => !f.sonar && f.target === props.myId && f.owner !== props.myId && f.status !== 'returning'))
 // Der nächste Einschlag steht oben
@@ -154,6 +166,7 @@ async function launchExp() {
           <div class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" :aria-valuenow="Math.round(progress(f) * 100)" :aria-label="$t('Anflug')"><i :style="{ width: progress(f) * 100 + '%' }" /></div>
           <div class="s">{{ $t(`${fmt(shipCount(f))} Schiffe`) }}: {{ shipsText(f) }}</div>
           <FleetStats :ships="f.ships" />
+          <div v-if="homeStats.count" class="homed">{{ $t(`Deine Abwehr daheim (Schiffe und Türme): Angriff ${fmt(homeStats.attack)} · Hülle ${fmt(homeStats.hull)}`) }}</div>
           <div class="tip">{{ $t('Abwehr: Stacheltürme züchten, Schiffe daheim behalten, Verbündete um 🛡 Verstärkung bitten oder eine Schildkuppel aktivieren.') }}</div>
         </li>
       </ul>
@@ -208,16 +221,23 @@ async function launchExp() {
 
     <h4>{{ $t('Eigene Flotten') }} <span class="count">{{ slotUsed }}/{{ maxF }}</span></h4>
     <p v-if="error" class="err" role="alert">{{ error }}</p>
-    <p v-if="own.length" class="sum" role="status">{{ $t(`${fmt(ownSum.ships)} Schiffe unterwegs`) }}<template v-if="ownSum.next"> · {{ $t(`nächste Ankunft in ${fmtDur(ownSum.next - now)} (${fmtClock(ownSum.next)})`) }}</template><template v-if="ownSum.parked"> · {{ $t(`${ownSum.parked} stationiert`) }}</template></p>
+    <div v-if="own.length > 1" class="sortbar" role="group" :aria-label="$t('Flotten ordnen')">
+      <span>{{ $t('Ordnen:') }}</span>
+      <button v-for="o in SORTS" :key="o.key" type="button" :class="{ on: sortMode === o.key }" :aria-pressed="sortMode === o.key" @click="setSort(o.key)">{{ $t(o.label) }}</button>
+      <button type="button" :class="['grp', { on: grouped }]" :aria-pressed="grouped" @click="toggleGroup">{{ $t('Gruppiert') }}</button>
+    </div>
+    <p v-if="own.length" class="sum" role="status">{{ $t(`${fmt(ownSum.ships)} Schiffe unterwegs`) }}<template v-if="ownSum.next"> · {{ $t(`nächste Ankunft in ${fmtDur(ownSum.next - now)} (${fmtClock(ownSum.next)})`) }}</template><template v-if="ownSum.parked"> · {{ $t(`${ownSum.parked} stationiert`) }}</template><template v-if="ownSum.loot"> · {{ $t(`${fmt(ownSum.loot)} Beute auf dem Heimweg`) }}</template></p>
     <p v-if="!own.length" class="empty">{{ $t('Keine Flotte unterwegs. Tippe auf der Karte einen Koloss an: fremde angreifen oder ausspionieren, Verbündete verstärken.') }}</p>
     <ul class="flist" :aria-label="$t('Eigene Flotten')">
-      <li v-for="f in own" :key="f.id" :class="['card', f.mission ?? 'attack', f.status]">
+      <template v-for="g in ownView" :key="g.key ?? 'all'">
+      <li v-if="g.key" class="gh" role="presentation">{{ $t(groupLabel(g.key)) }} <span>{{ g.items.length }}</span></li>
+      <li v-for="f in g.items" :key="f.id" :class="['card', f.mission ?? 'attack', f.status]">
         <div class="top">
           <span class="ico"><component :is="icon(f)" :size="14" /></span>
           <strong>{{ f.status === 'returning' ? '←' : '→' }} {{ $t(f.targetName) }}</strong>
           <span class="tag">{{ missionLabel(f) }}</span>
         </div>
-        <div class="t">{{ timeText(f) }} {{ fmtDur(f.nextAt - now) }} · {{ fmtClock(f.nextAt) }}<span v-if="f.status === 'returning'" class="home"> · {{ $t('kehrt zum eigenen Koloss zurück') }}</span></div>
+        <div class="t">{{ timeText(f) }} <b class="cd">{{ fmtDur(f.nextAt - now) }}</b> · {{ fmtClock(f.nextAt) }}<span v-if="f.status === 'returning'" class="home"> · {{ $t('kehrt zum eigenen Koloss zurück') }}</span></div>
         <div class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" :aria-valuenow="Math.round(progress(f) * 100)" :aria-label="timeText(f)"><i :style="{ width: progress(f) * 100 + '%' }" /></div>
         <div class="s">{{ shipsText(f) }}<template v-if="f.status !== 'stationed'"> · <span class="spd">➤ {{ fmt(Math.round(f.speed)) }} E/h</span></template></div>
         <div v-if="lootText(f)" class="l">{{ lootText(f) }}</div>
@@ -230,7 +250,9 @@ async function launchExp() {
         <button v-if="f.status === 'stationed' || (f.status === 'outbound' && f.arriveAt > now)" :class="['recall', { warnc: confirmId === f.id }]" aria-live="polite" :disabled="recalling === f.id" @click="recall(f)">
           <Undo2 :size="14" /> {{ f.status === 'stationed' ? $t('Zurückrufen') : confirmId === f.id ? (f.mission === 'expedition' ? $t('Wirklich abbrechen? Funde gehen verloren') : $t('Wirklich umkehren?')) : $t('Abbrechen & umkehren') }}
         </button>
+        <div v-if="confirmId === f.id && recallEta(f, now)" class="rinfo" role="status">{{ $t(`Die Flotte kehrt um und ist etwa um ${fmtClock(recallEta(f, now) ?? now)} wieder daheim.`) }}</div>
       </li>
+      </template>
     </ul>
 
     <TipBox id="flotten" :title="$t('Schneller fliegen')">
@@ -282,7 +304,19 @@ h4.sonar { color: #ffe39a; }
 .sc { font-size: 11px; color: #9fe8ff; }
 .spd { color: #9fe8ff; }
 .home { color: var(--mint); font-size: 11px; }
-.recall, .fast { min-height: 36px; }
+.recall, .fast { min-height: 40px; }
+.cd { color: #fff; font-weight: 700; font-size: 13.5px; }
+.card.in .t { font-size: 14px; font-weight: 700; }
+.homed { font-size: 11.5px; color: var(--mint); margin-top: 3px; }
+.rinfo { margin-top: 4px; font-size: 11.5px; color: #ffd76a; }
+.sortbar { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; font-size: 11.5px; color: var(--muted); }
+.sortbar button { padding: 3px 10px !important; border-radius: 999px !important; font-size: 11.5px; min-height: 32px; }
+.sortbar button.on { border-color: var(--cyan) !important; color: var(--cyan) !important; }
+.sortbar .grp { margin-left: auto; }
+.sortbar .grp.on { border-color: var(--mint) !important; color: var(--mint) !important; }
+.gh { display: flex; align-items: center; justify-content: space-between; margin: 4px 2px 0; font-size: 11px; letter-spacing: 0.06em; text-transform: uppercase; color: #9fb4ff; }
+.gh span { color: var(--muted); }
+@media (max-width: 760px), (max-height: 520px) { .sortbar button { min-height: 40px; } .row input { min-height: 40px; } .slots button { min-height: 40px; } .hours button { min-height: 40px; } }
 .recall { margin-top: 6px; width: 100%; display: inline-flex; justify-content: center; gap: 6px; align-items: center; border-radius: 10px; padding: 6px !important; color: var(--mint) !important; border-color: rgba(125,255,176,0.45) !important; }
 .pirbtn { margin: 4px 0 0; width: 100%; border-radius: 10px; padding: 7px !important; font-weight: 700; color: #ffd0f4 !important; border-color: rgba(255,58,208,0.55) !important; background: linear-gradient(100deg, rgba(120,20,90,0.55), rgba(60,10,40,0.55)) !important; }
 .fast { margin-top: 6px; width: 100%; border-radius: 10px; padding: 6px !important; font-weight: 600; color: #c8f3ff !important; border-color: rgba(120,220,255,0.6) !important; background: linear-gradient(90deg, rgba(40,120,200,0.4), rgba(80,60,200,0.4)) !important; }

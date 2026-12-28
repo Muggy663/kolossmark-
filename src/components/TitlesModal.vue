@@ -38,6 +38,8 @@ const onlyEarned = ref(false)
 const shownTitles = computed(() => TITLES.filter((x) => !onlyEarned.value || titleEarned(x, props.ctx)))
 const shownStory = computed(() => storyRows.value.filter((r) => !onlyEarned.value || r.earned))
 const preview = ref('')
+// Der Titel, der als Nächstes zu holen ist: größter Fortschritt unter den noch nicht verdienten
+const nextTitle = computed(() => TITLES.filter((x) => !titleEarned(x, props.ctx)).map((x) => { const p = x.progress(props.ctx); return { x, p, r: p[1] ? p[0] / p[1] : 0 } }).sort((a, b) => b.r - a.r)[0] ?? null)
 const pct = (p: [number, number]) => Math.min(100, (p[0] / p[1]) * 100)
 </script>
 
@@ -49,6 +51,8 @@ const pct = (p: [number, number]) => Math.min(100, (p[0] / p[1]) * 100)
       <p class="lead">{{ $t('Rein kosmetisch: Ein verdienter Titel steht für alle sichtbar neben deinem Namen auf der Karte.') }}
         <template v-if="worn"> <span v-html="$tr(`Du trägst <b>„${worn}“</b>.`)" /> <a href="#" @click.prevent="wear('', null)">{{ $t('ablegen') }}</a></template></p>
       <p class="count">{{ $t(`${earnedCount} von ${TITLES.length + storyRows.length} Titeln verdient`) }}</p>
+      <p v-if="nextTitle" class="nextt">{{ $t(`Als Nächstes: „${$t(nextTitle.x.name)}“ · ${nextTitle.p[0]} / ${nextTitle.p[1]} (${Math.round(nextTitle.r * 100)} %)`) }}</p>
+      <p v-else class="nextt">{{ $t('Alle Titel verdient.') }}</p>
       <label class="only"><input v-model="onlyEarned" type="checkbox" /> {{ $t('Nur verdiente') }}</label>
       <p v-if="preview" class="prev" role="status">{{ $t(`So steht er auf der Karte: „${$t(preview)}“`) }}</p>
       <h3 v-if="shownStory.length">{{ $t('Titel der Geschichte') }}</h3>
@@ -82,7 +86,8 @@ const pct = (p: [number, number]) => Math.min(100, (p[0] / p[1]) * 100)
   border: 1px solid var(--line, rgba(150,180,255,0.25)); box-shadow: 0 18px 50px rgba(0,0,0,0.45); }
 h2 { margin: 0 0 4px; display: flex; align-items: center; gap: 8px; font-family: var(--display); color: var(--gold); }
 .lead { margin: 0 0 10px; font-size: 12.5px; color: var(--muted); } .lead a { color: #9fb4ff; }
-.close { position: absolute; top: 10px; right: 10px; border: none !important; background: none !important; box-shadow: none !important; }
+.close { position: sticky; top: 0; float: right; z-index: 5; display: grid; place-items: center; width: 40px; height: 40px; min-width: 40px; margin: -6px -8px 0 6px; padding: 0 !important; border: none !important; background: none !important; box-shadow: none !important; }
+.nextt { margin: 0 0 6px; font-size: 12px; color: var(--cyan); }
 ul { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 8px; }
 li { display: grid; gap: 3px; padding: 9px 10px; border-radius: 14px; border: 1px solid rgba(150,180,255,0.18); background: rgba(20,26,60,0.45); opacity: 0.75; }
 li.earned { opacity: 1; border-color: rgba(255,215,106,0.45); }
@@ -91,7 +96,8 @@ li.on { box-shadow: 0 0 18px rgba(255,215,106,0.3); }
 small { color: var(--muted); font-size: 11px; }
 .bar { height: 5px; border-radius: 3px; background: rgba(255,255,255,0.08); overflow: hidden; }
 .bar i { display: block; height: 100%; background: linear-gradient(90deg, var(--gold), #ffb36a); transition: width .3s cubic-bezier(.2,.8,.3,1); }
-li button { padding: 5px !important; font-size: 12px; }
+li button { min-height: 40px; padding: 5px !important; font-size: 12px; }
+.only { min-height: 40px; }
 .worn { color: var(--gold); font-size: 12px; }
 .only { display: inline-flex; gap: 5px; align-items: center; font-size: 12px; color: var(--muted); margin: 0 0 6px; }
 .prev { margin: 0 0 6px; font-size: 12px; color: var(--gold); }

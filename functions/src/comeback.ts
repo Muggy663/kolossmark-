@@ -1,4 +1,5 @@
 // Rückkehr-Erinnerung: zweimal am Tag prüfen, wer 24 bis 48 Stunden (und noch einmal 5 bis 6 Tage) fehlt, und höchstens je einmal je Abwesenheit anstupsen.
+import { mapInChunks } from '../../src/shared/harden104r6'
 import { onSchedule } from 'firebase-functions/v2/scheduler'
 import { logger } from 'firebase-functions/v2'
 import { shouldRemind, shouldRemindLate, comebackText, LATE_TEXT, COMEBACK_FROM, COMEBACK_UNTIL, COMEBACK_LATE_FROM, COMEBACK_LATE_UNTIL } from '../../src/shared/comeback'
@@ -11,19 +12,24 @@ export async function sendComebacks(now = Date.now()): Promise<number> {
     db.collection('players').where('session.at', '>=', now - COMEBACK_LATE_UNTIL).where('session.at', '<', now - COMEBACK_LATE_FROM).limit(300).get(),
   ])
   const list: Push[] = []
-  for (const s of snap.docs) {
+  // Die Merker werden je 15 gleichzeitig gesetzt (statt nacheinander): kürzere Laufzeit, gleiche Zahl an Schreibzugriffen
+  const first = snap.docs.filter((s) => {
     const d = s.data() as Doc
-    if (!shouldRemind({ sessionAt: d.session?.at, remindedAt: d.remindedAt, tokens: d.pushTokens?.length ?? 0, dormant: d.dormant, cloaked: !!d.cloakedSince }, now)) continue
-    // Ein fehlgeschlagenes Update (z. B. gerade gelöschtes Konto) darf nicht den ganzen Lauf samt aller Meldungen kippen
-    if (!(await playerRef(s.id).update({ remindedAt: now }).then(() => true, () => false))) continue
-    list.push({ uid: s.id, title: `${d.name ?? 'Kommandant'}, dein Wal wartet`, body: comebackText(s.id), tag: 'comeback' })
-  }
-  for (const s of late.docs) {
+    return shouldRemind({ sessionAt: d.session?.at, remindedAt: d.remindedAt, tokens: d.pushTokens?.length ?? 0, dormant: d.dormant, cloaked: !!d.cloakedSince }, now)
+  })
+  // Ein fehlgeschlagenes Update (z. B. gerade gelöschtes Konto) darf nicht den ganzen Lauf samt aller Meldungen kippen
+  const ok1 = await mapInChunks(first, 15, (s) => playerRef(s.id).update({ remindedAt: now }).then(() => true, () => false))
+  first.forEach((s, i) => {
+    if (ok1[i]) list.push({ uid: s.id, title: `${(s.data() as Doc).name ?? 'Kommandant'}, dein Wal wartet`, body: comebackText(s.id), tag: 'comeback' })
+  })
+  const second = late.docs.filter((s) => {
     const d = s.data() as Doc
-    if (!shouldRemindLate({ sessionAt: d.session?.at, remindedLateAt: d.remindedLateAt, tokens: d.pushTokens?.length ?? 0, dormant: d.dormant, cloaked: !!d.cloakedSince }, now)) continue
-    if (!(await playerRef(s.id).update({ remindedLateAt: now }).then(() => true, () => false))) continue
-    list.push({ uid: s.id, title: `${d.name ?? 'Kommandant'}, komm zurück`, body: LATE_TEXT, tag: 'comeback-late' })
-  }
+    return shouldRemindLate({ sessionAt: d.session?.at, remindedLateAt: d.remindedLateAt, tokens: d.pushTokens?.length ?? 0, dormant: d.dormant, cloaked: !!d.cloakedSince }, now)
+  })
+  const ok2 = await mapInChunks(second, 15, (s) => playerRef(s.id).update({ remindedLateAt: now }).then(() => true, () => false))
+  second.forEach((s, i) => {
+    if (ok2[i]) list.push({ uid: s.id, title: `${(s.data() as Doc).name ?? 'Kommandant'}, komm zurück`, body: LATE_TEXT, tag: 'comeback-late' })
+  })
   await sendPushes(list)
   return list.length
 }

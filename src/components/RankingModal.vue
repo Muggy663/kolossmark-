@@ -2,9 +2,11 @@
 import { intlLocale, t } from '../i18n'
 import { shareOrCopy } from '../invite'
 import { toast } from '../toast'
-import { computed, nextTick, onBeforeUnmount, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { doc, onSnapshot } from 'firebase/firestore'
-import { Trophy, X, Hammer, Dna, Rocket, Skull, Bot } from 'lucide-vue-next'
+import { Trophy, X, Hammer, Dna, Rocket, Skull, Bot, ArrowUp, ArrowDown, LocateFixed } from 'lucide-vue-next'
+import { rollSnapshot, rankDelta, topMovers, type RankSnap } from '../shared/r3herd'
+import { weekId } from '../shared/sternenruf'
 import { db } from '../firebase'
 import { WORLD_ID } from '../shared/world'
 import type { Rankings } from '../shared/ranking'
@@ -37,6 +39,34 @@ const players = computed(() => !data.value ? [] : showRivals.value && !props.dem
 const myScore = computed(() => data.value?.players.find((p) => p.uid === props.myId)?.score ?? null)
 const chase = computed(() => showRivals.value && !props.demo && myScore.value !== null ? nextRival(myScore.value, Date.now()) : null)
 const myRank = () => players.value.findIndex((p) => p.uid === props.myId) + 1
+// Filter: alle Spieler oder nur die eigene Herde (Rang bleibt der globale Rang)
+const scope = ref<'all' | 'herd'>('all')
+const myHerdTag = computed(() => data.value?.herds.find((h) => h.id === props.myHerdId)?.tag ?? data.value?.players.find((p) => p.uid === props.myId)?.herdTag ?? null)
+// Wochen-Aufsteiger: Vergleich mit dem Stand der Vorwoche, gemerkt nur auf diesem Gerät (erster Besuch je Woche)
+const SNAP_KEY = 'km-rank-snap'
+const snap = ref<RankSnap | null>(null)
+const realRanks = computed(() => {
+  const m: Record<string, number> = {}
+  ;(data.value?.players ?? []).slice().sort((a, b) => b.score - a.score).slice(0, 200).forEach((p, i) => { m[p.uid] = i + 1 })
+  return m
+})
+watch(data, (d) => {
+  if (!d || snap.value || props.demo) return
+  let stored: RankSnap | null = null
+  try { stored = JSON.parse(localStorage.getItem(SNAP_KEY) ?? 'null') as RankSnap | null } catch { stored = null }
+  if (stored && (typeof stored.week !== 'string' || typeof stored.ranks !== 'object' || typeof stored.base !== 'object')) stored = null
+  const s = rollSnapshot(stored, weekId(Date.now()), realRanks.value)
+  try { localStorage.setItem(SNAP_KEY, JSON.stringify(s)) } catch { /* privat */ }
+  snap.value = s
+}, { immediate: true })
+/** Rangänderung seit der Vorwoche (positiv = aufgestiegen). */
+const moved = (uid: string) => snap.value && realRanks.value[uid] ? rankDelta(snap.value.base, uid, realRanks.value[uid]) : null
+const movers = computed(() => !snap.value ? [] : topMovers(snap.value.base, Object.entries(realRanks.value).map(([uid, rank]) => ({ uid, rank })), 3)
+  .map((m) => ({ ...m, name: data.value?.players.find((p) => p.uid === m.uid)?.name ?? '?' })))
+const agoText = computed(() => {
+  const min = Math.max(0, Math.round((Date.now() - (data.value?.updatedAt ?? 0)) / 60_000))
+  return min < 1 ? t('gerade eben') : t(`vor ${min} min`)
+})
 // Herdenwertung: Uralten-Stufen (bossTier) zählen wie in der Punkteformel, ältere Herden nutzen die Erlegungen
 const herdSort = ref<'score' | 'boss'>('score')
 const bossOf = (h: { bossKills: number; bossTier?: number }) => Math.max(h.bossKills, h.bossTier ?? 0)
@@ -47,7 +77,8 @@ const myTowerRank = computed(() => towerList().findIndex((p) => p.uid === props.
 const q = ref('')
 const qn = computed(() => q.value.trim().toLowerCase())
 const hit = (...v: (string | null | undefined)[]) => !qn.value || v.some((x) => (x ?? '').toLowerCase().includes(qn.value))
-const playerRows = computed(() => players.value.map((p, i) => ({ p, i })).filter((r) => (qn.value || players.value.length < 3 || r.i >= 3) && hit(r.p.name, r.p.colossus, r.p.herdTag)))
+const playerRows = computed(() => players.value.map((p, i) => ({ p, i })).filter((r) => (qn.value || scope.value === 'herd' || players.value.length < 3 || r.i >= 3)
+  && (scope.value === 'all' || (!!myHerdTag.value && r.p.herdTag === myHerdTag.value)) && hit(r.p.name, r.p.colossus, r.p.herdTag)))
 const herdShown = computed(() => herdRows.value.map((h, i) => ({ h, i })).filter((r) => hit(r.h.name, r.h.tag)))
 const towerShown = computed(() => towerList().map((p, i) => ({ p, i })).filter((r) => hit(r.p.name, r.p.herdTag)))
 const hasMine = computed(() => tab.value === 'players' ? myRank() > 0 : tab.value === 'herds' ? myHerdRank.value > 0 : tab.value === 'tower' ? myTowerRank.value > 0 : false)
@@ -108,15 +139,23 @@ function jumpMine() {
             <button :class="{ on: herdSort === 'score' }" :aria-pressed="herdSort === 'score'" @click="herdSort = 'score'">{{ $t('Nach Punkten') }}</button>
             <button :class="{ on: herdSort === 'boss' }" :aria-pressed="herdSort === 'boss'" @click="herdSort = 'boss'">{{ $t('Nach Uralten') }}</button>
           </span>
+          <span v-if="tab === 'players' && myHerdId && !demo" class="sortseg scope" role="group" :aria-label="$t('Anzeigen')">
+            <button :class="{ on: scope === 'all' }" :aria-pressed="scope === 'all'" @click="scope = 'all'">{{ $t('Alle') }}</button>
+            <button :class="{ on: scope === 'herd' }" :aria-pressed="scope === 'herd'" @click="scope = 'herd'">{{ $t('Meine Herde') }}</button>
+          </span>
           <button v-if="tab === 'players' && !demo" :class="['rivbtn', { on: showRivals }]" :title="$t('Rivalen sind computergesteuerte Kolosse. Sie zählen nicht für Belohnungen.')" @click="toggleRivals"><Bot :size="13" /> {{ $t('Rivalen') }}</button>
           <span class="find">
             <input v-model="q" type="search" :placeholder="$t('Suchen …')" :aria-label="$t('Name oder Herde suchen')" autocomplete="off" spellcheck="false" />
             <button v-if="hasMine && !demo" type="button" class="mineBtn" @click="jumpMine">{{ $t('Mein Platz') }}</button>
           </span>
-          <span class="stand">{{ $t(`Stand ${time(data.updatedAt)} · Punkte = investierte Rohstoffe in Tausend`) }}</span>
+          <span class="stand">{{ $t(`Stand ${time(data.updatedAt)} · Punkte = investierte Rohstoffe in Tausend`) }} · {{ agoText }}</span>
         </div>
+        <p v-if="tab === 'players' && movers.length && !demo" class="movers" role="status">
+          <ArrowUp :size="13" /> {{ $t('Aufsteiger der Woche:') }}
+          <span v-for="m in movers" :key="m.uid" :class="{ me: m.uid === myId }"><b>{{ m.name }}</b> +{{ m.delta }}</span>
+        </p>
         <template v-if="tab === 'players'">
-          <div v-if="players.length >= 3 && !qn" class="podium">
+          <div v-if="players.length >= 3 && !qn && scope === 'all'" class="podium">
             <div v-for="i in [1, 0, 2]" :key="i" :class="['pod', 'p' + (i + 1), { me: players[i].uid === myId, rival: isRival(players[i].uid) }]">
               <span :class="['medal', 'm' + (i + 1)]">{{ i + 1 }}</span>
               <b class="pn"><Bot v-if="isRival(players[i].uid)" :size="12" class="bot" /> {{ players[i].name }}</b>
@@ -128,7 +167,7 @@ function jumpMine() {
           <ol class="plist">
             <li v-for="{ p, i } in playerRows" :key="p.uid" :class="{ me: p.uid === myId, rival: isRival(p.uid) }">
               <span :class="['medal', i < 3 ? 'm' + (i + 1) : '']">{{ i + 1 }}</span>
-              <span class="who"><Bot v-if="isRival(p.uid)" :size="13" class="bot" /><span v-if="p.herdTag" class="tag">[{{ p.herdTag }}]</span> {{ p.name }}<small>{{ isRival(p.uid) ? $t(`Rivale · ${$t(p.colossus)}`) : p.colossus }}</small></span>
+              <span class="who"><Bot v-if="isRival(p.uid)" :size="13" class="bot" /><span v-if="p.herdTag" class="tag">[{{ p.herdTag }}]</span> {{ p.name }}<span v-if="!isRival(p.uid) && moved(p.uid)" :class="['mv', (moved(p.uid) ?? 0) > 0 ? 'up' : 'down']" :title="$t('Rangänderung seit der Vorwoche')"><ArrowUp v-if="(moved(p.uid) ?? 0) > 0" :size="11" /><ArrowDown v-else :size="11" />{{ Math.abs(moved(p.uid) ?? 0) }}</span><small>{{ isRival(p.uid) ? $t(`Rivale · ${$t(p.colossus)}`) : p.colossus }}</small></span>
               <strong class="sc">{{ fmt(p.score) }}</strong>
               <span class="chips">
                 <span :title="$t('Bauwert')"><Hammer :size="12" />{{ fmt(p.build) }}</span>
@@ -139,6 +178,8 @@ function jumpMine() {
             </li>
           </ol>
           <p v-if="qn && !playerRows.length" class="empty">{{ $t('Niemand gefunden.') }}</p>
+          <p v-else-if="scope === 'herd' && !playerRows.length" class="empty">{{ $t('Deine Herde steht noch nicht in der Wertung.') }}</p>
+          <button v-if="myRank() && !demo && !qn" type="button" class="pinme" @click="jumpMine"><LocateFixed :size="14" /> {{ $t(`Zu mir springen: Platz ${myRank()} von ${players.length}`) }}</button>
         </template>
         <p v-if="tab === 'tower' && !towerList().length" class="empty">{{ $t('Noch hat niemand den Leerenturm bestiegen.') }}</p>
         <table v-else-if="tab === 'tower'">
@@ -205,6 +246,12 @@ tr.me td { background: rgba(125,255,176,0.12); }
 .stand { color: var(--muted); font-size: 11.5px; }
 .mine { padding: 3px 10px; border-radius: 999px; background: rgba(125,255,176,0.12); border: 1px solid rgba(125,255,176,0.35); color: var(--mint); font-size: 12px; white-space: nowrap; }
 .mine b { font-family: var(--display); }
+.movers { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin: 0 0 8px; font-size: 12px; color: var(--mint); }
+.movers svg { vertical-align: -2px; }
+.movers span { color: var(--text); } .movers span.me { color: var(--mint); } .movers b { font-weight: 600; }
+.mv { display: inline-flex; align-items: center; gap: 1px; margin-left: 6px; font-size: 10.5px; font-weight: 700; vertical-align: 1px; }
+.mv.up { color: var(--mint); } .mv.down { color: #ff9a9a; }
+.pinme { position: sticky; bottom: 0; justify-self: center; display: flex; align-items: center; gap: 6px; margin: 8px auto 0; padding: 6px 14px; border-radius: 999px; font-size: 12px; border-color: rgba(125,255,176,0.5); color: var(--mint); background: rgba(8,11,28,0.92); backdrop-filter: blur(8px); }
 .chase { padding: 3px 10px; border-radius: 999px; background: rgba(127,227,255,0.08); border: 1px solid rgba(127,227,255,0.3); color: var(--cyan); font-size: 12px; }
 .sortseg { display: inline-flex; gap: 4px; margin-left: auto; }
 .sortseg button { padding: 3px 10px; border-radius: 999px; font-size: 11.5px; }

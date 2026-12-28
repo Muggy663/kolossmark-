@@ -27,7 +27,7 @@ export const jumpRecent = () => !!jumpFocus.value && Date.now() - jumpFocus.valu
 export const isJumpHl = (kind: 'building' | 'gene', key: string) => jumpFocus.value?.kind === kind && jumpFocus.value.key === key
 
 /** Karte so scrollen, dass sie unter der klebenden Tableiste des Basisfensters sichtbar ist. */
-export function scrollCardIntoView(el: HTMLElement) {
+export function scrollCardIntoView(el: HTMLElement, minDelta = 0) {
   const root = el.closest('aside.base') as HTMLElement | null
   if (!root) { el.scrollIntoView({ block: 'center' }); return }
   const tabs = root.querySelector('.tabs') as HTMLElement | null
@@ -40,11 +40,13 @@ export function scrollCardIntoView(el: HTMLElement) {
   let delta = er.top - rr.top - stick - gap
   // Kleine Karten ein Stück tiefer setzen, damit man die Umgebung sieht
   if (er.height < avail * 0.6) delta -= Math.min(40, (avail - er.height) / 6)
+  // Korrekturen nach dem ersten Scrollen nur bei echter Abweichung (sonst kämpft man gegen den Finger des Spielers)
+  if (Math.abs(delta) < minDelta) return
   root.scrollTop += delta
 }
 
 /** Wartet, bis die Karte im DOM ist (Tab und Bereich werden gerade erst umgeschaltet), scrollt hin und korrigiert nach dem Layout noch einmal. */
-export function focusCard(selector: string, maxWaitMs = 1500): Promise<HTMLElement | null> {
+export function focusCard(selector: string, maxWaitMs = 2000): Promise<HTMLElement | null> {
   return new Promise((resolve) => {
     const t0 = Date.now()
     const tick = () => {
@@ -52,8 +54,8 @@ export function focusCard(selector: string, maxWaitMs = 1500): Promise<HTMLEleme
       if (el && el.getClientRects().length) {
         scrollCardIntoView(el)
         // Bilder, Größenwechsel des Fensters und Einblend-Animationen verschieben die Karte noch einmal
-        setTimeout(() => scrollCardIntoView(el), 120)
-        setTimeout(() => scrollCardIntoView(el), 450)
+        setTimeout(() => scrollCardIntoView(el, 12), 120)
+        setTimeout(() => scrollCardIntoView(el, 12), 450)
         resolve(el)
       } else if (Date.now() - t0 > maxWaitMs) resolve(null)
       else setTimeout(tick, 40)

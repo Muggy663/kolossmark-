@@ -380,7 +380,8 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div v-if="ok" ref="host" class="tscene" aria-hidden="true">
+  <div v-if="ok" ref="host" class="tscene" role="img" :aria-label="$t(`Leerenturm, höchste Etage ${best}`)">
+    <span class="tbest" aria-hidden="true">{{ best > 0 ? $t(`Etage ${best}`) : $t('Am Fuß des Turms') }}</span>
     <div v-if="banner" :key="bannerKey" class="tbanner">{{ banner }}<small v-if="chapter">{{ chapter }}</small></div>
     <div v-if="failKey" :key="'f' + failKey" class="tfail" />
   </div>
@@ -388,6 +389,7 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .tscene { position: relative; height: 210px; border-radius: 14px; overflow: hidden; border: 1px solid rgba(180,140,255,0.28); margin: 0 0 10px; background: #07061c; box-shadow: inset 0 0 30px rgba(120,80,255,0.15); }
+.tbest { position: absolute; left: 10px; bottom: 8px; z-index: 2; padding: 3px 10px; border-radius: 999px; font: 600 11.5px var(--font); color: #e6deff; background: rgba(10,8,34,0.6); border: 1px solid rgba(180,140,255,0.4); pointer-events: none; }
 .tscene :deep(canvas) { display: block; width: 100%; height: 100%; }
 .tbanner { position: absolute; left: 0; right: 0; top: 14px; text-align: center; font: 800 22px var(--display); color: #fff; text-shadow: 0 0 16px #b9a4ff, 0 2px 0 rgba(5,4,24,0.9); animation: tbanner 1.3s cubic-bezier(.2,.8,.3,1) both; pointer-events: none; }
 .tbanner small { display: block; margin-top: 2px; font: 600 12px var(--font); letter-spacing: 0.04em; color: #e6deff; }

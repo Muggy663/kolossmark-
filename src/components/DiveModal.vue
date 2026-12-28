@@ -1,6 +1,8 @@
 <script setup lang="ts">
 // Tauchgänge: der Wal taucht in einen Riss und kämpft sich mit seinen Begleitern durch mehrere Akte.
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
+import PortraitImg from './PortraitImg.vue'
+import { useEscClose } from '../escClose'
 import { Waves, X, Shield, HeartPulse, Swords, Eye, Sparkles, Bot, LogOut, Trophy, Users, Gem, HelpCircle, ChevronLeft, ChevronRight, BookOpen, Lightbulb, Map as MapIcon, Target, Compass, Clock, History } from 'lucide-vue-next'
 import { api, failMsg } from '../firebase'
 import { toast } from '../toast'
@@ -49,9 +51,13 @@ const zeichenList = computed(() => ZEICHEN_SLOTS.map((sl) => ({ sl, z: props.zei
 async function loadAllies() { try { allies.value = (await api.diveAllies()).data.allies } catch { allies.value = [] } }
 const alliesSorted = computed(() => allies.value.slice().sort((a, b) => Number(!!a.why) - Number(!!b.why) || b.pm - a.pm))
 const allyOf = (a: Ally) => (a.berufung && isBerufung(a.berufung) ? NPC_FOR[BERUFUNG_ROLE[a.berufung]].name : '')
-function onKey(e: KeyboardEvent) { if (e.key === 'Escape') emit('close') }
-onMounted(() => { if (props.berufung) loadAllies(); window.addEventListener('keydown', onKey) })
-onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
+useEscClose(() => emit('close'))
+onMounted(() => { if (props.berufung) loadAllies() })
+// Fortschritt im laufenden Tauchgang: geschlagene Akte von allen
+const winsDone = computed(() => (props.dive ? props.dive.acts.filter((a) => a.won).length : 0))
+const progPct = computed(() => Math.round((winsDone.value / Math.max(1, def.value.acts.length)) * 100))
+const whyBlocked = computed(() => left.value <= 0 ? t('Heute sind keine Tauchgänge mehr frei. Morgen gibt es zwei neue.') : herz.value < DIVE_MIN_HERZ ? t(`So schaltest du es frei: Baue das Kolossherz auf Stufe ${DIVE_MIN_HERZ} aus (aktuell ${herz.value}).`) : '')
+const castImg = (n: string) => `/img/cast/${n.toLowerCase()}.webp`
 // Vorschau der Gruppe vor dem Eintauchen
 const preview = computed<Slot[]>(() => {
   if (!props.berufung) return []
@@ -230,6 +236,7 @@ const overText = computed(() => ({ won: t('Geschafft! Du bist wieder aufgetaucht
         <p class="lore">{{ $t(def.lore) }}</p>
 
         <!-- Tiefenkarte: Weg durch die Akte -->
+        <p v-if="running" class="prog"><span>{{ $t(`Fortschritt: ${winsDone} von ${def.acts.length} Akten geschafft`) }}</span><span class="pbar" role="progressbar" aria-valuemin="0" aria-valuemax="100" :aria-valuenow="progPct"><i :style="{ width: progPct + '%' }" /></span></p>
         <ol class="path" :aria-label="$t('Weg durch die Akte')">
           <li v-for="n in mapNodes" :key="n.i" :class="['node', n.state]" :title="$t(n.a.name)">
             <span class="pic"><img :src="foeImg(n.a)" alt="" width="40" height="40" loading="lazy" decoding="async" /></span>
@@ -239,6 +246,7 @@ const overText = computed(() => ({ won: t('Geschafft! Du bist wieder aufgetaucht
 
         <section class="party">
           <div v-for="s in slots" :key="s.id" :class="['pc', s.role, { me: s.id === myId, down: !s.alive }]">
+            <PortraitImg v-if="s.npc" class="pcp" :src="castImg(s.name)" :name="s.name" :size="34" round />
             <span class="ic"><component :is="ICON[s.role]" :size="18" /></span>
             <b>{{ s.id === myId ? $t(`${s.name} (du)`) : s.name }}</b>
             <small v-if="!s.npc && s.id !== myId" class="echo">{{ $t('Echo aus der Herde') }}</small>
@@ -282,6 +290,7 @@ const overText = computed(() => ({ won: t('Geschafft! Du bist wieder aufgetaucht
               <p v-if="ally && allyRole" class="allysum"><Sparkles :size="13" /> {{ $t(`Gewählt: ${ally.name} spielt als ${ROLE_NAME[allyRole]} (Autopilot) und ersetzt ${NPC_FOR[allyRole].name}. Bei einem Sieg bekommt es ${allyShare} Tiefenmarken.`) }}</p>
               <small class="hint">{{ $t('Das Echo kämpft mit dem Autopiloten auf dem Platz seiner Rolle und bekommt bei einem Sieg die Hälfte deiner Tiefenmarken. Jedes Mitglied kann zweimal am Tag mittauchen.') }}</small>
             </div>
+            <p v-if="whyBlocked" class="hint blocked">{{ whyBlocked }}</p>
             <button class="go big" :disabled="busy || left <= 0 || herz < DIVE_MIN_HERZ" @click="start()"><Waves :size="17" /> {{ $t(`In Tiefe ${depthSel} eintauchen`) }}</button>
           </div>
           <!-- Was erwartet mich? Gegner der Tiefe -->
@@ -433,7 +442,12 @@ const overText = computed(() => ({ won: t('Geschafft! Du bist wieder aufgetaucht
 .overlay { position: fixed; inset: 0; background: rgba(2,3,10,0.7); backdrop-filter: blur(5px); -webkit-backdrop-filter: blur(5px); z-index: 25; display: flex; align-items: center; justify-content: center; padding: 10px; }
 .modal { position: relative; width: min(680px, 100%); max-height: 100%; overflow-y: auto; overflow-x: hidden; box-sizing: border-box; padding: 16px 18px; border-radius: 20px; color: var(--text); font: 13px var(--font);
   background: linear-gradient(160deg, rgba(14,28,64,0.94), rgba(5,8,24,0.97)); border: 1px solid rgba(90,200,255,0.4); box-shadow: 0 18px 50px rgba(0,0,0,0.55), inset 0 1px 0 rgba(255,255,255,0.08); }
-.x { position: absolute; top: 10px; right: 10px; display: grid; place-items: center; width: 32px; height: 32px; padding: 0 !important; border-radius: 10px; z-index: 2; }
+.x { position: sticky; top: 0; float: right; margin: -4px -6px 0 6px; display: grid; place-items: center; width: 40px; height: 40px; padding: 0 !important; border-radius: 10px; z-index: 6; }
+.prog { display: grid; gap: 4px; margin: 6px 0 2px; font-size: 12px; color: var(--muted); }
+.pbar { height: 6px; border-radius: 3px; background: rgba(255,255,255,0.1); overflow: hidden; } .pbar i { display: block; height: 100%; background: linear-gradient(90deg, var(--cyan), var(--mint)); transition: width .4s cubic-bezier(.2,.8,.3,1); }
+.blocked { color: #ffd9a0; margin: 0 !important; }
+.pcp { width: 34px; height: 34px; }
+@media (max-height: 520px) { .pcp { display: none !important; } }
 h2 { display: flex; align-items: center; gap: 8px; margin: 0 40px 6px 0; font-family: var(--display); color: var(--cyan); font-size: 19px; }
 .beta { font: 700 10px var(--font); padding: 2px 7px; border-radius: 999px; border: 1px solid rgba(255,215,106,0.5); color: var(--gold); }
 h3 { margin: 12px 0 6px; font-family: var(--display); font-size: 14px; color: var(--gold); }

@@ -1,4 +1,5 @@
 // Konto: Daten herunterladen (DSGVO Art. 15/20) und Konto löschen (Art. 17). Wird auch für die Bereinigung alter Archive genutzt.
+import { logId, logErr } from '../../src/shared/harden104r6'
 import { onCall, HttpsError } from 'firebase-functions/v2/https'
 import { logger } from 'firebase-functions/v2'
 import { getAuth } from 'firebase-admin/auth'
@@ -70,7 +71,7 @@ export async function deleteAccountData(uid: string): Promise<void> {
   for (const o of [...(d?.outposts ?? []), ...(d?.archivedOutposts ?? [])]) await outpostRef(outpostId(uid, o.belt)).delete().catch(() => {})
   await colossusRef(uid).delete().catch(() => {})
   await db.recursiveDelete(playerRef(uid))
-  await getAuth().deleteUser(uid).catch((e) => { if (e?.code !== 'auth/user-not-found') logger.warn(`Auth-Konto ${uid} nicht gelöscht`, e) })
+  await getAuth().deleteUser(uid).catch((e) => { if (e?.code !== 'auth/user-not-found') logger.warn(`Auth-Konto ${logId(uid)} nicht gelöscht`, logErr(e)) })
 }
 
 export const deleteMyAccount = onCall(async (req) => {

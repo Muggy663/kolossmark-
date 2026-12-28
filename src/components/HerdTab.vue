@@ -21,7 +21,9 @@ import type { HerdRaid } from '../shared/raids'
 import { activeAlerts, interceptPlan, canInterceptInTime, canReinforceInTime, pickFastest, slackMs, SIZE_LABEL, reinforceTarget, type HerdAlert } from '../shared/herdAlerts'
 import { herdAlerts } from '../herdAlertStore'
 import { herdProjects } from '../away'
-import { t } from '../i18n'
+import { t, lang, intlLocale } from '../i18n'
+import { nextWeekStart, splitLeft, contribLevel, rallyPhase, type Contrib } from '../shared/r3herd'
+import { HERD_NAME_RE, HERD_DESC_MAX } from '../shared/herds'
 import { emptyShips, fleetSpeed, type Ships } from '../shared/units'
 import { planFlight, DEFEND_HOURS } from '../shared/missions'
 import { colossusPos } from '../shared/world'
@@ -111,12 +113,20 @@ const ranked = computed(() => {
     return { h, s, near, fit }
   }).sort((a, b) => hSort.value === 'score' ? (b.s.score ?? 0) - (a.s.score ?? 0) : hSort.value === 'active' ? (b.s.active ?? 0) - (a.s.active ?? 0) : hSort.value === 'size' ? b.h.memberCount - a.h.memberCount : b.fit - a.fit)
 })
+const langF = ref('')
+const openF = ref(false)
 const shownHerds = computed(() => {
   const q = hq.value.trim().toLowerCase()
-  return ranked.value.filter((r) => (!q || r.h.name.toLowerCase().includes(q) || r.h.tag.toLowerCase().includes(q)) && (!onlyFree.value || r.h.memberCount < HERD_MAX_MEMBERS))
+  return ranked.value.filter((r) => (!q || r.h.name.toLowerCase().includes(q) || r.h.tag.toLowerCase().includes(q)) && (!onlyFree.value || r.h.memberCount < HERD_MAX_MEMBERS)
+    && (!langF.value || r.h.lang === langF.value) && (!openF.value || r.h.open))
 })
+/** Grobe Aktivität einer Herde (Mitglieder der letzten 3 Tage aktiv, laut Herdenstatistik). */
+const actClass = (n?: number) => n === undefined ? 'unk' : n >= 3 ? 'hi' : n >= 1 ? 'mid' : 'lo'
+const actLabel = (n?: number) => n === undefined ? t('Aktivität unbekannt') : n >= 3 ? t('Sehr aktiv') : n >= 1 ? t('Aktiv') : t('Ruhig')
+const LANG_NAME: Record<string, string> = { de: 'Deutsch', en: 'English', fr: 'Français' }
 // Gründen: was noch fehlt und ob Name und Kürzel passen
 const createProblem = computed(() => {
+  if (form.name.trim().length >= 3 && !HERD_NAME_RE.test(form.name.trim())) return t('Im Namen sind nur Buchstaben, Ziffern, Leerzeichen, _ und - erlaubt.')
   if (form.name.trim().length > 0 && form.name.trim().length < 3) return t('Der Name braucht mindestens 3 Zeichen.')
   if (form.tag.length > 0 && form.tag.length < 2) return t('Das Kürzel braucht mindestens 2 Zeichen.')
   if (!canAfford.value) {
@@ -145,7 +155,7 @@ async function run(fn: () => Promise<unknown>, okText = '') {
 
 // ── Ohne Herde: Liste und Gründung ──
 const list = ref<Herd[]>([])
-const form = reactive({ name: '', tag: '', description: '', open: true })
+const form = reactive({ name: '', tag: '', description: '', open: true, lang: lang.value as string })
 const canAfford = computed(() => props.live.res.erz >= HERD_COST.erz && props.live.res.kristall >= HERD_COST.kristall)
 let unsubList = () => {}
 let unsubReq = () => {}
@@ -202,6 +212,34 @@ function sendRallyShips() {
   void run(() => api.joinRally({ rallyId: r.id, ships }), 'Flotte im Sammelpunkt.').then(() => { if (!error.value) for (const k of SHIP_KEYS) rallyShips[k] = 0 })
 }
 function allShips() { for (const k of SHIP_KEYS) rallyShips[k] = Math.floor(props.live.ships[k] ?? 0) }
+// Zuletzt gewähltes Ziel und Sammeldauer merken (nur auf diesem Gerät)
+const RALLY_PREF = 'km-rally-pref'
+try {
+  const p = JSON.parse(localStorage.getItem(RALLY_PREF) ?? '{}') as { target?: string; hours?: number }
+  if (typeof p.target === 'string' && ((RALLY_BOSSES as readonly string[]).includes(p.target) || wildList.some((w) => w.id === p.target))) rallyForm.target = p.target
+  if (typeof p.hours === 'number' && RALLY_HOURS.includes(p.hours)) rallyForm.hours = p.hours
+} catch { /* keine Vorgabe */ }
+watch(rallyForm, () => { try { localStorage.setItem(RALLY_PREF, JSON.stringify({ target: rallyForm.target, hours: rallyForm.hours })) } catch { /* privat */ } })
+// Sammelangriff: Fortschritt, wer fehlt, Erinnerung kurz vor dem Start (nur im Spiel)
+const rallyShipSum = computed(() => contribList.value.reduce((a, c) => a + c.n, 0))
+const rallyMissing = computed(() => {
+  const r = openRally.value, h = props.herd
+  if (!r || !h) return []
+  return h.members.filter((u) => !r.contrib[u]).map((u) => h.memberNames[u] ?? '?')
+})
+const rallyPh = computed(() => openRally.value ? rallyPhase(openRally.value.closesAt, props.now) : 'calm')
+const rallyLeftText = computed(() => openRally.value ? fmtDur(Math.max(0, openRally.value.closesAt - props.now)) : '')
+const rallyRemind = computed(() => !!openRally.value && !myContrib.value && (rallyPh.value === 'soon' || rallyPh.value === 'urgent'))
+const rallyRemindText = computed(() => rallyPh.value === 'urgent'
+  ? t('Der Sammelangriff startet gleich. Schick jetzt deine Flotte!')
+  : t(`Der Sammelangriff startet in ${rallyLeftText.value}. Du hast noch keine Flotte eingezahlt.`))
+const remindedRally = new Set<string>()
+watch(rallyRemind, (on) => {
+  const r = openRally.value
+  if (!on || !r || remindedRally.has(r.id)) return
+  remindedRally.add(r.id)
+  toast('Sammelangriff startet bald', `Noch ${rallyLeftText.value}. Schick deine Flotte in den Sammelpunkt.`, 'warn', 6000)
+}, { immediate: true })
 function startRally() {
   const r = openRally.value
   if (!r) return
@@ -216,15 +254,39 @@ const goal = computed(() => goalOf(props.herd?.goal, weekId(props.now)))
 const goalMax = computed(() => goalTarget(props.herd?.memberCount ?? 2))
 const goalReached = computed(() => goalDone(props.herd?.goal, weekId(props.now), props.herd?.memberCount ?? 2))
 const myGoalPts = computed(() => goal.value.by[props.myId] ?? 0)
-const goalTop = computed(() => Object.entries(goal.value.by).map(([uid, n]) => ({ uid, n, name: props.herd?.memberNames[uid] ?? '?' })).sort((a, b) => b.n - a.n))
+const goalTop = computed(() => Object.entries(goal.value.by).filter(([uid]) => props.herd?.members.includes(uid)).map(([uid, n]) => ({ uid, n, name: props.herd?.memberNames[uid] ?? '?' })).sort((a, b) => b.n - a.n))
+const goalIdle = computed(() => (props.herd?.members ?? []).filter((u) => !(goal.value.by[u] > 0)).map((u) => props.herd?.memberNames[u] ?? '?'))
+// Herdenhilfe: nach „nichts zu verkürzen“ eine Minute Pause, damit niemand den Server mit Probieren belastet
+const helpCool = ref(0)
+const helpLast = ref('')
+const helpWait = computed(() => Math.max(0, Math.ceil((helpCool.value - props.now) / 1000)))
 async function doHelp() {
-  let msg = ''
-  await run(async () => {
+  if (busy.value || helpWait.value > 0) return
+  error.value = ''; info.value = ''; busy.value = true
+  try {
     const res = await api.herdHelp()
-    msg = `Geholfen: ${res.data.helped} Aufträge um zusammen ${Math.round(res.data.savedMs / 60000)} min verkürzt.`
-  })
-  if (!error.value) info.value = msg
+    const d = res.data as { helped: number; savedMs: number; members?: number; left?: number }
+    const min = Math.max(1, Math.round(d.savedMs / 60000))
+    helpLast.value = d.members !== undefined && d.left !== undefined
+      ? t(`Zuletzt: ${d.helped} Aufträge von ${d.members} Mitgliedern um zusammen ${min} min verkürzt. Heute noch ${d.left} Aufträge frei.`)
+      : t(`Geholfen: ${d.helped} Aufträge um zusammen ${min} min verkürzt.`)
+    toast('Herdenhilfe', helpLast.value, 'success', 4000)
+    helpCool.value = props.now + 15_000
+  } catch (e) {
+    error.value = failMsg(e)
+    if ((e as { code?: string })?.code?.endsWith('failed-precondition')) helpCool.value = props.now + 60_000
+  } finally { busy.value = false }
 }
+// Wochenziel: Restzeit bis zum Wechsel (Montag 00:00 MEZ) und nötiges Tempo
+const weekLeftText = computed(() => {
+  const s = splitLeft(nextWeekStart(props.now) - props.now)
+  return s.d > 0 ? `${s.d} d ${s.h} h` : s.h > 0 ? `${s.h} h ${s.m} min` : `${Math.max(1, s.m)} min`
+})
+const weekChangeTitle = computed(() => t('Neues Ziel ab') + ' ' + new Date(nextWeekStart(props.now)).toLocaleString(intlLocale(), { weekday: 'long', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Berlin' }))
+const goalPace = computed(() => Math.ceil(goalLeft.value / Math.max(1, Math.ceil((nextWeekStart(props.now) - props.now) / 86_400_000))))
+const actText = (l: Contrib) => l === 'none' ? t('noch kein Beitrag') : l === 'full' ? t('Maximum erreicht') : t('diese Woche dabei')
+// Sprache der Herde ändern (Anführer)
+function setHerdLang(l: string) { const p: Record<string, unknown> = { lang: l }; void run(() => api.updateHerd(p as never), 'Gespeichert.') }
 
 const nearby = computed(() => alliesInRange(props.colossus, props.allies, props.now))
 const bonusPct = computed(() => Math.min(RESONANCE_MAX_ALLIES, nearby.value.length) * RESONANCE_PER_ALLY * 100)
@@ -238,6 +300,7 @@ const members = computed(() => {
       uid, name: h.memberNames[uid] ?? '?', role: roleOf(h, uid),
       near: nearby.value.some((c) => c.id === uid),
       herz: col?.herz ?? 0, pts: goal.value.by[uid] ?? 0, diving: (col?.divingUntil ?? 0) > props.now,
+      lvl: contribLevel(goal.value.by[uid] ?? 0, GOAL_MEMBER_CAP), pct: Math.min(100, ((goal.value.by[uid] ?? 0) / GOAL_MEMBER_CAP) * 100),
     }
   }).sort((a, b) => order[a.role] - order[b.role] || a.name.localeCompare(b.name))
 })
@@ -350,6 +413,10 @@ function doGrant() {
       <p v-if="!list.length" class="empty">{{ $t('Noch keine Herden. Gründe die erste!') }}</p>
       <div v-if="list.length > 3" class="hfind">
         <input v-model="hq" type="search" :placeholder="$t('Herde suchen (Name oder Kürzel)')" :aria-label="$t('Herde suchen')" autocomplete="off" spellcheck="false" />
+        <select v-model="langF" :aria-label="$t('Sprache')">
+          <option value="">{{ $t('Alle Sprachen') }}</option>
+          <option v-for="(n, k) in LANG_NAME" :key="k" :value="k">{{ n }}</option>
+        </select>
         <select v-model="hSort" :aria-label="$t('Sortierung')">
           <option value="fit">{{ $t('Empfohlen') }}</option>
           <option value="score">{{ $t('Punkte') }}</option>
@@ -357,12 +424,20 @@ function doGrant() {
           <option value="size">{{ $t('Größe') }}</option>
         </select>
         <label><input v-model="onlyFree" type="checkbox" /> {{ $t('Nur mit freiem Platz') }}</label>
+        <label><input v-model="openF" type="checkbox" /> {{ $t('Nur offene') }}</label>
+        <span class="cnt" role="status">{{ $t(`${shownHerds.length} von ${list.length} Herden`) }}</span>
       </div>
       <p v-if="list.length && !shownHerds.length" class="empty">{{ $t('Keine Herde gefunden.') }}</p>
       <ul class="hlist">
         <li v-for="(r, idx) in shownHerds" :key="r.h.id" :class="{ rec: hSort === 'fit' && !hq && idx === 0 && r.fit > 0 }">
           <span v-if="hSort === 'fit' && !hq && idx === 0 && r.fit > 0" class="recbadge">{{ $t('⭐ Empfohlen für dich') }}</span>
           <div class="head"><strong>[{{ r.h.tag }}] {{ r.h.name }}</strong><span>{{ r.h.memberCount }}/{{ HERD_MAX_MEMBERS }}</span></div>
+          <div class="badges">
+            <span v-if="r.h.lang" class="bdg" :title="$t('Sprache der Herde')">{{ r.h.lang.toUpperCase() }}</span>
+            <span class="bdg">{{ r.h.open ? $t('Offen') : $t('Auf Anfrage') }}</span>
+            <span :class="['bdg', actClass(r.s.active)]">{{ actLabel(r.s.active) }}</span>
+            <i class="mbar sz" :title="$t(`${r.h.memberCount} von ${HERD_MAX_MEMBERS} Plätzen belegt`)" aria-hidden="true"><b :style="{ width: (r.h.memberCount / HERD_MAX_MEMBERS) * 100 + '%' }" /></i>
+          </div>
           <div class="metrics">
             <span :title="$t('Ranglistenpunkte')">🏆 {{ fmt(r.s.score ?? 0) }}</span>
             <span :title="$t('In den letzten 3 Tagen aktiv')">🟢 {{ $t(`${r.s.active ?? '–'} aktiv`) }}</span>
@@ -382,6 +457,10 @@ function doGrant() {
         <input v-model="form.name" :placeholder="$t('Name (3–24 Zeichen)')" :aria-label="$t('Name der Herde')" maxlength="24" minlength="3" required />
         <input v-model="form.tag" :placeholder="$t('Kürzel (2–5, z. B. NOVA)')" :aria-label="$t('Kürzel der Herde')" maxlength="5" minlength="2" required class="tag" autocapitalize="characters" spellcheck="false" />
         <textarea v-model="form.description" :placeholder="$t('Beschreibung (optional)')" maxlength="300" rows="2" />
+        <small class="cnt">{{ form.description.length }}/{{ HERD_DESC_MAX }}</small>
+        <label class="chk">{{ $t('Sprache der Herde') }}
+          <select v-model="form.lang" :aria-label="$t('Sprache der Herde')"><option v-for="(n, k) in LANG_NAME" :key="k" :value="k">{{ n }}</option></select>
+        </label>
         <label class="chk"><input v-model="form.open" type="checkbox" /> {{ $t('Offen für alle (sonst nur auf Anfrage)') }}</label>
         <p v-if="createProblem" class="cprob" role="status">{{ createProblem }}</p>
         <button :disabled="busy || !canAfford">{{ $t(`Gründen (${fmt(HERD_COST.erz)} Erz, ${fmt(HERD_COST.kristall)} Kristall)`) }}</button>
@@ -405,6 +484,10 @@ function doGrant() {
         <p class="d">{{ herd.description }}</p>
         <button v-if="noteNew" type="button" class="lnk" @click="noteRead">{{ $t('Gelesen') }}</button>
       </div>
+      <div v-if="rallyRemind" :class="['rremind', rallyPh]" role="status">
+        <span>{{ rallyRemindText }}</span>
+        <button type="button" class="lnk" @click="jump('rally')">{{ $t('Zum Sammelpunkt') }}</button>
+      </div>
       <div :class="['reso', { on: bonusPct > 0 }]">
         <strong>{{ $t(`Schwarmresonanz: +${bonusPct} %`) }}</strong>
         <span>{{ $t(`${nearby.length} Verbündete in Reichweite`) }}</span>
@@ -416,7 +499,7 @@ function doGrant() {
         <button v-if="alertViews.length" type="button" class="alarm" @click="jump('alerts')">{{ $t('⚠ Angriffe') }} <b>{{ alertViews.length }}</b></button>
         <button type="button" :class="{ done: goalReached }" @click="jump('goal')">{{ $t('🎯 Wochenziel') }} <b>{{ goalPct }} %</b></button>
         <button type="button" @click="jump('treasury')">{{ $t('Schatz') }}</button>
-        <button type="button" @click="jump('rally')">{{ $t('🚀 Sammelangriff') }}<b v-if="openRally"> ●</b></button>
+        <button type="button" @click="jump('rally')">{{ $t('🚀 Sammelangriff') }}<b v-if="openRally"> {{ rallyLeftText }}</b></button>
         <button type="button" @click="jump('chat')">{{ $t('💬 Chat') }}</button>
       </nav>
 
@@ -451,6 +534,8 @@ function doGrant() {
             <span v-if="m.diving" :title="$t('Taucht gerade im Riss')">🌀</span>
             <span v-if="m.herz" :title="$t('Kolossherz')">❤ {{ m.herz }}</span>
             <span :class="{ zero: !m.pts }" :title="$t('Punkte im Wochenziel')">🎯 {{ m.pts }}</span>
+            <i class="mbar" aria-hidden="true"><b :style="{ width: m.pct + '%' }" /></i>
+            <span :class="['act', m.lvl]">{{ actText(m.lvl) }}</span>
           </span>
           <span class="role">{{ $t(roleLabel[m.role]) }}</span>
           <span v-if="m.uid !== myId && myRole === 'leader'" class="acts">
@@ -467,15 +552,21 @@ function doGrant() {
       <div class="goal">
         <div class="bar" role="progressbar" :aria-label="$t('Wochenziel der Herde')" aria-valuemin="0" :aria-valuemax="goalMax" :aria-valuenow="Math.min(goal.pts, goalMax)"><i :style="{ width: Math.min(100, (goal.pts / goalMax) * 100) + '%' }" /></div>
         <p class="d" role="status">{{ goalReached ? $t('Ziel erreicht!') : $t(`Noch ${goalLeft} Punkte bis zum Ziel`) }} · {{ $t(`${goalWho} von ${herd.memberCount} haben beigetragen`) }}</p>
+        <p class="d wk" :title="weekChangeTitle">{{ $t(`Neues Ziel in ${weekLeftText}`) }}<template v-if="!goalReached && goalLeft > 0"> · {{ $t(`etwa ${goalPace} Punkte pro Tag nötig`) }}</template></p>
+        <p v-if="myGoalPts === 0 && !goalReached" class="nudge">{{ $t('Du hast diese Woche noch nichts beigetragen. Eine Spende oder die Herdenhilfe zählt schon.') }}</p>
         <div class="gl"><b>{{ goal.pts }} / {{ goalMax }}</b> <span>{{ $t(`Deine Punkte: ${myGoalPts} / ${GOAL_MEMBER_CAP}`) }}</span></div>
         <p class="d">{{ $t(`Punkte gibt es für Spenden (bis ${GOAL_POINTS.donateMax} je Spende), Herdenhilfe (${GOAL_POINTS.help} je Auftrag) und die Teilnahme an einem Sammelangriff (${GOAL_POINTS.rally}). Wird das Ziel erreicht, holt jeder Beitragende ${GOAL_CHRONIT} Chronit ab. Neues Ziel jede Woche.`) }}</p>
         <button v-if="goalReached && myGoalPts > 0" :disabled="busy" @click="run(() => api.claimHerdGoal(), `Belohnung abgeholt: +${GOAL_CHRONIT} Chronit`)">{{ $t(`+${GOAL_CHRONIT} Chronit abholen`) }}</button>
-        <small v-if="goalTop.length" class="gtop">{{ goalTop.map((g) => g.name + ' ' + g.n).join(' · ') }}</small>
+        <ol v-if="goalTop.length" class="gtopl" :aria-label="$t('Beiträge diese Woche')">
+          <li v-for="g in goalTop" :key="g.uid" :class="{ me: g.uid === myId }"><span class="gn">{{ g.name }}</span><i class="mbar" aria-hidden="true"><b :style="{ width: Math.min(100, (g.n / GOAL_MEMBER_CAP) * 100) + '%' }" /></i><span class="gv">{{ g.n }}</span></li>
+        </ol>
+        <small v-if="goalIdle.length" class="gtop">{{ $t('Noch ohne Beitrag:') }} {{ goalIdle.slice(0, 8).join(', ') }}<template v-if="goalIdle.length > 8"> …</template></small>
       </div>
 
       <h4>{{ $t('🤝 Herdenhilfe') }}</h4>
       <p class="d">{{ $t(`Verkürzt die laufenden Bau- und Forschungsaufträge deiner Herdenmitglieder um ein paar Minuten (je Auftrag helfen höchstens ${HELP_MAX_PER_JOB} Mitglieder, du kannst ${HELP_DAILY_MAX} Aufträge am Tag verkürzen).`) }}</p>
-      <button :disabled="busy || herd.memberCount < 2" @click="doHelp">{{ $t('Allen helfen') }}</button>
+      <button :disabled="busy || herd.memberCount < 2 || helpWait > 0" @click="doHelp">{{ helpWait > 0 ? $t(`Wieder prüfen in ${helpWait} s`) : $t('Allen helfen') }}</button>
+      <p v-if="helpLast" class="d" role="status">{{ helpLast }}</p>
 
       <h4 data-sec="treasury">{{ $t('Herdenschatz') }}</h4>
       <div class="treasury">
@@ -562,12 +653,17 @@ function doGrant() {
       <summary>{{ $t('🚀 Sammelangriff') }} <small v-if="openRally">{{ $t('läuft') }}</small></summary>
       <template v-if="openRally">
         <div class="rally">
-          <div class="head"><strong>{{ openRally.targetName }}</strong><span>{{ $t(`Start in ${fmtDur(Math.max(0, openRally.closesAt - now))}`) }}</span></div>
+          <div class="head"><strong>{{ openRally.targetName }}</strong><span :class="['rleft', rallyPh]">{{ $t(`Start in ${fmtDur(Math.max(0, openRally.closesAt - now))}`) }} · {{ fmtClock(openRally.closesAt) }}</span></div>
+          <div class="rprog">
+            <div class="bar" role="progressbar" :aria-label="$t('Flotten im Sammelpunkt')" aria-valuemin="0" :aria-valuemax="RALLY_MAX_FLEETS" :aria-valuenow="contribList.length"><i :style="{ width: (contribList.length / RALLY_MAX_FLEETS) * 100 + '%' }" /></div>
+            <small>{{ $t(`${contribList.length} von ${RALLY_MAX_FLEETS} Flotten, zusammen ${fmt(rallyShipSum)} Schiffe`) }}</small>
+          </div>
           <p class="d">{{ $t(`Organisator: ${openRally.organizerName}. Die Flotten sammeln sich an seinem Koloss und fliegen zusammen los (höchstens ${RALLY_MAX_FLEETS} Flotten, je Mitglied eine). Der Einschlag richtet sich nach der langsamsten Flotte.`) }}</p>
           <ul class="rl">
-            <li v-for="c in contribList" :key="c.uid"><b>{{ c.name }}</b> {{ $t(`${fmt(c.n)} Schiffe`) }}</li>
+            <li v-for="c in contribList" :key="c.uid" :class="{ me: c.uid === myId }"><b>{{ c.name }}</b><template v-if="c.uid === myId"> {{ $t('(du)') }}</template> {{ $t(`${fmt(c.n)} Schiffe`) }}</li>
             <li v-if="!contribList.length" class="d">{{ $t('Noch keine Flotte im Sammelpunkt.') }}</li>
           </ul>
+          <small v-if="rallyMissing.length" class="d">{{ $t('Noch nicht dabei:') }} {{ rallyMissing.slice(0, 8).join(', ') }}<template v-if="rallyMissing.length > 8"> …</template></small>
           <div class="rships">
             <label v-for="k in SHIP_KEYS.filter((x) => (live.ships[x] ?? 0) > 0)" :key="k">{{ $t(UNITS[k].name) }} <small>{{ fmt(live.ships[k]) }}</small>
               <input v-model.number="rallyShips[k]" type="number" min="0" :max="Math.floor(live.ships[k])" inputmode="numeric" />
@@ -590,7 +686,7 @@ function doGrant() {
           <optgroup :label="$t('Uralte')"><option v-for="b in RALLY_BOSSES" :key="b" :value="b">{{ bossName(b) }}</option></optgroup>
           <optgroup :label="$t('Wilde Kolosse')"><option v-for="w in wildList" :key="w.id" :value="w.id">{{ w.name }} ({{ $t(`Stufe ${w.level}`) }})</option></optgroup>
         </select>
-        <select v-model.number="rallyForm.hours">
+        <select v-model.number="rallyForm.hours" :aria-label="$t('Sammeldauer')">
           <option v-for="h in RALLY_HOURS" :key="h" :value="h">{{ h < 1 ? $t(`${h * 60} Minuten sammeln`) : $t(`${h} h sammeln`) }}</option>
         </select>
         <button :disabled="busy">{{ $t('Sammelangriff eröffnen') }}</button>
@@ -626,6 +722,12 @@ function doGrant() {
         </label>
         <textarea v-model="desc" maxlength="300" rows="2" :placeholder="$t('Beschreibung')" />
         <button @click="run(() => api.updateHerd({ description: desc }), 'Gespeichert.')">{{ $t('Beschreibung speichern') }}</button>
+        <label class="chk">{{ $t('Sprache der Herde') }}
+          <select :value="herd.lang ?? ''" :aria-label="$t('Sprache der Herde')" @change="setHerdLang(($event.target as HTMLSelectElement).value)">
+            <option value="" disabled>{{ $t('Nicht angegeben') }}</option>
+            <option v-for="(n, k) in LANG_NAME" :key="k" :value="k">{{ n }}</option>
+          </select>
+        </label>
       </details>
 
       <button class="leave" :disabled="busy" @click="run(() => api.leaveHerd())">{{ $t('Herde verlassen') }}</button>
@@ -715,6 +817,30 @@ h4.inv { color: #9fe8ff; }
 .bar i { display: block; height: 100%; background: linear-gradient(90deg, #7dffb0, #ffd76a); transition: width 400ms cubic-bezier(.2,.8,.3,1); }
 .gl { display: flex; justify-content: space-between; font-size: 12px; } .gl span { color: var(--muted); }
 .gtop { color: var(--muted); font-size: 11px; }
+.wk { color: var(--cyan, #7fe3ff); opacity: 0.9; }
+.nudge { margin: 0; font-size: 11.5px; color: var(--gold, #ffd76a); }
+.gtopl { list-style: none; margin: 0; padding: 0; display: grid; gap: 3px; font-size: 11.5px; }
+.gtopl li { display: grid; grid-template-columns: minmax(0, 9em) 1fr 2.2em; gap: 6px; align-items: center; }
+.gtopl li.me .gn { color: var(--mint, #7dffb0); font-weight: 700; }
+.gtopl .gn { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gtopl .gv { text-align: right; font-variant-numeric: tabular-nums; color: var(--gold, #ffd76a); }
+.mbar { display: inline-block; flex: none; width: 46px; height: 5px; border-radius: 4px; background: rgba(255,255,255,0.1); overflow: hidden; vertical-align: middle; }
+.gtopl .mbar { width: auto; display: block; }
+.mbar b { display: block; height: 100%; background: linear-gradient(90deg, #7dffb0, #ffd76a); }
+.mbar.sz { width: 60px; } .mbar.sz b { background: linear-gradient(90deg, #7fe3ff, #a99bff); }
+.act { font-size: 10.5px; padding: 0 6px; border-radius: 999px; border: 1px solid rgba(150,180,255,0.25); }
+.act.none { color: var(--muted); } .act.some { color: var(--cyan, #7fe3ff); border-color: rgba(127,227,255,0.4); } .act.full { color: var(--mint, #7dffb0); border-color: rgba(125,255,176,0.45); }
+.badges { display: flex; flex-wrap: wrap; gap: 4px 6px; align-items: center; }
+.bdg { font-size: 10.5px; padding: 0 7px; border-radius: 999px; border: 1px solid rgba(150,180,255,0.28); color: var(--muted); }
+.bdg.hi { color: var(--mint, #7dffb0); border-color: rgba(125,255,176,0.5); } .bdg.mid { color: var(--cyan, #7fe3ff); border-color: rgba(127,227,255,0.45); }
+.cnt { font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.rremind { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; padding: 6px 10px; border-radius: 12px; font-size: 12px; border: 1px solid rgba(255,215,106,0.5); background: rgba(255,215,106,0.08); color: var(--gold, #ffd76a); }
+.rremind.urgent { border-color: rgba(255,107,107,0.6); background: rgba(255,107,107,0.1); color: #ff9a9a; animation: rpulse 1.6s ease-in-out infinite; }
+@keyframes rpulse { 50% { box-shadow: 0 0 14px rgba(255,107,107,0.35); } }
+.rleft.soon { color: var(--gold, #ffd76a); } .rleft.urgent { color: #ff9a9a; }
+.rprog { display: grid; gap: 3px; } .rprog small { color: var(--muted); font-size: 11px; }
+.rl li.me b { color: var(--mint, #7dffb0); }
+@media (prefers-reduced-motion: reduce) { .rremind.urgent { animation: none; } }
 .rally, .rform { display: grid; gap: 6px; padding: 8px; border-radius: 12px; border: 1px solid rgba(255,138,106,0.4); background: linear-gradient(160deg, rgba(70,30,20,0.35), rgba(10,14,34,0.55)); }
 .rl { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; font-size: 12px; }
 .rships { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 5px; }

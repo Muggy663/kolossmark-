@@ -1,4 +1,6 @@
 // Spielermarkt: Festpreis, Auktionen mit Sofortkauf, Treuhand und automatische Abrechnung.
+import { logErr } from '../../src/shared/harden104r6'
+import { boundedKey, strictInt } from '../../src/shared/harden104r6'
 import { onCall, HttpsError } from 'firebase-functions/v2/https'
 import type { Transaction } from 'firebase-admin/firestore'
 import { onSchedule } from 'firebase-functions/v2/scheduler'
@@ -29,10 +31,10 @@ function add(s: PlayerState, k: string, n: number) {
 }
 function parseSide(raw: unknown): MarketSide {
   const o = (raw ?? {}) as Record<string, unknown>
-  const key = String(o.key ?? '')
-  const amount = Number(o.amount)
+  const key = boundedKey(o.key, 60)
+  const amount = strictInt(o.amount, 1, MARKET_MAX_AMOUNT)
   if (!isMarketKey(key)) throw new HttpsError('invalid-argument', 'Unbekannte Ware.')
-  if (!Number.isInteger(amount) || amount < 1 || amount > MARKET_MAX_AMOUNT) throw new HttpsError('invalid-argument', 'Ungültige Menge.')
+  if (amount === null) throw new HttpsError('invalid-argument', 'Ungültige Menge.')
   return { key, amount }
 }
 const sideText = (s: MarketSide) => `${s.amount.toLocaleString('de-DE')} ${marketLabel(s.key)}`
@@ -50,7 +52,7 @@ export const createOffer = onCall(async (req) => {
   const uid = requireAuth(req)
   const give = parseSide(req.data?.give)
   const want = parseSide(req.data?.want)
-  const minBid = req.data?.auction ? Number(req.data.auction.minBid) : 0
+  const minBid = req.data?.auction ? (strictInt(req.data.auction.minBid, 1, MARKET_MAX_AMOUNT) ?? NaN) : 0
   const hours = req.data?.auction ? Number(req.data.auction.hours ?? 24) : MARKET_HOURS
   if (!offerValid(give, want)) throw new HttpsError('invalid-argument', 'Der Preis ist unrealistisch. Erlaubt sind 40 % bis 250 % des üblichen Werts.')
   if (req.data?.auction) {
@@ -123,8 +125,8 @@ export const acceptOffer = onCall(async (req) => {
 export const bidOffer = onCall(async (req) => {
   const uid = requireAuth(req)
   const id = docIdOf(req.data?.id, 'Das Angebot')
-  const amount = Number(req.data?.amount)
-  if (!Number.isInteger(amount) || amount < 1 || amount > MARKET_MAX_AMOUNT) throw new HttpsError('invalid-argument', 'Ungültiges Gebot.')
+  const amount = strictInt(req.data?.amount, 1, MARKET_MAX_AMOUNT)
+  if (amount === null) throw new HttpsError('invalid-argument', 'Ungültiges Gebot.')
   let written: ReturnType<typeof stateFields> | null = null
   const pushes: Push[] = []
   await db.runTransaction(async (tx) => {
@@ -217,7 +219,7 @@ export const marketSettle = onSchedule({ schedule: 'every 10 minutes', region: '
         tx.delete(snap.ref)
       })
       n++
-    } catch (e) { logger.error('Markt-Abrechnung', d.id, e) }
+    } catch (e) { logger.error('Markt-Abrechnung', d.id, logErr(e)) }
   }
   await sendPushes(pushes)
   if (n) logger.info(`marketSettle: ${n} Angebote abgerechnet`)

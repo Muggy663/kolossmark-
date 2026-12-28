@@ -1,4 +1,5 @@
 // Handel mit den Nomaden an den Stationen.
+import { boundedKey, strictInt } from '../../src/shared/harden104r6'
 import { FieldValue } from 'firebase-admin/firestore'
 import { onCall, HttpsError } from 'firebase-functions/v2/https'
 import { RESOURCE_KEYS, replicate as replicateState, type ResourceKey } from '../../src/shared/economy'
@@ -10,18 +11,16 @@ import { db, system, playerRef, requireAuth, stateFields, loadPlayer } from './c
 
 export const trade = onCall(async (req) => {
   const uid = requireAuth(req)
-  const stationId = String(req.data?.station ?? '')
-  const from = String(req.data?.from ?? '') as TradeKey
-  const to = String(req.data?.to ?? '') as TradeKey
+  const stationId = boundedKey(req.data?.station, 40)
+  const from = boundedKey(req.data?.from, 40) as TradeKey
+  const to = boundedKey(req.data?.to, 40) as TradeKey
   // „Ich brauche …“: statt des Einsatzes wird die Wunschmenge geschickt, der Server rechnet den Einsatz selbst aus
-  const want = req.data?.want == null ? 0 : Number(req.data.want)
-  let amount = Number(req.data?.amount)
+  const want = req.data?.want == null ? 0 : strictInt(req.data.want, 0, 10_000_000)
+  let amount = want === 0 ? strictInt(req.data?.amount, 1, 10_000_000) ?? 0 : 0
   const station = system.stations.find((s) => s.id === stationId)
   if (!station) throw new HttpsError('invalid-argument', 'Unbekannte Station.')
   if (!TRADE_KEYS.includes(from) || !TRADE_KEYS.includes(to) || from === to) throw new HttpsError('invalid-argument', 'Ungültiger Tausch.')
-  if (want) {
-    if (!Number.isInteger(want) || want < 1 || want > 10_000_000) throw new HttpsError('invalid-argument', 'Ungültige Menge.')
-  } else if (!Number.isInteger(amount) || amount < 1 || amount > 10_000_000) throw new HttpsError('invalid-argument', 'Ungültige Menge.')
+  if (want === null || (want === 0 && amount < 1)) throw new HttpsError('invalid-argument', 'Ungültige Menge.')
 
   let got = 0
   let paid = 0
@@ -57,9 +56,9 @@ export const trade = onCall(async (req) => {
 /** Replikator: Rohstoffe an Bord umwandeln (fester Kurs nach Wert, Verlust je nach Stufe). */
 export const replicate = onCall(async (req) => {
   const uid = requireAuth(req)
-  const from = String(req.data?.from ?? '') as ResourceKey
-  const to = String(req.data?.to ?? '') as ResourceKey
-  const amount = Number(req.data?.amount)
+  const from = boundedKey(req.data?.from, 40) as ResourceKey
+  const to = boundedKey(req.data?.to, 40) as ResourceKey
+  const amount = strictInt(req.data?.amount, 1, 10_000_000) ?? 0
   if (!RESOURCE_KEYS.includes(from) || !RESOURCE_KEYS.includes(to)) throw new HttpsError('invalid-argument', 'Ungültiger Rohstoff.')
   let written: ReturnType<typeof stateFields> | null = null
   await db.runTransaction(async (tx) => {
@@ -76,7 +75,7 @@ export const replicate = onCall(async (req) => {
 /** Tribut an die Leerenpiraten: kostet Rohstoffe, bringt Ruf – und damit Ruhe vor Überfällen. */
 export const payTribute = onCall(async (req) => {
   const uid = requireAuth(req)
-  const pay = { erz: Number(req.data?.erz ?? 0), kristall: Number(req.data?.kristall ?? 0), plasma: Number(req.data?.plasma ?? 0) }
+  const pay = { erz: strictInt(req.data?.erz ?? 0, 0, 10_000_000) ?? -1, kristall: strictInt(req.data?.kristall ?? 0, 0, 10_000_000) ?? -1, plasma: strictInt(req.data?.plasma ?? 0, 0, 10_000_000) ?? -1 }
   if (RESOURCE_KEYS.some((k) => !Number.isInteger(pay[k]) || pay[k] < 0 || pay[k] > 10_000_000)) throw new HttpsError('invalid-argument', 'Ungültige Menge.')
   const value = pay.erz + pay.kristall * 1.6 + pay.plasma * 3
   if (value < TRIBUTE_MIN) throw new HttpsError('invalid-argument', `Unter ${TRIBUTE_MIN} Erz Wert lachen die Piraten nur.`)

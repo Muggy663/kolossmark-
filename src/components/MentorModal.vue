@@ -5,7 +5,7 @@ import { api, errMsg, failMsg } from '../firebase'
 import { toast } from '../toast'
 import { fmt, fmtDur } from '../format'
 import { GraduationCap, X, UserPlus, Share2, Copy } from 'lucide-vue-next'
-import { inviteLink } from '../invite'
+import { inviteLink, copyText } from '../invite'
 import { t } from '../i18n'
 import { useEscClose } from '../escClose'
 
@@ -33,7 +33,7 @@ async function choose() {
 const link = computed(() => inviteLink(props.myName))
 const shareText = computed(() => t(`Spiel mit mir Kolossmark: Wir bauen Städte auf dem Rücken von Sternenwalen. Kostenlos und ohne Pay-to-Win. Mit meinem Link bekommst du +${MENTEE_GIFT.chronit} Chronit zum Start.`))
 const copied = ref(false)
-async function copy() { try { await navigator.clipboard.writeText(`${shareText.value} ${link.value}`); copied.value = true; setTimeout(() => { copied.value = false }, 1800) } catch { error.value = t('Kopieren nicht möglich. Markiere den Link und kopiere ihn von Hand.') } }
+async function copy() { if (await copyText(`${shareText.value} ${link.value}`)) { copied.value = true; setTimeout(() => { copied.value = false }, 1800) } else { error.value = t('Kopieren nicht möglich. Markiere den Link und kopiere ihn von Hand.') } }
 const canShare = typeof navigator !== 'undefined' && typeof navigator.share === 'function'
 async function share() { try { await navigator.share({ title: 'Kolossmark', text: shareText.value, url: link.value }) } catch (e) { if ((e as { name?: string })?.name !== 'AbortError') void copy() } }
 const selectAll = (e: Event) => (e.target as HTMLInputElement).select()

@@ -1,4 +1,5 @@
 // Sternenruf: gemeinsames Wochenziel aller Kommandanten.
+import { weekKey } from '../../src/shared/harden104r6'
 import { FieldValue, type Transaction } from 'firebase-admin/firestore'
 import { onCall, HttpsError } from 'firebase-functions/v2/https'
 import { RESOURCE_KEYS } from '../../src/shared/economy'
@@ -41,10 +42,10 @@ export async function ensureRufTarget(activePlayers: number, now = Date.now()) {
 /** Belohnungen der erreichten Stufen abholen (laufende oder letzte Woche). */
 export const claimRuf = onCall(async (req) => {
   const uid = requireAuth(req)
-  const week = String(req.data?.week ?? '')
+  const week = weekKey(req.data?.week) ?? ''
   const now = Date.now()
   const idx = Number(week.slice(1))
-  if (!/^w\d+$/.test(week) || idx > weekIndex(now) || idx < weekIndex(now) - 1) throw new HttpsError('invalid-argument', 'Diese Woche ist vorbei.')
+  if (!week || idx > weekIndex(now) || idx < weekIndex(now) - 1) throw new HttpsError('invalid-argument', 'Diese Woche ist vorbei.')
   let got: number[] = []
   let written: ReturnType<typeof stateFields> | null = null
   await db.runTransaction(async (tx) => {

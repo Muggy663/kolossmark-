@@ -1,4 +1,5 @@
 // Push-Benachrichtigungen über Firebase Cloud Messaging.
+import { logId, logErr, mapInChunks } from '../../src/shared/harden104r6'
 import { FieldValue } from 'firebase-admin/firestore'
 import { getMessaging } from 'firebase-admin/messaging'
 import { onCall, HttpsError } from 'firebase-functions/v2/https'
@@ -13,8 +14,10 @@ export const registerPush = onCall(async (req) => {
   const ref = playerRef(uid)
   // Ein Gerät gehört zu einem Konto: Wechselt jemand das Konto am selben Gerät, bekommt das alte keine Meldungen des neuen mehr
   const others = await db.collection('players').where('pushTokens', 'array-contains', token).limit(10).get()
-  for (const o of others.docs) if (o.id !== uid) await o.ref.update({ pushTokens: FieldValue.arrayRemove(token) })
-  const tokens = (((await ref.get()).data()?.pushTokens ?? []) as string[]).filter((t) => t !== token)
+  await mapInChunks(others.docs.filter((o) => o.id !== uid), 5, (o) => o.ref.update({ pushTokens: FieldValue.arrayRemove(token) }).catch(() => {}))
+  const mine = await ref.get()
+  if (!mine.exists) throw new HttpsError('failed-precondition', 'Dein Spielstand wurde nicht gefunden. Lade das Spiel neu oder tritt der Welt zuerst bei.')
+  const tokens = ((mine.data()?.pushTokens ?? []) as string[]).filter((t) => t !== token)
   await ref.update({ pushTokens: [...tokens.slice(-4), token] })
   return { ok: true }
 })
@@ -39,7 +42,7 @@ export async function sendPushes(list: Push[]) {
       })
       const bad = res.responses.map((r, i) => (!r.success ? tokens[i] : null)).filter(Boolean) as string[]
       if (bad.length) { await playerRef(p.uid).update({ pushTokens: FieldValue.arrayRemove(...bad) }); tokenCache.set(p.uid, tokens.filter((t) => !bad.includes(t))) }
-    } catch (e) { logger.warn('Push fehlgeschlagen', p.uid, e) }
+    } catch (e) { logger.warn('Push fehlgeschlagen', logId(p.uid), logErr(e)) }
   }
   void db
 }

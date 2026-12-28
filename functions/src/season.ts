@@ -1,4 +1,5 @@
 // Saison (Endspiel ab Kolossherz 8): Ziele des Monats einlösen und die Monatswertung am Monatsanfang auszahlen.
+import { seasonKey } from '../../src/shared/harden104r6'
 import { FieldValue } from 'firebase-admin/firestore'
 import { onCall, HttpsError } from 'firebase-functions/v2/https'
 import { onSchedule } from 'firebase-functions/v2/scheduler'
@@ -82,8 +83,8 @@ export const seasonPayout = onSchedule({ schedule: '15 2 1 * *', timeZone: 'Euro
 export const adminPaySeason = onCall(async (req) => {
   requireAuth(req)
   if (!isAdmin(req)) throw new HttpsError('permission-denied', 'Nur für Admins.')
-  const id = String(req.data?.season ?? '')
-  if (!/^s\d{4}-\d{2}$/.test(id)) throw new HttpsError('invalid-argument', 'Monat fehlt (z. B. s2027-01).')
+  const id = seasonKey(req.data?.season) ?? ''
+  if (!id) throw new HttpsError('invalid-argument', 'Monat fehlt (z. B. s2027-01).')
   if (!seasonOver(id, seasonId(Date.now()))) throw new HttpsError('failed-precondition', 'Dieser Monat läuft noch. Abrechnen geht erst nach Monatsende.')
   return { ok: true, paid: await paySeason(id) }
 })

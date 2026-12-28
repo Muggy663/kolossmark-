@@ -1,4 +1,5 @@
 // Kleine reine Helfer für Härtung, Kosten und Schutz der Cloud Functions (v0.103, Paket q5). Testbar ohne Firebase.
+import { CLAIM_CALL_LIMITS } from './harden104r6'
 
 // ───────── Aufruf-Bremse je Funktion ─────────
 /** Allgemeine Grenze: Aufrufe je Spieler in 10 Sekunden (alle Funktionen zusammen). */
@@ -10,6 +11,7 @@ export const DEFAULT_CALL_LIMIT = 40
 export const CALL_LIMITS: Record<string, number> = {
   towerfight: 8, claimminigame: 4, createoffer: 10, bidoffer: 12, acceptoffer: 12, setmentor: 3, claimmentor: 6,
   deletemyaccount: 2, exportmydata: 3, registerpush: 6, joinworld: 4, challengepirates: 4, sonarscan: 20,
+  ...CLAIM_CALL_LIMITS,
 }
 export const callLimit = (fn: string | undefined): number => CALL_LIMITS[String(fn ?? '').toLowerCase()] ?? DEFAULT_CALL_LIMIT
 /** Wie viele Sekunden bis wieder ein Aufruf frei ist (mindestens 1). `list` ist das Fenster inklusive des abgelehnten Aufrufs. */

@@ -33,6 +33,9 @@ function diff(cand: GearItem | null) {
   if (cand) next[sel.value] = cand; else delete next[sel.value]
   return STATS.map((s) => ({ s, d: Math.round((gearBonus(next, main.value, s) - gearBonus(worn.value, main.value, s)) * 1000) / 10 })).filter((x) => x.d !== 0)
 }
+// Vergleich Hauptwert: getragen ➜ Kandidat
+const nowPct = computed(() => (item.value ? r1(gearPct(item.value)) : 0))
+const bestCand = computed(() => candidates.value.map((c) => ({ c, g: diff(c).reduce((a, x) => a + x.d, 0) })).filter((x) => x.g > 0).sort((a, b) => b.g - a.g)[0]?.c ?? null)
 const slotStats = (s: GearSlot, it: { tier: number; lv: number }) => SLOT_DEF[s].stats.map(([st, share]) => ({ st: st === 'main' ? main.value : st, v: Math.round(gearPct(it) * share * 10) / 10 }))
 
 async function run(f: () => Promise<unknown>) { if (busy.value) return; busy.value = true; try { await f() } finally { busy.value = false } }
@@ -86,12 +89,14 @@ const unequip = () => run(async () => { try { await api.equipGear({ hero: props.
     </div>
 
     <div v-if="candidates.length" class="cands">
-      <p class="ch">{{ $t('Im Lager für diesen Platz') }}</p>
+      <p class="ch">{{ $t('Im Lager für diesen Platz') }}<template v-if="item"> · {{ $t(`getragen: ${$t(TIER_NAMES[item.tier])} · ${item.lv} (${nowPct} %)`) }}</template></p>
+      <button v-if="bestCand" class="bestbtn" :disabled="busy" @click="equip(bestCand)">{{ $t('Bestes Stück anlegen') }}</button>
       <div v-for="c in candidates" :key="c.id" class="cand">
         <GearIcon :gslot="c.slot" :tier="c.tier" :lv="c.lv" :size="40" />
         <span class="cn">{{ $t(TIER_NAMES[c.tier]) }} · {{ c.lv }}
           <small v-for="x in diff(c)" :key="x.s" :class="x.d > 0 ? 'up' : 'dn'">{{ $t(STAT_LABEL[x.s]) }} {{ x.d > 0 ? '+' : '' }}{{ x.d }} %</small>
           <small v-if="!diff(c).length" class="eq">{{ $t('keine Änderung') }}</small>
+          <small class="eq">{{ $t(`Hauptwert ${nowPct} % ➜ ${r1(gearPct(c))} %`) }}</small>
         </span>
         <button :disabled="busy" @click="equip(c)">{{ $t('Anlegen') }}</button>
       </div>
@@ -118,15 +123,16 @@ const unequip = () => run(async () => { try { await api.equipGear({ hero: props.
 .act { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .cl { display: flex; flex-wrap: wrap; gap: 2px 9px; font-size: 11.5px; flex: 1 1 140px; color: var(--gold); }
 .cl .no { color: var(--red); opacity: 0.85; }
-.act button { padding: 6px 10px; border-radius: 10px; font-size: 12px; }
+.bestbtn { justify-self: start; min-height: 40px; padding: 4px 12px !important; border-radius: 999px !important; font-size: 12px; }
+.act button { min-height: 40px; padding: 6px 12px; border-radius: 10px; font-size: 12px; }
 .hint, .none, .max { font-size: 11px; color: var(--muted); line-height: 1.4; }
-.off { justify-self: start; padding: 3px 9px !important; border-radius: 999px !important; font-size: 11px; }
+.off { justify-self: start; min-height: 40px; padding: 3px 12px !important; border-radius: 999px !important; font-size: 11px; }
 .cands { display: grid; gap: 5px; }
 .ch { margin: 0; font-size: 11px; color: var(--muted); }
 .cand { display: flex; align-items: center; gap: 8px; padding: 4px 6px; border-radius: 9px; background: rgba(255,255,255,0.03); }
 .cn { flex: 1; min-width: 0; font-size: 12px; display: flex; flex-wrap: wrap; gap: 0 8px; align-items: baseline; }
 .cn small { font-size: 11px; } .up { color: var(--mint); } .dn { color: var(--red); } .eq { color: var(--muted); }
-.cand button { padding: 5px 10px; border-radius: 9px; font-size: 12px; }
+.cand button { min-height: 40px; padding: 5px 12px; border-radius: 9px; font-size: 12px; }
 @media (max-width: 420px) { .slots { grid-template-columns: repeat(3, 1fr); } }
 @media (max-height: 520px) and (orientation: landscape) { .slots { grid-template-columns: repeat(6, 1fr); } }
 </style>

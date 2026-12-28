@@ -81,7 +81,7 @@ const rows: [string, string, string, string][] = [
   // 20 Das Gericht der Herden
   ['c20_1', MA, 'Im Kreis spricht, wer schwer genug ist, nicht davongetragen zu werden.', 'Dreizehn. Die Herde macht dir Platz. Nutze ihn.'],
   ['c20_2', MA, 'Gerechtigkeit ist teuer. Aber die Herde zahlt sie, wenn du sie führst.', 'Die Kasse ist gefüllt. Niemand sagt, es sei für den Prozess. Alle wissen es.'],
-  ['c20_3', TA, 'Fünf Dörfer, fünf Zeugen. Sie haben nichts gesehen, aber sie hören.', 'Fünf Kolonien. Das Archiv der Herde hat jetzt Fenster in alle Richtungen.'],
+  ['c20_3', TA, 'Vier Dörfer, vier Zeugen. Sie haben nichts gesehen, aber sie hören.', 'Vier Kolonien. Das Archiv der Herde hat jetzt Fenster in alle Richtungen.'],
   ['c20_4', MA, 'Beweise sind gut. Beweise mit Panzer sind besser.', 'Der Wal der Zeugen ist gefallen. Der Kreis nickt, ohne dass jemand es sagt.'],
   ['c20_5', HV, 'Der Turm vergisst keinen Namen. Meinen auch nicht.', 'Etage 120. Mein Name steht dort. Schreib daneben, was du für richtig hältst.'],
   // 21 Der Schlafende

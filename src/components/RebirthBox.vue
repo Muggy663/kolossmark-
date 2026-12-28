@@ -30,6 +30,7 @@ async function go() {
   <section class="rb">
     <h4>{{ $t('🔥 Wiedergeburt') }} <span v-if="live.rebirths">{{ $t(`bisher ${live.rebirths}×`) }}</span></h4>
     <p v-html="$tr(`Ab Kolossherz ${REBIRTH_HERZ} kann dein Koloss freiwillig neu schlüpfen. Gebäude, Gene, Schiffe und Rohstoffe beginnen von vorn – dafür produziert er für immer <b>+${nextBonus()} %</b> (höchstens +50 %; jetzt +${nowBonus()} %) und du bekommst ${REBIRTH_CHRONIT} Chronit. Es bleiben: Chronit, Sondergüter, Relikte, Ruf, Titel und deine Kolonien (wieder auf Stufe 1).`)" />
+    <p class="cmp">{{ $t(`Produktion dauerhaft: +${nowBonus()} % ➜ +${nextBonus()} %`) }}</p>
     <button :class="{ danger: step === 1 }" aria-live="polite" :disabled="busy || live.buildings.nervenzentrum < REBIRTH_HERZ" @click="go">
       {{ live.buildings.nervenzentrum < REBIRTH_HERZ ? $t(`Ab Kolossherz ${REBIRTH_HERZ} (du: ${live.buildings.nervenzentrum})`) : step === 1 ? $t('Wirklich? Alles beginnt neu – noch einmal tippen') : $t('Neu schlüpfen') }}
     </button>
@@ -44,5 +45,7 @@ h4 { margin: 0; color: #ffb36a; display: flex; justify-content: space-between; f
 p { margin: 0; font-size: 12px; color: var(--muted); } p b { color: #ffd76a; }
 .danger { border-color: #ff6a6a !important; color: #ffb0b0 !important; }
 .cancel { font-size: 12px; }
+.rb button { min-height: 44px; }
+.cmp { color: #ffd76a; font-weight: 600; }
 .err { color: #ff8a8a; }
 </style>

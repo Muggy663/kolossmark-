@@ -21,6 +21,8 @@ export const isTouch = typeof window !== 'undefined' && !!window.matchMedia?.('(
 let lastInput = typeof performance !== 'undefined' ? performance.now() : 0
 /** Meldet, dass der Spieler gerade etwas tut (Kamerafahrten usw. zeichnen dann wieder mit voller Rate). */
 export function wake() { lastInput = performance.now() }
+/** Millisekunden seit der letzten Eingabe (v0.104 r8: fuer die Taktrate). */
+export function idleMs(): number { return performance.now() - lastInput }
 
 /** Kleinster Abstand zwischen zwei gezeichneten Bildern in ms (0 = voll, Infinity = gar nicht zeichnen). */
 export function frameInterval(now: number): number {

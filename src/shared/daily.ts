@@ -5,6 +5,7 @@
 // Die Tagesserie (Anmeldebonus) läuft in claimSession.
 import { hashSeed } from './combat'
 import type { PlayerState, Resources } from './economy'
+import { DAILY_TITLES_R7 } from './content104r7'
 
 export type DailyKey = 'builds' | 'units' | 'research' | 'raids' | 'battles' | 'boss' | 'expeditions' | 'scouts' | 'trades' | 'tower' | 'dives'
 export type DailyCounts = Partial<Record<DailyKey, number>>
@@ -29,6 +30,7 @@ const POOL: DailyTemplate[] = [
   { key: 'trades', min: 1, max: 3, step: 1, weight: 0.8, title: ['Basartag', 'Feilschen'], desc: (n) => `Handle ${n}× mit den Nomaden.` },
 ]
 
+for (const t of POOL) t.title.push(...(DAILY_TITLES_R7[t.key] ?? []))
 export interface DailyDef { id: string; key: DailyKey; goal: number; title: string; desc: string }
 export const DAILY_BONUS = 'd_bonus'
 export const MAX_REROLLS = 1

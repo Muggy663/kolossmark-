@@ -35,6 +35,8 @@ export interface Herd {
   log?: HerdLogEntry[]
   /** Wochenziel der Herde (Beiträge aller Mitglieder). */
   goal?: HerdGoal
+  /** Hauptsprache der Herde (Anzeige in der Herdensuche). */
+  lang?: 'de' | 'en' | 'fr'
 }
 
 // ---- Herdenschatz und Herdenprojekte ----

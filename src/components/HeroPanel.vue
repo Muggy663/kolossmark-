@@ -5,7 +5,7 @@ import { doc, onSnapshot } from 'firebase/firestore'
 import { Crosshair, Compass, Package, ShieldPlus, Lock } from 'lucide-vue-next'
 import { api, auth, db, failMsg } from '../firebase'
 import { toast } from '../toast'
-import { fmt, RES_LABEL } from '../format'
+import { fmt, RES_LABEL, lackOf } from '../format'
 import { RESOURCE_KEYS, type PlayerState } from '../shared/economy'
 import { HEROES, HERO_KEYS, HERO_MAX, HERO_UNLOCK_HERZ, HERO_XP, PERKS, PERK_LEVELS, LOGBOOK, heroLevel, heroProgress, heroSlots, recruitCost, canPay, heroEffect, openPerk, perkText, isActiveHero, activeCount, recruitedCount, respecCost, HERO_SWAP_COOLDOWN_MS, RESPEC_COOLDOWN_MS, type HeroKey } from '../shared/heroes'
 import { myHeroes, busyHeroes, gearState, heroSwapAt } from '../heroStore'
@@ -50,6 +50,27 @@ async function respec(k: HeroKey) {
   try { await api.respecPerks({ hero: k }); respecOpen.value = ''; toast(`✦ ${HEROES[k].name}: Fähigkeiten zurückgesetzt`, t('Wähle sie neu aus.'), 'success', 4000) } catch (e) { failMsg(e) } finally { busy.value = '' }
 }
 const affordable = computed(() => canPay(props.live.res, props.live.goods.splitter, cost.value))
+// Was fehlt noch zum Anwerben?
+const lackLine = computed(() => {
+  const c = cost.value
+  if (!c || affordable.value) return ''
+  const parts = [lackOf(props.live.res, c.res)]
+  if (props.live.goods.splitter < c.splitter) parts.push(`${c.splitter - props.live.goods.splitter} ${t('Splitter')}`)
+  return t('Es fehlen:') + ' ' + parts.filter(Boolean).join(' · ')
+})
+// Sortierung der Liste (wird auf diesem Gerät gemerkt)
+type SortKey = 'std' | 'stufe' | 'bereit'
+const SORT_KEY = 'km-helden-sort'
+const SORTS: [SortKey, string][] = [['std', 'Standard'], ['stufe', 'Stufe'], ['bereit', 'Bereit']]
+const sort = ref<SortKey>((() => { try { const v = localStorage.getItem(SORT_KEY); return v === 'stufe' || v === 'bereit' ? v : 'std' } catch { return 'std' } })())
+function setSort(v: SortKey) { sort.value = v; try { localStorage.setItem(SORT_KEY, v) } catch { /* kein Speicher */ } }
+const readyScore = (k: HeroKey) => (!myHeroes.value[k] ? 0 : benched(k) ? 1 : busyHeroes.value.includes(k) ? 2 : 3)
+const sortedKeys = computed(() => {
+  const base = [...HERO_KEYS]
+  if (sort.value === 'stufe') return base.sort((a, b) => Number(!!myHeroes.value[b]) - Number(!!myHeroes.value[a]) || heroLevel(xp(b)) - heroLevel(xp(a)))
+  if (sort.value === 'bereit') return base.sort((a, b) => readyScore(b) - readyScore(a))
+  return base
+})
 /** Nächste Kolossherz-Stufe mit einem weiteren Platz. */
 const nextSlotHerz = computed(() => [HERO_UNLOCK_HERZ, 8, 11, 14].find((h) => heroSlots(h) > slots.value) ?? null)
 const xp = (k: HeroKey) => myHeroes.value[k]?.xp ?? 0
@@ -91,12 +112,20 @@ async function recruit(k: HeroKey) {
 
 <template>
   <div class="heroes">
-    <p class="lead">{{ $t(`Kommandanten begleiten eine Flotte und verstärken sie. Auf jedem Einsatz sammeln sie Erfahrung, bis Stufe ${HERO_MAX}. Wähle sie im Zielfenster beim Start aus.`) }}</p>
-    <p class="lead">{{ $t('Wechseln: Kommandanten lassen sich jederzeit ins Quartier schicken und gegen andere tauschen, sobald sie zu Hause sind. Erfahrung, Fähigkeiten und Ausrüstung bleiben erhalten. Nach einem Wechsel ruht der Tausch 6 Stunden.') }}</p>
+    <details class="lead" :open="!owned.length">
+      <summary>{{ $t('So funktionieren Kommandanten') }}</summary>
+      <p>{{ $t(`Kommandanten begleiten eine Flotte und verstärken sie. Auf jedem Einsatz sammeln sie Erfahrung, bis Stufe ${HERO_MAX}. Wähle sie im Zielfenster beim Start aus.`) }}</p>
+      <p>{{ $t('Wechseln: Kommandanten lassen sich jederzeit ins Quartier schicken und gegen andere tauschen, sobald sie zu Hause sind. Erfahrung, Fähigkeiten und Ausrüstung bleiben erhalten. Nach einem Wechsel ruht der Tausch 6 Stunden.') }}</p>
+    </details>
     <p class="slots"><span v-html="$tr(`Plätze: <b>${activeN} / ${slots}</b>`)" /><template v-if="nextSlotHerz"> · {{ $t(`weiterer Platz ab Kolossherz ${nextSlotHerz}`) }}</template></p>
+    <p v-if="!slots" class="empty"><Lock :size="12" /> {{ $t(`So schaltest du Kommandanten frei: Baue das Nervenzentrum auf Stufe ${HERO_UNLOCK_HERZ} aus.`) }}</p>
     <GearLager v-if="owned.length" />
+    <div v-if="owned.length > 1" class="sortbar" role="group" :aria-label="$t('Sortierung')">
+      <span>{{ $t('Sortieren:') }}</span>
+      <button v-for="o in SORTS" :key="o[0]" type="button" :class="{ on: sort === o[0] }" :aria-pressed="sort === o[0]" @click="setSort(o[0])">{{ $t(o[1]) }}</button>
+    </div>
     <ul class="hlist">
-      <li v-for="k in HERO_KEYS" :key="k" :class="{ own: !!myHeroes[k], bench: !!myHeroes[k] && benched(k), 'fx-on': on('h:' + k) }" :style="{ '--hc': HEROES[k].color }">
+      <li v-for="k in sortedKeys" :key="k" :class="{ own: !!myHeroes[k], bench: !!myHeroes[k] && benched(k), 'fx-on': on('h:' + k) }" :style="{ '--hc': HEROES[k].color }">
         <span v-if="on('h:' + k)" :key="fx!.id" class="fx-float">{{ fx!.text }}</span>
         <div class="por"><component :is="ICON[k]" :size="22" /><PortraitImg class="pimg" :src="`/img/heroes/${k}.webp`" :name="HEROES[k].name" :size="52" /><span v-if="myHeroes[k]" class="lv">{{ heroLevel(xp(k)) }}</span></div>
         <div class="body">
@@ -105,6 +134,7 @@ async function recruit(k: HeroKey) {
           <template v-if="myHeroes[k]">
             <p class="eff">{{ $t(heroEffect(k, heroLevel(xp(k)))) }}<template v-if="heroLevel(xp(k)) < HERO_MAX">&nbsp;<span class="ar">➜</span>&nbsp;<b>{{ $t(heroEffect(k, heroLevel(xp(k)) + 1)) }}</b></template></p>
             <div class="xp" :title="heroLevel(xp(k)) < HERO_MAX ? $t(`${xp(k)} / ${HERO_XP[heroLevel(xp(k))]} Erfahrung`) : $t('Höchste Stufe')"><i :style="{ width: heroProgress(xp(k)) * 100 + '%' }" /></div>
+            <p class="xpt">{{ heroLevel(xp(k)) < HERO_MAX ? $t(`Stufe ${heroLevel(xp(k))} · ${fmt(xp(k))} / ${fmt(HERO_XP[heroLevel(xp(k))])} Erfahrung`) : $t(`Stufe ${HERO_MAX} · Höchste Stufe`) }}</p>
             <p class="state">{{ benched(k) ? $t('💤 im Quartier') : busyHeroes.includes(k) ? $t('✈ mit einer Flotte unterwegs') : $t('✓ bereit') }}</p>
             <div class="acts">
               <button v-if="benched(k)" :disabled="!!busy || !free || swapLeft > 0" @click="setActive(k, true)">{{ $t('Einsetzen') }}</button>
@@ -143,6 +173,7 @@ async function recruit(k: HeroKey) {
           <template v-else>
             <p class="eff">{{ $t(`${heroEffect(k, 1)} auf Stufe 1, bis ${heroEffect(k, HERO_MAX)}`) }}</p>
             <p v-if="free && cost" class="cost"><span v-for="r in RESOURCE_KEYS" :key="r" :class="[r, { no: live.res[r] < cost.res[r] }]">{{ $t(RES_LABEL[r]) }} {{ fmt(cost.res[r]) }}</span><span :class="{ no: live.goods.splitter < cost.splitter }">✴ {{ cost.splitter }}</span></p>
+            <p v-if="free && lackLine" class="hint lack">{{ lackLine }}</p>
             <button v-if="free" class="rec" :disabled="!!busy || !affordable" @click="recruit(k)">{{ cost ? $t('Anwerben') : $t('Kostenlos anwerben') }}</button>
             <p v-else class="lock"><Lock :size="12" /> {{ slots ? $t('Kein freier Platz') : $t(`Ab Kolossherz ${HERO_UNLOCK_HERZ}`) }}</p>
           </template>
@@ -157,6 +188,14 @@ async function recruit(k: HeroKey) {
 .ask { display: block; color: #ffe9a8; }
 .heroes { display: grid; gap: 8px; }
 .lead { margin: 0; font-size: 12px; color: var(--muted); line-height: 1.45; }
+.lead summary { cursor: pointer; min-height: 32px; display: flex; align-items: center; font-weight: 600; color: #c9b6ff; }
+.lead p { margin: 0 0 4px; }
+.empty { margin: 0; display: flex; align-items: center; gap: 5px; font-size: 12px; color: var(--gold); }
+.xpt { margin: 0; font-size: 10.5px; color: var(--muted); }
+.lack { color: #ffb36a; }
+.sortbar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 11.5px; color: var(--muted); }
+.sortbar button { min-height: 40px; padding: 4px 12px !important; border-radius: 999px !important; font-size: 12px; }
+.sortbar button.on { border-color: var(--cyan) !important; color: var(--cyan); }
 .slots { margin: 0; font-size: 12px; color: #c9b6ff; }
 .hlist { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; }
 .hlist > li { display: grid; grid-template-columns: 52px 1fr; gap: 10px; padding: 10px; border-radius: 14px; background: linear-gradient(160deg, rgba(28,36,78,0.55), rgba(10,14,34,0.55)); border: 1px solid rgba(150,180,255,0.14); }
@@ -180,7 +219,7 @@ li:not(.own) .por { filter: grayscale(0.6); opacity: 0.7; }
 .cost { margin: 2px 0; display: flex; flex-wrap: wrap; gap: 3px 9px; font-size: 11.5px; }
 .cost .erz { color: #e0a878; } .cost .kristall { color: #7fe3ff; } .cost .plasma { color: #ff8ae0; }
 .cost .no { opacity: 0.45; }
-.rec { margin-top: 3px; padding: 6px 10px; border-radius: 10px; font-weight: 700; }
+.rec { margin-top: 3px; min-height: 40px; padding: 6px 12px; border-radius: 10px; font-weight: 700; }
 .rec:not(:disabled) { color: #0a0a18; border: none; background: linear-gradient(100deg, var(--hc), #fff 140%); }
 .perks { display: grid; gap: 4px; margin-top: 4px; }
 .perk { font-size: 11.5px; padding: 4px 8px; border-radius: 9px; border: 1px dashed rgba(170,190,255,0.25); color: var(--muted); }
@@ -189,14 +228,14 @@ li:not(.own) .por { filter: grayscale(0.6); opacity: 0.7; }
 .choose { display: grid; gap: 4px; padding: 6px; border-radius: 10px; border: 1px solid color-mix(in srgb, var(--hc) 60%, transparent); background: color-mix(in srgb, var(--hc) 10%, transparent); animation: pulseC 1.6s ease-in-out infinite; }
 @keyframes pulseC { 50% { box-shadow: 0 0 14px color-mix(in srgb, var(--hc) 40%, transparent); } }
 .choose .ch { font-size: 11px; color: var(--hc); font-weight: 700; }
-.choose button { text-align: left; padding: 6px 9px; border-radius: 9px; font-size: 12px; }
-.logbtn { justify-self: start; margin-top: 4px; padding: 3px 9px !important; border-radius: 999px !important; font-size: 11.5px; }
+.choose button { text-align: left; min-height: 40px; padding: 6px 9px; border-radius: 9px; font-size: 12px; }
+.logbtn { justify-self: start; margin-top: 4px; min-height: 40px; padding: 3px 12px !important; border-radius: 999px !important; font-size: 11.5px; }
 .log { list-style: none; margin: 2px 0 0; padding: 0; display: grid; gap: 6px; }
 .log li { display: block; padding: 6px 8px; border-radius: 10px; background: rgba(4,6,18,0.5); border-left: 2px solid var(--hc); font-size: 11.5px; }
 .log li.locked { opacity: 0.5; border-left-color: rgba(170,190,255,0.3); }
 .log p { margin: 2px 0 0; color: #c8d0ec; line-height: 1.45; }
 .acts { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 2px; }
-.acts button { padding: 4px 10px !important; border-radius: 999px !important; font-size: 11.5px; }
+.acts button { min-height: 40px; padding: 4px 12px !important; border-radius: 999px !important; font-size: 11.5px; }
 .acts button.on { border-color: var(--hc) !important; }
 .hint { margin: 0; font-size: 11px; color: var(--muted); }
 .respec { display: grid; gap: 5px; padding: 8px; border-radius: 10px; border: 1px solid rgba(255,138,224,0.35); background: rgba(255,138,224,0.06); }

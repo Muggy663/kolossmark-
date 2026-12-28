@@ -58,6 +58,27 @@ export interface ChangelogEntry { version: string; date: string; items: string[]
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.104.0', date: '2026-12-29',
+    items: [
+      '🐋 Kolonien lassen sich auflösen: Der Koloss wird wieder wild, der Platz ist frei. Deine Siege über ihn bleiben gezählt',
+      '🧭 Geschichte: Hängt eine Mission an einer versteckten Hürde (z. B. dritter Kolonieplatz erst ab Kolossherz 14), steht das jetzt direkt darunter, mit Knopf zum richtigen Ort',
+      '📖 Ersatzziele: „Das Dossier“ und „Vier Dörfer“ zählen auch, wenn alle offenen Plätze besetzt und die Kolonien hoch genug ausgebaut sind. Abfang-Missionen gehen für Einzelgänger auch über abgewehrte Piraten. „Fünf Dörfer“ war unerreichbar und heißt jetzt „Vier Dörfer“',
+      '📔 Tagebuch: „Was fehlt noch?“ je Kapitel mit Fortschritt, Kapitelkarte nennt die Ziele',
+      '✨ Neue Startseite: Sprachwahl als Globus-Menü (überdeckt auf dem Handy nichts mehr), Kommandanten und Uralte mit Porträts, Versprechen, häufige Fragen, sanfte Einblendungen',
+      '🏗 Basis: „fertig um 14:32“, Erstattung vor dem Abbrechen sichtbar, Plakette „als Nächstes sinnvoll“, Wartezeit bis leistbar, Knopf „Zum Lager“, wenn das Lager zu klein ist',
+      '📊 Rohstoffleiste antippen: Förderung pro Stunde und Tag, „Lager voll in …“',
+      '⚔ Zielfenster: Siegchance in Worten, Verlust-Schätzung, „Empfohlen“-Flotte, Laderaum ergänzen, Schnellwahl aller Schiffe einer Art',
+      '🚀 Flotten sortier- und gruppierbar, Heimkehrzeit beim Umkehren, Berichte mit 48-h-Bilanz, Filter und „Nochmal angreifen“',
+      '🗺 Karte: Zoomknöpfe, Legende, Filter für Spieler und Uralte. Kampfwiederholung mit „Nächste Runde“',
+      '🐋 Herde: Wochenziel mit Restzeit und Tempo, Beiträge je Mitglied, Sprache der Herde, Filter bei der Suche, Sammelangriff mit Countdown und Erinnerung',
+      '💬 Chat: relative Zeiten, Entwurf bleibt erhalten, Zähler für neue Nachrichten. Rangliste mit „Zu mir springen“ und Aufsteigern der Woche',
+      '🗼 Leerenturm, Tauchgang, Kommandanten, Genom und Werft: Escape schließt, Schließen-Knopf bleibt sichtbar, „bestes Stück anlegen“, Mengenwahl Hälfte/Alles, Uhrzeiten statt nur Restzeit',
+      '🌌 Neue Inhalte: 8 Begegnungen im Riss, 12 Ehrentitel, 3 Laufbahnen, 4 Händlerangebote, neue Tagesmissionen und Stimmungszeilen im Leerenturm',
+      '🔋 Akku: Im Hintergrund läuft kein Takt mehr, 3D-Szenen halten an, wenn sie nicht zu sehen sind. Endlos-Animationen im Akku-Modus begrenzt',
+      '🔧 Schutz: strengere Prüfung aller Mengen und Kennungen, Bremsen für Einlöse-Aktionen, Logs ohne Konto-IDs',
+    ],
+  },
+  {
     version: '0.103.0', date: '2026-12-29',
     items: [
       '🔋 Akku: Im Leerlauf zeichnet das Spiel nur noch 20 bis 30 Bilder pro Sekunde, im Hintergrund gar nicht. Auf dem Handy niedrigere Auflösung, keine Schatten, kein Weichzeichner',

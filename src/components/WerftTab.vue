@@ -21,7 +21,8 @@ import { totalHint, herdProjects, shipsAway } from '../away'
 import { herdBreedMult } from '../shared/herds'
 import { eventBreedMult } from '../shared/events'
 import { relicBreed, relicHull } from '../shared/relics'
-import { t } from '../i18n'
+import { t, intlLocale } from '../i18n'
+import { ratesPerHour, etaAfford, halfOf, clockAt } from '../shared/r5util'
 import { tutFocus } from '../tutfocus'
 import { requestJump } from '../reqJump'
 import { keepAnchor } from '../subscroll'
@@ -70,6 +71,10 @@ async function order(k: UnitKey) {
   catch (e) { error.value = failMsg(e) } finally { busy.value = false }
 }
 
+// Wann reicht der Vorrat (grob) und wann ist ein Auftrag fertig (Uhrzeit)?
+const rates = computed(() => ratesPerHour(props.live))
+const etaLack = (k: UnitKey) => { const ms = etaAfford(props.live.res, UNITS[k].cost, rates.value); return ms == null || ms <= 0 ? '' : ' ' + t(`Etwa in ${fmtDur(ms)} leistbar.`) }
+const clock = (ts: number) => clockAt(ts, props.now, intlLocale())
 /** Zuchtzeit einer Einheit mit allen Boni. */
 const unitMs = (k: UnitKey) => unitTime(k, Math.max(1, props.live.buildings.werft), WORLD_SPEED) * breedMult(props.live.genes) * herdBreedMult(herdProjects.value) * eventBreedMult(props.now) * relicBreed(props.live.relics) * holoBreed(props.live.buildings.holokammer)
 const owned = (k: UnitKey) => UNITS[k].kind === 'ship'
@@ -142,9 +147,9 @@ const hCap = computed(() => hangarCapacity(props.live.buildings.hangar))
     <p v-if="live.buildings.werft === 0" class="note" v-html="$tr('Baue zuerst eine <strong>Brutwerft</strong> (Tab „Bauen“), um Schiffe und Türme zu züchten.')" />
 
     <div v-if="live.unitQueue.length" class="queue">
-      <p v-if="queueAllEta > 0" class="qall">{{ $t(`${live.unitQueue.length} Aufträge, alle fertig in`) }} <strong>{{ fmtDur(queueAllEta) }}</strong></p>
+      <p v-if="queueAllEta > 0" class="qall">{{ $t(`${live.unitQueue.length} Aufträge, alle fertig in`) }} <strong>{{ fmtDur(queueAllEta) }}</strong> <small>{{ $t(`(um ${clock(now + queueAllEta)})`) }}</small></p>
       <div v-for="(o, i) in live.unitQueue" :key="i + ':' + o.startAt" class="qrow">
-        <span>{{ $t(`${o.count}× ${UNITS[o.key].name} · fertig in`) }} <strong>{{ fmtDur(queueEta(i)) }}</strong></span>
+        <span>{{ $t(`${o.count}× ${UNITS[o.key].name} · fertig in`) }} <strong>{{ fmtDur(queueEta(i)) }}</strong> <small class="clk">{{ $t(`um ${clock(now + queueEta(i))}`) }}</small></span>
         <QueueActions kind="units" :index="i" :speed="i === 0" :cost="i === 0 ? speedCost(live, 'units', now) : 0" :chronit="live.chronit" :refund="refundShare(live, 'units', i, now)" />
       </div>
     </div>
@@ -217,10 +222,11 @@ const hCap = computed(() => hangarCapacity(props.live.buildings.hangar))
         <p v-else-if="geneMissing(k)" class="req link" role="link" tabindex="0" :title="$t('Zum fehlenden Eintrag springen')" @click="jumpGene(UNITS[k].gene!.key)" @keydown.enter="jumpGene(UNITS[k].gene!.key)" @keydown.space.prevent="jumpGene(UNITS[k].gene!.key)">{{ $t(`🔒 Benötigt Gen ${GENES[UNITS[k].gene!.key as GeneKey].name} Stufe ${UNITS[k].gene!.level}`) }} ➜</p>
         <ReqList v-if="blocked(k) && !unitReq(k).ok" :checks="unitReq(k).all" jumpable :state="live" :target="unitTarget(k)" />
         <ReqList v-if="!blocked(k)" :checks="unitReq(k).all" jumpable :state="live" :target="unitTarget(k)" />
-        <p v-else-if="maxAffordable(k) < 1" class="lack">{{ $t(`Es fehlen: ${lackOf(live.res, UNITS[k].cost)}`) }}</p>
-        <p v-if="!(live.buildings.werft < UNITS[k].werft) && !geneMissing(k) && maxAffordable(k) < 1 && unitReq(k).ok" class="lack">{{ $t(`Es fehlen: ${lackOf(live.res, UNITS[k].cost)}`) }}</p>
+        <p v-else-if="maxAffordable(k) < 1" class="lack">{{ $t(`Es fehlen: ${lackOf(live.res, UNITS[k].cost)}`) }}{{ etaLack(k) }}</p>
+        <p v-if="!(live.buildings.werft < UNITS[k].werft) && !geneMissing(k) && maxAffordable(k) < 1 && unitReq(k).ok" class="lack">{{ $t(`Es fehlen: ${lackOf(live.res, UNITS[k].cost)}`) }}{{ etaLack(k) }}</p>
         <div v-if="!(live.buildings.werft < UNITS[k].werft) && !geneMissing(k) && unitReq(k).ok" class="row">
           <input v-model.number="amount[k]" type="number" min="1" :max="MAX_ORDER" placeholder="1" inputmode="numeric" :aria-label="$t('Anzahl')" @focus="selAll" @blur="clampAmount(k)" @keydown.enter.prevent="maxAffordable(k) >= 1 && !busy && order(k)" />
+          <button class="mini" :disabled="maxAffordable(k) < 2" :title="$t('Die Hälfte der Menge, die du jetzt bezahlen kannst')" @click="amount[k] = halfOf(maxAffordable(k))">{{ $t('Hälfte') }}</button>
           <button class="mini" :disabled="maxAffordable(k) < 1" :title="$t('Höchste Menge, die du jetzt bezahlen kannst')" @click="amount[k] = Math.max(1, maxAffordable(k))">{{ $t(`max ${maxAffordable(k)}`) }}</button>
           <button :disabled="busy || maxAffordable(k) < 1 || wanted(k) > maxAffordable(k)" @click="order(k)">{{ $t('Züchten') }}</button>
         </div>
@@ -283,8 +289,11 @@ h4 { margin: 12px 0 6px; color: #9fb4ff; font-weight: 600; letter-spacing: 1px; 
 .req { margin: 0; font-size: 12px; color: #ffb38a; }
 .row { display: flex; gap: 6px; }
 .row input { width: 70px; background: #0d1430; color: #fff; border: 1px solid #3a4a8a; border-radius: 4px; padding: 4px; }
-.row button { flex: 1; }
+.row button { flex: 1; min-height: 40px; }
+.row input { min-height: 40px; }
 .row .mini { flex: 0 0 auto; font-size: 11px; }
+.clk, .qall small { color: var(--muted); font-size: 11px; }
+.seg button, .scats button { min-height: 40px; }
 .err { color: #ff8a8a; }
 /* ───── Look 2030 ───── */
 h4 { font-family: var(--display); }

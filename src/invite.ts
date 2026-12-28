@@ -30,7 +30,24 @@ export async function shareOrCopy(title: string, text: string, url = ''): Promis
     // Abbruch durch den Nutzer ist kein Fehler, dann nicht zusätzlich kopieren
     if ((e as { name?: string })?.name === 'AbortError') return 'shared'
   }
-  try { await navigator.clipboard.writeText(url ? `${text} ${url}` : text); return 'copied' } catch { return 'failed' }
+  return (await copyText(url ? `${text} ${url}` : text)) ? 'copied' : 'failed'
+}
+/** In die Zwischenablage kopieren. Fällt auf ein verstecktes Textfeld zurück (ältere iOS-Versionen, Seiten ohne HTTPS). */
+export async function copyText(text: string): Promise<boolean> {
+  try {
+    if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) { await navigator.clipboard.writeText(text); return true }
+  } catch { /* weiter mit dem Rückfall */ }
+  try {
+    const ta = document.createElement('textarea')
+    ta.value = text
+    ta.setAttribute('readonly', '')
+    ta.style.cssText = 'position:fixed;top:0;left:0;opacity:0;pointer-events:none'
+    document.body.appendChild(ta)
+    ta.select(); ta.setSelectionRange(0, text.length)
+    const ok = document.execCommand('copy')
+    document.body.removeChild(ta)
+    return ok
+  } catch { return false }
 }
 /** Einladungslink eines Spielers. */
 export const inviteLink = (name: string) => `https://kolossmark.de/?mentor=${encodeURIComponent(name)}`

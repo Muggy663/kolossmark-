@@ -3,14 +3,16 @@ import { useEscClose } from '../escClose'
 // Tagebuch: alle Kapitel mit Erzähltexten, Entscheidungen und freigeschalteten Ehrentiteln.
 import { computed, nextTick, onMounted, ref } from 'vue'
 import { X, BookOpen, Lock, Check, Award, User, ScrollText } from 'lucide-vue-next'
-import { QUEST_BY_ID } from '../shared/quests'
+import { QUEST_BY_ID, type Quest, type QuestContext } from '../shared/quests'
+import { storyBlockFor, type GateNav, type StoryBlock } from '../shared/storyBlock'
+import { intlLocale } from '../i18n'
 import { CHAPTERS, STORY_TITLES, chapterCounts, chapterState, chosenOption, introWithEchoes, waitMs, missionTalk, reachedChapter, LOGBOOK, CAST, castEntriesFor, castKnown } from '../shared/story'
 import { api, failMsg } from '../firebase'
 import { toast } from '../toast'
 import { fmtDur } from '../format'
 import PortraitImg from './PortraitImg.vue'
-const props = defineProps<{ claimed: string[]; storyStart?: Record<string, number> | null; choices?: Record<string, string> | null; now: number; title?: string | null }>()
-const emit = defineEmits<{ close: [] }>()
+const props = defineProps<{ claimed: string[]; storyStart?: Record<string, number> | null; choices?: Record<string, string> | null; now: number; title?: string | null; ctx?: QuestContext | null }>()
+const emit = defineEmits<{ close: []; go: [nav: GateNav] }>()
 useEscClose(() => emit('close'))
 const tab = ref<'kapitel' | 'figuren'>('kapitel')
 const reached = computed(() => reachedChapter(props.claimed))
@@ -32,6 +34,18 @@ const pctRead = computed(() => Math.round(rows.value.reduce((a, r) => a + (r.cou
 const sjEl = ref<HTMLElement | null>(null)
 onMounted(() => nextTick(() => { sjEl.value?.querySelector('li.current, li.waiting')?.scrollIntoView({ block: 'nearest' }) }))
 const doneCount = computed(() => rows.value.filter((r) => r.state === 'done').length)
+/** „Was fehlt noch?“: alle Missionen des Kapitels mit Fortschritt und versteckter Hürde (nur wenn der Spielstand bekannt ist). */
+interface Todo { q: Quest; claimed: boolean; now: boolean; cur: string; max: string; block: StoryBlock | null }
+const num = (n: number) => n.toLocaleString(intlLocale())
+function todoOf(ids: string[]): Todo[] {
+  const c = props.ctx
+  const first = ids.find((id) => !props.claimed.includes(id))
+  return ids.map((id) => QUEST_BY_ID.get(id)).filter((q): q is Quest => !!q).map((q) => {
+    const claimed = props.claimed.includes(q.id)
+    const [cur, max] = c && !claimed ? q.progress(c) : [0, 1]
+    return { q, claimed, now: q.id === first, cur: num(cur), max: num(max), block: c && !claimed && cur < max ? storyBlockFor(q, c) : null }
+  })
+}
 const claimedMissions = (ids: string[]) => ids.filter((id) => props.claimed.includes(id)).map((id) => QUEST_BY_ID.get(id)!).filter(Boolean)
 async function wear(id: string, name: string | null) {
   busy.value = id; error.value = ''
@@ -73,8 +87,18 @@ async function wear(id: string, name: string | null) {
             <span class="tt">{{ r.state === 'locked' ? $t(`Kapitel ${r.ch.no}`) + ' · ???' : $t(r.ch.title) }}</span>
             <span class="cn">{{ r.counts[0] }}/{{ r.counts[1] }}</span>
           </button>
+          <div v-if="r.state !== 'locked' && r.counts[1]" class="cbar"><i :style="{ width: Math.round(r.counts[0] / r.counts[1] * 100) + '%' }" /></div>
           <div v-if="open === r.ch.no && r.state !== 'locked'" class="body">
             <p v-if="r.state === 'waiting'" class="wait">{{ $t(`Das Kapitel beginnt in ${fmtDur(waitMs(r.ch.no, storyStart, now))}.`) }}</p>
+            <div v-if="(r.state === 'current' || r.state === 'waiting') && ctx" class="todo">
+              <b class="tdh">{{ $t('Was fehlt noch?') }}</b>
+              <div v-for="m in todoOf(r.ch.ids)" :key="m.q.id" :class="['ti', { done: m.claimed, now: m.now }]">
+                <span class="tm"><Check v-if="m.claimed" :size="12" /><template v-else>{{ m.now ? '▸' : '·' }}</template></span>
+                <span class="tn">{{ $t(m.q.title) }}</span>
+                <span v-if="!m.claimed" class="tp">{{ m.cur }} / {{ m.max }}</span>
+                <p v-if="m.block" class="tblk">{{ $t(m.block.text) }} <button v-if="m.block.nav" @click="emit('go', m.block.nav)">{{ $t(m.block.label ?? 'Dorthin') }}</button></p>
+              </div>
+            </div>
             <p v-for="(p, i) in introWithEchoes(r.ch, choices)" :key="'i' + i" class="intro">{{ $t(p) }}</p>
             <div v-for="q in claimedMissions(r.ch.ids)" :key="q.id" class="mi"><b>{{ $t(q.title) }}</b><span v-if="q.lore">{{ $t(q.lore) }}</span><span v-if="talkOf(q.id)" class="tk"><i>{{ talkOf(q.id)!.who }}:</i> „{{ $t(talkOf(q.id)!.line) }}“</span></div>
             <p v-if="LOGBOOK[r.ch.no]" class="log"><ScrollText :size="12" /> <b>{{ $t('Logbuch Iria Calvane') }} · {{ $t(`Tag ${LOGBOOK[r.ch.no].day}`) }}</b> {{ $t(LOGBOOK[r.ch.no].text) }}</p>
@@ -129,4 +153,11 @@ li.done .no { background: rgba(110,240,190,0.18); color: var(--mint, #6ef0be); }
 .tabs { position: sticky; top: 0; z-index: 2; padding: 4px 0; background: rgba(10,14,34,0.94); }
 @media (prefers-reduced-motion: reduce) { .rd i { transition: none; } }
 .err { color: #ff8a8a; margin: 8px 0 0; font-size: 12px; }
+.cbar { height: 3px; margin: 0 10px 6px; border-radius: 999px; background: rgba(0,0,0,0.35); overflow: hidden; } .cbar i { display: block; height: 100%; background: linear-gradient(90deg, var(--violet, #c9b6ff), var(--mint, #6ef0be)); }
+.todo { display: grid; gap: 4px; padding: 7px 9px; border-radius: 12px; background: rgba(127,227,255,0.06); border: 1px solid rgba(127,227,255,0.2); }
+.tdh { font-size: 10.5px; letter-spacing: 1px; text-transform: uppercase; color: var(--cyan, #7fe3ff); }
+.ti { display: grid; grid-template-columns: 16px 1fr auto; gap: 2px 6px; align-items: baseline; font-size: 12px; } .ti.done { color: var(--muted); } .ti.now .tn { color: var(--text); font-weight: 600; }
+.tm { color: var(--violet, #c9b6ff); text-align: center; } .ti.done .tm { color: var(--mint, #6ef0be); } .tp { font-size: 11px; color: var(--muted); }
+.tblk { grid-column: 2 / 4; margin: 0 0 3px; padding: 5px 8px; border-radius: 9px; font-size: 11.5px; line-height: 1.45; color: #ffe6a8; background: rgba(255,215,106,0.08); border: 1px solid rgba(255,215,106,0.28); }
+.tblk button { margin-left: 4px; padding: 3px 10px !important; min-height: 28px; font-size: 11.5px; }
 </style>

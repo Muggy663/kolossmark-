@@ -4,7 +4,7 @@ import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { doc, onSnapshot, type Unsubscribe } from 'firebase/firestore'
 import { Trophy } from 'lucide-vue-next'
 import { db, api, failMsg } from '../firebase'
-import { fmt, fmtDur } from '../format'
+import { fmt, fmtDur, fmtClock } from '../format'
 import { toast } from '../toast'
 import { celebrate } from '../celebrate'
 import { t } from '../i18n'
@@ -32,11 +32,12 @@ const goals = computed(() => def.value.goals.map((g) => {
   const target = tier < 3 ? seasonTarget(id.value, g, tier) : seasonTarget(id.value, g, 2)
   const cur = seasonProgress(g, props.ctx.stats, props.snap, id.value)
   const r = tier < 3 ? seasonReward(props.ctx.s, tier) : null
-  return { g, tier, target, cur, ready: started.value && tier < 3 && cur >= target, reward: r ? t(`⧗ ${r.chronit} · ${r.marken} Tiefenmarken · ${fmt(r.res.erz)} Erz`) : '' }
+  return { g, tier, target, cur, ready: started.value && tier < 3 && cur >= target, reward: r ? t(`⧗ ${r.chronit} · ${r.marken} Tiefenmarken · ${fmt(r.res.erz)} Erz`) : '', pct: target ? Math.min(100, Math.round((cur / target) * 100)) : 0 }
 }))
 const myPoints = computed(() => board.value?.points?.[props.uid] ?? 0)
 const top = computed(() => seasonTop(board.value, 5))
 const myRank = computed(() => { const i = seasonTop(board.value, 500).findIndex((e) => e.uid === props.uid); return i < 0 ? 0 : i + 1 })
+const prize = computed(() => myRank.value >= 1 && myRank.value <= SEASON_PRIZES.length ? SEASON_PRIZES[myRank.value - 1] : 0)
 const busy = ref('')
 const error = ref('')
 async function claim(goal: string, name: string) {
@@ -52,7 +53,7 @@ async function claim(goal: string, name: string) {
 
 <template>
   <div class="season">
-    <div class="dh"><span><Trophy :size="14" /> {{ $t(`Saison · ${def.name}`) }}</span><span>{{ $t(`noch ${fmtDur(seasonEndAt(now) - now)}`) }}</span></div>
+    <div class="dh"><span><Trophy :size="14" /> {{ $t(`Saison · ${def.name}`) }}</span><span :title="fmtClock(seasonEndAt(now))">{{ $t(`noch ${fmtDur(seasonEndAt(now) - now)} (bis ${fmtClock(seasonEndAt(now))})`) }}</span></div>
     <p class="desc">{{ $t(def.lore) }} {{ $t('Es zählt, was du in diesem Monat schaffst.') }}</p>
     <p v-if="!started" class="hint">{{ $t('Deine Saison beginnt mit dem nächsten Laden des Spiels.') }}</p>
     <ul class="goals">
@@ -67,12 +68,14 @@ async function claim(goal: string, name: string) {
         </div>
         <div v-if="x.ready" class="rw">{{ x.reward }}
         </div>
+        <div v-else-if="x.tier < 3 && x.reward" class="rw next">{{ $t(`Nächster Rang (${$t(SEASON_TIER_NAMES[x.tier])}): ${x.reward}`) }} · {{ $t(`${x.pct} % geschafft`) }}</div>
       </li>
     </ul>
     <div class="board">
       <span v-html="$tr(`Monatswertung · deine Punkte: <b>${myPoints}</b>`)" />
       <small>{{ $t(`Preise: ⧗ ${SEASON_PRIZES.join(' / ')} Chronit für Platz 1 bis 3. Jede Stufe bringt Punkte (Bronze 1, Silber 2, Gold 3).`) }}</small>
       <ol v-if="top.length" class="top"><li v-for="t in top" :key="t.uid" :class="{ me: t.uid === uid }">{{ t.name }} <b>{{ t.points }}</b></li></ol>
+      <small v-if="prize" class="mine">{{ $t(`Platz ${myRank}: ⧗ ${prize} Chronit am Monatsende.`) }}</small>
       <small v-if="myRank > 5">{{ $t(`Du bist aktuell auf Platz ${myRank}.`) }}</small>
     </div>
     <p v-if="error" class="err">{{ error }}</p>
@@ -98,7 +101,9 @@ async function claim(goal: string, name: string) {
 .bar { height: 5px; border-radius: 3px; background: rgba(255,255,255,0.08); overflow: hidden; }
 .bar i { display: block; height: 100%; background: linear-gradient(90deg, var(--gold), #ffb36a); transition: width .4s cubic-bezier(.2,.8,.3,1); }
 .gr { display: flex; justify-content: space-between; align-items: center; gap: 6px; font-size: 11px; }
-.claim { padding: 3px 10px !important; font-size: 11.5px; }
+.claim { min-height: 40px; padding: 3px 14px !important; font-size: 11.5px; }
+.rw.next { color: var(--muted); }
+.board .mine { color: var(--gold); }
 .rw { font-size: 10.5px; color: var(--mint); }
 .goals li.ready .claim { animation: se-glow 1.8s ease-in-out infinite; }
 @keyframes se-glow { 50% { box-shadow: 0 0 10px rgba(125,255,176,0.55); } }

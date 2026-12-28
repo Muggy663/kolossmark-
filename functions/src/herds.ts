@@ -10,6 +10,7 @@ import {
   HELP_MAX_PER_JOB, HELP_DAILY_MAX, helpCut, goalAdd, goalDone, donatePoints, GOAL_POINTS, GOAL_CHRONIT, GOAL_RES_DAYS,
 } from '../../src/shared/herds'
 import { dailyReward } from '../../src/shared/daily'
+import { cleanText, parseHerdLang, REQUESTS_MAX } from '../../src/shared/r3herd'
 import { weekId } from '../../src/shared/sternenruf'
 import { db, herdRef, playerRef, colossusRef, usageDay, requireAuth, stateFields, loadPlayer, checkSession, type PlayerDoc } from './common'
 
@@ -24,7 +25,8 @@ export async function getHerd(tx: Transaction, id: string): Promise<Herd> {
   return { ...(s.data() as Omit<Herd, 'id'>), id: s.id }
 }
 
-function str(v: unknown, max = 100) { return String(v ?? '').trim().slice(0, max) }
+/** Eingaben säubern (Steuer- und Richtungszeichen raus, Leerraum straffen, Länge begrenzen). */
+function str(v: unknown, max = 100) { return cleanText(v, max) }
 
 /** Schreibt Mitgliedschaft in Spieler- und Kolossdokument. */
 function setMembership(tx: Transaction, uid: string, herd: Pick<Herd, 'id' | 'tag'> | null) {
@@ -72,8 +74,9 @@ export const createHerd = onCall(async (req) => {
   const uid = requireAuth(req)
   const name = str(req.data?.name, 40)
   const tag = str(req.data?.tag, 10).toUpperCase()
-  const description = str(req.data?.description, HERD_DESC_MAX)
+  const description = cleanText(req.data?.description, HERD_DESC_MAX, true)
   const open = req.data?.open !== false
+  const lang = parseHerdLang(req.data?.lang)
   if (!HERD_NAME_RE.test(name)) throw new HttpsError('invalid-argument', 'Herdenname: 3–24 Zeichen, Buchstaben, Ziffern, Leerzeichen, _ oder -.')
   if (!HERD_TAG_RE.test(tag)) throw new HttpsError('invalid-argument', 'Kürzel: 2–5 Großbuchstaben oder Ziffern.')
 
@@ -92,7 +95,7 @@ export const createHerd = onCall(async (req) => {
 
     const herd: Omit<Herd, 'id'> = {
       name, tag, description, open, leader: uid, officers: [], members: [uid],
-      memberNames: { [uid]: doc.name }, memberCount: 1, createdAt: now,
+      memberNames: { [uid]: doc.name }, memberCount: 1, createdAt: now, ...(lang ? { lang } : {}),
     }
     tx.set(ref, herd)
     tx.set(tagRef(tag), { herdId: ref.id })
@@ -120,7 +123,12 @@ export const joinHerd = onCall(async (req) => {
       addMember(tx, h, uid, doc.name)
       joined = true
     } else {
-      tx.set(requestRef(herdId, uid), { uid, name: doc.name, at: Date.now() })
+      const mine = await tx.get(requestRef(herdId, uid))
+      if (!mine.exists) {
+        const pending = await tx.get(herdRef(herdId).collection('requests').limit(REQUESTS_MAX))
+        if (pending.size >= REQUESTS_MAX) throw new HttpsError('resource-exhausted', 'Bei dieser Herde warten schon sehr viele Anfragen. Versuch es später noch einmal.')
+        tx.set(requestRef(herdId, uid), { uid, name: doc.name, at: Date.now() })
+      }
     }
   })
   return { ok: true, joined }
@@ -140,6 +148,7 @@ export const inviteToHerd = onCall(async (req) => {
     const nameDoc = await tx.get(db.doc(`names/${name.toLowerCase()}`))
     if (!nameDoc.exists) throw new HttpsError('not-found', 'Diesen Kommandanten gibt es nicht.')
     const target = nameDoc.data()!.uid as string
+    if (target === uid) throw new HttpsError('invalid-argument', 'Du kannst dich nicht selbst einladen.')
     const [h, t] = await Promise.all([getHerd(tx, me.herdId), tx.get(playerRef(target))])
     if (roleOf(h, uid) === 'member') throw new HttpsError('permission-denied', 'Nur Anführer und Offiziere dürfen einladen.')
     if ((t.data() as PlayerDoc | undefined)?.herdId) throw new HttpsError('failed-precondition', 'Dieser Kommandant ist bereits in einer Herde.')
@@ -154,6 +163,7 @@ export const answerInvite = onCall(async (req) => {
   const uid = requireAuth(req)
   const herdId = str(req.data?.herdId)
   const accept = req.data?.accept === true
+  if (!herdId) throw new HttpsError('invalid-argument', 'Keine Herde angegeben.')
   await db.runTransaction(async (tx) => {
     const inv = await tx.get(inviteRef(uid, herdId))
     if (!inv.exists) throw new HttpsError('not-found', 'Einladung nicht gefunden.')
@@ -175,6 +185,7 @@ export const respondHerdRequest = onCall(async (req) => {
   const herdId = str(req.data?.herdId)
   const target = str(req.data?.uid)
   const accept = req.data?.accept === true
+  if (!herdId || !target) throw new HttpsError('invalid-argument', 'Ungültige Angabe.')
   await db.runTransaction(async (tx) => {
     const [h, r, p] = await Promise.all([getHerd(tx, herdId), tx.get(requestRef(herdId, target)), tx.get(playerRef(target))])
     if (roleOf(h, uid) === 'member' || !h.members.includes(uid)) throw new HttpsError('permission-denied', 'Nur Anführer und Offiziere dürfen Anfragen bearbeiten.')
@@ -203,6 +214,7 @@ export const leaveHerd = onCall(async (req) => {
 export const kickHerdMember = onCall(async (req) => {
   const uid = requireAuth(req)
   const target = str(req.data?.uid)
+  if (!target) throw new HttpsError('invalid-argument', 'Kein Mitglied angegeben.')
   await db.runTransaction(async (tx) => {
     const doc = (await tx.get(playerRef(uid))).data() as PlayerDoc | undefined
     if (!doc?.herdId) throw new HttpsError('failed-precondition', 'Du bist in keiner Herde.')
@@ -250,8 +262,14 @@ export const updateHerd = onCall(async (req) => {
     const h = await getHerd(tx, doc.herdId)
     if (h.leader !== uid) throw new HttpsError('permission-denied', 'Nur der Anführer kann die Herde bearbeiten.')
     const upd: Record<string, string | boolean> = {}
-    if (typeof req.data?.open === 'boolean') upd.open = req.data.open
-    if (typeof req.data?.description === 'string') upd.description = str(req.data.description, HERD_DESC_MAX)
+    if (typeof req.data?.open === 'boolean' && req.data.open !== h.open) upd.open = req.data.open
+    if (typeof req.data?.description === 'string') {
+      const d = cleanText(req.data.description, HERD_DESC_MAX, true)
+      if (d !== (h.description ?? '')) upd.description = d
+    }
+    const lang = parseHerdLang(req.data?.lang)
+    if (lang && lang !== h.lang) upd.lang = lang
+    if (!Object.keys(upd).length) return
     tx.update(herdRef(h.id), upd)
   })
   return { ok: true }
@@ -310,9 +328,9 @@ export const donateToHerd = onCall(async (req) => {
  */
 export const herdHelp = onCall(async (req) => {
   const uid = requireAuth(req)
-  let helped = 0, savedMs = 0
+  let helped = 0, savedMs = 0, members = 0, left = 0
   await db.runTransaction(async (tx) => {
-    helped = 0; savedMs = 0
+    helped = 0; savedMs = 0; members = 0; left = 0
     const now = Date.now()
     const me = (await tx.get(playerRef(uid))).data() as (PlayerDoc & { helpDay?: { day: string; n: number } }) | undefined
     if (!me?.herdId) throw new HttpsError('failed-precondition', 'Du bist in keiner Herde.')
@@ -349,10 +367,11 @@ export const herdHelp = onCall(async (req) => {
     }
     if (!helped) throw new HttpsError('failed-precondition', 'Gerade gibt es nichts zu verkürzen. Aufträge der Mitglieder, denen du schon geholfen hast, zählen nicht doppelt.')
     for (const w of writes) tx.update(playerRef(w.uid), w.upd)
+    members = writes.length; left = Math.max(0, HELP_DAILY_MAX - used)
     tx.update(playerRef(uid), { helpDay: { day, n: used }, 'stats.helps': FieldValue.increment(helped) })
     tx.update(herdRef(h.id), { goal: goalAdd(h.goal, weekId(now), uid, helped * GOAL_POINTS.help) })
   })
-  return { ok: true, helped, savedMs }
+  return { ok: true, helped, savedMs, members, left }
 })
 
 /** Belohnung für das Wochenziel der Herde abholen (wer mindestens einen Punkt beigetragen hat, einmal je Woche). */

@@ -7,6 +7,7 @@ import { hullMult, attackMult, shieldMult } from './genome'
 import { relicHull } from './relics'
 import { equipHull, equipAttack } from './equipment'
 import { dailyReward, dayOf } from './daily'
+import { TOWER_FLAVOR_R7, TOWER_GUARDIAN_FLAVOR_R7 } from './content104r7'
 import { RESOURCE_KEYS, type PlayerState, type Resources } from './economy'
 
 export const TOWER_TRIES = 5
@@ -28,6 +29,11 @@ export const TOWER_RULES: Record<TowerRuleId, TowerRule> = {
   koloss: { id: 'koloss', name: 'Kolossgrab', desc: 'Nur schwere Schiffe. Lanzenkreuzer und Leviathane helfen.' },
   bollwerk: { id: 'bollwerk', name: 'Bollwerk', desc: 'Die Echos verschanzen sich hinter Türmen. Stachelrochen helfen.' },
   nebel: { id: 'nebel', name: 'Dunkelnebel', desc: 'Im Nebel treffen deine Schiffe 20 % schwächer.' },
+}
+/** Stimmungszeile der Etage (festgelegt durch die Etage, für alle gleich). */
+export const floorFlavor = (floor: number): string => {
+  const lines = isGuardian(floor) ? TOWER_GUARDIAN_FLAVOR_R7 : TOWER_FLAVOR_R7[floorRule(floor).id]
+  return lines[hashSeed(`flavor:${floor}`) % lines.length]
 }
 const ROTATION: TowerRuleId[] = ['normal', 'panzer', 'schwarm', 'schild', 'koloss', 'nebel', 'bollwerk']
 

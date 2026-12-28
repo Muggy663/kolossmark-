@@ -6,7 +6,7 @@ import {
   weekId, weekIndex, weekEndAt, weekTheme, themeOf, rufTarget, rufTier, rufMin, rufClaimable,
   RUF_TIERS, RUF_TIER_NAMES, RUF_CHRONIT, type RufDoc,
 } from '../shared/sternenruf'
-import { fmt, fmtDur } from '../format'
+import { fmt, fmtDur, fmtClock } from '../format'
 import { toast } from '../toast'
 import { t } from '../i18n'
 
@@ -39,6 +39,7 @@ const prevReady = computed(() => prev.value?.target ? rufClaimable(prev.value, p
 const top = computed(() => Object.entries(data.value?.contrib ?? {}).sort((a, b) => b[1] - a[1]).slice(0, 5)
   .map(([uid, n]) => ({ uid, n, name: data.value?.names?.[uid] ?? '?' })))
 const nextNeed = computed(() => { const f = RUF_TIERS[tier.value + 1]; return f === undefined ? 0 : Math.max(0, Math.ceil(target.value * f - total.value)) })
+const nextChronit = computed(() => (tier.value + 1 < RUF_CHRONIT.length ? RUF_CHRONIT[tier.value + 1] : 0))
 const busy = ref(false)
 const error = ref('')
 async function claim(w = week.value, list = ready.value) {
@@ -53,14 +54,15 @@ async function claim(w = week.value, list = ready.value) {
 
 <template>
   <div class="ruf">
-    <div class="dh">{{ $t(`✨ Sternenruf · ${theme.title}`) }} <span>{{ $t(`noch ${fmtDur(weekEndAt(now) - now)}`) }}</span></div>
+    <div class="dh">{{ $t(`✨ Sternenruf · ${theme.title}`) }} <span :title="fmtClock(weekEndAt(now))">{{ $t(`noch ${fmtDur(weekEndAt(now) - now)} (bis ${fmtClock(weekEndAt(now))})`) }}</span></div>
     <p class="desc">{{ $t(theme.desc) }} {{ $t('Alle Kommandanten zählen zusammen – mit oder ohne Herde.') }}</p>
     <div class="bar" role="progressbar" :aria-label="$t('Sternenruf')" aria-valuemin="0" aria-valuemax="100" :aria-valuenow="Math.min(100, Math.round(total / target * 100))">
       <div class="fill" :style="{ width: Math.min(100, total / target * 100) + '%' }" />
       <i v-for="(f, i) in RUF_TIERS" :key="i" :class="{ hit: tier >= i }" :style="{ left: f * 100 + '%' }" />
     </div>
     <div class="row"><span>{{ fmt(Math.floor(total)) }} / {{ fmt(target) }} {{ $t(theme.unit) }}</span><span>{{ $t(`dein Beitrag: ${fmt(Math.floor(mine))}`) }}</span></div>
-    <p v-if="nextNeed > 0" class="hint">{{ $t(`Bis ${$t(RUF_TIER_NAMES[tier + 1])}: noch ${fmt(nextNeed)} ${$t(theme.unit)}`) }}</p>
+    <p v-if="nextNeed > 0" class="hint">{{ $t(`Bis ${$t(RUF_TIER_NAMES[tier + 1])}: noch ${fmt(nextNeed)} ${$t(theme.unit)}`) }}<template v-if="nextChronit"> · {{ $t(`bringt ⧗ ${nextChronit} Chronit`) }}</template></p>
+    <p v-else class="hint">{{ $t('Höchster Rang erreicht. Alle Belohnungen dieser Woche sind in Reichweite.') }}</p>
     <p class="tiers">
       <span v-for="(n, i) in RUF_TIER_NAMES" :key="n" :class="{ hit: tier >= i, got: claimedUpTo >= i }">{{ $t(n) }} ⧗{{ RUF_CHRONIT[i] }}</span>
     </p>
@@ -90,7 +92,7 @@ async function claim(w = week.value, list = ready.value) {
 .tiers span.hit { opacity: 1; border-color: var(--gold); color: var(--gold); }
 .tiers span.got { border-color: var(--mint); color: var(--mint); }
 .hint { margin: 0; font-size: 11px; color: var(--muted); }
-.claim { width: 100%; }
+.claim { width: 100%; min-height: 44px; }
 .top { margin: 0; padding-left: 18px; font-size: 11px; }
 .top li.me { color: var(--gold); }
 .top b { float: right; font-weight: 600; }

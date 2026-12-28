@@ -1,4 +1,5 @@
 // Inhalte v0.103 (Paket q7): Meilensteine der Anmeldeserie und Sternenfahrer-Händler (Regeln in src/shared/content103q7.ts).
+import { boundedKey, strictInt } from '../../src/shared/harden104r6'
 import { FieldValue } from 'firebase-admin/firestore'
 import { onCall, HttpsError } from 'firebase-functions/v2/https'
 import {
@@ -34,7 +35,7 @@ export const getContent103q7 = onCall(async (req) => {
 /** Meilenstein der Anmeldeserie abholen (einmalig je Meilenstein). */
 export const claimStreakMilestone = onCall(async (req) => {
   const uid = requireAuth(req)
-  const days = Math.floor(Number(req.data?.days))
+  const days = strictInt(req.data?.days, 1, 100_000) ?? 0
   const m = STREAK_MILESTONES.find((x) => x.days === days)
   if (!m) throw new HttpsError('invalid-argument', 'Unbekannter Meilenstein.')
   await db.runTransaction(async (tx) => {
@@ -55,7 +56,7 @@ export const claimStreakMilestone = onCall(async (req) => {
 export const buyTraderOffer = onCall(async (req) => {
   const uid = requireAuth(req)
   const now = Date.now()
-  const offer = traderOfferById(now, req.data?.id)
+  const offer = traderOfferById(now, boundedKey(req.data?.id, 60))
   if (!offer) throw new HttpsError('invalid-argument', 'Dieses Angebot gibt es diese Woche nicht.')
   await db.runTransaction(async (tx) => {
     const { doc, state } = await loadPlayer(tx, uid, now, req)

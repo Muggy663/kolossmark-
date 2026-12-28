@@ -4,6 +4,7 @@ import type { QuestContext } from './quests'
 import type { Career } from './careers'
 import type { TitleDef } from './titles'
 import type { Resources } from './economy'
+import { TRADER_R7 } from './content104r7'
 
 const DAY = 86_400_000
 /* ---------- Zusatzereignisse (Mittwoch und Freitag, zusätzlich zu src/shared/events.ts) ---------- */
@@ -156,6 +157,7 @@ export const TRADER_POOL: TraderOffer[] = [
 ]
 export const traderWeekNo = (t: number) => Math.floor((Math.floor(t / DAY) + 3) / 7)
 export const TRADER_WEEK_ID = (t: number) => `h${traderWeekNo(t)}`
+TRADER_POOL.push(...TRADER_R7)
 /** Drei verschiedene Angebote der Woche (deterministisch, für alle gleich). */
 export function traderOffers(t: number): TraderOffer[] {
   const w = traderWeekNo(t), len = TRADER_POOL.length

@@ -26,6 +26,7 @@ import { toast } from '../toast'
 import { t as tl } from '../i18n'
 import FleetStats from './FleetStats.vue'
 import { statsOf } from '../fleetStats'
+import { recallEta } from '../shared/r2fleet'
 const props = defineProps<{ fleet: Fleet; home: Colossus; live: PlayerState; now: number; myId: string; colossi: Colossus[] }>()
 const emit = defineEmits<{ done: [] }>()
 const mine = computed(() => props.fleet.owner === props.myId)
@@ -63,6 +64,10 @@ async function recall() {
   try { await api.recallFleet({ fleetId: props.fleet.id }); sfx('launch'); toast('Flotte zurückgerufen', props.fleet.targetName, 'info', 2500); emit('done') } catch (e) { error.value = failMsg(e) } finally { busy.value = false; confirm.value = false }
 }
 const canRecall = computed(() => mine.value && props.fleet.status !== 'returning')
+/** Wann die Flotte nach dem Umkehren etwa daheim wäre. */
+const backAt = computed(() => (mine.value ? recallEta(props.fleet, props.now) : null))
+/** Eigene Abwehr daheim (Schiffe und Türme) zum Vergleich mit einer anfliegenden Flotte. */
+const homeStats = computed(() => statsOf({ ...props.live.ships, ...props.live.defense }))
 // Fremde Flotte: Späherdrohnen schicken
 const drones = ref(1)
 const have = computed(() => props.live.ships.spaeher ?? 0)
@@ -140,6 +145,7 @@ async function spy() {
       <h4>{{ $t('Schiffe') }}</h4>
       <ul class="ships"><li v-for="s in shipsList" :key="s">{{ s }}</li></ul>
       <FleetStats :ships="fleet.ships" />
+      <p v-if="hostile && homeStats.count" class="homed">{{ $t(`Deine Abwehr daheim (Schiffe und Türme): Angriff ${fmt(homeStats.attack)} · Hülle ${fmt(homeStats.hull)}`) }}</p>
     </template>
     <p v-else-if="fleet.sonar" class="muted" v-html="$tr(`Das Sonar zeigt nur etwa <b>${fmt(fleet.size ?? 0)}</b> Schiffe. Mit Späherdrohnen erfährst du die genaue Flotte.`)" />
     <p v-if="lootText" class="loot">📦 {{ lootText }}</p>
@@ -147,6 +153,7 @@ async function spy() {
     <div v-if="canRecall" class="act">
       <button :class="['ghost', { danger: confirm }]" :disabled="busy" @click="recall"><Undo2 :size="15" /> {{ confirm ? $t('Wirklich zurückrufen?') : $t('Zurückrufen') }}</button>
     </div>
+    <p v-if="canRecall && confirm && backAt" class="miss" role="status">{{ $t(`Die Flotte kehrt um und ist etwa um ${fmtClock(backAt)} wieder daheim.`) }}</p>
 
     <section v-if="canIntercept" class="spy ic">
       <h4><Crosshair :size="14" /> {{ $t('Abfangen') }}</h4>
@@ -203,6 +210,8 @@ h4 { margin: 8px 0 2px; font-size: 12px; color: #9fb4ff; display: flex; align-it
 .err { color: #ff8a8a; margin: 0; font-size: 12px; }
 .ic h4 { color: #ffb0b0; }
 .mini { justify-self: start; font-size: 11px; padding: 3px 10px !important; }
+.homed { margin: 0; font-size: 11.5px; color: var(--mint); }
+@media (max-width: 760px), (max-height: 520px) { .row input, .mini, .ghost, .go { min-height: 40px; } }
 .burn { display: flex; align-items: center; gap: 6px; padding: 5px 8px; border-radius: 10px; border: 1px solid rgba(255,138,224,0.3); background: rgba(80,20,70,0.22); font-size: 12px; }
 .burn.on { border-color: rgba(255,138,224,0.75); } .burn.off { opacity: 0.55; }
 .icgo { border-color: #ff5a5a !important; color: #ffb0b0 !important; background: #3a1018 !important; }

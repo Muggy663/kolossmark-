@@ -65,7 +65,7 @@ for (const [w, h] of [[390, 844], [1024, 768], [1280, 800], [1366, 768], [1440, 
   await p.goto(APP_URL); await p.waitForSelector('form.card'); await p.waitForTimeout(400)
   const r = await p.evaluate(() => {
     const box = (q) => { const e = document.querySelector(q); return e ? e.getBoundingClientRect() : null }
-    const a = box('.herolang'), b = box('.hlogin'), c = box('.brand .alpha')
+    const a = box('.herolang'), b = box('.hlogin'), c = box('.brand .alpha') || box('.vpill')
     const hit = (x, y) => x && y && x.left < y.right && y.left < x.right && x.top < y.bottom && y.top < x.bottom
     return { lang: !!a, login: !!b, overLogin: hit(a, b), overAlpha: hit(a, c), scroll: document.documentElement.scrollWidth > innerWidth + 1 }
   })

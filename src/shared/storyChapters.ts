@@ -7,6 +7,7 @@ import type { ShipKey } from './units'
 import { repLevel, type FactionKey } from './factions'
 import { relicLevel, RELIC_KEYS } from './relics'
 import { LEGACY_FRAME, EXTRA_ECHOES } from './storyCast'
+import { colonySlots } from './colonies'
 
 export const DAY_MS = 86_400_000
 export const CHAPTER_COUNT = 30
@@ -46,7 +47,6 @@ const TECH_GENES = ['warpfeld', 'phaser', 'schildharmonik', 'replikatormatrix', 
 const techGenes = (n: number): Cond => (c) => cap(TECH_GENES.reduce((a, k) => a + ((c.s.genes as Record<string, number>)[k] ?? 0), 0), n)
 const relics = (n: number): Cond => (c) => cap(RELIC_KEYS.filter((k) => (c.s.relics ?? []).includes(k)).length, n)
 const relicsAt = (lv: number, n: number): Cond => (c) => cap(RELIC_KEYS.filter((k) => relicLevel(c.s.relics, k) >= lv).length, n)
-const colonies = (n: number): Cond => (c) => cap((c.s.colonies ?? []).length, n)
 const colonyLv = (lv: number): Cond => (c) => cap(Math.max(0, ...(c.s.colonies ?? []).map((x) => x.level)), lv)
 const outposts = (n: number): Cond => (c) => cap((c.s.outposts ?? []).length, n)
 const outpostLv = (n: number): Cond => (c) => cap((c.s.outposts ?? []).reduce((a, o) => a + o.level, 0), n)
@@ -57,6 +57,19 @@ const goods = (k: 'splitter' | 'perlen', n: number): Cond => (c) => cap(c.s.good
 const defense = (k: 'stachel' | 'nessel', n: number): Cond => (c) => cap(c.s.defense[k] ?? 0, n)
 /** In einer Herde zählt der Herdenwert, als Einzelgänger ein gleichwertiges Ersatzziel. */
 const herdOr = (a: Cond, b: Cond): Cond => (c) => (c.inHerd ? a(c) : b(c))
+/** Kolonien: n besitzen, oder (wenn das Kolossherz weniger Plätze trägt) alle Plätze besetzen und zusammen `altLevels` Stufen erreichen. */
+const colonyGoal = (n: number, altLevels: number): Cond => (c) => {
+  const list = c.s.colonies ?? [], have = list.length
+  if (have >= n) return [n, n]
+  const slots = colonySlots(c.s.buildings.nervenzentrum)
+  if (slots >= 1 && slots < n && have >= slots && list.reduce((a, x) => a + x.level, 0) >= altLevels) return [n, n]
+  return [have, n]
+}
+/** Angriffe abfangen geht nur bei Angriffen auf dich oder deine Herde. Ersatzziel für alle: insgesamt `alt` abgewehrte Piratenüberfälle. */
+const interceptOr = (n: number, alt: number): Cond => (c) => {
+  const a = c.stats.intercepts ?? 0, b = c.stats.piratesRepelled ?? 0
+  return a / n >= b / alt ? cap(a, n) : cap(b, alt)
+}
 
 // ───── Wegweiser (Zielknopf im Tracker) ─────
 interface Nav { target?: string; hint?: string }
@@ -127,14 +140,14 @@ const NEW: NewChapter[] = [
       mi('Zwei Posten', 'Betreibe zwei Außenposten in den Gürteln.', 'Orlo hört gern, wo du Posten hast. Er fragt eine Spur zu oft danach.', outposts(2), { target: '.wrap > canvas', hint: 'Außenposten an einem Gürtel bauen' }),
       mi('Der Schatz der Herde', 'In einer Herde: Spende insgesamt 200.000 Rohstoffe an den Herdenschatz. Als Einzelgänger: Handle 150-mal mit den Nomaden.', 'Maren Tauk: „Wer bei Fremden kauft, zahlt auch zu Hause. So hält man eine Herde.“', herdOr(st('donated', 200000), st('trades', 150)), NAV.herde),
       mi('Freund von Helion', 'Erreiche beim Ruf der Nomaden die Stufe „Geschätzt“.', 'Die Nomaden merken sich, wer fair tauscht. Orlo merkt sich mehr.', rep('nomaden', 2), NAV.handel),
-      mi('Das Dossier', 'Besitze 3 gezähmte Kolonien.', 'Orlo Dren: „Wer drei Kolosse an der Leine hält, dem zeige ich die Akte. Für alle anderen gibt es sie nicht.“', colonies(3), MAP),
+      mi('Das Dossier', 'Besitze 3 gezähmte Kolonien. Reichen die Plätze nicht: Besetze alle freien Plätze und bringe die Kolonien zusammen auf Stufe 9.', 'Orlo Dren: „Wer drei Kolosse an der Leine hält, dem zeige ich die Akte. Für alle anderen gibt es sie nicht.“', colonyGoal(3, 9), BAU('Kolonien')),
     ] },
   { no: 11, title: 'Piratenzoll', days: 6,
     intro: 'Auf allen Bändern läuft ein plumper, lauter Funkspruch: Kapitänin Rhosa Zahn lädt dich zum Gespräch. Ihr Mutterschiff hängt am Rand deiner Bahn wie ein Messer am Gürtel.',
     epilogue: 'Zahn lehnt an der Reling und sieht dich lange an. „Die Zweite Flotte war in meinem Revier. Sie nahmen nichts. Sie zählten nur. Wer zählt, plant zu ernten.“ Dann grinst sie. „Du schuldest mir einen Gefallen. Ich dir auch.“',
     missions: [
       mi('Vierzig Mal', 'Wehre insgesamt 40 Piratenüberfälle ab.', 'Zahn: „Vierzig Mal. Meine Leute reden schon von dir. Nicht nett.“', st('piratesRepelled', 40), NAV.flotten),
-      mi('Fangen spielen', 'Fange 5 Angriffe unterwegs ab.', 'Kira Vell: „Abfangen ist wie Fangen spielen, nur mit Rumpf.“', st('intercepts', 5), NAV.flotten),
+      mi('Fangen spielen', 'Fange 5 Angriffe unterwegs ab. Oder: Wehre insgesamt 50 Piratenüberfälle ab.', 'Kira Vell: „Abfangen ist wie Fangen spielen, nur mit Rumpf.“', interceptOr(5, 50), NAV.flotten),
       mi('Sturmzone', 'Besiege einen Wal der Stufe 22.', 'Jenseits des Tores werden die Wale schneller und die Funkstille länger.', wild(22), NAV.wal),
       mi('Das Mutterschiff', 'Besiege insgesamt 10 Wellen des Piraten-Mutterschiffs.', 'Zahn: „Wenn du mit mir reden willst, schlag erst meine Flotte. Ich rede nur mit Siegern.“', st('swarmWins', 10), NAV.flotten),
       mi('Zahns Probe', 'Besiege insgesamt 5 andere Kommandanten.', 'Zahn will wissen, ob du auch gegen Menschen deine Ruhe behältst.', st('pvpWon', 5), NAV.pvp),
@@ -165,7 +178,7 @@ const NEW: NewChapter[] = [
     ],
     missions: [
       mi('Dornen im Rücken', 'Besitze 100 Stacheltürme.', 'Saia Lume: „Wenn sie kommen wollen, sollen sie sich dabei wehtun.“', defense('stachel', 100), NAV.werft),
-      mi('Schulter an Schulter', 'In einer Herde: Schicke 10-mal Verstärkung zu Verbündeten. Als Einzelgänger: Fange 10 Angriffe unterwegs ab.', 'Wer nachts angegriffen wird, braucht jemanden, der wach ist.', herdOr(st('defends', 10), st('intercepts', 10)), NAV.herde),
+      mi('Schulter an Schulter', 'In einer Herde: Schicke 10-mal Verstärkung zu Verbündeten. Als Einzelgänger: Fange 10 Angriffe unterwegs ab oder wehre insgesamt 65 Piratenüberfälle ab.', 'Wer nachts angegriffen wird, braucht jemanden, der wach ist.', herdOr(st('defends', 10), interceptOr(10, 65)), NAV.herde),
       mi('Wer zahlt ihn?', 'Führe insgesamt 200 Spionageflüge durch.', 'Kira Vell: „Ich will nicht wissen, wer ihn bezahlt. Ich will wissen, wohin das Geld fließt.“', st('scouts', 200), NAV.spaehen),
       mi('Söldner', 'Besiege insgesamt 10 andere Kommandanten.', 'Die Angreifer flogen unter fremden Farben. Orlo hat Söldner angeheuert.', st('pvpWon', 10), NAV.pvp),
       mi('Der leere Stand', 'Gewinne insgesamt 400 Raubzüge.', 'Brak Dunn: „Die Welt dreht sich weiter. Wir auch. Jagen wir, was wir brauchen.“', st('raidsWon', 400), NAV.wal),
@@ -177,7 +190,7 @@ const NEW: NewChapter[] = [
       mi('Mauern', 'Baue das Deflektorgitter auf Stufe 6 aus.', 'Brak Dunn: „Er wusste, wo unser Lager liegt. Also bauen wir Mauern.“', bu('deflektor', 6), BAU('Deflektorgitter')),
       mi('Fester Stand', 'Bringe deine Außenposten auf zusammen 15 Stufen.', 'Wo Orlo Händler war, sollen jetzt deine Posten stehen.', outpostLv(15), { target: '.wrap > canvas', hint: 'Außenposten an einem Gürtel ausbauen' }),
       mi('Neue Wege', 'Schließe insgesamt 150 Expeditionen ab.', 'Tamsin zeichnet Routen, die kein Nomade kennt, und streicht jede, die über Helion führt.', st('expeditions', 150), NAV.flotten),
-      mi('Gewachsene Beute', 'Bringe eine Kolonie auf Stufe 8.', 'Eine Kolonie, die wächst, ist ein Dorf. Und Dörfer vergisst man nicht so leicht.', colonyLv(8), MAP),
+      mi('Gewachsene Beute', 'Bringe eine Kolonie auf Stufe 8.', 'Eine Kolonie, die wächst, ist ein Dorf. Und Dörfer vergisst man nicht so leicht.', colonyLv(8), BAU('Kolonien')),
       mi('Neue Verträge', 'Erreiche beim Ruf der Nomaden die Stufe „Verbündet“.', 'Die Nomaden handeln wieder mit dir. Nicht aus Freundschaft, aus Berechnung. Das hält länger.', rep('nomaden', 3), NAV.handel),
     ] },
   { no: 15, title: 'Zwei Lieder', days: 8, honor: 'Brückenbauer',
@@ -213,7 +226,7 @@ const NEW: NewChapter[] = [
     missions: [
       mi('Der lange Aufstieg', 'Bezwinge Etage 110 im Leerenturm.', 'Der Turm wird heißer, je höher du kommst. Kaldrun scheint durch die Fenster.', st('towerFloor', 110), NAV.turm),
       mi('Brecher', 'Besitze 3 Leviathan-Brecher.', 'Zahn: „Ein Brecher ist ein Argument. Drei sind ein Gespräch.“', ship('leviathan', 3), NAV.werft),
-      mi('Netzwächter', 'Fange 15 Angriffe unterwegs ab.', 'Kira Vell: „Das Netz hängt noch nicht, aber seine Fäden sind schon da.“', st('intercepts', 15), NAV.flotten),
+      mi('Netzwächter', 'Fange 15 Angriffe unterwegs ab. Oder: Wehre insgesamt 80 Piratenüberfälle ab.', 'Kira Vell: „Das Netz hängt noch nicht, aber seine Fäden sind schon da.“', interceptOr(15, 80), NAV.flotten),
       mi('Schmiedeglut', 'Besiege einen Wal der Stufe 28.', 'Um Kaldrun ziehen Wale, die Erz im Maul tragen und Feuer in den Flossen.', wild(28), NAV.wal),
       mi('Schwarm im Orrun', 'Besiege insgesamt 25 Wellen des Piraten-Mutterschiffs.', 'Zahn will sehen, ob du ihren Bauch genauso gut kennst wie ihre Fäuste.', st('swarmWins', 25), NAV.flotten),
     ] },
@@ -234,7 +247,7 @@ const NEW: NewChapter[] = [
       mi('Fester Grund', 'Bringe deine Außenposten auf zusammen 25 Stufen.', 'Verran lehrte dich: Wer Boden hat, kann dem Sturm trotzen.', outpostLv(25), { target: '.wrap > canvas', hint: 'Außenposten an einem Gürtel ausbauen' }),
       mi('Das Genom spricht', 'Erforsche insgesamt 200 Genstufen.', 'In deinen Genen steht, was Verran dir sagen wollte, und nicht konnte.', genesAll(200), NAV.genom),
       mi('Dichter Klang', 'Bringe 2 Relikte auf Stufe 3.', 'Relikte, die du nährst, singen lauter. Verran verstummt bei ihrem Klang.', relicsAt(3, 2), { hint: 'Relikte aufwerten (Menü → Relikte)' }),
-      mi('Die Frachter der Nacht', 'Fange 20 Angriffe unterwegs ab.', 'Brak Dunn: „Seine Frachter fliegen nachts. Wer sie fangen will, muss abfangen.“', st('intercepts', 20), NAV.flotten),
+      mi('Die Frachter der Nacht', 'Fange 20 Angriffe unterwegs ab. Oder: Wehre insgesamt 95 Piratenüberfälle ab.', 'Brak Dunn: „Seine Frachter fliegen nachts. Wer sie fangen will, muss abfangen.“', interceptOr(20, 95), NAV.flotten),
       mi('Der Rest des Schweigens', 'Besiege insgesamt 20 andere Kommandanten.', 'Nicht alle, die Verran deckt, tragen Wal-Flaggen. Ein paar tragen fremde.', st('pvpWon', 20), NAV.pvp),
     ] },
   { no: 20, title: 'Das Gericht der Herden', days: 10, honor: 'Richter der Herden',
@@ -251,7 +264,7 @@ const NEW: NewChapter[] = [
     missions: [
       mi('Gewicht der Wahrheit', 'Baue das Kolossherz auf Stufe 13 aus.', 'Im Kreis sprechen nur die, die schwer genug sind, nicht davongetragen zu werden.', bu('nervenzentrum', 13), BAU('Kolossherz')),
       mi('Gemeinsame Kasse', 'In einer Herde: Spende insgesamt 1.000.000 Rohstoffe an den Herdenschatz. Als Einzelgänger: Handle 250-mal mit den Nomaden.', 'Wer richtet, soll auch für die Herde zahlen. Gerechtigkeit ist teuer.', herdOr(st('donated', 1000000), st('trades', 250)), NAV.herde),
-      mi('Fünf Dörfer', 'Besitze 5 gezähmte Kolonien.', 'Fünf Kolonien, fünf Zeugen. Sie haben nichts gesehen, aber sie hören zu.', colonies(5), MAP),
+      mi('Vier Dörfer', 'Besitze 4 gezähmte Kolonien. Reichen die Plätze nicht: Besetze alle freien Plätze und bringe die Kolonien zusammen auf Stufe 20.', 'Vier Kolonien, vier Zeugen. Sie haben nichts gesehen, aber sie hören zu.', colonyGoal(4, 20), BAU('Kolonien')),
       mi('Der Wal der Zeugen', 'Besiege einen Wal der Stufe 30.', 'Maren Tauk: „Beweise sind gut. Beweise mit Panzer sind besser.“', wild(30), NAV.wal),
       mi('Urteil im Turm', 'Bezwinge Etage 120 im Leerenturm.', 'Der Turm vergisst keinen Namen. Auch nicht den von Hael Verran.', st('towerFloor', 120), NAV.turm),
     ] },
@@ -282,7 +295,7 @@ const NEW: NewChapter[] = [
       mi('Aufmarsch', 'Besiege insgesamt 35 andere Kommandanten.', 'Wer nach Nachtsaum fliegt, muss wissen, wie ein Kommandant kämpft. Übe.', st('pvpWon', 35), NAV.pvp),
       mi('Rüstung', 'Bringe die Flottenausrüstung auf insgesamt 30 Modulstufen.', 'Saia Lume: „Lagen. Mehr Lagen. Und eine Lage Dornen darüber.“', equip(30), NAV.ausruestung),
       mi('Sechs Brecher', 'Besitze 6 Leviathan-Brecher.', 'Zahn: „Sechs Brecher machen aus einem Gespräch eine Debatte.“', ship('leviathan', 6), NAV.werft),
-      mi('Abfangjäger', 'Fange 30 Angriffe unterwegs ab.', 'Die Späher der Flotte fliegen unter Tarnung. Kira Vell mag Tarnung. Sie mag Wegfliegen mehr.', st('intercepts', 30), NAV.flotten),
+      mi('Abfangjäger', 'Fange 30 Angriffe unterwegs ab. Oder: Wehre insgesamt 120 Piratenüberfälle ab.', 'Die Späher der Flotte fliegen unter Tarnung. Kira Vell mag Tarnung. Sie mag Wegfliegen mehr.', interceptOr(30, 120), NAV.flotten),
       mi('Der Turm der 135', 'Bezwinge Etage 135 im Leerenturm.', 'Das Echo im Turm zählt Schiffe. Es zählt zu viele.', st('towerFloor', 135), NAV.turm),
     ] },
   { no: 24, title: 'Die Eisenzeit der Herden', days: 12,
@@ -311,7 +324,7 @@ const NEW: NewChapter[] = [
     missions: [
       mi('Die Wiege ruft', 'Erreiche im Riss die Tiefe 22.', 'Ysra: „Du hörst, was ich höre. Gut. Steig weiter.“', st('diveBest', 22), NAV.tauchen),
       mi('Festes Netz', 'Bringe deine Außenposten auf zusammen 30 Stufen.', 'Alle drei Posten voll ausgebaut: Das System trägt dich.', outpostLv(30), { target: '.wrap > canvas', hint: 'Außenposten an einem Gürtel ausbauen' }),
-      mi('Dorf der Zwölf', 'Bringe eine Kolonie auf Stufe 12.', 'Eine Kolonie auf voller Stufe ist ein eigener kleiner Koloss, mit eigener Stimme.', colonyLv(12), MAP),
+      mi('Dorf der Zwölf', 'Bringe eine Kolonie auf Stufe 12.', 'Eine Kolonie auf voller Stufe ist ein eigener kleiner Koloss, mit eigener Stimme.', colonyLv(12), BAU('Kolonien')),
       mi('Das volle Genom', 'Erforsche insgesamt 300 Genstufen.', 'Dein Genom ist beinahe vollständig. Was jetzt fehlt, ist nur das, was nicht erforscht werden kann.', genesAll(300), NAV.genom),
       mi('Wächter der Wiege', 'Greife die Uralten insgesamt 180-mal an.', 'Ysra prüft dich ein letztes Mal. Sie schlägt härter, als du dachtest.', st('bossHits', 180), NAV.uralte),
     ] },
@@ -340,7 +353,7 @@ const NEW: NewChapter[] = [
     missions: [
       mi('Sechzehnhundert', 'Gewinne insgesamt 1.600 Raubzüge.', 'Brak Dunn: „Sechzehnhundert Siege. Nehmt es als Trost: Es ist nur der Anfang.“', st('raidsWon', 1600), NAV.wal),
       mi('Auf dem Eis', 'Besiege einen Wal der Stufe 38.', 'Hinter Kaldrun liegen Wale, die selbst die Piraten meiden. Du nicht.', wild(38), NAV.wal),
-      mi('Ausgefranst', 'Fange 40 Angriffe unterwegs ab.', 'Kira Vell: „Jede abgefangene Sonde ist ein Loch im Netz.“', st('intercepts', 40), NAV.flotten),
+      mi('Ausgefranst', 'Fange 40 Angriffe unterwegs ab. Oder: Wehre insgesamt 150 Piratenüberfälle ab.', 'Kira Vell: „Jede abgefangene Sonde ist ein Loch im Netz.“', interceptOr(40, 150), NAV.flotten),
       mi('Siebzig Wellen', 'Besiege insgesamt 70 Wellen des Piraten-Mutterschiffs.', 'Zahns Mannschaft kämpft an deiner Seite. Du hast es dir verdient.', st('swarmWins', 70), NAV.flotten),
       mi('Die Sichel bricht', 'Greife die Uralten insgesamt 250-mal an.', 'Die Uralten kämpfen mit. Sie sind schwer zu steuern, aber noch schwerer zu schlagen.', st('bossHits', 250), NAV.uralte),
     ] },

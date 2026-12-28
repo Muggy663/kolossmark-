@@ -6,7 +6,7 @@ import {
   signInWithEmailAndPassword, createUserWithEmailAndPassword, signInWithPopup,
   GoogleAuthProvider, sendPasswordResetEmail, sendEmailVerification,
 } from 'firebase/auth'
-import { Mail, Lock, Eye, EyeOff, Building2, Rocket, Users, HeartHandshake, Hammer, Swords, Compass, Sparkles, ChevronDown, LogIn } from 'lucide-vue-next'
+import { Mail, Lock, Eye, EyeOff, Building2, Rocket, Users, HeartHandshake, Hammer, Swords, Compass, Sparkles, ChevronDown, LogIn, ArrowRight, Smartphone, Ban, Clock, ShieldCheck, Plus, Gem } from 'lucide-vue-next'
 import { CHANGELOG } from '../shared/community'
 import { eventAt } from '../shared/events'
 import { BUILDING_KEYS } from '../shared/economy'
@@ -92,12 +92,32 @@ function pushEvent() {
   const e = EVENTS[feedN % EVENTS.length]
   feed.value = [{ id: feedN++, ...e }, ...feed.value].slice(0, 3)
 }
+const landingEl = ref<HTMLElement | null>(null)
+const reduceMotion = !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+const hasIO = typeof IntersectionObserver !== 'undefined'
+/** Ohne IntersectionObserver oder bei reduzierter Bewegung ist alles sofort sichtbar. */
+const rvoff = reduceMotion || !hasIO
+const stickyOn = ref(false)
+let ioReveal: IntersectionObserver | null = null, ioCard: IntersectionObserver | null = null
 onMounted(() => {
   preloadGame()
   pushEvent()
-  if (!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) feedTimer = window.setInterval(pushEvent, 2800)
+  if (!reduceMotion) feedTimer = window.setInterval(pushEvent, 2800)
+  const root = landingEl.value
+  if (root && hasIO) {
+    if (!rvoff) {
+      ioReveal = new IntersectionObserver((es) => es.forEach((e) => { if (e.isIntersecting) { e.target.classList.add('in'); ioReveal?.unobserve(e.target) } }), { threshold: 0.1, rootMargin: '0px 0px -5% 0px' })
+      root.querySelectorAll('.rv').forEach((el) => ioReveal?.observe(el))
+    }
+    const card = root.querySelector('.card')
+    if (card) {
+      ioCard = new IntersectionObserver(([e]) => { stickyOn.value = !e.isIntersecting && e.boundingClientRect.top < 0 })
+      ioCard.observe(card)
+    }
+  }
 })
-onBeforeUnmount(() => clearInterval(feedTimer))
+onBeforeUnmount(() => { clearInterval(feedTimer); ioReveal?.disconnect(); ioCard?.disconnect() })
+const toNews = () => document.getElementById('neu')?.scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'center' })
 
 // Spielablauf in drei Schritten, mit Bildern aus dem echten Spiel (erzeugt mit scripts/make-shots.mjs)
 const LOOP = [
@@ -115,6 +135,8 @@ const SHOTS = [
   { src: '/shots/turm.webp', title: 'Der Leerenturm', alt: 'Der Leerenturm aus leuchtenden Etagen', w: 1280, h: 720 },
   { src: '/shots/minispiel.webp', title: `${MINIGAMES.length} Minispiele`, alt: 'Das Minispiel Splitterjagd mit Kristallen und Quallen', w: 522, h: 642 },
   { src: '/shots/stadt.webp', title: 'Deine Stadt auf dem Wal', alt: 'Die 3D-Stadt auf dem Rücken eines Sternenwals', w: 1280, h: 720 },
+  { src: '/shots/kampf.webp', title: 'Kämpfe in 3D', alt: 'Ein Raumkampf in 3D mit Jägern und Türmen', w: 1280, h: 720 },
+  { src: '/shots/karte.webp', title: 'Das Sternsystem Seraph-7', alt: 'Wale ziehen durch das Sternsystem Seraph-7', w: 1280, h: 720 },
 ]
 // Die erste Stunde: Was ein neuer Spieler konkret erlebt
 const FIRST_HOUR = [
@@ -132,11 +154,25 @@ const FEATURES = [
 ]
 // Sternenhimmel mit festen Positionen (kein Zufall, damit nichts springt)
 const STARS = Array.from({ length: 60 }, (_, i) => ({ x: (i * 37.3) % 100, y: (i * 61.7) % 100, s: 1 + (i % 3), d: (i * 0.37) % 5, o: 0.3 + (i % 5) * 0.14 }))
+// Kommandanten und Uralte mit Porträts aus dem Spiel (Namen sind Eigennamen, nicht übersetzt)
+const HERO_LIST = Object.values(HEROES).slice(0, 4)
+const BOSS_LIST = [{ key: 'brutmutter', name: 'Brutmutter Ysra' }, { key: 'urkoloss', name: 'Urkoloss Vhaal' }, { key: 'sternfresser', name: 'Sternfresser Kor’thal' }, { key: 'v-hueter', name: 'Torhüter Ul’Vas' }]
+const PLEDGES = [
+  { icon: ShieldCheck, title: 'Kein Pay-to-Win', text: 'Fortschritt gibt es nur durch Spielen. Spenden bringen keine Vorteile.' },
+  { icon: Ban, title: 'Werbefrei', text: 'Keine Werbung und kein Echtgeld-Shop. Kolossmark bleibt kostenlos.' },
+  { icon: Gem, title: 'Wenig Daten', text: 'Wir sammeln keine Tracking-Daten. Es zählt nur dein Spielstand.' },
+]
+const FAQ = [
+  { q: 'Kostet Kolossmark etwas?', a: 'Nein. Das Spiel ist kostenlos und werbefrei. Für Geld gibt es keine Vorteile.' },
+  { q: 'Muss ich etwas installieren?', a: 'Nein. Es läuft direkt im Browser. Auf dem Handy kannst du es als App zum Startbildschirm hinzufügen.' },
+  { q: 'Wie viel Zeit brauche ich?', a: 'Fünf Minuten am Tag reichen. Bauen und Züchten laufen weiter, während du weg bist.' },
+  { q: 'Kann ich mit Freunden spielen?', a: 'Ja. Gründe eine Herde, chattet miteinander und erlegt zusammen die Uralten.' },
+]
 const TICKER = ['⚔ Kämpfe in 3D', '🐋 20 Wal-Stufen', '🎖 Kommandanten', '🛰 Außenposten', '🌀 Vorrh-12', '🗼 Leerenturm', '👥 Herden', '🧬 Genom', '🛸 Mutterschiff', '🧩 Relikte']
 </script>
 
 <template>
-  <div class="landing">
+  <div ref="landingEl" :class="['landing', { rvoff }]">
     <div class="sky" aria-hidden="true">
       <span class="blob b1" /><span class="blob b2" /><span class="blob b3" />
       <i v-for="(s, i) in STARS" :key="i" class="st" :style="{ left: s.x + '%', top: s.y + '%', width: s.s + 'px', height: s.s + 'px', animationDelay: s.d + 's', opacity: s.o }" />
@@ -146,27 +182,34 @@ const TICKER = ['⚔ Kämpfe in 3D', '🐋 20 Wal-Stufen', '🎖 Kommandanten', 
     <section class="hero">
       <div class="bg" aria-hidden="true"><picture><source srcset="/shots/stadt.webp" type="image/webp" /><img src="/shots/stadt.jpg" alt="" width="1280" height="720" fetchpriority="high" decoding="async" /></picture></div>
       <div class="veil" aria-hidden="true" />
+
+      <header class="brand">
+        <span class="logo">K</span><span class="word">KOLOSSMARK</span>
+        <LangPicker menu class="herolang" />
+        <button type="button" class="hlogin" @click="focusForm('login')"><LogIn :size="15" /> {{ $t('Anmelden') }}</button>
+      </header>
+
+      <!-- Meldungen liegen auf dem Handy unter der Kopfzeile, nie über der Sprachwahl -->
       <TransitionGroup tag="div" name="ev" class="feed ftop" aria-hidden="true">
         <div v-for="(e, i) in feed" :key="e.id" :class="['ev', e.c]" :style="{ '--k': i }">{{ $t(e.t) }}</div>
       </TransitionGroup>
 
-      <header class="brand">
-        <span class="logo">K</span><span class="word">KOLOSSMARK</span>
-        <span class="alpha" :title="$t('Spielstände können während der Alpha zurückgesetzt werden')">{{ $t(`Alpha ${APP_VERSION}`) }}</span>
-        <LangPicker compact class="herolang" />
-        <button type="button" class="hlogin" @click="focusForm('login')"><LogIn :size="15" /> {{ $t('Anmelden') }}</button>
-      </header>
-
       <main class="layout">
         <section class="pitch">
           <p v-if="inviter" class="invited" v-html="$tr(`<b>${inviter}</b> hat dich eingeladen. Du startest mit +${MENTEE_GIFT.chronit} Chronit und einem Rohstoffpaket, und ${inviter} begleitet dich als Mentor.`)" />
+          <a class="vpill" href="#neu" :title="$t('Spielstände können während der Alpha zurückgesetzt werden')" @click.prevent="toNews"><span class="vdot" /><b>{{ $t(`Alpha ${APP_VERSION}`) }}</b><span class="vsep" /><span>{{ $t('Was ist neu') }}</span><ArrowRight :size="13" /></a>
           <p class="eyebrow"><span>{{ $t('Kostenlos') }}</span><span>{{ $t('Browser und App') }}</span><span>{{ $t('Ohne Pay-to-Win') }}</span></p>
           <h1 v-html="$tr('Deine Stadt auf dem Rücken eines <em>Sternenwals</em>.')" />
           <p class="sub">{{ $t('Baue eine leuchtende Stadt, züchte Schwärme und zieh mit deinem Koloss durch das Sternsystem Seraph-7. In kurzen Runden, wann immer du Zeit hast.') }}</p>
           <div class="ctas">
-            <button type="button" class="cta" @click="startNow"><Sparkles :size="17" /> {{ $t('Kostenlos loslegen') }}</button>
+            <button type="button" class="cta" @click="startNow"><Sparkles :size="18" /> {{ $t('Kostenlos loslegen') }} <ArrowRight :size="18" class="arr" /></button>
             <button type="button" class="ghost" @click="focusForm('login')">{{ $t('Ich habe schon einen Koloss') }}</button>
           </div>
+          <ul class="trust">
+            <li><Smartphone :size="14" /> {{ $t('Kein Download nötig') }}</li>
+            <li><Ban :size="14" /> {{ $t('Keine Werbung') }}</li>
+            <li><Clock :size="14" /> {{ $t('In zwei Minuten startklar') }}</li>
+          </ul>
           <div class="stats">
             <div v-for="f in FACTS" :key="f.label"><b>{{ f.n }}</b><span>{{ $t(f.label) }}</span></div>
           </div>
@@ -209,10 +252,10 @@ const TICKER = ['⚔ Kämpfe in 3D', '🐋 20 Wal-Stufen', '🎖 Kommandanten', 
       <a class="more" href="#ablauf" :aria-label="$t('Mehr entdecken')"><span>{{ $t('Mehr entdecken') }}</span><ChevronDown :size="18" /></a>
     </section>
 
-    <section id="ablauf" class="loop">
-      <h2 class="sec">{{ $t('So spielst du') }}</h2>
+    <section id="ablauf" class="loop rv">
+      <h2 class="sec rvk">{{ $t('So spielst du') }}</h2>
       <div class="loopgrid">
-        <article v-for="(s, i) in LOOP" :key="s.title" class="step">
+        <article v-for="(s, i) in LOOP" :key="s.title" class="step rvk" :style="{ '--d': i * 110 + 'ms' }">
           <div class="pic"><img :src="picsReady ? s.img : undefined" :alt="$t(s.alt)" width="1280" height="720" loading="lazy" decoding="async" /><span class="num">{{ i + 1 }}</span></div>
           <h3><component :is="s.icon" :size="18" /> {{ $t(s.title) }}</h3>
           <p>{{ $t(s.text) }}</p>
@@ -220,25 +263,58 @@ const TICKER = ['⚔ Kämpfe in 3D', '🐋 20 Wal-Stufen', '🎖 Kommandanten', 
       </div>
     </section>
 
-    <section class="first" :aria-label="$t('Deine erste Stunde')">
-      <h2 class="sec">{{ $t('Deine erste Stunde') }}</h2>
+    <section class="crew rv" :aria-label="$t('Kommandanten, Uralte und dein Wal')">
+      <h2 class="sec rvk">{{ $t('Dein Team und deine Gegner') }}</h2>
+      <div class="crewgrid">
+        <article class="ccard rvk" style="--d: 0ms">
+          <div class="faces">
+            <figure v-for="h in HERO_LIST" :key="h.key" :style="{ '--hc': h.color }"><img :src="picsReady ? `/img/heroes/${h.key}.webp` : undefined" :alt="h.name" width="160" height="160" loading="lazy" decoding="async" /></figure>
+          </div>
+          <h3>{{ $t('Kommandanten') }}</h3>
+          <p>{{ $t('Heuere Kommandanten an. Jeder stärkt deine Flotte auf eigene Art.') }}</p>
+          <ul class="roles"><li v-for="h in HERO_LIST" :key="h.key" :style="{ '--hc': h.color }"><b>{{ h.name }}</b><small>{{ $t(h.role) }}</small></li></ul>
+        </article>
+        <article class="ccard rvk" style="--d: 110ms">
+          <div class="faces boss">
+            <figure v-for="b in BOSS_LIST" :key="b.key"><img :src="picsReady ? `/img/boss/${b.key}.webp` : undefined" :alt="b.name" width="160" height="160" loading="lazy" decoding="async" /><figcaption>{{ b.name }}</figcaption></figure>
+          </div>
+          <h3>{{ $t('Die Uralten') }}</h3>
+          <p>{{ $t('Gewaltige Kolosse aus der Urzeit. Allein hast du keine Chance, mit deiner Herde schon.') }}</p>
+        </article>
+        <article class="ccard wide rvk" style="--d: 220ms">
+          <div class="whale"><img :src="picsReady ? '/shots/stadt.webp' : undefined" :alt="$t('Die 3D-Stadt auf dem Rücken eines Sternenwals')" width="1280" height="720" loading="lazy" decoding="async" /></div>
+          <h3>{{ $t('Dein Sternenwal') }}</h3>
+          <p>{{ $t('Ein lebendiger Koloss trägt deine Stadt. Er wächst mit dir durch 20 Stufen.') }}</p>
+        </article>
+      </div>
+    </section>
+
+    <section class="first rv" :aria-label="$t('Deine erste Stunde')">
+      <h2 class="sec rvk">{{ $t('Deine erste Stunde') }}</h2>
       <ol class="fh">
-        <li v-for="f in FIRST_HOUR" :key="f.when"><small>{{ $t(f.when) }}</small><b>{{ $t(f.title) }}</b><span>{{ $t(f.text) }}</span></li>
+        <li v-for="(f, i) in FIRST_HOUR" :key="f.when" class="rvk" :style="{ '--d': i * 100 + 'ms' }"><small>{{ $t(f.when) }}</small><b>{{ $t(f.title) }}</b><span>{{ $t(f.text) }}</span></li>
       </ol>
     </section>
-    <section class="mid">
+    <section class="mid rv">
       <ul class="feats">
-        <li v-for="f in FEATURES" :key="f.title"><span class="fi"><component :is="f.icon" :size="18" /></span><div><b>{{ $t(f.title) }}</b><small>{{ $t(f.text) }}</small></div></li>
+        <li v-for="(f, i) in FEATURES" :key="f.title" class="rvk" :style="{ '--d': i * 80 + 'ms' }"><span class="fi"><component :is="f.icon" :size="18" /></span><div><b>{{ $t(f.title) }}</b><small>{{ $t(f.text) }}</small></div></li>
       </ul>
-      <div class="news">
+      <div id="neu" class="news rvk" style="--d: 200ms">
         <div class="nh"><span class="nb">{{ $t('NEU') }}</span><b>{{ $t(`Version ${latest.version}`) }}</b><small>{{ dateDe(latest.date) }}</small></div>
         <ul><li v-for="(it, i) in latest.items.slice(0, 3)" :key="i">{{ $t(it) }}</li></ul>
       </div>
     </section>
 
-    <section class="shots" :aria-label="$t('Bilder aus dem Spiel')">
-      <h2 class="sec">{{ $t('So sieht es aus') }}</h2>
-      <div class="stripwrap">
+    <section class="fair rv" :aria-label="$t('Unser Versprechen')">
+      <h2 class="sec rvk">{{ $t('Unser Versprechen') }}</h2>
+      <div class="fairgrid">
+        <div v-for="(p, i) in PLEDGES" :key="p.title" class="pledge rvk" :style="{ '--d': i * 100 + 'ms' }"><span class="fi"><component :is="p.icon" :size="19" /></span><b>{{ $t(p.title) }}</b><span>{{ $t(p.text) }}</span></div>
+      </div>
+    </section>
+
+    <section class="shots rv" :aria-label="$t('Bilder aus dem Spiel')">
+      <h2 class="sec rvk">{{ $t('So sieht es aus') }}</h2>
+      <div class="stripwrap rvk">
       <button type="button" class="sarrow l" :aria-label="$t('Zurück')" @click="scrollStrip(-1)">‹</button>
       <button type="button" class="sarrow r" :aria-label="$t('Weiter')" @click="scrollStrip(1)">›</button>
       <div ref="stripEl" class="strip" tabindex="0" role="group" :aria-label="$t('Bilder aus dem Spiel')">
@@ -247,15 +323,24 @@ const TICKER = ['⚔ Kämpfe in 3D', '🐋 20 Wal-Stufen', '🎖 Kommandanten', 
       </div>
     </section>
 
-    <section class="final">
-      <h2>{{ $t('Dein Koloss wartet schon.') }}</h2>
-      <p>{{ $t('In zwei Minuten startklar, ohne Download. Dein Wal schlüpft sofort.') }}</p>
-      <button type="button" class="cta" @click="startNow"><Sparkles :size="17" /> {{ $t('Jetzt kostenlos loslegen') }}</button>
+    <section class="faq rv" :aria-label="$t('Häufige Fragen')">
+      <h2 class="sec rvk">{{ $t('Häufige Fragen') }}</h2>
+      <div class="faqlist rvk">
+        <details v-for="q in FAQ" :key="q.q"><summary>{{ $t(q.q) }}<Plus :size="18" class="pl" aria-hidden="true" /></summary><p>{{ $t(q.a) }}</p></details>
+      </div>
+    </section>
+
+    <section class="final rv">
+      <h2 class="rvk">{{ $t('Dein Koloss wartet schon.') }}</h2>
+      <p class="rvk" style="--d: 80ms">{{ $t('In zwei Minuten startklar, ohne Download. Dein Wal schlüpft sofort.') }}</p>
+      <button type="button" class="cta rvk" style="--d: 160ms" @click="startNow"><Sparkles :size="18" /> {{ $t('Jetzt kostenlos loslegen') }} <ArrowRight :size="18" class="arr" /></button>
     </section>
 
     <div class="marquee" aria-hidden="true"><div class="track"><span v-for="(t, i) in [...TICKER, ...TICKER]" :key="i">{{ $t(t) }}</span></div></div>
     <p class="promise">{{ $t('Kostenlos spielbar · ohne Pay-to-Win · ein Spiel für Zwischendurch') }}</p>
     <footer class="foot"><p class="coffee">{{ $t('Kolossmark ist kostenlos und werbefrei. Wenn es dir gefällt:') }}<br /><DonateLink /></p>{{ $t('Community-Projekt in Entwicklung · Spielstände können in der Alpha zurückgesetzt werden') }} · <a class="newslink" href="/neu/">{{ $t('Was ist neu') }}</a><br /><LegalLinks /></footer>
+
+    <div :class="['stickycta', { on: stickyOn }]"><button type="button" class="cta sm" :tabindex="stickyOn ? 0 : -1" @click="startNow"><Sparkles :size="16" /> {{ $t('Kostenlos loslegen') }}</button></div>
   </div>
 </template>
 
@@ -263,7 +348,6 @@ const TICKER = ['⚔ Kämpfe in 3D', '🐋 20 Wal-Stufen', '🎖 Kommandanten', 
 /* In der Kopfzeile vor „Anmelden“ (vorher absolut am Seitenrand: lag bei 1240–1500 px Breite über dem Knopf) */
 .herolang { margin-left: auto; backdrop-filter: blur(18px) saturate(1.5); }
 .herolang + .hlogin { margin-left: 8px; }
-@media (max-width: 760px) { .herolang { position: absolute; top: 56px; right: 16px; z-index: 6; } .herolang + .hlogin { margin-left: auto; } }
 .landing { position: fixed; inset: 0; overflow-y: auto; overflow-x: hidden; color: var(--text); font-family: var(--font); scroll-behavior: smooth;
   background: radial-gradient(ellipse at 70% 30%, rgba(90,50,170,0.35), transparent 60%), radial-gradient(ellipse at 20% 80%, rgba(20,90,170,0.3), transparent 60%), #04050c; }
 
@@ -494,4 +578,150 @@ const TICKER = ['⚔ Kämpfe in 3D', '🐋 20 Wal-Stufen', '🎖 Kommandanten', 
   .eyebrow, .pitch h1, .sub, .ctas, .stats, .live, .card, .primary::after, .st, .blob, .shoot, .track, .pitch h1 em, .cta, .cta::after, .nb, .live .dot, .bg img, .more { animation: none; opacity: 1; }
   .shoot { opacity: 0; }
 }
+/* ══ v0.104 L: Startseite aufgewertet ══ */
+.landing :is(button, a, summary, input):focus-visible { outline: 2px solid var(--cyan, #7fe3ff); outline-offset: 2px; }
+.hero::after { content: ''; position: absolute; left: 50%; top: -18%; width: 80vw; height: 60vh; transform: translateX(-50%); pointer-events: none; z-index: 1;
+  background: radial-gradient(ellipse, rgba(169,155,255,0.15), transparent 65%); }
+.brand::after { content: ''; position: absolute; left: 32px; right: 32px; bottom: -12px; height: 1px; background: linear-gradient(90deg, transparent, rgba(150,180,255,0.22), transparent); }
+.hlogin { min-height: 40px; margin-left: 8px; flex: none; }
+.logo { flex: none; }
+.word { white-space: nowrap; }
+.herolang { margin-left: auto; }
+
+/* Version-Pille */
+.vpill { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 14px 0 12px; margin: 0 0 14px; border-radius: 999px; font-size: 12px; color: #d8e6ff; text-decoration: none;
+  background: linear-gradient(120deg, rgba(255,138,224,0.16), rgba(127,227,255,0.12)); border: 1px solid rgba(255,155,230,0.4); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,0.1), 0 6px 20px rgba(0,0,0,0.3); transition: border-color .25s, transform .25s cubic-bezier(.2,.8,.3,1); }
+.vpill:hover { border-color: rgba(255,185,240,0.7); transform: translateY(-1px); }
+.vpill b { color: #fff; font-weight: 700; }
+.vdot { width: 7px; height: 7px; border-radius: 50%; background: #ff9be6; box-shadow: 0 0 10px #ff9be6; }
+.vsep { width: 1px; height: 12px; background: rgba(255,255,255,0.25); }
+.eyebrow { opacity: 0.9; }
+
+/* Hero-Knöpfe: Hauptknopf groß, zweiter Knopf leise */
+.cta { min-height: 54px; padding: 16px 30px; font-size: 17px; border-radius: 18px; box-shadow: 0 14px 40px rgba(140,160,255,0.45), inset 0 1px 0 rgba(255,255,255,0.45), 0 0 0 0 rgba(160,170,255,0.5); }
+.cta .arr { transition: transform .25s cubic-bezier(.2,.8,.3,1); }
+.cta:hover .arr { transform: translateX(4px); }
+.cta.sm { min-height: 46px; padding: 12px 20px; font-size: 15px; animation: none; }
+.ghost { min-height: 44px; background: transparent !important; border-color: transparent !important; color: #b9c6ea !important; text-decoration: underline; text-decoration-color: rgba(185,198,234,0.35); text-underline-offset: 4px; backdrop-filter: none !important; }
+.ghost { box-shadow: none !important; }
+.ghost:hover { color: #fff !important; }
+.trust { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: -10px 0 22px; padding: 0; list-style: none; font-size: 12.5px; color: #b5c3e8; animation: rise .8s .24s cubic-bezier(.2,.8,.3,1) both; }
+.trust li { display: inline-flex; align-items: center; gap: 6px; }
+.trust svg { color: var(--mint, #7dffb0); flex: none; }
+
+/* Zahlenleiste als Glas */
+.stats { width: fit-content; max-width: 100%; box-sizing: border-box; padding: 12px 6px 12px 18px; gap: 8px 0; border-radius: 18px; border: 1px solid var(--line); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+  background: linear-gradient(160deg, rgba(20,26,60,0.5), rgba(8,11,28,0.62)); box-shadow: inset 0 1px 0 rgba(255,255,255,0.07), 0 12px 30px rgba(0,0,0,0.3); }
+.stats div { padding: 0 20px; border-left: 1px solid rgba(150,180,255,0.16); }
+.stats div:first-child { padding-left: 0; border-left: 0; }
+
+/* Abschnittsüberschriften */
+.sec { display: flex; align-items: center; gap: 14px; margin: 0 0 20px; font: 700 clamp(20px, 2.4vw, 28px) var(--display); letter-spacing: -0.3px; text-transform: none; color: #fff; }
+.sec::after { content: ''; flex: 1; height: 1px; background: linear-gradient(90deg, rgba(150,180,255,0.35), transparent); }
+.step, .ccard, .pledge, .fh li, .feats li { box-shadow: 0 18px 50px rgba(0,0,0,0.4), inset 0 1px 0 rgba(255,255,255,0.07); }
+.step:hover { box-shadow: 0 22px 56px rgba(0,0,0,0.5), 0 0 30px rgba(127,227,255,0.12), inset 0 1px 0 rgba(255,255,255,0.1); }
+.num { width: 38px; height: 38px; font-size: 17px; }
+
+/* Team, Uralte, Wal */
+.crew, .fair, .faq { position: relative; z-index: 2; max-width: 1240px; margin: 0 auto; padding: 28px 32px; box-sizing: border-box; }
+.crewgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+.ccard { display: grid; align-content: start; gap: 8px; min-width: 0; padding: 18px; border-radius: 22px; border: 1px solid var(--line); background: linear-gradient(160deg, rgba(20,26,60,0.62), rgba(8,11,28,0.72)); transition: transform .35s cubic-bezier(.2,.8,.3,1), border-color .35s; }
+.ccard:hover { transform: translateY(-3px); border-color: rgba(170,200,255,0.45); }
+.ccard h3 { margin: 6px 0 0; font: 700 18px var(--display); }
+.ccard p { margin: 0; font-size: 13.5px; line-height: 1.5; color: #c3cce8; }
+.ccard.wide { grid-column: 1 / -1; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); column-gap: 24px; align-items: center; }
+.ccard.wide .whale { grid-row: 1 / 3; }
+.faces { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+.faces figure { position: relative; margin: 0; }
+.faces img { display: block; width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 16px; background: #0a0d24; border: 1px solid color-mix(in srgb, var(--hc, #96b4ff) 55%, transparent); box-shadow: 0 0 22px color-mix(in srgb, var(--hc, #96b4ff) 28%, transparent); }
+.faces.boss figure img { border-color: rgba(255,170,150,0.4); box-shadow: 0 0 22px rgba(255,120,100,0.16); }
+.faces.boss figcaption { position: absolute; left: 0; right: 0; bottom: 0; padding: 18px 6px 6px; border-radius: 0 0 16px 16px; font: 700 10.5px/1.2 var(--display); text-align: center; color: #fff; background: linear-gradient(0deg, rgba(4,5,18,0.9), transparent); }
+.roles { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 12px; margin: 4px 0 0; padding: 0; list-style: none; }
+.roles li { display: grid; padding-left: 9px; border-left: 2px solid var(--hc, var(--cyan)); line-height: 1.25; }
+.roles b { font-size: 13px; } .roles small { font-size: 11.5px; color: var(--muted); }
+.whale { border-radius: 16px; overflow: hidden; border: 1px solid rgba(150,180,255,0.25); }
+.whale img { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; object-fit: cover; background: #0a0d24; }
+
+/* Versprechen */
+.fairgrid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+.pledge { display: grid; gap: 6px; align-content: start; padding: 18px; border-radius: 18px; border: 1px solid rgba(125,255,176,0.28); background: linear-gradient(160deg, rgba(20,60,50,0.34), rgba(8,11,28,0.7)); }
+.pledge .fi { color: var(--mint, #7dffb0); background: rgba(125,255,176,0.12); border-color: rgba(125,255,176,0.35); }
+.pledge b { font: 700 16px var(--display); margin-top: 4px; }
+.pledge > span:last-child { font-size: 13px; line-height: 1.5; color: #c3cce8; }
+
+/* Galerie */
+.sarrow { width: 44px; height: 48px; top: calc(50% - 24px); }
+
+/* FAQ */
+.faqlist { display: grid; gap: 10px; max-width: 860px; }
+.faqlist details { border-radius: 16px; border: 1px solid var(--line); background: linear-gradient(160deg, rgba(20,26,60,0.55), rgba(8,11,28,0.65)); box-shadow: inset 0 1px 0 rgba(255,255,255,0.06); transition: border-color .3s; }
+.faqlist details[open] { border-color: rgba(127,227,255,0.4); }
+.faqlist summary { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 52px; padding: 0 16px; font: 600 15px var(--font); cursor: pointer; list-style: none; }
+.faqlist summary::-webkit-details-marker { display: none; }
+.faqlist .pl { flex: none; color: var(--cyan); transition: transform .3s cubic-bezier(.2,.8,.3,1); }
+.faqlist details[open] .pl { transform: rotate(45deg); }
+.faqlist p { margin: 0; padding: 0 16px 16px; font-size: 13.5px; line-height: 1.6; color: #c3cce8; }
+
+/* Abschluss und Fuß */
+.final { overflow: hidden; }
+.foot { margin-top: 18px; padding-top: 22px; border-top: 1px solid rgba(150,180,255,0.12); }
+
+/* Mitlaufender Knopf (nur Handy, erscheint, wenn das Formular aus dem Bild ist) */
+.stickycta { display: none; }
+
+/* Tippflächen */
+.seg button { min-height: 40px; }
+.eye { min-width: 40px; min-height: 40px; }
+.links a { display: inline-flex; align-items: center; min-height: 40px; }
+
+/* Einblenden beim Scrollen */
+.landing:not(.rvoff) .rv:not(.in) .rvk { opacity: 0; }
+.rv.in .rvk { animation: rise .75s cubic-bezier(.2,.8,.3,1) var(--d, 0s) backwards; }
+
+@media (max-width: 1100px) { .fairgrid { grid-template-columns: 1fr; } .pledge { grid-template-columns: auto 1fr; column-gap: 12px; } .pledge .fi { grid-row: 1 / 3; } }
+@media (max-width: 900px) {
+  .ftop { top: 68px; }
+  .brand::after { left: 16px; right: 16px; }
+  .brand .word { margin-right: 0; }
+  .hero::after { display: none; }
+  .vpill { margin-bottom: 12px; }
+  .trust { margin: -6px 0 16px; gap: 4px 14px; font-size: 12px; }
+  .cta { width: 100%; box-sizing: border-box; }
+  .stats { width: 100%; padding: 10px 4px 10px 10px; grid-template-columns: repeat(4, 1fr); }
+  .stats div { padding: 0 8px; min-width: 0; }
+  .stats span { overflow-wrap: anywhere; }
+  .crew, .fair, .faq { padding: 18px 16px; }
+  .crewgrid { grid-template-columns: 1fr; }
+  .ccard.wide { grid-template-columns: 1fr; }
+  .ccard.wide .whale { grid-row: auto; }
+  .faces.boss { grid-template-columns: 1fr 1fr; }
+  .stickycta { display: flex; position: fixed; left: 0; right: 0; bottom: 0; z-index: 30; justify-content: center; padding: 22px 16px calc(10px + env(safe-area-inset-bottom)); pointer-events: none;
+    background: linear-gradient(0deg, rgba(4,5,12,0.94), rgba(4,5,12,0)); transform: translateY(110%); opacity: 0; visibility: hidden; transition: transform .35s cubic-bezier(.2,.8,.3,1), opacity .35s, visibility .35s; }
+  .stickycta.on { transform: none; opacity: 1; visibility: visible; }
+  .stickycta .cta { pointer-events: auto; width: 100%; max-width: 420px; justify-content: center; }
+  .foot { padding-bottom: 88px; }
+}
+/* Akku schonen: auf Handys keine Dauer-Animationen im Hintergrund */
+@media (max-width: 900px), (hover: none) {
+  .blob, .st, .shoot, .bg img, .cta, .cta::after, .primary::after, .track, .pitch h1 em, .more, .nb { animation: none !important; }
+  .shoot { display: none; }
+  .sky .st:nth-child(n+22) { display: none; }
+  .blob { filter: blur(48px); }
+}
+@media (max-width: 420px) {
+  .word { letter-spacing: 2px; font-size: 12.5px; }
+  .brand { gap: 8px; padding-left: 12px; padding-right: 12px; }
+  .brand .word { letter-spacing: 1.2px; font-size: 12px; }
+  .herolang :deep(.lm-chev) { display: none; }
+  .herolang :deep(.lm-btn) { padding: 0 10px !important; }
+  .hlogin { margin-left: 4px; padding: 6px 10px !important; }
+}
+@media (max-width: 345px) { .brand .word { display: none; } }
+@media (max-height: 520px) and (orientation: landscape) {
+  .vpill, .trust, .stickycta { display: none; }
+  .cta { width: auto; min-height: 44px; }
+  .sec { font-size: 20px; }
+}
+@media (prefers-reduced-motion: reduce) { .trust, .rv.in .rvk { animation: none; } .vpill, .cta .arr { transition: none; } }
 </style>

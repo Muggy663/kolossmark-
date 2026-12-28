@@ -77,7 +77,8 @@ async function go() {
 <template>
   <div class="harv">
     <p class="info">{{ field.kind === 'comet' ? $t('☄ Ein Komet aus Eis und Kristall zieht durchs System.') : $t('♻ Trümmer eines Kampfes treiben hier.') }}
-      {{ $t(`Noch ${fmtDur(field.until - now)}.`) }}</p>
+      {{ $t(`Noch ${fmtDur(field.until - now)} (bis ${fmtClock(field.until)}).`) }}</p>
+    <p v-if="!Object.values(live.ships).some((n) => n > 0)" class="miss">{{ $t('So schaltest du es frei: Züchte in der Werft Frachtlarven oder Tragwale, dann kannst du einsammeln.') }}</p>
     <p class="res">{{ $t(`Darin: ${fmt(field.res.erz)} Erz · ${fmt(field.res.kristall)} Kristall · ${fmt(field.res.plasma)} Plasma`) }}<template v-if="field.splitter"> · ✴ {{ field.splitter }}</template></p>
     <div v-for="k in rows" :key="k" class="row">
       <label>{{ $t(UNITS[k].name) }} <small>➤{{ UNITS[k].speed }} · 📦{{ UNITS[k].cargo }}</small></label>
@@ -104,9 +105,10 @@ async function go() {
 .row small { opacity: 0.6; } .row input { background: #0d1430; color: #fff; border: 1px solid #3a4a8a; border-radius: 6px; padding: 3px 5px; min-width: 0; }
 .avail { opacity: 0.6; font-size: 11px; }
 .quick { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
-.fit { font-size: 11px; padding: 3px 8px !important; border-radius: 8px; }
+.fit { font-size: 11.5px; min-height: 40px; padding: 3px 12px !important; border-radius: 8px; }
+.row input { min-height: 40px; }
 .fitinfo { margin: 0; font-size: 12px; color: var(--cyan); }
 .eta { margin: 0; font-size: 12px; color: var(--mint); } .miss { margin: 0; font-size: 12px; color: #ffb0b0; }
-.go { width: 100%; padding: 7px !important; }
+.go { width: 100%; min-height: 44px; padding: 7px !important; }
 .err { color: #ff8a8a; margin: 0; font-size: 12px; }
 </style>

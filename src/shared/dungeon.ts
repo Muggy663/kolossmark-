@@ -6,6 +6,7 @@ import { UNITS, type UnitKey } from './units'
 import { zeichenMods, type ZeichenSet, type Zeichen } from './walzeichen'
 import { armyValue } from './boss'
 import type { BerufungKey } from './berufung'
+import { RIFT_EVENTS_R7 } from './content104r7'
 
 export type Role = 'waechter' | 'heiler' | 'schaden' | 'seher'
 export const ROLES: Role[] = ['waechter', 'heiler', 'schaden', 'seher']
@@ -519,6 +520,7 @@ export const RIFT_EVENTS: RiftEvent[] = [
     { key: 'a', name: 'Antworten', desc: 'Alle +18 % Hülle.', fx: { heal: 0.18 } },
     { key: 'b', name: 'Stillhalten und lauschen', desc: 'Der nächste Gegner schlägt 20 % schwächer zu, alle verlieren 15 % Hülle.', fx: { foeAtk: 0.8, hullCost: 0.15 } }] },
 ]
+RIFT_EVENTS.push(...RIFT_EVENTS_R7)
 const hash32 = (n: number) => { let x = (n ^ 0x9e3779b9) >>> 0; x = Math.imul(x ^ (x >>> 16), 0x85ebca6b) >>> 0; x = Math.imul(x ^ (x >>> 13), 0xc2b2ae35) >>> 0; return (x ^ (x >>> 16)) >>> 0 }
 /** Welches Ereignis nach Akt `actIdx` wartet (festgelegt durch Start und Akt, ohne Zufall zur Laufzeit). */
 export const eventFor = (startedAt: number, actIdx: number): RiftEvent => RIFT_EVENTS[hash32(Math.floor(startedAt / 1000) + actIdx * 7919) % RIFT_EVENTS.length]

@@ -4,6 +4,7 @@
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { guardContext, releaseRenderer } from '../webgl'
 import { makeGate, dprCap, aaOk } from '../powerSaver'
+import { watchLoop } from '../r8loop'
 const gate = makeGate()
 import * as THREE from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
@@ -27,6 +28,7 @@ const props = defineProps<{ level: number }>()
 const emit = defineEmits<{ failed: [] }>()
 const host = ref<HTMLDivElement | null>(null)
 let renderer: THREE.WebGLRenderer | null = null
+let stopLoopWatch: (() => void) | null = null
 let unguard: (() => void) | null = null, io: IntersectionObserver | null = null, onScreen = true
 const sizeV = new THREE.Vector2()
 let scene: THREE.Scene, camera: THREE.PerspectiveCamera, ship: THREE.Group, raf = 0
@@ -141,11 +143,12 @@ onMounted(() => {
   const rim = new THREE.DirectionalLight(0xff8ae0, 1.4); rim.position.set(-4, 1, -3); scene.add(rim)
   build()
   raf = requestAnimationFrame(frame)
+  stopLoopWatch = watchLoop(host.value, () => { if (!raf) raf = requestAnimationFrame(frame) }, () => { cancelAnimationFrame(raf); raf = 0 })
   void loadModel().then((m) => { if (m && renderer) { model = m; build() } })
 })
 watch(() => props.level, () => { if (renderer) build() })
 onBeforeUnmount(() => {
-  cancelAnimationFrame(raf)
+  cancelAnimationFrame(raf); stopLoopWatch?.()
   scene?.traverse((o) => { const m = o as THREE.Mesh; m.geometry?.dispose(); const mat = m.material as THREE.Material | THREE.Material[] | undefined; (Array.isArray(mat) ? mat : mat ? [mat] : []).forEach((x) => x.dispose()) })
   io?.disconnect(); io = null; unguard?.(); unguard = null
   const rr = renderer; renderer = null; rr?.domElement.remove(); releaseRenderer(rr)

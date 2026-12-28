@@ -4,7 +4,7 @@
 // Rein visuell, berechnet aus den Rundenständen des Berichts.
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { t as tl } from '../i18n'
-import { SkipForward, RotateCcw, X, Play, Pause } from 'lucide-vue-next'
+import { SkipForward, RotateCcw, X, Play, Pause, ChevronsRight } from 'lucide-vue-next'
 import { rng } from '../shared/world'
 import { hashSeed, type Army } from '../shared/combat'
 import { UNITS, UNIT_KEYS, DEFENSE_KEYS, type UnitKey } from '../shared/units'
@@ -489,6 +489,9 @@ function healthBar(ctx: CanvasRenderingContext2D, x: number, y: number, name: st
 const SPEEDS = [1, 2, 4, 0.5]
 const speedIdx = ref(Math.max(0, SPEEDS.indexOf(Number(localStorage.getItem('km-replay-speed')) || 1)))
 const paused = ref(false)
+/** Alle vier Tempi nebeneinander (aufsteigend) und direkte Wahl. */
+const SPEED_SHOW = [0.5, 1, 2, 4]
+function setSpeed(v: number) { speedIdx.value = Math.max(0, SPEEDS.indexOf(v)); localStorage.setItem('km-replay-speed', String(v)) }
 function cycleSpeed() { speedIdx.value = (speedIdx.value + 1) % SPEEDS.length; localStorage.setItem('km-replay-speed', String(SPEEDS[speedIdx.value])) }
 function onKey(e: KeyboardEvent) {
   if (e.key === 'Escape') emit('close')
@@ -498,6 +501,7 @@ function onKey(e: KeyboardEvent) {
     e.preventDefault(); paused.value = !paused.value
   }
   else if ((e.key === 'ArrowRight' || e.key === 'ArrowUp') && !finished.value && !/^(INPUT|SELECT|TEXTAREA)$/.test((e.target as HTMLElement | null)?.tagName ?? '')) { e.preventDefault(); cycleSpeed() }
+  else if ((e.key === 'n' || e.key === 'N') && !finished.value && !/^(INPUT|SELECT|TEXTAREA)$/.test((e.target as HTMLElement | null)?.tagName ?? '')) nextRound()
   else if ((e.key === 's' || e.key === 'S') && !finished.value && !/^(INPUT|SELECT|TEXTAREA)$/.test((e.target as HTMLElement | null)?.tagName ?? '')) skip()
   else if ((e.key === 'r' || e.key === 'R') && finished.value && !/^(INPUT|SELECT|TEXTAREA)$/.test((e.target as HTMLElement | null)?.tagName ?? '')) replay()
 }
@@ -522,6 +526,14 @@ function frame(now: number) {
   drawScene(ctx, dpr, now)
 }
 
+/** Zur nächsten Runde springen (die Verluste der laufenden Runde werden sofort angewendet). Nach der letzten Runde: Ergebnis. */
+function nextRound() {
+  if (finished.value) return
+  const nxt = roundsStarted + 1
+  if (nxt >= b.rounds.length) { skip(); return }
+  st = Math.max(st, INTRO + nxt * ROUND)
+  slowUntil = 0; freezeUntil = 0
+}
 /** Sofort zum Ergebnis: alle Verluste anwenden. */
 function skip() {
   const fin = b.rounds[b.rounds.length - 1]
@@ -590,8 +602,13 @@ const winnerText = computed(() => b.retreat === 'attacker' ? tl(`${props.report.
         <div class="round">{{ round ? $t(`Runde ${round} / ${b.rounds.length}`) : $t('Anflug …') }}<span v-if="scale > 1"> · {{ $t(`1 Symbol = ${scale} Einheiten`) }}</span></div>
         <div v-if="!finished" class="rctl">
           <button type="button" :aria-label="paused ? $t('Fortsetzen') : $t('Pause')" :title="$t('Pause (Leertaste)')" @click="paused = !paused"><Play v-if="paused" :size="14" /><Pause v-else :size="14" /></button>
-          <button type="button" class="spd" :title="$t('Abspieltempo')" :aria-label="$t(`Abspieltempo ${SPEEDS[speedIdx]}×`)" @click="cycleSpeed">{{ SPEEDS[speedIdx] }}×</button>
+          <button type="button" class="spd cyc" :title="$t('Abspieltempo')" :aria-label="$t(`Abspieltempo ${SPEEDS[speedIdx]}×`)" @click="cycleSpeed">{{ SPEEDS[speedIdx] }}×</button>
+          <span class="spdgrp" role="group" :aria-label="$t('Abspieltempo')">
+            <button v-for="v in SPEED_SHOW" :key="v" type="button" :class="['spd', { on: SPEEDS[speedIdx] === v }]" :aria-pressed="SPEEDS[speedIdx] === v" @click="setSpeed(v)">{{ v }}×</button>
+          </span>
+          <button type="button" class="nxt" :title="$t('Nächste Runde (Taste N)')" :aria-label="$t('Nächste Runde')" @click="nextRound"><ChevronsRight :size="15" /></button>
         </div>
+        <div v-if="paused && !finished" class="pausebadge" aria-hidden="true"><Pause :size="16" /> {{ $t('Pause') }}</div>
         <button v-if="!finished" class="skip" :title="$t('Überspringen (Taste S)')" @click="skip"><SkipForward :size="14" /> {{ $t('Überspringen') }}</button>
       </div>
       <div class="acts" aria-live="polite">
@@ -642,9 +659,21 @@ h3 { margin: 0 34px 10px 2px; color: var(--gold); font-family: var(--display); }
 canvas { width: 100%; aspect-ratio: 16 / 9; display: block; position: relative; }
 .c3d { position: absolute; inset: 0; height: 100%; }
 .mode { position: absolute; bottom: 6px; right: 132px; z-index: 2; font-size: 11px; font-weight: 700; padding: 3px 10px !important; border-radius: 9px; background: rgba(8,12,30,0.65) !important; border-color: rgba(170,200,255,0.45) !important; }
-.round { position: absolute; left: 12px; bottom: 10px; font-size: 11px; color: rgba(220,230,255,0.75); letter-spacing: 0.4px; }
+.round { position: absolute; left: 50%; transform: translateX(-50%); top: 6px; white-space: nowrap; pointer-events: none; text-shadow: 0 0 6px #000; font-size: 11px; color: rgba(220,230,255,0.75); letter-spacing: 0.4px; }
 .rctl { position: absolute; left: 10px; bottom: 6px; display: inline-flex; gap: 6px; }
 .rctl button { padding: 4px 10px !important; font-size: 11px; min-height: 30px; display: inline-flex; align-items: center; justify-content: center; }
+.spdgrp { display: none; gap: 3px; }
+.rctl .spd.on { border-color: var(--gold) !important; color: var(--gold) !important; }
+.pausebadge { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); display: inline-flex; align-items: center; gap: 6px; padding: 6px 14px; border-radius: 999px; font: 700 13px var(--display); color: var(--gold); background: rgba(8,12,30,0.7); border: 1px solid rgba(255,215,106,0.45); pointer-events: none; }
+@media (min-width: 761px) { .spdgrp { display: inline-flex; } .rctl .cyc { display: none; } }
+@media (pointer: coarse) { .rctl button, .skip, .mode, .x, .acts button { min-height: 40px; } .x { min-width: 40px; } }
+/* Handy quer: das Bild bekommt die volle Höhe des Fensters, Tabellen darunter */
+@media (max-height: 520px) {
+  .modal { padding: 8px 10px; }
+  h3 { margin: 0 40px 4px 2px; font-size: 14px; }
+  .stage { width: min(100%, calc((100vh - 74px) * 16 / 9)); margin: 0 auto; }
+  .legend { margin-top: 6px; }
+}
 .skip { position: absolute; right: 10px; bottom: 6px; display: inline-flex; align-items: center; gap: 5px; padding: 4px 10px !important; font-size: 11.5px; background: rgba(8,12,30,0.6) !important; }
 .acts { display: flex; align-items: center; gap: 12px; margin-top: 10px; min-height: 32px; }
 .acts button { display: inline-flex; align-items: center; gap: 6px; }

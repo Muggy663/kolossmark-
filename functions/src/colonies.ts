@@ -1,5 +1,6 @@
 // Kolonien: wilde Kolosse zähmen und ausbauen.
 import { onCall, HttpsError } from 'firebase-functions/v2/https'
+import { FieldValue } from 'firebase-admin/firestore'
 import { RESOURCE_KEYS } from '../../src/shared/economy'
 import {
   TAME_WINS, TAME_COST, COLONY_MAX_LEVEL, colonySlots, colonyUpgradeCost, wildTier, type Colony,
@@ -40,6 +41,28 @@ export const tameColossus = onCall(async (req) => {
     written = stateFields(state)
     tx.update(playerRef(uid), written)
     tx.set(wildRef(id), { tamedBy: uid, tamedName: doc.name, tamedAt: now }, { merge: true })
+  })
+  return { ok: true, state: written }
+})
+
+/**
+ * Kolonie auflösen: Der Koloss wird wieder wild und zieht frei weiter, der Platz wird frei.
+ * Keine Erstattung. Die Siege über ihn bleiben gezählt, er lässt sich also später erneut zähmen (wieder ab Stufe 1).
+ */
+export const releaseColony = onCall(async (req) => {
+  const uid = requireAuth(req)
+  const id = String(req.data?.id ?? '')
+  if (!id || id.length > 64) throw new HttpsError('invalid-argument', 'Unbekannte Kolonie.')
+  let written: ReturnType<typeof stateFields> | null = null
+  await db.runTransaction(async (tx) => {
+    const wSnap = await tx.get(wildRef(id))
+    const { state } = await loadPlayer(tx, uid, Date.now(), req)
+    const list = state.colonies ?? []
+    if (!list.some((x) => x.id === id)) throw new HttpsError('not-found', 'Kolonie nicht gefunden.')
+    state.colonies = list.filter((x) => x.id !== id)
+    written = stateFields(state)
+    tx.update(playerRef(uid), written)
+    if (wSnap.data()?.tamedBy === uid) tx.set(wildRef(id), { tamedBy: FieldValue.delete(), tamedName: FieldValue.delete(), tamedAt: FieldValue.delete() }, { merge: true })
   })
   return { ok: true, state: written }
 })

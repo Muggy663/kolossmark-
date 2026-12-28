@@ -1,4 +1,5 @@
 // Ranglisten und Admin-Werkzeuge (Community-Tafel pflegen, Chat moderieren).
+import { boundedKey, hasOwnKey, strictInt, nameLookup, hasAnyAmount, logErr } from '../../src/shared/harden104r6'
 import { onCall, HttpsError, type CallableRequest } from 'firebase-functions/v2/https'
 import { onSchedule } from 'firebase-functions/v2/scheduler'
 import { resolve } from '../../src/shared/economy'
@@ -7,11 +8,11 @@ import { FEEDBACK_STATUS } from '../../src/shared/community'
 import type { Colossus } from '../../src/shared/world'
 import type { Herd } from '../../src/shared/herds'
 import { HERD_BOSS_IDS, bossKey, bossInstanceId, herdBossTier, type BossState } from '../../src/shared/boss'
-import { db, belts, worldRef, herdRef, requireAuth, ADMIN_EMAILS, usageDay, usageRef, configRef, playerRef, type PlayerDoc, type OpsConfig } from './common'
+import { db, belts, worldRef, herdRef, requireAuth, docIdOf, ADMIN_EMAILS, usageDay, usageRef, configRef, playerRef, type PlayerDoc, type OpsConfig } from './common'
 import { FieldValue } from 'firebase-admin/firestore'
 import { ensureRufTarget } from './sternenruf'
 import { funnelOf, funnelReached, FUNNEL_STEPS, type FunnelKey } from '../../src/shared/funnel'
-import { shouldRecomputeRankings, RANKINGS_MIN_AGE_MS } from '../../src/shared/guards'
+import { shouldRecomputeRankings, RANKINGS_MIN_AGE_MS, cleanText } from '../../src/shared/guards'
 import { validDailyLimit } from '../../src/shared/harden103'
 
 /** Admins (Google-Konto des Betreibers). E-Mail muss verifiziert sein; im Emulator genügt die Adresse. */
@@ -69,7 +70,7 @@ export async function computeRankings(): Promise<Rankings> {
     if (!old || old.score !== next.score || old.active !== next.active || old.topHerz !== next.topHerz || (old.at ?? 0) < now - 6 * 3_600_000) writes.push(h.ref.update({ stats: { ...next, at: now } }))
     return { id: h.id, name: d.name, tag: d.tag, members: d.memberCount, score, bossKills: d.bossKills ?? 0, bossTier }
   }).sort((a, b) => b.score - a.score)
-  await Promise.all(writes).catch((e) => console.error('Herdenkennzahlen', e))
+  await Promise.all(writes).catch((e) => console.error('Herdenkennzahlen', logErr(e)))
   const r: Rankings = {
     updatedAt: now,
     players: list.slice(0, 100).map(({ herdId: _h, active: _a, herz: _z, ...p }) => p),
@@ -77,7 +78,7 @@ export async function computeRankings(): Promise<Rankings> {
   }
   await rankingsRef.set(r)
   // Sternenruf: Wochenziel nach Zahl aktiver Spieler festlegen
-  await ensureRufTarget(list.filter((p) => p.active).length, now).catch((e) => console.error('Sternenruf-Ziel fehlgeschlagen', e))
+  await ensureRufTarget(list.filter((p) => p.active).length, now).catch((e) => console.error('Sternenruf-Ziel fehlgeschlagen', logErr(e)))
   return r
 }
 
@@ -88,7 +89,7 @@ export const rankingsTick = onSchedule({ schedule: 'every 15 minutes', region: '
   // Bei frischem Ergebnis entf?llt auch die Aktivit?tsabfrage
   const fresh = since > 0 && Date.now() >= since && Date.now() - since < RANKINGS_MIN_AGE_MS
   const moved = since > 0 && !fresh && !(await db.collection('players').where('lastUpdate', '>', since).limit(1).get()).empty
-  if (shouldRecomputeRankings(since, Date.now(), moved, RANKINGS_MIN_AGE_MS)) await computeRankings()
+  if (shouldRecomputeRankings(since, Date.now(), moved, RANKINGS_MIN_AGE_MS)) await computeRankings().catch((e) => console.error('Ranglisten fehlgeschlagen', logErr(e)))
   // Kostenbremse: Tagesgrenze an Aufrufen überschritten → bis Mitternacht bremsen
   const cfg = ((await configRef.get()).data() as OpsConfig | undefined) ?? {}
   const today = usageDay()
@@ -125,19 +126,21 @@ export const adminConfig = onCall(async (req) => {
 /** Spieler entschädigen (Rohstoffe, Chronit) – z. B. nach einem Fehler. */
 export const adminGrant = onCall(async (req) => {
   requireAdmin(req)
-  const name = String(req.data?.name ?? '').trim().toLowerCase()
-  const n = (k: string) => { const v = Number(req.data?.[k] ?? 0); if (!Number.isInteger(v) || v < 0 || v > 10_000_000) throw new HttpsError('invalid-argument', 'Ungültige Menge.'); return v }
+  const name = nameLookup(req.data?.name) ?? ''
+  const n = (k: string) => { const v = strictInt(req.data?.[k] ?? 0, 0, 10_000_000); if (v === null) throw new HttpsError('invalid-argument', 'Ungültige Menge.'); return v }
   const g = { erz: n('erz'), kristall: n('kristall'), plasma: n('plasma'), chronit: n('chronit') }
-  const uid = (await db.doc(`names/${name}`).get()).data()?.uid as string | undefined
+  if (!hasAnyAmount(g)) throw new HttpsError('invalid-argument', 'Keine Menge angegeben.')
+  const uid = name ? (await db.doc(`names/${name}`).get()).data()?.uid as string | undefined : undefined
   if (!uid) throw new HttpsError('not-found', 'Diesen Spieler gibt es nicht.')
-  await playerRef(uid).set({ res: { erz: FieldValue.increment(g.erz), kristall: FieldValue.increment(g.kristall), plasma: FieldValue.increment(g.plasma) }, chronit: FieldValue.increment(g.chronit) }, { merge: true })
-  await db.collection('reports').add({ kind: 'market', participants: [uid], createdAt: Date.now(), text: `🎁 Geschenk vom Kolossmark-Team: ${g.erz} Erz, ${g.kristall} Kristall, ${g.plasma} Plasma, ${g.chronit} Chronit. ${String(req.data?.reason ?? '').slice(0, 200)}` })
+  // update statt set+merge: Ein Konto ohne Spielerdokument bekommt so kein halbes Dokument
+  await playerRef(uid).update({ 'res.erz': FieldValue.increment(g.erz), 'res.kristall': FieldValue.increment(g.kristall), 'res.plasma': FieldValue.increment(g.plasma), chronit: FieldValue.increment(g.chronit) }).catch((e) => { if (e?.code === 5) throw new HttpsError('not-found', 'Diesen Spieler gibt es nicht.'); throw e })
+  await db.collection('reports').add({ kind: 'market', participants: [uid], createdAt: Date.now(), text: `🎁 Geschenk vom Kolossmark-Team: ${g.erz} Erz, ${g.kristall} Kristall, ${g.plasma} Plasma, ${g.chronit} Chronit. ${cleanText(req.data?.reason, 200)}` })
   return { ok: true }
 })
 /** Meldung an alle im Ereignis-Ticker. */
 export const adminTicker = onCall(async (req) => {
   requireAdmin(req)
-  const text = String(req.data?.text ?? '').trim().slice(0, 160)
+  const text = cleanText(req.data?.text, 160).replace(/\n/g, ' ')
   if (text.length < 3) throw new HttpsError('invalid-argument', 'Text zu kurz.')
   await worldRef.collection('ticker').add({ text: `📣 ${text}`, at: Date.now() })
   return { ok: true }
@@ -159,17 +162,17 @@ export const adminStatus = onCall(async (req) => {
 /** Piratenüberfall auf einen Spieler auslösen (zum Testen und für Events). */
 export const adminSpawnPirates = onCall(async (req) => {
   requireAdmin(req)
-  const uid = String(req.data?.uid || req.auth!.uid)
+  const uid = req.data?.uid ? docIdOf(req.data.uid, 'Der Spieler') : req.auth!.uid
   const { spawnPirates } = await import('./index.js')
   return { ok: await spawnPirates(uid, true) }
 })
 
 export const adminSetFeedback = onCall(async (req) => {
   requireAdmin(req)
-  const id = String(req.data?.id ?? '')
-  const status = String(req.data?.status ?? '')
-  const reply = typeof req.data?.reply === 'string' ? req.data.reply.trim().slice(0, 600) : undefined
-  if (!FEEDBACK_STATUS[status]) throw new HttpsError('invalid-argument', 'Unbekannter Status.')
+  const id = docIdOf(req.data?.id, 'Der Beitrag')
+  const status = boundedKey(req.data?.status, 30)
+  const reply = typeof req.data?.reply === 'string' ? cleanText(req.data.reply, 600) : undefined
+  if (!status || !hasOwnKey(FEEDBACK_STATUS, status) || !FEEDBACK_STATUS[status]) throw new HttpsError('invalid-argument', 'Unbekannter Status.')
   const ref = db.collection('feedback').doc(id)
   if (!(await ref.get()).exists) throw new HttpsError('not-found', 'Beitrag nicht gefunden.')
   await ref.update({ status, ...(reply !== undefined ? { reply, repliedAt: Date.now() } : {}) })
@@ -178,7 +181,7 @@ export const adminSetFeedback = onCall(async (req) => {
 
 export const adminDeleteFeedback = onCall(async (req) => {
   requireAdmin(req)
-  await db.collection('feedback').doc(String(req.data?.id ?? '')).delete()
+  await db.collection('feedback').doc(docIdOf(req.data?.id, 'Der Beitrag')).delete()
   return { ok: true }
 })
 
@@ -202,7 +205,7 @@ export const adminListChats = onCall(async (req) => {
 
 export const adminDeleteMessage = onCall(async (req) => {
   requireAdmin(req)
-  await herdRef(String(req.data?.herdId ?? '')).collection('messages').doc(String(req.data?.msgId ?? '')).delete()
+  await herdRef(docIdOf(req.data?.herdId, 'Die Herde')).collection('messages').doc(docIdOf(req.data?.msgId, 'Die Nachricht')).delete()
   return { ok: true }
 })
 

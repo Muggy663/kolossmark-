@@ -1,4 +1,5 @@
 // Wochenwal: Abrechnung der Wochenwertung (Chronit für die besten Kommandanten).
+import { weekKey } from '../../src/shared/harden104r6'
 import { onCall, HttpsError } from 'firebase-functions/v2/https'
 import { onSchedule } from 'firebase-functions/v2/scheduler'
 import { logger } from 'firebase-functions'
@@ -41,8 +42,8 @@ export const weeklyPayout = onSchedule({ schedule: '30 1 * * 1', timeZone: 'Euro
 export const adminPayWeekly = onCall(async (req) => {
   requireAuth(req)
   if (!isAdmin(req)) throw new HttpsError('permission-denied', 'Nur für Admins.')
-  const week = String(req.data?.week ?? '')
-  if (!/^w\d{1,5}$/.test(week)) throw new HttpsError('invalid-argument', 'Woche fehlt.')
+  const week = weekKey(req.data?.week) ?? ''
+  if (!week) throw new HttpsError('invalid-argument', 'Woche fehlt.')
   if (!weekOver(week, weekId(Date.now()))) throw new HttpsError('failed-precondition', 'Diese Woche läuft noch. Abrechnen geht erst nach dem Wochenende.')
   return { ok: true, paid: await payWeekly(week) }
 })

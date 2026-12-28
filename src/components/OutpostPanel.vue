@@ -46,6 +46,8 @@ const plan = computed(() => {
   if (!speed) return null
   return planToField(colossusPos(props.home, props.now), props.now, speed, () => props.outpost.pos)
 })
+const hasShips = computed(() => rows.some((k) => props.live.ships[k] > 0))
+const stockPct = computed(() => own.value ? Math.min(100, Math.round(((own.value.stock ?? 0) / Math.max(1, outpostCapStock(belt.value?.resource ?? 'erz', props.outpost.level))) * 100)) : 0)
 const busy = ref(false)
 const error = ref('')
 function share(p: number) { for (const k of rows) pick[k] = shareOfTotal(props.live.ships[k], k, p) }
@@ -75,6 +77,7 @@ const size = (f: Fleet) => countUnits(f.ships)
     <p v-else-if="ally" class="info" v-html="$tr(`Außenposten von <b>${outpost.ownerName}</b> (deine Herde) · fördert ${resName}.`)" />
     <p v-else class="info" v-html="$tr(`Außenposten von <b>${outpost.ownerName}</b> · fördert ${resName}.`)" />
     <p v-if="mine && own" class="res">{{ $t(`Vorrat: ${fmt(own.stock ?? 0)} von ${fmt(outpostCapStock(belt?.resource ?? 'erz', outpost.level))} ${resName}. Er wird geliefert, wenn dein Koloss durch den Gürtel zieht.`) }}</p>
+    <div v-if="mine && own" class="sbar" role="progressbar" :aria-label="$t('Vorrat')" aria-valuemin="0" aria-valuemax="100" :aria-valuenow="stockPct"><i :style="{ width: stockPct + '%' }" /></div>
     <p class="def">{{ $t(`Wachdrohnen: etwa ${base} Jäger. Dazu kämpft jede stationierte Besatzung mit.`) }}</p>
     <div v-if="mine || ally" class="garr">
       <div v-for="f in garrison" :key="f.id" class="g">
@@ -84,6 +87,7 @@ const size = (f: Fleet) => countUnits(f.ships)
       <p v-if="!garrison.length" class="none">{{ $t('Keine eigene Besatzung. Ohne Flotte verteidigen nur die Wachdrohnen.') }}</p>
     </div>
     <p v-else class="warn">{{ $t(`Ein Sieg plündert bis zu die Hälfte des Vorrats (${resName}), begrenzt durch deinen Laderaum. Der Außenposten bleibt stehen.`) }}</p>
+    <p v-if="!hasShips" class="hintline">{{ $t('So schaltest du es frei: Züchte in der Werft Schiffe, dann kannst du Besatzung schicken oder angreifen.') }}</p>
     <div v-for="k in rows" :key="k" class="row">
       <label>{{ $t(UNITS[k].name) }} <small>➤{{ UNITS[k].speed }} · 📦{{ UNITS[k].cargo }}</small></label>
       <input v-model.number="pick[k]" type="number" min="0" :max="live.ships[k]" inputmode="numeric" :aria-label="$t(UNITS[k].name)" />
@@ -94,6 +98,7 @@ const size = (f: Fleet) => countUnits(f.ships)
     <HeroPicker v-if="!friendly" v-model="hero" />
     <p v-if="plan" class="eta">{{ friendly ? $t(`Ankunft ${fmtClock(plan.arriveAt)} (${fmtDur(plan.arriveAt - now)})`) : $t(`Einschlag ${fmtClock(plan.arriveAt)} (${fmtDur(plan.arriveAt - now)})`) }}<template v-if="!friendly"> · {{ $t(`Laderaum ${fmt(cargo)}`) }}</template></p>
     <p v-else-if="countUnits(sel)" class="err">{{ $t('Innerhalb von 48 h nicht erreichbar.') }}</p>
+    <p v-if="hasShips && !countUnits(sel)" class="hintline">{{ $t('Wähle Schiffe aus oder tippe auf einen Anteil.') }}</p>
     <button :class="['go', { atk: !friendly }]" :disabled="busy || !plan || !countUnits(sel)" @click="go">{{ friendly ? $t('🛡 Besatzung stationieren') : $t('⚔ Außenposten angreifen') }}</button>
     <p v-if="error" class="err" role="alert">{{ error }}</p>
   </div>
@@ -104,14 +109,17 @@ const size = (f: Fleet) => countUnits(f.ships)
 .info, .res, .def, .warn { margin: 0; font-size: 12px; } .res { color: #9fe8ff; } .def { opacity: 0.8; } .warn { color: #ffd9a0; }
 .garr { display: grid; gap: 4px; }
 .g { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 12px; }
-.g button { font-size: 11px; padding: 3px 8px !important; border-radius: 8px; }
+.g button { font-size: 11.5px; min-height: 40px; padding: 3px 12px !important; border-radius: 8px; }
+.row input { min-height: 40px; }
+.hintline { margin: 0; font-size: 12px; color: var(--gold); }
+.sbar { height: 5px; border-radius: 3px; background: rgba(255,255,255,0.1); overflow: hidden; } .sbar i { display: block; height: 100%; background: linear-gradient(90deg, var(--cyan), var(--mint)); }
 .none { margin: 0; font-size: 12px; opacity: 0.7; }
 .row { display: grid; grid-template-columns: 1fr 76px auto; gap: 6px; align-items: center; font-size: 12px; }
 .row small { opacity: 0.6; } .row input { background: #0d1430; color: #fff; border: 1px solid #3a4a8a; border-radius: 6px; padding: 3px 5px; min-width: 0; }
 .avail { opacity: 0.6; font-size: 11px; }
 .quick { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
 .eta { margin: 0; font-size: 12px; color: var(--mint); }
-.go { width: 100%; padding: 7px !important; }
+.go { width: 100%; min-height: 44px; padding: 7px !important; }
 .go.atk { background: linear-gradient(135deg, rgba(255,90,90,0.35), rgba(255,140,90,0.25)); border-color: rgba(255,120,120,0.55); }
 .err { color: #ff8a8a; margin: 0; font-size: 12px; }
 </style>

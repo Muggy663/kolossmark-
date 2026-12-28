@@ -1,4 +1,5 @@
 // Missionen und Tagesmissionen einlösen. Der Server prüft die Bedingung selbst.
+import { boundedKey, strictInt } from '../../src/shared/harden104r6'
 import { FieldValue } from 'firebase-admin/firestore'
 import { onCall, HttpsError } from 'firebase-functions/v2/https'
 import { RESOURCE_KEYS } from '../../src/shared/economy'
@@ -24,7 +25,7 @@ type StoryFields = { storyStart?: Record<string, number>; storyChoices?: Record<
 
 export const claimQuest = onCall(async (req) => {
   const uid = requireAuth(req)
-  const id = String(req.data?.id ?? '')
+  const id = boundedKey(req.data?.id, 60)
   await db.runTransaction(async (tx) => {
     const now = Date.now()
     const { doc, state } = await loadPlayer(tx, uid, now, req)
@@ -57,8 +58,8 @@ export const claimQuest = onCall(async (req) => {
 /** Entscheidung eines Kapitels treffen (einmalig, nur im aktuellen und begonnenen Kapitel). */
 export const chooseStory = onCall(async (req) => {
   const uid = requireAuth(req)
-  const no = Math.floor(Number(req.data?.chapter))
-  const key = String(req.data?.key ?? '')
+  const no = strictInt(req.data?.chapter, 1, 9999) ?? 0
+  const key = boundedKey(req.data?.key, 40)
   const ch = CHAPTER_BY_NO.get(no)
   if (!ch?.choice || !ch.choice.options.some((o) => o.key === key)) throw new HttpsError('invalid-argument', 'Diese Entscheidung gibt es nicht.')
   await db.runTransaction(async (tx) => {
@@ -79,7 +80,7 @@ export const chooseStory = onCall(async (req) => {
 /** Karriere-Stufe einlösen: Der Server prüft Fortschritt und Stufe selbst und zahlt Rohstoffe, Chronit und gegebenenfalls Tiefenmarken. */
 export const claimCareer = onCall(async (req) => {
   const uid = requireAuth(req)
-  const c = CAREER_BY_ID.get(String(req.data?.id ?? ''))
+  const c = CAREER_BY_ID.get(boundedKey(req.data?.id, 60))
   if (!c) throw new HttpsError('invalid-argument', 'Unbekannte Karriere.')
   let tierOut = 0
   await db.runTransaction(async (tx) => {
@@ -116,7 +117,8 @@ export const rerollDaily = onCall(async (req) => {
  */
 export const claimDaily = onCall(async (req) => {
   const uid = requireAuth(req)
-  const id = String(req.data?.id ?? '')
+  const id = boundedKey(req.data?.id, 60)
+  if (!id) throw new HttpsError('invalid-argument', ERR.unknown)
   const weekly = isWeeklyId(id)
   await db.runTransaction(async (tx) => {
     const now = Date.now()

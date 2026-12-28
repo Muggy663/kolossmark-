@@ -341,3 +341,9 @@ html.akku-away *, html.akku-away *::before, html.akku-away *::after,
 html.akku-idle *, html.akku-idle *::before, html.akku-idle *::after { animation-play-state: paused !important; }
 .akku-leaf { color: #7dffb0 !important; padding: 4px 7px !important; min-width: 0 !important; }
 /* ===== Ende Akku ===== */
+
+/* v0.104 r8 */
+/* Handy/Tablet: Endlos-Zierbewegung laeuft nur 3 Durchgaenge (Ladekreisel, Fortschritt und Warnungen bleiben) */
+html.akku-lite *:not([class*="spin"]):not([class*="load"]):not([class*="progress"]):not([class*="warn"]):not([class*="alert"]):not([class*="danger"]):not([class*="attack"]),
+html.akku-lite *:not([class*="spin"]):not([class*="load"]):not([class*="progress"]):not([class*="warn"]):not([class*="alert"]):not([class*="danger"]):not([class*="attack"])::before,
+html.akku-lite *:not([class*="spin"]):not([class*="load"]):not([class*="progress"]):not([class*="warn"]):not([class*="alert"]):not([class*="danger"]):not([class*="attack"])::after { animation-iteration-count: 3; }

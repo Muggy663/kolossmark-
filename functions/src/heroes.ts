@@ -1,5 +1,6 @@
 // Kommandanten: anwerben, ein- und auswechseln, Fähigkeiten neu verteilen, Ausrüstung anlegen, verstärken, schmieden.
 // Plätze hängen am Kolossherz, der erste Kommandant ist kostenlos. Ausrüstungsbeute wird in den Belohnungswegen gewürfelt (gearDropWrite).
+import { strictInt } from '../../src/shared/harden104r6'
 import { FieldValue, type Transaction } from 'firebase-admin/firestore'
 import { onCall, HttpsError } from 'firebase-functions/v2/https'
 import { RESOURCE_KEYS } from '../../src/shared/economy'
@@ -101,7 +102,7 @@ export const respecPerks = onCall(async (req) => {
 export const choosePerk = onCall(async (req) => {
   const uid = requireAuth(req)
   const key = req.data?.hero
-  const tier = Number(req.data?.tier), pick = Number(req.data?.pick)
+  const tier = strictInt(req.data?.tier, 0, 2) ?? -1, pick = strictInt(req.data?.pick, 0, 1) ?? -1
   if (!isHeroKey(key)) throw new HttpsError('invalid-argument', 'Unbekannter Kommandant.')
   if (![0, 1, 2].includes(tier) || ![0, 1].includes(pick)) throw new HttpsError('invalid-argument', 'Ungültige Auswahl.')
   await db.runTransaction(async (tx) => {

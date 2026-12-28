@@ -1,12 +1,13 @@
 <script setup lang="ts">
 import { computed, defineAsyncComponent, ref } from 'vue'
-import { Castle, X, Swords, Coins, Crown, Play, ScrollText, Flag } from 'lucide-vue-next'
+import { Castle, X, Swords, Coins, Crown, Play, ScrollText, Flag, Clock, TrendingUp } from 'lucide-vue-next'
+import { useEscClose } from '../escClose'
 // 3D-Szene als eigener Teil des Pakets, damit der Turm-Dialog schnell aufgeht
 const TowerScene = defineAsyncComponent(() => import('./TowerScene.vue'))
 import { api, errMsg, failMsg } from '../firebase'
 import { toast } from '../toast'
 import { t as tl } from '../i18n'
-import { fmt } from '../format'
+import { fmt, fmtDur } from '../format'
 import { lootSnap, announceLoot, gearOutLines, showGearLoot, type GearOutLike } from '../gearLoot'
 import { winChance, type BattleResult } from '../shared/combat'
 import { armyValue } from '../shared/boss'
@@ -55,6 +56,7 @@ const lastChapter = computed(() => {
 
 const props = defineProps<{ live: PlayerState; tower?: TowerState | null; now: number; myName: string; fleets?: Fleet[]; myId?: string }>()
 const emit = defineEmits<{ close: []; replay: [Report] }>()
+useEscClose(() => emit('close'))
 
 const busy = ref(false)
 const resultKey = ref(0)
@@ -79,6 +81,12 @@ const reward = computed(() => floorReward(props.live, next.value.floor))
 const tries = computed(() => Math.max(0, TOWER_TRIES - t.value.losses))
 const sold = computed(() => towerSold(props.live, t.value.best))
 const soldOpen = ref(true)
+// Versuche erneuern sich mit dem Tageswechsel (UTC, wie am Server)
+const untilReset = computed(() => { const d = new Date(props.now); return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() + 1) - props.now })
+// Wie nah ist die Flotte am Wert der Echo-Flotte? (nur Orientierung, die Siegchance zählt)
+const valuePct = computed(() => next.value.value > 0 ? Math.round((myValue.value / next.value.value) * 100) : 0)
+const gapK = computed(() => Math.max(0, next.value.value - myValue.value) / 1000)
+const toGuard = computed(() => nextGuard.value.floor - next.value.floor)
 const canSold = computed(() => soldOpen.value && soldReady({ ...props.tower, best: t.value.best } as TowerState, props.now))
 // Leiter: die nächsten Etagen von oben nach unten
 const ladder = computed(() => Array.from({ length: 6 }, (_, i) => towerFloor(t.value.best + 6 - i)))
@@ -130,7 +138,10 @@ function watchFight() {
     <div class="modal tower" role="dialog" aria-modal="true" :aria-label="$t('Leerenturm')">
       <button class="close" :title="$t('Schließen')" :aria-label="$t('Schließen')" @click="emit('close')"><X :size="18" /></button>
       <h2><Castle :size="19" /> {{ $t('Leerenturm') }}</h2>
-      <p class="lead" v-html="$tr('Ein Turm aus geronnener Leere. Jede Etage spiegelt eine stärkere Echo-Flotte. Deine Schiffe kämpfen gegen Spiegelbilder und gehen dabei <b>nicht verloren</b>. Siege kosten nichts, jede Niederlage verbraucht einen Versuch.')" />
+      <details class="lead" :open="t.best === 0">
+        <summary>{{ $t('So funktioniert der Turm') }}</summary>
+        <p v-html="$tr('Ein Turm aus geronnener Leere. Jede Etage spiegelt eine stärkere Echo-Flotte. Deine Schiffe kämpfen gegen Spiegelbilder und gehen dabei <b>nicht verloren</b>. Siege kosten nichts, jede Niederlage verbraucht einen Versuch.')" />
+      </details>
 
       <TowerScene :best="t.best" :busy="busy" :result-key="resultKey" :result="last ? { won: last.won, cleared: last.cleared, floor: last.floor } : null" />
       <section class="chap" :style="chapterStyle">
@@ -147,6 +158,7 @@ function watchFight() {
       <div class="chips">
         <span class="chip gold"><Crown :size="14" /> {{ $t('Höchste Etage') }} <b>{{ t.best }}</b></span>
         <span :class="['chip', { low: tries <= 1 }]"><Swords :size="14" /> {{ $t('Versuche heute') }} <b>{{ tries }} / {{ TOWER_TRIES }}</b></span>
+        <span v-if="tries < TOWER_TRIES" class="chip" :title="$t('Die Versuche erneuern sich zum Tageswechsel (UTC).')"><Clock :size="14" /> {{ $t(`Neue Versuche in ${fmtDur(untilReset)}`) }}</span>
         <button v-if="canSold" class="chip sold" :disabled="busy" @click="claimSold"><Coins :size="14" /> {{ $t('Turmsold abholen') }}</button>
       </div>
       <p v-if="canSold" class="soldinfo">{{ sold.chronit
@@ -173,10 +185,11 @@ function watchFight() {
             <div>
               <h4>{{ $t('Deine ganze Flotte') }}</h4>
               <ul v-if="units(army).length" class="units"><li v-for="[k, n] in units(army)" :key="k">{{ fmt(n) }}× {{ $t(UNITS[k].name) }}</li></ul>
-              <p v-else class="muted">{{ $t('Noch keine Kampfschiffe. Frachter und Späher kämpfen nicht mit.') }}</p>
+              <template v-else><p class="muted">{{ $t('Noch keine Kampfschiffe. Frachter und Späher kämpfen nicht mit.') }}</p><p class="muted unlock">{{ $t('So schaltest du den Turm frei: Baue in der Werft Kampfschiffe, dann kannst du die erste Etage angreifen.') }}</p></template>
               <small v-if="units(army).length">{{ awayCount ? $t(awayCount > 1 ? `Wert ≈ ${fmt(myValue / 1000)} Tsd. · inkl. ${awayCount} Flotten unterwegs` : `Wert ≈ ${fmt(myValue / 1000)} Tsd. · inkl. ${awayCount} Flotte unterwegs`) : $t(`Wert ≈ ${fmt(myValue / 1000)} Tsd.`) }}</small>
             </div>
           </div>
+          <p v-if="units(army).length" class="vgl"><TrendingUp :size="13" /> {{ gapK > 0 ? $t(`Deine Flotte erreicht ${valuePct} % vom Wert der Echo-Flotte. Es fehlen etwa ${fmt(gapK)} Tsd. Wert.`) : $t(`Deine Flotte liegt über dem Wert der Echo-Flotte (${valuePct} %).`) }}<template v-if="toGuard > 0"> {{ $t(toGuard === 1 ? 'Danach wartet ein Wächter.' : `Bis zum nächsten Wächter: ${toGuard} Etagen.`) }}</template></p>
           <div class="odds">
             <span>{{ $t('Siegchance:') }} <b :class="chance >= 0.55 ? 'good' : chance >= 0.25 ? 'mid' : 'bad'">{{ chanceText }} ({{ Math.round(chance * 100) }} %)</b></span>
             <span>{{ $t(reward.chronit
@@ -184,6 +197,7 @@ function watchFight() {
               : `Belohnung: ${fmt(reward.res.erz)} Erz · ${fmt(reward.res.kristall)} Kristall · ${fmt(reward.res.plasma)} Plasma`) }}</span>
           </div>
           <p v-if="units(army).length && chance < 0.25" class="warnline">{{ $t('Die Siegchance ist gering. Eine Niederlage kostet einen Versuch.') }}</p>
+          <p v-if="!tries" class="warnline">{{ $t('Keine Versuche mehr heute. Morgen öffnet sich der Turm wieder.') }}</p>
           <div class="actions">
             <button class="primary" :disabled="busy || !tries || !units(army).length" @click="fight(1)"><Swords :size="15" /> {{ $t(`Etage ${next.floor} angreifen`) }}</button>
             <button :class="{ danger: confirmRush }" :disabled="busy || !tries || !units(army).length" :title="$t(`Kämpft Etage ${next.floor} bis ${next.floor + 9}, eine nach der anderen, und stoppt bei der ersten Niederlage`)" @click="rush"><Play :size="15" /> {{ confirmRush ? $t('Trotz geringer Chance starten?') : $t('Sturmlauf (bis 10)') }}</button>
@@ -228,7 +242,13 @@ h2 { margin: 0 0 4px; display: flex; align-items: center; gap: 8px; font-family:
 h3 { margin: 0 0 4px; font-family: var(--display); display: flex; align-items: center; gap: 8px; font-size: 17px; }
 h4 { margin: 0 0 3px; font-size: 12px; color: var(--muted); font-weight: 600; }
 .lead { margin: 0 0 10px; font-size: 12.5px; color: var(--muted); }
-.close { position: absolute; top: 10px; right: 10px; border: none !important; background: none !important; box-shadow: none !important; }
+.lead summary { cursor: pointer; padding: 6px 0; min-height: 28px; color: var(--violet, #b48cff); font-weight: 600; }
+.lead p { margin: 2px 0 0; }
+.vgl { display: flex; align-items: flex-start; gap: 6px; margin: 0 0 4px; font-size: 11.5px; color: var(--muted); }
+.vgl svg { flex: none; margin-top: 2px; color: var(--cyan); }
+.unlock { color: var(--gold); margin-top: 3px; }
+/* Schließen bleibt beim Scrollen sichtbar, Tippfläche 40 px */
+.close { position: sticky; top: 0; float: right; z-index: 5; display: grid; place-items: center; width: 40px; height: 40px; min-width: 40px; margin: -6px -8px 0 6px; padding: 0 !important; border: none !important; background: none !important; box-shadow: none !important; }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 6px; }
 .chip { display: inline-flex; align-items: center; gap: 5px; padding: 5px 10px; border-radius: 999px; font-size: 12px; border: 1px solid rgba(150,180,255,0.25); background: rgba(20,26,60,0.55); }
 .chip.gold { border-color: rgba(255,215,106,0.45); color: var(--gold); }
@@ -302,7 +322,7 @@ small, .muted { color: var(--muted); font-size: 11px; margin: 0; }
 @media (max-width: 420px) { .cols { grid-template-columns: 1fr; } }
 @media (max-height: 520px) and (orientation: landscape) {
   .modal { max-height: calc(100dvh - 12px); padding: 10px 14px; }
-  .lead { display: none; }
+  .lead:not([open]) p { display: none; }
   .story { font-size: 11.5px; margin-bottom: 5px; }
 }
 </style>

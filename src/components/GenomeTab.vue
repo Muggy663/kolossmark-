@@ -10,6 +10,8 @@ import { requirementsMet, geneTarget } from '../shared/requirements'
 import { jumpFocus, isJumpHl, requestJump } from '../reqJump'
 import { api, errMsg, failMsg } from '../firebase'
 import { RES_LABEL, fmt, fmtDur, lackOf } from '../format'
+import { ratesPerHour, etaAfford, clockAt } from '../shared/r5util'
+import { intlLocale } from '../i18n'
 import { useConfirmFx } from '../confirmFx'
 import { t } from '../i18n'
 import { toast } from '../toast'
@@ -68,6 +70,13 @@ const branchGenes = computed(() => {
 })
 /** Anteil des Preises, der schon im Lager liegt (für den Vorratsbalken). */
 const pct = (k: (typeof RESOURCE_KEYS)[number], need: number) => need <= 0 ? 100 : Math.round(Math.min(1, props.live.res[k] / need) * 100)
+// Etwa wann reicht der Vorrat? (grob, ohne Gürtel und Resonanz)
+const rates = computed(() => ratesPerHour(props.live))
+const etaText = (g: GeneKey) => {
+  const ms = etaAfford(props.live.res, geneCost(g, props.live.genes[g] + 1), rates.value)
+  return ms == null ? '' : ms <= 0 ? '' : ' ' + t(`Etwa in ${fmtDur(ms)} leistbar.`)
+}
+const doneAt = (ts: number) => clockAt(ts, props.now, intlLocale())
 const lab2On = computed(() => hasLab2(props.live, props.now))
 const canResearch = (g: GeneKey) => {
   const s = props.live
@@ -105,12 +114,14 @@ const progress = computed(() => {
     <div v-if="live.research" class="queue">
       {{ GENES[live.research.gene].icon }} {{ $t(GENES[live.research.gene].name) }} → {{ $t(`Stufe ${live.research.level}`) }}
       <strong>{{ fmtDur(live.research.finishAt - now) }}</strong>
+      <small class="done">{{ $t(`fertig um ${doneAt(live.research.finishAt)}`) }}</small>
       <div class="pbar" role="progressbar" :aria-label="$t('Forschungsfortschritt')" aria-valuemin="0" aria-valuemax="100" :aria-valuenow="Math.round(progress * 100)"><div class="pfill" :style="{ width: progress * 100 + '%' }" /></div>
       <QueueActions kind="research" :cost="speedCost(live, 'research', now)" :free="speedFree(live, 'research', now)" :chronit="live.chronit" :refund="refundShare(live, 'research', 0, now)" />
     </div>
     <div v-if="live.research2" class="queue q2">
       <span class="slot">{{ $t('2. Labor') }}</span> {{ GENES[live.research2.gene].icon }} {{ $t(GENES[live.research2.gene].name) }} → {{ $t(`Stufe ${live.research2.level}`) }}
       <strong>{{ fmtDur(live.research2.finishAt - now) }}</strong>
+      <small class="done">{{ $t(`fertig um ${doneAt(live.research2.finishAt)}`) }}</small>
       <div class="pbar" role="progressbar" :aria-label="$t('Forschungsfortschritt')" aria-valuemin="0" aria-valuemax="100" :aria-valuenow="Math.round(progress2 * 100)"><div class="pfill" :style="{ width: progress2 * 100 + '%' }" /></div>
       <QueueActions kind="research2" :cost="speedCost(live, 'research2', now)" :free="speedFree(live, 'research2', now)" :chronit="live.chronit" :refund="refundShare(live, 'research2', 0, now)" />
     </div>
@@ -152,7 +163,7 @@ const progress = computed(() => {
           </template>
           <span>⏱ {{ fmtDur(geneTime(g, live.genes[g] + 1, Math.max(1, lab), WORLD_SPEED) * relayResearch(live.buildings.subraum) * (GENES[g].branch === 'technik' ? sternResearchMult(live.rep) : 1)) }}</span>
         </div>
-        <p v-if="geneOpen(g) && live.genes[g] < GENES[g].maxLevel && live.genes[g] < geneCap(g, lab) && lackOf(live.res, geneCost(g, live.genes[g] + 1))" class="lack">{{ $t(`Es fehlen: ${lackOf(live.res, geneCost(g, live.genes[g] + 1))}`) }}</p>
+        <p v-if="geneOpen(g) && live.genes[g] < GENES[g].maxLevel && live.genes[g] < geneCap(g, lab) && lackOf(live.res, geneCost(g, live.genes[g] + 1))" class="lack">{{ $t(`Es fehlen: ${lackOf(live.res, geneCost(g, live.genes[g] + 1))}`) }}{{ etaText(g) }}</p>
         <button :class="{ lockgo: gState(g) === 'lock' || gState(g) === 'cap' }" :disabled="busy || gState(g) === 'max' || (gState(g) === 'go' && (!canResearch(g) || !canAfford(g)))" @click="gState(g) === 'lock' ? jumpFirst(g) : gState(g) === 'cap' ? jumpLab() : go(g)">
           {{ !geneOpen(g) ? $t('Gesperrt') : live.genes[g] >= GENES[g].maxLevel ? $t('Voll entwickelt')
             : live.genes[g] >= geneCap(g, lab) ? $t(`Genlabor ${Math.ceil((live.genes[g] + 1) / 2)} nötig`)
@@ -215,7 +226,7 @@ h4 { font-family: var(--display); }
 .queue.q2 { margin-top: 6px; border-color: rgba(255,155,230,0.45); }
 .queue .slot { font-size: 10px; letter-spacing: 0.5px; text-transform: uppercase; color: #ffb8ee; margin-right: 4px; }
 .slot2 { display: flex; align-items: center; gap: 8px; font-size: 11.5px; color: #bdf4ff; margin: 6px 0 8px; padding: 6px 8px; border-radius: 12px; border: 1px dashed rgba(127,227,255,0.35); }
-.slot2 span { flex: 1; } .slot2 button { white-space: nowrap; border-radius: 9px; padding: 5px 8px; font-size: 11.5px; }
+.slot2 span { flex: 1; } .slot2 button { white-space: nowrap; min-height: 40px; border-radius: 9px; padding: 5px 8px; font-size: 11.5px; }
 @media (max-width: 760px) { .glist .desc { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-size: 12px; } .blead { font-size: 11.5px; } }
 .gimg { position: absolute; top: 6px; right: 8px; width: 76px; height: 76px; object-fit: contain; pointer-events: none;
   filter: drop-shadow(0 6px 14px rgba(0,0,0,0.55)) drop-shadow(0 0 10px rgba(125,255,176,0.22)); transition: transform .35s cubic-bezier(.2,.8,.3,1); }
@@ -225,7 +236,9 @@ h4 { font-family: var(--display); }
 .tree li.locked .gimg { filter: grayscale(0.8) drop-shadow(0 6px 14px rgba(0,0,0,0.5)); }
 @media (max-width: 760px) { .gimg { width: 60px; height: 60px; } .glist li > .head, .glist li > .desc, .glist li > .eff, .glist li > .reqline { padding-right: 62px; } }
 .lack { margin: 0 0 6px; font-size: 11.5px; color: #ffb38a; }
-.gfilter { width: auto; margin: 0 0 8px; padding: 4px 10px; border-radius: 10px; font-size: 11.5px; background: rgba(20,26,60,0.5); }
+.queue .done { display: block; clear: both; margin-top: 2px; font-size: 11px; color: var(--muted); }
+.glist button, .branches button { min-height: 40px; }
+.gfilter { width: auto; margin: 0 0 8px; min-height: 40px; padding: 4px 10px; border-radius: 10px; font-size: 11.5px; background: rgba(20,26,60,0.5); }
 .gfilter[aria-pressed=true] { border-color: var(--mint); color: #fff; }
 .bopen { position: absolute; top: 4px; right: 6px; width: 7px; height: 7px; border-radius: 50%; background: var(--mint); box-shadow: 0 0 8px var(--mint); }
 .branches button { position: relative; }
