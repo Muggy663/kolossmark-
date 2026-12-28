@@ -1,6 +1,7 @@
 import { reactive } from 'vue'
 import { sfx } from './sound'
 import { t as tl } from './i18n'
+import { haptic, hapticForToast } from './p2haptics'
 export interface Toast { id: number; title: string; text?: string; kind: 'success' | 'info' | 'warn' | 'epic' }
 export const toasts = reactive<Toast[]>([])
 let nextId = 1
@@ -20,5 +21,7 @@ export function toast(title: string, text = '', kind: Toast['kind'] = 'info', ms
   toasts.push(t)
   if (toasts.length > 4) dismissToast(toasts[0].id)
   sfx(kind === 'epic' ? 'reward' : kind === 'warn' ? 'alarm' : kind === 'success' ? 'done' : 'click')
+  const hk = hapticForToast(kind, title, text)
+  if (hk) haptic(hk)
   timers.set(t.id, window.setTimeout(() => dismissToast(t.id), ms))
 }

@@ -7,6 +7,7 @@ import { fragName } from '../shared/relics'
 import { gameNow } from '../clock'
 import { GOODS, GOOD_KEYS } from '../shared/frontier'
 import { UNITS, SHIP_KEYS } from '../shared/units'
+import { rangeText, FORMATION_INFO, formationOf } from '../shared/p8battle'
 import { BUILDINGS } from '../shared/economy'
 import { GENES } from '../shared/genome'
 import { fmt, fmtClock, stardate } from '../format'
@@ -30,7 +31,11 @@ const foeName = (r: Report) => r.targetKind === 'player' ? r.defenderName : t(r.
 function battleLabel(r: Report) {
   if (kind(r) !== 'battle') return undefined
   const l = summarize(r, props.myName)
-  return fill(t('{0}: {1} gegen {2}. Verluste {3} zu {4}. Öffnen zeigt den Kampf.'), outcome(r).text, t(r.attackerName), foeName(r), fmt(l.me.lost), fmt(l.foe.lost))
+  const base = fill(t('{0}: {1} gegen {2}. Verluste {3} zu {4}. Öffnen zeigt den Kampf.'), outcome(r).text, t(r.attackerName), foeName(r), fmt(l.me.lost), fmt(l.foe.lost))
+  // Zusatz für Bildschirmleser: Neu-Markierung und Stand des Uralten
+  const pre = isNew(r) ? t('Neu.') + ' ' : ''
+  const post = r.boss?.killed ? ' ' + t('Uralter erlegt.') : r.boss && typeof r.boss.healthAfter === 'number' ? ' ' + fill(t('Urkoloss bei {0} Prozent.'), String(Math.round(r.boss.healthAfter * 100))) : ''
+  return pre + base + post
 }
 async function shareRep(r: Report) {
   const l = summarize(r, props.myName)
@@ -113,8 +118,11 @@ function lossLine(r: Report) {
   return { me: s.me, foe: s.foe, known: s.known }
 }
 const goodsText = (g?: Report['goods']) => GOOD_KEYS.filter((k) => g?.[k]).map((k) => `${GOODS[k].icon} ${g![k]} ${t(GOODS[k].name)}`).join(' · ')
-const armyText = (a?: Record<string, number | undefined>) =>
-  Object.entries(a ?? {}).filter(([, n]) => n).map(([k, n]) => `${fmt(n!)}× ${t(UNITS[k as keyof typeof UNITS].name)}`).join(', ') || t('keine')
+/** `ranges` (p8): bei ungenauem Spähbericht gerundete Spannen statt exakter Zahlen („ca. 120–160“). */
+const armyText = (a?: Record<string, number | undefined>, ranges?: Record<string, [number, number]>) =>
+  Object.entries(a ?? {}).filter(([, n]) => n).map(([k, n]) => `${ranges?.[k] ? rangeText(ranges[k]) : fmt(n!)}× ${t(UNITS[k as keyof typeof UNITS].name)}`).join(', ') || t('keine')
+const unitName = (k: string) => UNITS[k as keyof typeof UNITS]?.name ?? k
+const formName = (f?: string) => t(FORMATION_INFO[formationOf(f)].name)
 const shipsDiff = (r: Report) => {
   const o = r.outcome
   if (o?.kind === 'ships') return Object.entries(o.ships).map(([k, n]) => `+${n} ${t(UNITS[k as keyof typeof UNITS].name)}`).join(', ')
@@ -182,6 +190,8 @@ const levelHint = ['', 'Nur Rohstoffe sichtbar. Die Abwehr siehst du ab 3 Drohne
             <template v-if="r.boss.killed">{{ $t(`🔥 URALTER ERLEGT! Dein Anteil: ${((r.boss.share ?? 0) * 100).toFixed(1)} %`) }}</template>
             <template v-else>{{ $t(`🔥 ${fmt(r.boss.damage)} Schaden · Urkoloss bei ${(r.boss.healthAfter * 100).toFixed(1)} %`) }}</template>
           </div>
+          <div v-if="r.boss && r.boss.phase && !r.boss.swarm && !r.boss.weekly" class="heal">{{ $t(`Phase ${r.boss.phase}: ${r.boss.phaseName ?? ''}`) }}<template v-if="r.boss.weak"> · {{ $t(`Schwäche der Woche: ${unitName(r.boss.weak)}`) }}</template></div>
+          <div v-if="r.formation || r.defFormation" class="heal">{{ $t(`Formation: ${r.formation ? formName(r.formation) : '–'}`) }}<template v-if="r.defFormation"> · {{ $t(`Verteidiger: ${formName(r.defFormation)}`) }}</template></div>
           <div v-if="r.fragment" class="frag">{{ $t(`🧩 Relikt-Fragment gefunden: ${fragName(r.fragment)}`) }}</div>
           <div v-if="r.song === 'wirr'" class="heal">{{ $t('🌀 Lied der Verwirrung: Die Angreifer kämpften mit 15 % weniger Angriffskraft.') }}</div>
           <div v-if="r.song === 'lock'" class="heal">{{ $t('🎶 Lied der Lockung: 25 % mehr Beute.') }}</div>
@@ -198,7 +208,8 @@ const levelHint = ['', 'Nur Rohstoffe sichtbar. Die Abwehr siehst du ab 3 Drohne
             <div v-if="r.intel.res" class="row">{{ $t(`💰 ${fmt(r.intel.res.erz)} Erz · ${fmt(r.intel.res.kristall)} Kristall · ${fmt(r.intel.res.plasma)} Plasma`) }}</div>
             <div v-if="r.intel.loot" class="row" :title="$t('Nach Tresorkammer und Deflektorgitter, ein Sieg nimmt höchstens die Hälfte des Ungeschützten')">{{ $t(`Plünderbar höchstens: ${fmt(r.intel.loot.erz)} Erz · ${fmt(r.intel.loot.kristall)} Kristall · ${fmt(r.intel.loot.plasma)} Plasma`) }}</div>
             <div v-if="goodsText(r.intel.goods)" class="row">{{ goodsText(r.intel.goods) }}</div>
-            <div v-if="r.intel.army" class="row">🛡 {{ armyText(r.intel.army) }}</div>
+            <div v-if="r.intel.army" class="row">🛡 {{ armyText(r.intel.army, r.intel.armyRange) }}</div>
+            <div v-if="r.intel.army && r.intel.fuzz" class="row">{{ $t('Ungefähre Zahlen: Mit mehr Späherdrohnen wird der Bericht genauer.') }}</div>
             <div v-if="r.intel.buildings" class="row">🏗 {{ Object.entries(r.intel.buildings).filter(([, l]) => l).map(([k, l]) => `${$t(BUILDINGS[k as keyof typeof BUILDINGS]?.name ?? k)} ${l}`).join(', ') }}</div>
             <div v-if="r.intel.genes" class="row">🧬 {{ Object.entries(r.intel.genes).filter(([, l]) => l).map(([k, l]) => `${$t(GENES[k as keyof typeof GENES]?.name ?? k)} ${l}`).join(', ') || $t('keine Gene') }}</div>
             <div v-if="r.intel.winChance != null" class="chance" v-html="$tr(`Siegchance mit deiner Flotte daheim: <strong>${Math.round(r.intel.winChance * 100)} %</strong>`)" />

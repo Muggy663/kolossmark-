@@ -8,6 +8,7 @@ import { GraduationCap, X, UserPlus, Share2, Copy } from 'lucide-vue-next'
 import { inviteLink, copyText } from '../invite'
 import { t } from '../i18n'
 import { useEscClose } from '../escClose'
+import P3MentorSuggest from './P3MentorSuggest.vue'
 
 const props = defineProps<{
   myName: string; herz: number; now: number
@@ -75,6 +76,7 @@ async function claim() {
         <p v-if="chosen" v-html="$tr(`🎓 <b>${chosen}</b> begleitet dich.`)" />
         <template v-else-if="canChoose">
           <p class="small">{{ windowLeft > 86400000 ? $t(`Noch ${Math.floor(windowLeft / 86400000)} Tage Zeit. Gib den Spielernamen ein (Mentor braucht Kolossherz ${MENTOR_MIN_HERZ}). Du bekommst sofort +${MENTEE_GIFT.chronit} Chronit und Rohstoffe.`) : $t(`Noch ${fmtDur(windowLeft)} Zeit. Gib den Spielernamen ein (Mentor braucht Kolossherz ${MENTOR_MIN_HERZ}). Du bekommst sofort +${MENTEE_GIFT.chronit} Chronit und Rohstoffe.`) }}</p>
+          <P3MentorSuggest v-if="herz <= 5" :busy="busy" @pick="(n) => { name = n; choose() }" />
           <div class="row"><input v-model.trim="name" maxlength="20" :placeholder="$t('Spielername')" :aria-label="$t('Spielername')" autocomplete="off" @keydown.enter.prevent="name.length >= 3 && !busy && choose()" /><button :disabled="busy || name.length < 3" @click="choose">{{ $t('Wählen') }}</button></div>
         </template>
         <p v-else class="small">{{ $t('Einen Mentor wählt man in den ersten 7 Tagen nach dem Start.') }}</p>

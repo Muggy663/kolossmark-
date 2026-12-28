@@ -18,6 +18,7 @@ import { toast } from '../toast'
 import { keepAnchor } from '../subscroll'
 import BerufungCard from './BerufungCard.vue'
 import SongCard from './SongCard.vue'
+import P9SpecCard from './P9SpecCard.vue'
 import type { SongState } from '../shared/song'
 import type { BerufungKey } from '../shared/berufung'
 
@@ -108,6 +109,7 @@ const progress = computed(() => {
   <div class="genome">
     <BerufungCard :herz="live.buildings.nervenzentrum" :current="berufung" :changed-at="berufungAt" :now="now" :chronit="live.chronit" />
     <SongCard :herz="live.buildings.nervenzentrum" :plasma="live.res.plasma" :song="song" :now="now" />
+    <P9SpecCard :live="live" :now="now" />
     <p v-if="lab === 0" class="note" v-html="$tr('🧬 Baue ein <strong>Genlabor</strong> (Tab „Bauen“), um das Genom deines Kolosses zu entschlüsseln. Gene verändern den Koloss selbst – dauerhaft.')" />
     <p v-else class="lead">{{ $t(`Genlabor Stufe ${lab}: Gene bis Stufe ${lab * 2} erforschbar.`) }}</p>
 

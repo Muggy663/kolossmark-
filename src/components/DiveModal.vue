@@ -42,7 +42,8 @@ const left = computed(() => Math.max(0, DIVE_MAX_PER_DAY - (props.diveDay?.day =
 // Im Tauchgang zählt die Rolle, mit der man eingetaucht ist (auch wenn die Berufung inzwischen anders ist)
 const myRole = computed<Role | null>(() => (props.dive && props.dive.over == null ? props.dive.slots.find((s) => s.id === props.myId)?.role : null) ?? (props.berufung ? BERUFUNG_ROLE[props.berufung] : null))
 // Herde: Das Echo eines Mitglieds kann einen Kommandanten ersetzen (kämpft mit Autopilot, bekommt die Hälfte der Marken)
-type Ally = { uid: string; name: string; berufung: string | null; herz: number; pm: number; why: string | null }
+import { friendAllyShare } from '../shared/dungeon'
+type Ally = { uid: string; name: string; berufung: string | null; herz: number; pm: number; why: string | null; friend?: boolean }
 const allies = ref<Ally[]>([])
 const allySel = ref('')
 const ally = computed(() => allies.value.find((a) => a.uid === allySel.value && !a.why) ?? null)
@@ -116,7 +117,7 @@ const fcText = computed(() => {
 })
 const fcClass = computed(() => (fc.value?.won ? 'ok' : 'warn'))
 const rewardPrev = computed(() => diveRewardPreview(best.value, 3))
-const allyShare = computed(() => allyMarkenShare(diveRewardFor(prevDef.value.reward, depthSel.value, best.value).marken))
+const allyShare = computed(() => { const m = diveRewardFor(prevDef.value.reward, depthSel.value, best.value).marken; return ally.value?.friend ? friendAllyShare(m) : allyMarkenShare(m) })
 const avgHull = computed(() => { const s = props.dive?.slots ?? []; return s.length ? Math.round(s.reduce((a, x) => a + pct(x), 0) / s.length) : 100 })
 const cardName = (k: string) => Object.values(CARDS).flat().find((c) => c.key === k)?.name ?? k
 const abilityFired = computed(() => !!myRole.value && !!last.value?.used?.includes(myRole.value))
@@ -283,12 +284,14 @@ const overText = computed(() => ({ won: t('Geschafft! Du bist wieder aufgetaucht
               <label v-for="a in alliesSorted" :key="a.uid" :class="['al', { on: allySel === a.uid, off: !!a.why }]" :title="a.why ? $t(a.why) : ''">
                 <input v-model="allySel" type="radio" :value="a.uid" :disabled="!!a.why" />
                 <b>{{ a.name }}</b>
+                <small v-if="a.friend" class="repl">{{ $t('Freund') }}</small>
                 <small v-if="a.why">{{ $t(a.why) }}</small>
                 <small v-else-if="a.berufung && isBerufung(a.berufung)">{{ $t(`${ROLE_NAME[BERUFUNG_ROLE[a.berufung]]} · Kolossherz ${a.herz} · Stärke ${a.pm.toLocaleString(intlLocale())}`) }}</small>
                 <small v-if="!a.why && allyOf(a)" class="repl">{{ $t(`ersetzt ${allyOf(a)}`) }}</small>
               </label>
               <p v-if="ally && allyRole" class="allysum"><Sparkles :size="13" /> {{ $t(`Gewählt: ${ally.name} spielt als ${ROLE_NAME[allyRole]} (Autopilot) und ersetzt ${NPC_FOR[allyRole].name}. Bei einem Sieg bekommt es ${allyShare} Tiefenmarken.`) }}</p>
               <small class="hint">{{ $t('Das Echo kämpft mit dem Autopiloten auf dem Platz seiner Rolle und bekommt bei einem Sieg die Hälfte deiner Tiefenmarken. Jedes Mitglied kann zweimal am Tag mittauchen.') }}</small>
+              <small v-if="alliesSorted.some((x) => x.friend)" class="hint">{{ $t('Freunde (auch außerhalb der Herde) bekommen ein Drittel der Tiefenmarken. Sie zählen zu den zwei Einsätzen am Tag.') }}</small>
             </div>
             <p v-if="whyBlocked" class="hint blocked">{{ whyBlocked }}</p>
             <button class="go big" :disabled="busy || left <= 0 || herz < DIVE_MIN_HERZ" @click="start()"><Waves :size="17" /> {{ $t(`In Tiefe ${depthSel} eintauchen`) }}</button>

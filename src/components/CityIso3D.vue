@@ -13,16 +13,18 @@ import { BUILDING_UNLOCK, buildTime, buildingCap, cost, missingRequirement, RESO
 import type { CityTag, Landmark } from '../view'
 import { ACCENT, glow, std } from '../city3d/models'
 import { createSky, type Sky } from '../skyBackdrop'
+import { nightFactor, extraLightsAllowed } from '../p2night'
 import { winterLitPlots } from '../shared/winter'
 import { winterShown } from '../winterView'
 import { auth } from '../firebase'
 import { createFpsGuard, guardContext, releaseRenderer } from '../webgl'
 import { makeGate, dprCap, aaOk, shadowsOk } from '../powerSaver'
+import { watchLoop } from '../r8loop'
 const gate = makeGate()
 import { cityStyle, glowMat, hashSeed, makeDeco, makeSpores, setNight, disposeIndividual, type CityStyle } from '../city3d/individual'
 
 const props = defineProps<{ live: PlayerState; hue: number; now: number; storm?: boolean; winterLights?: number; seed?: string }>()
-const emit = defineEmits<{ pick: [b: BuildingKey]; landmark: [id: Landmark]; tags: [tags: CityTag[]]; failed: [] }>()
+const emit = defineEmits<{ quick: [b: BuildingKey, x: number, y: number]; pick: [b: BuildingKey]; landmark: [id: Landmark]; tags: [tags: CityTag[]]; failed: [] }>()
 const host = ref<HTMLDivElement | null>(null)
 
 // ── Rücken des Kolosses: Superellipsoid mit flachem Plateau ──
@@ -131,13 +133,21 @@ let roadMat: THREE.MeshStandardMaterial | null = null
 const decoGroups: THREE.Group[] = []
 let spores: { points: THREE.Points; update: (t: number) => void } | null = null
 /** 0 = Tag, 1 = Nacht (aus der Spielzeit, gleicher Verlauf wie das Umgebungslicht). */
-const nightAt = (now: number) => 0.5 - 0.5 * Math.sin((now / 86_400_000) * Math.PI * 2 - 1.2)
+// v0.105 p2: jetzt aus der echten Ortszeit des Spielers (20-6 Uhr Nacht, Daemmerung davor und danach)
+const nightAt = () => nightFactor()
+const glassMats = new Set<THREE.MeshStandardMaterial>()
+const warmLights: THREE.PointLight[] = []
+const DAY_BG = new THREE.Color(0x05061a), NIGHT_BG = new THREE.Color(0x01020a)
+const SUN_DAY = new THREE.Color(0xfff0d8), SUN_NIGHT = new THREE.Color(0x8fa6ff)
+const WIN_WARM = new THREE.Color(0xffc878)
+let lightsOn = false
 let renderer: THREE.WebGLRenderer | null = null
 let unguard: (() => void) | null = null, fpsTick: ((now: number) => void) | null = null, lastDraw = 0
 let lastTap = { t: 0, x: 0, y: 0 }
 let scene: THREE.Scene, camera: THREE.PerspectiveCamera, world: THREE.Group, plotsGroup: THREE.Group | null = null
 let sun: THREE.DirectionalLight
 let raf = 0, ready = false
+let stopLoopWatch: (() => void) | null = null
 const anim: ((t: number) => void)[] = []
 let plotAnims: ((t: number) => void)[] = []
 const pickables: { obj: THREE.Object3D; b?: BuildingKey; lm?: Landmark }[] = []
@@ -407,6 +417,7 @@ function ownMat(name: string, accent: number): THREE.Material | null {
     case 'B_Dark': m = new THREE.MeshStandardMaterial({ color: 0x07080f, roughness: 0.7 }); break
   }
   if (m) reflect(name, m)
+  if (m && name === 'B_Glass') { (m as THREE.MeshStandardMaterial).userData.base = col.clone(); glassMats.add(m as THREE.MeshStandardMaterial) }
   if (m) ownMatCache.set(key, m)
   return m
 }
@@ -1447,9 +1458,18 @@ function frame() {
   sky?.update(t, camera, { storm: props.storm, now: props.now })
   // Tageslauf: das Umgebungslicht schwankt sanft (aus der Spielzeit)
   if (hemi && tagFrame % 30 === 0) {
-    hemi.intensity = 0.88 + 0.2 * Math.sin((props.now / 86_400_000) * Math.PI * 2 - 1.2)
+    const nk0 = nightAt()
+    hemi.intensity = 1.0 - 0.45 * nk0
+    sun.intensity = 2.4 - 1.5 * nk0
+    sun.color.copy(SUN_DAY).lerp(SUN_NIGHT, nk0)
+    if (scene.background instanceof THREE.Color) scene.background.copy(DAY_BG).lerp(NIGHT_BG, nk0)
+    // Fenster leuchten warm; Zusatzlichter nur, wenn die Leistung nicht auf sparsam steht
+    for (const g of glassMats) { g.emissiveIntensity = 0.28 + 0.9 * nk0; g.emissive.copy(g.userData.base as THREE.Color).lerp(WIN_WARM, 0.7 * nk0) }
+    const wantLights = nk0 > 0.05 && extraLightsAllowed()
+    if (wantLights !== lightsOn) { lightsOn = wantLights; for (const l of warmLights) l.visible = wantLights }
+    if (lightsOn) for (const l of warmLights) l.intensity = 22 * nk0
     // Tag/Nacht: Lampen, Bauplatten und Wege leuchten nachts etwas stärker
-    const nk = nightAt(props.now)
+    const nk = nk0
     setNight(nk)
     for (const m of padMats.values()) m.disc.emissiveIntensity = 0.08 + 0.2 * nk
     if (roadMat) roadMat.emissiveIntensity = 0.32 + 0.3 * nk
@@ -1466,6 +1486,8 @@ function frame() {
 // Gesten: ein Finger/Maus = verschieben, zwei Finger = zoomen, drehen und verschieben,
 // rechte Maustaste = drehen. Bewegungen laufen über window, damit auch Gesten auf Namensschildern greifen.
 const pointers = new Map<number, { x: number; y: number }>()
+const LONG_PRESS_MS = 450
+let lpTimer = 0, longFired = false
 let moved = 0, fromTag = false, twoPrev: { mx: number; my: number; len: number; ang: number } | null = null
 function twoState() {
   const [p, q] = [...pointers.values()]
@@ -1480,7 +1502,18 @@ function panBy(dx: number, dy: number) {
   gx = Math.min(A, Math.max(-A - 4, gx)); gz = Math.min(B, Math.max(-B, gz))
 }
 function pointerDown(e: PointerEvent, tag = false) {
-  if (!pointers.size) { moved = 0; fromTag = tag; window.addEventListener('pointermove', pointerMove); window.addEventListener('pointerup', pointerUp); window.addEventListener('pointercancel', pointerUp) }
+  if (!pointers.size) { moved = 0; fromTag = tag; longFired = false; window.addEventListener('pointermove', pointerMove); window.addEventListener('pointerup', pointerUp); window.addEventListener('pointercancel', pointerUp)
+    // Langes Druecken (p2): Schnellinfo statt Fenster
+    if (!tag && (e.pointerType !== 'mouse' || e.button === 0)) {
+      const sx = e.clientX, sy = e.clientY
+      clearTimeout(lpTimer)
+      lpTimer = window.setTimeout(() => {
+        if (moved >= 6 || pointers.size !== 1) return
+        const p = pickAt({ clientX: sx, clientY: sy } as PointerEvent)
+        if (p?.b) { longFired = true; emit('quick', p.b, sx, sy) }
+      }, LONG_PRESS_MS)
+    }
+  }
   pointers.set(e.pointerId, { x: e.clientX, y: e.clientY })
   if (pointers.size === 2) { twoPrev = twoState(); moved = 99 }
 }
@@ -1509,7 +1542,9 @@ function pointerUp(e: PointerEvent) {
   if (!pointers.delete(e.pointerId)) return
   twoPrev = pointers.size >= 2 ? twoState() : null
   if (pointers.size) return
+  clearTimeout(lpTimer)
   window.removeEventListener('pointermove', pointerMove); window.removeEventListener('pointerup', pointerUp); window.removeEventListener('pointercancel', pointerUp)
+  if (longFired) { longFired = false; return }
   if (moved < 6 && !fromTag && e.type === 'pointerup') {
     const p = pickAt(e), now = performance.now()
     if (now - lastTap.t < 320 && Math.hypot(e.clientX - lastTap.x, e.clientY - lastTap.y) < 28) { focusAt(e, p?.at); lastTap = { t: 0, x: 0, y: 0 } } else lastTap = { t: now, x: e.clientX, y: e.clientY }
@@ -1641,6 +1676,8 @@ onMounted(async () => {
   Object.assign(sun.shadow.camera, { left: -22, right: 22, top: 14, bottom: -14, near: 1, far: 70 }); sun.shadow.bias = -0.0008; sun.shadow.normalBias = 0.03
   scene.add(sun)
   const rim = new THREE.DirectionalLight(new THREE.Color().setHSL(props.hue / 360, 0.8, 0.65), 1.0); rim.position.set(-16, 8, -14); scene.add(rim)
+  // v0.105 p2: warme Zusatzlichter fuer die Nacht (unsichtbar, bis es dunkel wird und die Leistung nicht auf sparsam steht)
+  for (const [lx, ly, lz] of [[-9, 2.6, 1], [0, 3.2, 3], [9, 2.6, 1]]) { const wl = new THREE.PointLight(0xffb866, 0, 16, 2); wl.position.set(lx, ly, lz); wl.visible = false; scene.add(wl); warmLights.push(wl) }
   makeBackdrop()
   world = new THREE.Group(); scene.add(world)
   fogTex = radialTexture('rgba(235,230,255,0.95)')
@@ -1649,6 +1686,8 @@ onMounted(async () => {
   ro = new ResizeObserver(() => resize()); ro.observe(host.value!)
   resize(); recenter(); tx = gx; tz = gz; dist = gdist
   raf = requestAnimationFrame(frame)
+  // v0.105 p1: Tab versteckt oder Stadt nicht im Bild: Schleife anhalten statt leer zu drehen
+  stopLoopWatch = watchLoop(host.value, () => { if (!raf) raf = requestAnimationFrame(frame) }, () => { cancelAnimationFrame(raf); raf = 0 })
   await loadModels()
   if (!renderer) return
   addOwnKoloss()
@@ -1663,7 +1702,7 @@ watch(() => Object.values(props.live.ships).reduce((a, b) => a + (b ?? 0), 0), (
 // Sternenwinter beginnt/endet oder ein neues Licht wurde gefangen: nur die Lichterstadt neu aufbauen
 watch(() => `${winterOn()}|${winterLitPlots(props.winterLights ?? 0, PLOTS.length)}`, () => { if (ready) makeWinter() })
 onBeforeUnmount(() => {
-  cancelAnimationFrame(raf); ro?.disconnect()
+  cancelAnimationFrame(raf); stopLoopWatch?.(); ro?.disconnect()
   window.removeEventListener('pointermove', pointerMove); window.removeEventListener('pointerup', pointerUp); window.removeEventListener('pointercancel', pointerUp)
   sky?.dispose(); sky = null
   clearWinter()

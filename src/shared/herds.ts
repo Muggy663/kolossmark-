@@ -1,5 +1,6 @@
 // Herden (Gilden): Regeln und Schwarmresonanz.
 import { colossusPos, dist, type Colossus } from './world'
+import type { MonumentDoc, HerdBanner, HerdRolesDoc, ChatPin } from './p6herd'
 
 export const HERD_MAX_MEMBERS = 20
 export const HERD_COST = { erz: 1000, kristall: 500, plasma: 0 }
@@ -37,6 +38,16 @@ export interface Herd {
   goal?: HerdGoal
   /** Hauptsprache der Herde (Anzeige in der Herdensuche). */
   lang?: 'de' | 'en' | 'fr'
+  /** p3: Einsteiger-Herde „Neulingsbucht“ (serverseitig verwaltet; nicht in Ranglisten, Wochenzielen, Duellen). */
+  newbie?: boolean
+  /** p6: Herdenbauwerk (Stufen 1–10, +1 % Förderung je Stufe für alle Mitglieder). */
+  monument?: MonumentDoc
+  /** p6: Banner (Farben, Symbol, Muster). */
+  banner?: HerdBanner
+  /** p6: Rollenquests der Woche. */
+  roles?: HerdRolesDoc
+  /** p6: angeheftete Chatnachrichten (höchstens drei). */
+  pins?: ChatPin[]
 }
 
 // ---- Herdenschatz und Herdenprojekte ----

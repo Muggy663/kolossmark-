@@ -48,14 +48,14 @@ export function damageVs(shooter: UnitKey, target: UnitKey, attackMult = 1): num
   const s = UNITS[shooter]
   return s.attack * (s.vs?.[UNITS[target].cls] ?? 1) * attackMult
 }
-function fire(shooters: Unit[], targets: Unit[], r: () => number, attackMult: number, towerAttack = 1): number {
+function fire(shooters: Unit[], targets: Unit[], r: () => number, attackMult: number, towerAttack = 1, kindMult?: Partial<Record<UnitKey, number>>): number {
   let shots = 0
   if (!targets.length) return 0
   for (const s of shooters) {
     if (UNITS[s.key].attack <= 0) continue
     const t = targets[Math.floor(r() * targets.length)]
     shots++
-    let dmg = damageVs(s.key, t.key, attackMult) * (UNITS[s.key].kind === 'defense' ? towerAttack : 1)
+    let dmg = damageVs(s.key, t.key, attackMult) * (UNITS[s.key].kind === 'defense' ? towerAttack : 1) * (kindMult?.[s.key] ?? 1)
     // Schüsse unter 1 % des maximalen Schilds prallen ab
     if (dmg < UNITS[t.key].shield * 0.01) continue
     const absorbed = Math.min(t.shield, dmg)
@@ -71,7 +71,21 @@ export interface BattleMods {
   attackerAttack?: number; defenderAttack?: number; attackerShield?: number; defenderShield?: number
   /** Verteidigungs-Zweig: nur für Türme des Verteidigers. */
   defenderTowerHull?: number; defenderTowerAttack?: number; defenderRebuild?: number
+  /** Formation je Seite (v0.105 p8). Ohne Angabe oder 'ausgewogen' bleibt alles wie zuvor. */
+  attackerFormation?: Formation; defenderFormation?: Formation
+  /** Zusatzschaden je Schiffsart des Angreifers (z. B. wöchentliche Schwäche eines Uralten: 1.2 = +20 %). */
+  attackerKindAttack?: Partial<Record<UnitKey, number>>
 }
+export type Formation = 'ausgewogen' | 'keil' | 'schildwall'
+export const FORMATIONS: Formation[] = ['ausgewogen', 'keil', 'schildwall']
+/** Wirkung einer Formation auf Schaden und Hülle (Hülle unter 1 = mehr Verluste). */
+export const FORMATION_FX: Record<Formation, { attack: number; hull: number }> = {
+  ausgewogen: { attack: 1, hull: 1 },
+  keil: { attack: 1.12, hull: 0.9 },
+  schildwall: { attack: 0.92, hull: 1.15 },
+}
+export const isFormation = (v: unknown): v is Formation => typeof v === 'string' && (FORMATIONS as string[]).includes(v)
+export const formationOf = (v: unknown): Formation => isFormation(v) ? v : 'ausgewogen'
 /** Schildbonus der Verteidiger durch lebende Schildmembranen. */
 function membraneBonus(units: Unit[]) {
   const n = units.reduce((a, u) => a + (u.key === 'membran' ? 1 : 0), 0)
@@ -82,8 +96,9 @@ const value = (a: Army) => (Object.entries(a) as [UnitKey, number][]).reduce((s,
 const strength = (units: Unit[]) => units.reduce((s, u) => s + unitValue(u.key) * Math.max(0, u.hull) / u.max, 0)
 export function simulate(attacker: Army, defender: Army, seed: number, mods: BattleMods = {}): BattleResult {
   const r = rng(seed)
-  let att = expand(attacker, mods.attackerHull ?? 1)
-  let def = expand(defender, mods.defenderHull ?? 1, mods.defenderTowerHull ?? 1)
+  const fxA = FORMATION_FX[formationOf(mods.attackerFormation)], fxD = FORMATION_FX[formationOf(mods.defenderFormation)]
+  let att = expand(attacker, (mods.attackerHull ?? 1) * fxA.hull)
+  let def = expand(defender, (mods.defenderHull ?? 1) * fxD.hull, mods.defenderTowerHull ?? 1)
   const rounds: RoundSnapshot[] = []
   const v0a = Math.max(1, value(attacker)), v0d = Math.max(1, value(defender))
   let retreat: 'attacker' | undefined
@@ -92,8 +107,8 @@ export function simulate(attacker: Army, defender: Army, seed: number, mods: Bat
     const mb = membraneBonus(def)
     for (const u of att) u.shield = UNITS[u.key].shield * (mods.attackerShield ?? 1)
     for (const u of def) u.shield = UNITS[u.key].shield * (mods.defenderShield ?? 1) * (u.key === 'membran' ? 1 : 1 + mb)
-    const as = fire(att, def, r, mods.attackerAttack ?? 1)
-    const ds = fire(def, att, r, mods.defenderAttack ?? 1, mods.defenderTowerAttack ?? 1)
+    const as = fire(att, def, r, (mods.attackerAttack ?? 1) * fxA.attack, 1, mods.attackerKindAttack)
+    const ds = fire(def, att, r, (mods.defenderAttack ?? 1) * fxD.attack, mods.defenderTowerAttack ?? 1)
     att = att.filter((u) => u.hull > 0)
     def = def.filter((u) => u.hull > 0)
     rounds.push({ attacker: count(att), defender: count(def), attackerShots: as, defenderShots: ds })

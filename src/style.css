@@ -347,3 +347,163 @@ html.akku-idle *, html.akku-idle *::before, html.akku-idle *::after { animation-
 html.akku-lite *:not([class*="spin"]):not([class*="load"]):not([class*="progress"]):not([class*="warn"]):not([class*="alert"]):not([class*="danger"]):not([class*="attack"]),
 html.akku-lite *:not([class*="spin"]):not([class*="load"]):not([class*="progress"]):not([class*="warn"]):not([class*="alert"]):not([class*="danger"]):not([class*="attack"])::before,
 html.akku-lite *:not([class*="spin"]):not([class*="load"]):not([class*="progress"]):not([class*="warn"]):not([class*="alert"]):not([class*="danger"]):not([class*="attack"])::after { animation-iteration-count: 3; }
+/* v0.105 p13 */
+/* Fenster mit 3D-Charakter. Es werden nur transform/opacity bewegt; nach dem Öffnen bleibt keine Animations-Transform
+   am Fenster zurück (Ausnahme: die Mauskippung unten, nur Desktop), damit klebende Leisten, Toasts und Bottom-Sheets nicht brechen. */
+/* 1. Mehrlagiges Glas: Lichtkante oben, Innenschatten unten, zweite Randebene als Dicke, Tiefenschatten */
+div.overlay[class] > div.modal[class]:not(.tower), div.acc-back[class] > div.acc[class], div.legal-back[class] > div.legal[class], div.mg-back[class] > div {
+  box-shadow:
+    0 1px 0 rgba(255,255,255,0.16) inset, 0 -1px 0 rgba(120,150,255,0.16) inset,
+    0 14px 26px -18px rgba(255,255,255,0.06) inset, 0 -22px 34px -26px rgba(0,0,0,0.5) inset,
+    0 0 0 1px rgba(120,150,255,0.1), 0 2px 0 -1px rgba(20,28,70,0.95), 0 3px 0 -1px rgba(120,150,255,0.14),
+    0 30px 80px rgba(0,0,0,0.62), 0 10px 28px rgba(40,60,170,0.22), 0 2px 6px rgba(0,0,0,0.4);
+}
+/* 2. Öffnen mit leichter Perspektive (Tiefe, Kippung, Skalierung), 340 ms */
+@keyframes kmWinIn { from { opacity: 0; transform: perspective(900px) translate3d(0, 24px, -46px) rotateX(8deg) scale(0.96); } }
+div.overlay[class] > div.modal[class]:not(.tower), div.acc-back[class] > div.acc[class], div.legal-back[class] > div.legal[class], div.mg-back[class] > div { animation-duration: .34s; }
+/* Hintergrund: dunkle Randabdunklung wie ein Raum hinter dem Fenster */
+div.overlay[class], div.acc-back[class], div.legal-back[class], div.mg-back[class] {
+  background-image: radial-gradient(ellipse at 50% 42%, rgba(4,6,18,0.08), rgba(2,3,10,0.42) 100%);
+}
+/* Tiefenunschärfe nur bei Leistung „hoch“ (der Akku-Modus nimmt backdrop-filter ohnehin überall weg) */
+@media (hover: hover) and (pointer: fine) {
+  html.km-perf-hoch div.overlay[class], html.km-perf-hoch div.acc-back[class] { -webkit-backdrop-filter: blur(3px) saturate(1.1); backdrop-filter: blur(3px) saturate(1.1); }
+}
+/* 3. Zeiger-Neigung (windowfx.ts setzt --kx/--ky/--kl-x/--kl-y nur mit Maus): Lichtreflex wandert mit */
+@media (hover: hover) and (pointer: fine) {
+  div.overlay[class] > div.modal[class].km-tilting:not(.tower):not(.dive)::before {
+    content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; z-index: 7;
+    background: radial-gradient(circle at var(--kl-x, 50%) var(--kl-y, 0%), rgba(255,255,255,0.1), transparent 46%);
+    animation: kmLightIn .25s ease-out both;
+  }
+}
+@keyframes kmLightIn { from { opacity: 0; } }
+/* 4. Karten in Listen: leichte Hebung bei Hover (Maus) und beim Antippen */
+aside.base .blist li[class], aside.base .ulist li[class], aside.base .mlist li[class] {
+  box-shadow: 0 1px 0 rgba(255,255,255,0.08) inset, 0 2px 0 -1px rgba(6,9,24,0.9), 0 6px 14px -8px rgba(0,0,0,0.55);
+  transition: transform .26s cubic-bezier(.2,.8,.3,1), box-shadow .26s cubic-bezier(.2,.8,.3,1), border-color .2s;
+}
+@media (hover: hover) and (pointer: fine) {
+  aside.base .blist li[class]:hover, aside.base .ulist li[class]:hover, aside.base .mlist li[class]:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 1px 0 rgba(255,255,255,0.14) inset, 0 2px 0 -1px rgba(6,9,24,0.9), 0 14px 26px -10px rgba(0,0,0,0.6), 0 0 0 1px rgba(127,227,255,0.14);
+  }
+}
+@media (pointer: coarse) {
+  aside.base .blist li[class]:active, aside.base .ulist li[class]:active, aside.base .mlist li[class]:active { transform: translateY(-1px) scale(0.995); }
+}
+/* Reiterleiste: Reiter als erhabene Tasten, der aktive Reiter liegt eingedrückt im Glas (nur Schatten, keine Transform an .tabs) */
+aside.base .tabs button[class] { box-shadow: 0 1px 0 rgba(255,255,255,0.08) inset, 0 2px 0 -1px rgba(4,6,18,0.9); transition: box-shadow .22s cubic-bezier(.2,.8,.3,1), border-color .2s, background .2s, color .2s; }
+aside.base .tabs button.on[class] { box-shadow: 0 2px 6px rgba(0,0,0,0.5) inset, 0 0 14px rgba(255,215,106,0.3), 0 1px 0 rgba(255,255,255,0.06); }
+/* 5. Weniger Bewegung, Sparstufe, Akku-Modus: einfache Variante ohne Neigung, Perspektive und Hebung */
+html.km-lessmotion div.overlay[class] > div.modal[class], html.km-perf-sparsam div.overlay[class] > div.modal[class], html.akku-lite div.overlay[class] > div.modal[class], html.akku-spar div.overlay[class] > div.modal[class] { transform: none !important; transition: none; }
+html.km-lessmotion div.modal[class], html.km-lessmotion div.acc[class], html.km-lessmotion div.legal[class], html.km-lessmotion .mg-back > div,
+html.km-perf-sparsam div.modal[class], html.akku-lite div.modal[class] { animation-name: kmWinInSimple; }
+@keyframes kmWinInSimple { from { opacity: 0; transform: translateY(10px); } }
+html.km-lessmotion aside.base li, html.km-perf-sparsam aside.base li, html.akku-lite aside.base li { transform: none !important; }
+html.km-lessmotion div.overlay[class] > div.modal[class]::before, html.km-perf-sparsam div.overlay[class] > div.modal[class]::before { content: none !important; }
+
+/* v0.105 p13 */
+/* Fenster mit 3D-Charakter. Es werden nur transform/opacity bewegt; nach dem Öffnen bleibt keine Animations-Transform
+   am Fenster zurück (Ausnahme: die Mauskippung unten, nur Desktop), damit klebende Leisten, Toasts und Bottom-Sheets nicht brechen. */
+/* 1. Mehrlagiges Glas: Lichtkante oben, Innenschatten unten, zweite Randebene als Dicke, Tiefenschatten */
+div.overlay[class] > div.modal[class]:not(.tower), div.acc-back[class] > div.acc[class], div.legal-back[class] > div.legal[class], div.mg-back[class] > div {
+  box-shadow:
+    0 1px 0 rgba(255,255,255,0.16) inset, 0 -1px 0 rgba(120,150,255,0.16) inset,
+    0 14px 26px -18px rgba(255,255,255,0.06) inset, 0 -22px 34px -26px rgba(0,0,0,0.5) inset,
+    0 0 0 1px rgba(120,150,255,0.1), 0 2px 0 -1px rgba(20,28,70,0.95), 0 3px 0 -1px rgba(120,150,255,0.14),
+    0 30px 80px rgba(0,0,0,0.62), 0 10px 28px rgba(40,60,170,0.22), 0 2px 6px rgba(0,0,0,0.4);
+}
+/* 2. Öffnen mit leichter Perspektive (Tiefe, Kippung, Skalierung), 340 ms */
+@keyframes kmWinIn { from { opacity: 0; transform: perspective(900px) translate3d(0, 24px, -46px) rotateX(8deg) scale(0.96); } }
+div.overlay[class] > div.modal[class]:not(.tower), div.acc-back[class] > div.acc[class], div.legal-back[class] > div.legal[class], div.mg-back[class] > div { animation-duration: .34s; }
+/* Hintergrund: dunkle Randabdunklung wie ein Raum hinter dem Fenster */
+div.overlay[class], div.acc-back[class], div.legal-back[class], div.mg-back[class] {
+  background-image: radial-gradient(ellipse at 50% 42%, rgba(4,6,18,0.08), rgba(2,3,10,0.42) 100%);
+}
+/* Tiefenunschärfe nur bei Leistung „hoch“ (der Akku-Modus nimmt backdrop-filter ohnehin überall weg) */
+@media (hover: hover) and (pointer: fine) {
+  html.km-perf-hoch div.overlay[class], html.km-perf-hoch div.acc-back[class] { -webkit-backdrop-filter: blur(3px) saturate(1.1); backdrop-filter: blur(3px) saturate(1.1); }
+}
+/* 3. Zeiger-Neigung (windowfx.ts setzt --kx/--ky/--kl-x/--kl-y nur mit Maus): Lichtreflex wandert mit */
+@media (hover: hover) and (pointer: fine) {
+  div.overlay[class] > div.modal[class].km-tilting:not(.tower):not(.dive)::before {
+    content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; z-index: 7;
+    background: radial-gradient(circle at var(--kl-x, 50%) var(--kl-y, 0%), rgba(255,255,255,0.1), transparent 46%);
+    animation: kmLightIn .25s ease-out both;
+  }
+}
+@keyframes kmLightIn { from { opacity: 0; } }
+/* 4. Karten in Listen: leichte Hebung bei Hover (Maus) und beim Antippen */
+aside.base .blist li[class], aside.base .ulist li[class], aside.base .mlist li[class] {
+  box-shadow: 0 1px 0 rgba(255,255,255,0.08) inset, 0 2px 0 -1px rgba(6,9,24,0.9), 0 6px 14px -8px rgba(0,0,0,0.55);
+  transition: transform .26s cubic-bezier(.2,.8,.3,1), box-shadow .26s cubic-bezier(.2,.8,.3,1), border-color .2s;
+}
+@media (hover: hover) and (pointer: fine) {
+  aside.base .blist li[class]:hover, aside.base .ulist li[class]:hover, aside.base .mlist li[class]:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 1px 0 rgba(255,255,255,0.14) inset, 0 2px 0 -1px rgba(6,9,24,0.9), 0 14px 26px -10px rgba(0,0,0,0.6), 0 0 0 1px rgba(127,227,255,0.14);
+  }
+}
+@media (pointer: coarse) {
+  aside.base .blist li[class]:active, aside.base .ulist li[class]:active, aside.base .mlist li[class]:active { transform: translateY(-1px) scale(0.995); }
+}
+/* Reiterleiste: Reiter als erhabene Tasten, der aktive Reiter liegt eingedrückt im Glas (nur Schatten, keine Transform an .tabs) */
+aside.base .tabs button[class] { box-shadow: 0 1px 0 rgba(255,255,255,0.08) inset, 0 2px 0 -1px rgba(4,6,18,0.9); transition: box-shadow .22s cubic-bezier(.2,.8,.3,1), border-color .2s, background .2s, color .2s; }
+aside.base .tabs button.on[class] { box-shadow: 0 2px 6px rgba(0,0,0,0.5) inset, 0 0 14px rgba(255,215,106,0.3), 0 1px 0 rgba(255,255,255,0.06); }
+/* 5. Weniger Bewegung, Sparstufe, Akku-Modus: einfache Variante ohne Neigung, Perspektive und Hebung */
+html.km-lessmotion div.overlay[class] > div.modal[class], html.km-perf-sparsam div.overlay[class] > div.modal[class], html.akku-lite div.overlay[class] > div.modal[class], html.akku-spar div.overlay[class] > div.modal[class] { transform: none !important; transition: none; }
+html.km-lessmotion div.modal[class], html.km-lessmotion div.acc[class], html.km-lessmotion div.legal[class], html.km-lessmotion .mg-back > div,
+html.km-perf-sparsam div.modal[class], html.akku-lite div.modal[class] { animation-name: kmWinInSimple; }
+@keyframes kmWinInSimple { from { opacity: 0; transform: translateY(10px); } }
+html.km-lessmotion aside.base li, html.km-perf-sparsam aside.base li, html.akku-lite aside.base li { transform: none !important; }
+html.km-lessmotion div.overlay[class] > div.modal[class]::before, html.km-perf-sparsam div.overlay[class] > div.modal[class]::before { content: none !important; }
+/* v0.105 p12: Barrierefreiheit (Größere Schrift, Hoher Kontrast, Weniger Bewegung) + Bildschirmleser-Hilfsklasse */
+.km-sr-only { position: absolute !important; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap; border: 0; }
+html.km-bigtext { font-size: 112%; -webkit-text-size-adjust: 112%; text-size-adjust: 112%; }
+@supports (zoom: 1) {
+  html.km-bigtext div.modal[class], html.km-bigtext aside.base { zoom: 1.12; }
+}
+html.km-bigtext .mlbl, html.km-bigtext .tb, html.km-bigtext input, html.km-bigtext select, html.km-bigtext textarea { font-size: max(1em, 15px); }
+html.km-contrast {
+  --text: #ffffff; --muted: #dbe3fb;
+  --panel: rgba(4, 6, 18, 0.98); --panel-strong: rgba(2, 3, 12, 1);
+  --line: rgba(205, 222, 255, 0.7); --line-strong: rgba(225, 236, 255, 0.9);
+}
+html.km-contrast body { color: #fff; }
+html.km-contrast div.modal[class], html.km-contrast div.acc[class], html.km-contrast div.legal[class], html.km-contrast aside.base, html.km-contrast header.hud {
+  background: #04060f !important; border: 2px solid rgba(225, 236, 255, 0.85) !important; backdrop-filter: none !important; -webkit-backdrop-filter: none !important; box-shadow: 0 0 0 1px #000;
+}
+html.km-contrast div.overlay[class] { background: rgba(0, 0, 0, 0.88) !important; backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
+html.km-contrast button, html.km-contrast input, html.km-contrast select, html.km-contrast textarea { border: 1.5px solid rgba(225, 236, 255, 0.85) !important; }
+html.km-contrast button:disabled { opacity: 0.6; }
+html.km-contrast small, html.km-contrast .hint, html.km-contrast .muted { color: #dbe3fb !important; opacity: 1 !important; }
+html.km-contrast :focus-visible { outline: 3px solid #ffe14d !important; outline-offset: 2px; }
+html.km-lessmotion *, html.km-lessmotion *::before, html.km-lessmotion *::after {
+  animation-duration: 0.001ms !important; animation-iteration-count: 1 !important; animation-delay: 0s !important;
+  transition-duration: 0.001ms !important; transition-delay: 0s !important; scroll-behavior: auto !important;
+}
+/* v0.105 p2 */
+/* Daumenbereich: Primäraktionen am Handy (hoch und quer) unten im Fenster halten. Greift für Knopfleisten,
+   die direkt im Fenster liegen (.modal > .acts / .actions / .btns) und für alles mit der Klasse km-thumb. */
+@media (max-width: 760px), (max-height: 520px) {
+  div.overlay[class] > div.modal[class] > :is(.acts, .actions, .btns):last-child, .km-thumb {
+    position: sticky; bottom: -1px; z-index: 2; margin-top: 10px; padding: 10px 0 max(4px, env(safe-area-inset-bottom));
+    background: linear-gradient(180deg, rgba(8,11,28,0), rgba(8,11,28,0.92) 30%);
+  }
+}
+/* Eine-Hand-Modus: Fenster docken unten an (höchstens ~75 % Höhe), Schließen unten rechts, Menü unten */
+@media (max-width: 760px), (max-height: 520px) {
+  html.km-onehand div.overlay[class], html.km-onehand div.acc-back[class], html.km-onehand div.legal-back[class] { align-items: flex-end !important; }
+  html.km-onehand div.overlay[class] > div.modal[class], html.km-onehand div.acc-back[class] > div.acc[class], html.km-onehand div.legal-back[class] > div.legal[class] {
+    max-height: 75dvh; margin-top: auto; margin-bottom: 0; padding-bottom: calc(64px + env(safe-area-inset-bottom));
+  }
+  html.km-onehand div.overlay[class] > .modal > :is(.x, .close):first-child, html.km-onehand div.acc-back[class] > .acc > .x:first-child {
+    position: fixed !important; top: auto !important; bottom: calc(14px + env(safe-area-inset-bottom)) !important; right: 18px !important; left: auto !important; z-index: 5;
+  }
+  html.km-onehand .tbmore.open { top: var(--p2-menu-top, calc(100% + 8px)); transform-origin: bottom right; }
+  html.km-onehand .cityview .card { bottom: calc(var(--base-space, 0px) + 12px); }
+}
+
+/* v0.105 Koordinator: Lange Chip-Texte in es/pl/it auf schmalen PC-Fenstern kürzen (obere Leiste passt sonst nicht) */
+@media (min-width: 761px) and (max-width: 1023px) { html[lang=es] header.top .evname, html[lang=pl] header.top .evname, html[lang=it] header.top .evname, html[lang=es] header.top .wkname, html[lang=pl] header.top .wkname, html[lang=it] header.top .wkname, html[lang=es] header.top .stormchip > span, html[lang=pl] header.top .stormchip > span, html[lang=it] header.top .stormchip > span { display: none; } }

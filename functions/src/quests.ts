@@ -6,6 +6,7 @@ import { RESOURCE_KEYS } from '../../src/shared/economy'
 import { SHIP_KEYS } from '../../src/shared/units'
 import { QUEST_BY_ID, canClaim, currentStory, currentTutorial, emptyStats, type PlayerStats } from '../../src/shared/quests'
 import { CHAPTER_BY_NO, CHAPTER_COUNT, FIRST_GATED_CHAPTER, STORY_TITLE_BY_ID, chapterNoOf, chapterOfId, chosenOption, isFinaleId, nextChapterStart } from '../../src/shared/storyChapters'
+import { consequenceBonus } from '../../src/shared/p5side'
 import { wildMaxOf } from '../../src/shared/wild'
 import { DAILY_BONUS, WEEKLY_BONUS, canClaimDaily, canClaimWeekly, canReroll, dailyReward, dailyChronit, dailyState, isWeeklyId, weeklyChronit, weeklyReward } from '../../src/shared/daily'
 import { db, playerRef, colossusRef, requireAuth, stateFields, loadPlayer } from './common'
@@ -20,6 +21,7 @@ const ERR: Record<string, string> = {
   notDone: 'Die Mission ist noch nicht erfüllt.',
   wait: 'Dieses Kapitel hat noch nicht begonnen. Die Geschichte braucht Zeit.',
   choice: 'Triff zuerst deine Entscheidung für dieses Kapitel.',
+  season: 'Dieses Saisonkapitel ist gerade nicht aktiv.',
 }
 type StoryFields = { storyStart?: Record<string, number>; storyChoices?: Record<string, string> }
 
@@ -37,9 +39,11 @@ export const claimQuest = onCall(async (req) => {
     const chapter = chapterOfId(id)
     // Kapitelfinale: Bonus der gewählten Option
     const bonus = chapter && isFinaleId(id) ? chosenOption(chapter, d.storyChoices)?.bonus : undefined
-    for (const k of RESOURCE_KEYS) state.res[k] += (r[k] ?? 0) + (bonus?.[k] ?? 0)       // darf das Lager überschreiten
+    // Folge früherer Entscheidungen (klein, am Finale des späteren Kapitels)
+    const folge = chapter && isFinaleId(id) ? consequenceBonus(chapter.no, d.storyChoices) : undefined
+    for (const k of RESOURCE_KEYS) state.res[k] += (r[k] ?? 0) + (bonus?.[k] ?? 0) + (folge?.[k] ?? 0)       // darf das Lager überschreiten
     for (const k of SHIP_KEYS) state.ships[k] += r.ships?.[k] ?? 0
-    state.chronit += (r.chronit ?? 0) + (bonus?.chronit ?? 0)
+    state.chronit += (r.chronit ?? 0) + (bonus?.chronit ?? 0) + (folge?.chronit ?? 0)
     const upd: Record<string, unknown> = { ...stateFields(state), quests: FieldValue.arrayUnion(id) }
     if (chapter) {
       // Neue Kapitel (ab 8) merken sich ihren Beginn bei der ersten Mission; ältere Spielstände bleiben ohne Zeitschranke.

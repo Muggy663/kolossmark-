@@ -6,6 +6,7 @@ import * as THREE from 'three'
 import { galaxyRegion, placeLabels, type GalaxySys, type LabelPos } from '../galaxyLayout'
 import { makeGate, dprCap, aaOk } from '../powerSaver'
 import { watchLoop } from '../r8loop'
+import { createFreezer, type Freezer } from '../p1freeze'
 const gate = makeGate()
 
 const props = defineProps<{ systems: GalaxySys[]; vorrhOpen: boolean }>()
@@ -18,6 +19,7 @@ let scene: THREE.Scene, camera: THREE.PerspectiveCamera, disk: THREE.Group
 let starMat: THREE.ShaderMaterial
 let raf = 0
 let stopLoopWatch: (() => void) | null = null
+let freezer: Freezer | null = null
 const sysObj = new Map<string, { core: THREE.Sprite; glow: THREE.Sprite; ring?: THREE.Sprite; anchor: THREE.Object3D }>()
 let route: THREE.Line | null = null
 
@@ -269,6 +271,7 @@ function frame(t: number) {
     p[id] = { x: (v.x + 1) / 2 * w, y: (1 - v.y) / 2 * h }
   }
   emit('pos', placeLabels(p, w, h))
+  freezer?.onFrame()
 }
 
 // ── Gesten: ziehen dreht und neigt, zwei Finger/Mausrad zoomen ──
@@ -319,11 +322,13 @@ onMounted(() => {
   resize()
   renderer.domElement.addEventListener('pointerdown', down)
   renderer.domElement.addEventListener('wheel', wheel, { passive: false })
+  freezer = createFreezer({ host: host.value!, canvas: renderer.domElement, resume: () => { if (!raf) raf = requestAnimationFrame(frame) }, pause: () => { cancelAnimationFrame(raf); raf = 0 } })
   raf = requestAnimationFrame(frame)
   stopLoopWatch = watchLoop(host.value, () => { if (!raf) raf = requestAnimationFrame(frame) }, () => { cancelAnimationFrame(raf); raf = 0 })
 })
-watch(() => props.systems.map((s) => s.state).join(), () => { if (renderer) makeSystems() })
+watch(() => props.systems.map((s) => s.state).join(), () => { if (renderer) { makeSystems(); freezer?.thaw() } })
 onBeforeUnmount(() => {
+  freezer?.dispose(); freezer = null
   cancelAnimationFrame(raf); stopLoopWatch?.(); ro?.disconnect()
   window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); window.removeEventListener('pointercancel', up)
   scene?.traverse((o) => { const m = o as THREE.Mesh; m.geometry?.dispose(); const mt = m.material as THREE.Material | undefined; mt?.dispose?.() })

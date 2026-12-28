@@ -9,8 +9,8 @@ export const DEFAULT_CALL_LIMIT = 40
  * Gedacht für teure Rechnungen (Turmkampf simuliert bis zu zehn Kämpfe), Wertübertragungen und Kontoaktionen.
  */
 export const CALL_LIMITS: Record<string, number> = {
-  towerfight: 8, claimminigame: 4, createoffer: 10, bidoffer: 12, acceptoffer: 12, setmentor: 3, claimmentor: 6,
-  deletemyaccount: 2, exportmydata: 3, registerpush: 6, joinworld: 4, challengepirates: 4, sonarscan: 20,
+  towerfight: 8, claimminigame: 4, p10startround: 6, createoffer: 10, bidoffer: 12, acceptoffer: 12, setmentor: 3, claimmentor: 6,
+  deletemyaccount: 2, exportmydata: 3, registerpush: 6, joinworld: 4, challengepirates: 4, sonarscan: 20, claimdailypuzzle: 6, setdefformation: 10, p7friendgift: 4, p7friendrequest: 5, p7duelchallenge: 3, p7duelstatus: 6, p7duelclaim: 4, p9ordercreate: 8, p9ordertake: 10, p9ordercancel: 10, p9orderlist: 15, p9setspec: 3, p9nightadd: 8, p9nightremove: 10, p9pushpref: 6,
   ...CLAIM_CALL_LIMITS,
 }
 export const callLimit = (fn: string | undefined): number => CALL_LIMITS[String(fn ?? '').toLowerCase()] ?? DEFAULT_CALL_LIMIT

@@ -10,7 +10,10 @@ import fs from 'node:fs'
 import path from 'node:path'
 
 const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname.replace(/^\/(\w:)/, '$1')), '..')
-const LANGS = ['en', 'fr']
+// en und fr: Release-Pflicht (0 fehlend). es, pl, it: nur Quote, fehlende Texte fallen auf Englisch zurück.
+const REQUIRED = ['en', 'fr']
+const OPTIONAL = ['es', 'pl', 'it']
+const LANGS = [...REQUIRED, ...OPTIONAL]
 const args = process.argv.slice(2)
 
 function walk(dir, out = []) {
@@ -144,14 +147,14 @@ for (const l of LANGS) {
   const p = path.join(locDir, `${l}.json`)
   const dict = fs.existsSync(p) ? JSON.parse(fs.readFileSync(p, 'utf8')) : {}
   const missing = all.filter((k) => !dict[k])
-  console.log(`${l}: ${all.length - missing.length} übersetzt, ${missing.length} fehlen`)
+  console.log(`${l}: ${all.length - missing.length} übersetzt, ${missing.length} fehlen` + (OPTIONAL.includes(l) ? ` (Quote ${Math.round(((all.length - missing.length) / Math.max(1, all.length)) * 100)} %, optional)` : ''))
   if (args.includes('--prune')) {
     const keep = Object.fromEntries(Object.entries(dict).filter(([k]) => keys.has(k)))
     fs.writeFileSync(p, JSON.stringify(keep, null, 1) + '\n')
     console.log(`${l}: ${Object.keys(dict).length - Object.keys(keep).length} veraltete Einträge entfernt`)
   }
   const ti = args.indexOf('--todo')
-  if (ti >= 0) {
+  if (ti >= 0 && (REQUIRED.includes(l) || args.includes('--all-langs'))) {
     const size = Number(args[ti + 1] || 300)
     const dir = path.join(ROOT, 'test-output', 'i18n')
     fs.mkdirSync(dir, { recursive: true })

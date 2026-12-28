@@ -310,6 +310,7 @@ export const donateToHerd = onCall(async (req) => {
     const { doc, state } = await loadPlayer(tx, uid, now, req)
     if (!doc.herdId) throw new HttpsError('failed-precondition', 'Du bist in keiner Herde.')
     const h = await getHerd(tx, doc.herdId)
+    if (h.newbie) throw new HttpsError('failed-precondition', 'In der Neulingsbucht gibt es keinen Herdenschatz. Spenden kannst du in einer echten Herde.')
     if (RESOURCE_KEYS.some((k) => state.res[k] < give[k])) throw new HttpsError('failed-precondition', 'So viel hast du nicht.')
     const tr = treasuryOf(h, now)
     for (const k of RESOURCE_KEYS) { state.res[k] -= give[k]; tr[k] += give[k] }
@@ -384,6 +385,7 @@ export const claimHerdGoal = onCall(async (req) => {
     const doc = pd as PlayerDoc & { goalClaimed?: string }
     if (!doc.herdId) throw new HttpsError('failed-precondition', 'Du bist in keiner Herde.')
     const h = await getHerd(tx, doc.herdId)
+    if (h.newbie) throw new HttpsError('failed-precondition', 'Die Neulingsbucht hat kein Wochenziel.')
     const wk = weekId(now)
     if (!goalDone(h.goal, wk, h.memberCount)) throw new HttpsError('failed-precondition', 'Das Wochenziel ist noch nicht erreicht.')
     if ((h.goal!.by[uid] ?? 0) < 1) throw new HttpsError('failed-precondition', 'Für die Belohnung musst du etwas zum Wochenziel beitragen.')

@@ -5,6 +5,7 @@ import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { guardContext, releaseRenderer } from '../webgl'
 import { makeGate, dprCap, aaOk } from '../powerSaver'
 import { watchLoop } from '../r8loop'
+import { createFreezer, type Freezer } from '../p1freeze'
 const gate = makeGate()
 import * as THREE from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
@@ -29,6 +30,7 @@ const emit = defineEmits<{ failed: [] }>()
 const host = ref<HTMLDivElement | null>(null)
 let renderer: THREE.WebGLRenderer | null = null
 let stopLoopWatch: (() => void) | null = null
+let freezer: Freezer | null = null
 let unguard: (() => void) | null = null, io: IntersectionObserver | null = null, onScreen = true
 const sizeV = new THREE.Vector2()
 let scene: THREE.Scene, camera: THREE.PerspectiveCamera, ship: THREE.Group, raf = 0
@@ -124,6 +126,7 @@ function frame() {
   ship.rotation.z = Math.sin(t / 2200) * 0.05
   for (const f of anim) f(t)
   renderer.render(scene, camera)
+  freezer?.onFrame()
 }
 
 onMounted(() => {
@@ -142,12 +145,14 @@ onMounted(() => {
   const key = new THREE.DirectionalLight(0xffe2b0, 2); key.position.set(3, 4, 5); scene.add(key)
   const rim = new THREE.DirectionalLight(0xff8ae0, 1.4); rim.position.set(-4, 1, -3); scene.add(rim)
   build()
+  freezer = createFreezer({ host: host.value!, canvas: renderer.domElement, resume: () => { if (!raf) raf = requestAnimationFrame(frame) }, pause: () => { cancelAnimationFrame(raf); raf = 0 } })
   raf = requestAnimationFrame(frame)
   stopLoopWatch = watchLoop(host.value, () => { if (!raf) raf = requestAnimationFrame(frame) }, () => { cancelAnimationFrame(raf); raf = 0 })
-  void loadModel().then((m) => { if (m && renderer) { model = m; build() } })
+  void loadModel().then((m) => { if (m && renderer) { model = m; build(); freezer?.thaw() } })
 })
-watch(() => props.level, () => { if (renderer) build() })
+watch(() => props.level, () => { if (renderer) { build(); freezer?.thaw() } })
 onBeforeUnmount(() => {
+  freezer?.dispose(); freezer = null
   cancelAnimationFrame(raf); stopLoopWatch?.()
   scene?.traverse((o) => { const m = o as THREE.Mesh; m.geometry?.dispose(); const mat = m.material as THREE.Material | THREE.Material[] | undefined; (Array.isArray(mat) ? mat : mat ? [mat] : []).forEach((x) => x.dispose()) })
   io?.disconnect(); io = null; unguard?.(); unguard = null

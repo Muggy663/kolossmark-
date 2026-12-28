@@ -285,7 +285,7 @@ function requireAdmin(req: CallableRequest) {
 const countOf = async (q: { count(): { get(): Promise<{ data(): { count: number } }> } }) => (await q.count().get()).data().count
 
 /** Trockenlauf: zählt, was gesichert, zurückgesetzt und gelöscht würde. Schreibt nichts. */
-export const adminWipePreview = onCall({ timeoutSeconds: 120 }, async (req) => {
+export async function wipePreviewImpl(req: CallableRequest) {
   requireAdmin(req)
   const now = Date.now()
   const w = (((await configRef.get()).data() as { wipe?: WipeState } | undefined)?.wipe ?? {}) as WipeState
@@ -312,10 +312,10 @@ export const adminWipePreview = onCall({ timeoutSeconds: 120 }, async (req) => {
     keep: ['Spielerkonto (Name, Koloss-Name, Push-Schlüssel, Testkonto-Flag, Sitzung)', 'Namensreservierungen (names)', 'Community-Tafel (feedback)', 'Betriebseinstellungen und Nutzungszahlen (meta/config, meta/usage)', 'Ruhmeshalle als „Ära 1“ (meta/fameEra1)'],
     writes: 0, estimatedWrites: (backup.players ?? 0) * 3 + total,
   }
-})
+}
 
 /** Schalter für den Wipe. Ohne Angabe nur den Stand zurückgeben. Standard ist AUS. */
-export const adminWipeConfig = onCall(async (req) => {
+export async function wipeConfigImpl(req: CallableRequest) {
   requireAdmin(req)
   const now = Date.now()
   const want = typeof req.data?.enabled === 'boolean' ? (req.data.enabled as boolean) : null
@@ -332,7 +332,7 @@ export const adminWipeConfig = onCall(async (req) => {
     return { w: next }
   })
   return { ok: true, enabled: !!res.w.enabled, at: res.w.at ?? WIPE_AT, status: res.w.status ?? null, doneAt: res.w.doneAt ?? null }
-})
+}
 
 /** NUR Emulator (Tests): führt den Wipe-Kern ohne Datumsschutz aus. In Produktion gesperrt. */
 export const adminWipeRunTest = onCall({ timeoutSeconds: 300 }, async (req) => {

@@ -9,7 +9,7 @@ const dir = path.join(ROOT, 'test-output', 'i18n')
 const ph = (s) => (s.match(/\{\d+\}/g) ?? []).sort().join(',')
 const tags = (s) => (s.match(/<\/?(b|strong|i|em|small|br)\s*\/?>/g) ?? []).map((x) => x.replace(/\s|\//g, '')).sort().join(',')
 let bad = 0
-for (const l of ['en', 'fr']) {
+for (const l of ['en', 'fr', 'es', 'pl', 'it']) {
   const p = path.join(ROOT, 'src', 'locales', `${l}.json`)
   const dict = fs.existsSync(p) ? JSON.parse(fs.readFileSync(p, 'utf8')) : {}
   let added = 0

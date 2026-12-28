@@ -10,6 +10,7 @@ import { weekId } from '../../src/shared/sternenruf'
 import {
   FEEDBACK_CATEGORIES, FEEDBACK_TITLE_MAX, FEEDBACK_TEXT_MAX, FEEDBACK_PER_DAY,
 } from '../../src/shared/community'
+import { newReturnMark } from '../../src/shared/p3onboard'
 import { wakeDormant } from './dormant'
 import { syncPublicOutposts } from './outposts'
 import { dayOf, loginStreakBonus } from '../../src/shared/daily'
@@ -54,6 +55,9 @@ export const claimSession = onCall(async (req) => {
     if ((d as typeof d & { seasonSnap?: SeasonSnap }).seasonSnap?.id !== sid) update.seasonSnap = seasonSnapOf(sid, cur)
     // Willkommen zurück nach längerer Pause (gemessen an der letzten Anmeldung)
     const gift = welcomeGift(Date.now() - (d.session?.at ?? Date.now()), d.buildings?.nervenzentrum ?? 1)
+    // v0.105 p3: Rückkehrer-Paket je Pause (ab 7 Tagen) vormerken, abgeholt wird es über claimReturnPack
+    const rMark = newReturnMark(d.session?.at, Date.now())
+    if (rMark) update.returnPack = rMark
     if (gift) {
       welcome = gift
       update.chronit = FieldValue.increment(gift.chronit)

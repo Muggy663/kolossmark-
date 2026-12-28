@@ -7,13 +7,15 @@ import { getAuth } from 'firebase-admin/auth'
 import * as logger from 'firebase-functions/logger'
 import { isBerufung, type BerufungKey } from '../../src/shared/berufung'
 import {
-  DIVE_ID, DIVE_MIN_HERZ, DIVE_MAX_MS, DIVE_MAX_PER_DAY, DIVE_ASSIST_MAX, BERUFUNG_ROLE, CARDS, autopilot, usedBefore, buildPruefungParty, diveDef, powerMult, playAct, recover, allyMarkenShare, diveRewardFor, RIFT_EVENTS, eventFor, eventOption, applyEvent,
+  DIVE_ID, DIVE_MIN_HERZ, DIVE_MAX_MS, DIVE_MAX_PER_DAY, DIVE_ASSIST_MAX, BERUFUNG_ROLE, CARDS, autopilot, usedBefore, buildPruefungParty, diveDef, powerMult, playAct, recover, companionShare, diveRewardFor, RIFT_EVENTS, eventFor, eventOption, applyEvent,
   type DiveState, type Orders, type OrdersById, type Role, type PartyMember,
 } from '../../src/shared/dungeon'
 import { DIVE_PUBLIC } from '../../src/shared/herzgate'
 import { rollZeichen, zeichenBetter, zeichenName, ZEICHEN_SCRAP, type ZeichenSet } from '../../src/shared/walzeichen'
 import { bumpDaily } from '../../src/shared/daily'
 import { zeichenLogKey } from '../../src/shared/content103q7'
+import { friendsRef } from './p7friends'
+import { friendDuoBlock, type FriendsDoc } from '../../src/shared/p7friends'
 import { isAdmin } from './admin'
 import { loadPlayer, playerRef, colossusRef, requireAuth, stateFields, usageDay, herdRef, docIdOf } from './common'
 import { gearDropWrite, gearOutOf, type GearOut } from './heroes'
@@ -63,8 +65,16 @@ export const startDive = onCall(async (req) => {
     const berufung = d.berufung as BerufungKey
     // Echo eines Herdenmitglieds: kämpft mit dem Autopiloten auf dem Platz seiner Rolle (statt eines Kommandanten)
     let ally: PartyMember | null = null
+    let allyIsFriend = false
     if (allyUid) {
-      if (!herd || !(herd as Herd).members?.includes(allyUid)) throw new HttpsError('failed-precondition', 'Mittauchen können nur Mitglieder deiner Herde.')
+      // v0.105 p7: Begleiter ist ein Herdenmitglied (wie bisher) oder ein Freund (kleinerer Anteil, mindestens 24 h befreundet)
+      const inHerd = !!herd && !!(herd as Herd).members?.includes(allyUid)
+      if (!inHerd) {
+        const fr = ((await tx.get(friendsRef(uid))).data() ?? {}) as FriendsDoc
+        const why = friendDuoBlock(fr.friends?.[allyUid], now)
+        if (why) throw new HttpsError('failed-precondition', why === 'ist kein Freund' ? 'Mittauchen können Mitglieder deiner Herde und Freunde.' : `Dieser Freund ${why}. Versuche es morgen.`)
+        allyIsFriend = true
+      }
       const ad = (await tx.get(playerRef(allyUid))).data() as DiveDoc | undefined
       if (!ad) throw new HttpsError('not-found', 'Dieses Herdenmitglied gibt es nicht mehr.')
       const why = allyBlock(ad, BERUFUNG_ROLE[berufung], day)
@@ -76,7 +86,7 @@ export const startDive = onCall(async (req) => {
     const slots = buildPruefungParty({ uid, name: doc.name ?? 'Kommandant', berufung, ships: state.ships, herz: state.buildings.nervenzentrum, zeichen: d.walzeichen ?? null }, ally)
     const until = now + DIVE_MAX_MS
     const def = diveDef(depth, powerMult(state.ships, state.buildings.nervenzentrum))
-    const dive: DiveState = { id: DIVE_ID, depth, def, act: 0, slots, used: [], acts: [], startedAt: now, until, over: null, ally: ally ? { uid: ally.uid, name: ally.name } : null }
+    const dive: DiveState = { id: DIVE_ID, depth, def, act: 0, slots, used: [], acts: [], startedAt: now, until, over: null, ally: ally ? { uid: ally.uid, name: ally.name, ...(allyIsFriend ? { friend: true } : {}) } : null }
     tx.update(playerRef(uid), { dive, diveDay: { day, n: n + 1 } })
     tx.update(colossusRef(uid), { divingUntil: until })
   })
@@ -168,7 +178,7 @@ export const diveAct = onCall(async (req) => {
       upd.zeichenPity = found ? 0 : pity + 1
       // Mitgetauchtes Herdenmitglied bekommt einen Anteil der Marken
       if (dive.ally && allySnap?.exists) {
-        const share = allyMarkenShare(reward.marken)
+        const share = companionShare(reward.marken, dive.ally.friend === true)
         reward.allyMarken = share
         tx.update(playerRef(dive.ally.uid), { marken: FieldValue.increment(share), 'stats.diveAssists': FieldValue.increment(1) })
         allyPush = { uid: dive.ally.uid, title: '🌊 Dein Echo hat mitgekämpft', body: `${doc.name ?? 'Ein Herdenmitglied'} hat Tiefe ${dive.depth} geschafft. Du bekommst ${share} Tiefenmarken.`, tag: 'dive' }
@@ -192,9 +202,13 @@ export const diveAct = onCall(async (req) => {
 export const diveAllies = onCall(async (req) => {
   const uid = requireAuth(req)
   const me = (await playerRef(uid).get()).data() as DiveDoc | undefined
-  if (!me?.herdId) return { ok: true, allies: [] }
-  const h = (await herdRef(me.herdId).get()).data() as Herd | undefined
-  const ids = (h?.members ?? []).filter((m) => m !== uid).slice(0, 40)
+  if (!me) return { ok: true, allies: [] }
+  const h = me.herdId ? (await herdRef(me.herdId).get()).data() as Herd | undefined : undefined
+  const herdIds = (h?.members ?? []).filter((m) => m !== uid).slice(0, 40)
+  // v0.105 p7: Freunde außerhalb der Herde kommen dazu
+  const fr = ((await friendsRef(uid).get()).data() ?? {}) as FriendsDoc
+  const friendIds = Object.keys(fr.friends ?? {}).filter((m) => m !== uid && !herdIds.includes(m)).slice(0, 30)
+  const ids = [...herdIds, ...friendIds]
   if (!ids.length) return { ok: true, allies: [] }
   const snaps = await getFirestore().getAll(...ids.map((m) => playerRef(m)))
   const day = usageDay(Date.now())
@@ -202,7 +216,9 @@ export const diveAllies = onCall(async (req) => {
   const allies = snaps.filter((s) => s.exists).map((s) => {
     const a = s.data() as DiveDoc
     const herz = a.buildings?.nervenzentrum ?? 1
-    return { uid: s.id, name: a.name ?? '?', berufung: isBerufung(a.berufung) ? a.berufung : null, herz, pm: Math.round(powerMult(a.ships ?? {}, herz) * 10) / 10, why: allyBlock(a, myRole, day) }
+    const friend = !herdIds.includes(s.id)
+    const fwhy = friend ? friendDuoBlock(fr.friends?.[s.id], Date.now()) : null
+    return { uid: s.id, name: a.name ?? '?', berufung: isBerufung(a.berufung) ? a.berufung : null, herz, pm: Math.round(powerMult(a.ships ?? {}, herz) * 10) / 10, why: (fwhy ? `ist erst seit kurzem dein Freund` : null) ?? allyBlock(a, myRole, day), ...(friend ? { friend: true } : {}) }
   })
   return { ok: true, allies }
 })

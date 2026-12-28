@@ -65,7 +65,10 @@ export interface Report {
   wild?: { level: number; repeat: number; soft: boolean; elite?: string }
   /** Erster Sieg über eine neue Stufe: einmalige Prämie. */
   firstClear?: { level: number; chronit: number; splitter: number; perlen: number }
-  boss?: { damage: number; healthAfter: number; killed?: boolean; reward?: Resources; share?: number; swarm?: boolean; wave?: number; chronit?: number; weekly?: boolean; points?: number; saved?: number } | null
+  boss?: { damage: number; healthAfter: number; killed?: boolean; reward?: Resources; share?: number; swarm?: boolean; wave?: number; chronit?: number; weekly?: boolean; points?: number; saved?: number; phase?: number; phaseName?: string; weak?: string } | null
+  /** p8: Formation des Angreifers bzw. Verteidigers (fehlt = ausgewogen) */
+  formation?: string
+  defFormation?: string
   /** Herdenangriff: alle beteiligten Flotten mit Beuteanteil. */
   joint?: { name: string; before: Partial<Ships>; after: Partial<Ships>; loot: Resources }[]
   /** Vom Heilnest des Verteidigers reparierte Schiffe. */

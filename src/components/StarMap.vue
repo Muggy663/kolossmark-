@@ -5,8 +5,11 @@ import { SHIP_KEYS as SHIP_ORDER, countUnits, type ShipKey } from '../shared/uni
 import { onMounted, onBeforeUnmount, ref, computed, watch, defineAsyncComponent } from 'vue'
 import type { MapFrame } from './Map3D.vue'
 import { webglOk, notify3dFailed } from '../webgl'
-import { makeGate, saver } from '../powerSaver'
-const gate = makeGate()
+import { makeGate, saver, idleMs } from '../powerSaver'
+import { needsRedraw } from '../p1power'
+import { logFrame } from '../p1log'
+import { perfLevel, lessMotion } from '../prefs'
+const gate = makeGate(Infinity, false)
 import { gameNow } from '../clock'
 import { GATE_SERAPH, SYSTEM_INNER, SYSTEM_RADIUS, zoneOfRadius, type Zone,
   generateSystem, planetPos, colossusPos, intercept, rng, dist, HOUR, WORLD_SEED,
@@ -129,6 +132,19 @@ const allColossi = computed(() => [...sys.colossi.filter(huntShows), ...SERAPH_B
 const colossiById = computed(() => { const m = new Map<string, Colossus>(); for (const c of allColossi.value) m.set(c.id, c); return m })
 const bossOf = (id: string) => props.bosses?.[id as BossId] ?? (id === 'urkoloss' ? props.boss : null) ?? null
 const meRef = computed(() => props.players.find((c) => c.id === props.myId) ?? sys.colossi[0])
+// Bildschirmleser: Liste der nächsten Ziele als versteckter Text (alle 8 s geprüft, nur bei Änderung neu gesprochen)
+const nearText = ref('')
+function updateNear() {
+  if (props.paused || props.offmap) return
+  const me = colossusPos(meRef.value, simNow.value)
+  const list = allColossi.value.filter((c) => c.id !== meRef.value.id)
+    .map((c) => ({ c, d: Math.round(dist(me, colossusPos(c, simNow.value)) / 10) * 10 }))
+    .sort((a, b) => a.d - b.d).slice(0, 5)
+  const txt = list.length ? tl('Ziele in der Nähe') + ': ' + list.map((x) => `${x.c.name}, ${x.d}`).join('; ') : ''
+  if (txt !== nearText.value) nearText.value = txt
+}
+const nearTimer = setInterval(updateNear, 8000)
+onBeforeUnmount(() => clearInterval(nearTimer))
 
 const canvas = ref<HTMLCanvasElement | null>(null)
 const selected = ref<Colossus | null>(null)
@@ -875,10 +891,16 @@ const stormInfo = computed(() => {
 })
 
 let lastIntercept = 0
+let lastDrawn = 0
+let dirtyAt = performance.now()
+const markDirty = () => { dirtyAt = performance.now() }
 function frame(now: number) {
   const el = canvas.value
   if (!el) return
   if (props.paused || props.offmap || !gate(now)) { if (props.paused || props.offmap || document.hidden) lastFrame = now; raf = requestAnimationFrame(frame); return }
+  // v0.105 p1: Ruhemodus. 20 s ohne Eingabe, nichts geaendert, keine Flotten, kein Zeitraffer, kein Feuerwerk/Schnee: nur 1 Bild pro Sekunde
+  if (!needsRedraw({ dirty: now - dirtyAt < 3000, animating: !!(timeScale.value !== 1 || (props.fleets?.length ?? 0) > 0 || fireworksShown(simTime) || winter.value), idleMs: idleMs(), sinceLastDraw: now - lastDrawn, lessMotion: lessMotion.value, fullRate: perfLevel.value === 'hoch' })) { raf = requestAnimationFrame(frame); return }
+  lastDrawn = now; logFrame()
   const dt = now - lastFrame
   lastFrame = now
   previewOffset += dt * (timeScale.value - 1)
@@ -1611,8 +1633,10 @@ function resetTime() { timeScale.value = 1; previewOffset = 0; simTime = gameNow
 // Zurück auf Echtzeit = auch zurück zum Jetzt-Zeitpunkt
 watch(timeScale, (v) => { if (v === 1) resetTime() })
 
-onMounted(() => { raf = requestAnimationFrame(frame) })
-onBeforeUnmount(() => cancelAnimationFrame(raf))
+// v0.105 p1: Aenderungen an Daten, Fenstergroesse oder Auswahl wecken die Karte aus dem Ruhemodus
+watch(() => [props.players, props.fleets, props.fields, props.outposts, props.pubOutposts, props.boss, props.bosses, props.tamed, props.myId, props.rift, props.panelOpen, selected.value, selField.value, selOutpost.value, selPlanet.value, selFleetId.value, saver.value, perfLevel.value], markDirty)
+onMounted(() => { raf = requestAnimationFrame(frame); window.addEventListener('resize', markDirty, { passive: true }) })
+onBeforeUnmount(() => { cancelAnimationFrame(raf); window.removeEventListener('resize', markDirty) })
 
 function fmtOffset(ms: number) {
   const h = Math.floor(ms / HOUR), m = Math.floor((ms % HOUR) / 60_000)
@@ -1629,6 +1653,7 @@ const fmtTime = (t: number) => new Date(t).toLocaleString(intlLocale(), { weekda
       @pointerdown="onDown" @pointermove="onMove" @pointerup="onUp" @pointercancel="onCancel" @keydown="onKey"
       @wheel="onWheel"
     />
+    <div class="km-sr-only" role="status" aria-live="polite" aria-atomic="true">{{ nearText }}</div>
     <header class="hud top">
       <div class="brand"><span class="logo">K</span><strong>KOLOSSMARK</strong><span class="sys">Seraph-7</span></div>
       <label class="prev" :title="$t('Spult nur die Karte vor, um Routen zu planen')">
@@ -1834,7 +1859,7 @@ canvas { width: 100%; height: 100%; display: block; touch-action: none; cursor: 
 .close { position: absolute; top: 6px; right: 8px; border: none !important; background: none !important; font-size: 18px; box-shadow: none !important; }
 .hit { color: #ff8a8a; }
 .miss { color: #999; }
-.hint { bottom: 12px; right: 124px; opacity: 0.65; font-size: 11.5px; }
+.hint { bottom: 12px; right: 124px; opacity: 0.65; font-size: 11.5px; max-width: calc(50vw - 470px); text-align: right; }
 @media (max-width: 1699px) { .hint { display: none; } }
 .wrap.offmap > canvas, .wrap.offmap .zoomcol, .wrap.offmap .legend, .wrap.offmap .gps, .wrap.offmap .mapmode, .wrap.offmap .hint, .wrap.offmap .preview, .wrap.offmap .prev { display: none !important; }
 @media (max-width: 760px), (max-height: 520px) { .wrap.picking .zoomcol, .wrap.picking .legend, .wrap.picking .gps, .wrap.picking .zonechip, .wrap.picking .ringbtn, .wrap.picking .mapmode, .wrap.picking .huntbtn, .wrap.picking .huntmenu { display: none; } }

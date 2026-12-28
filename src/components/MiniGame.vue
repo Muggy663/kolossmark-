@@ -8,6 +8,11 @@ import { fmt } from '../format'
 import { dayOf } from '../shared/daily'
 import { gameNow } from '../clock'
 import { MINIGAME_SECONDS, MINIGAME_PLAYS, MINIGAME_MAX_SCORE, MINIGAMES, gameOfDay, type MinigameDef } from '../shared/minigame'
+import { isP10, P10_SECONDS } from '../shared/p10games'
+import P10Rhythm from './P10Rhythm.vue'
+import P10Stars from './P10Stars.vue'
+import P10Fog from './P10Fog.vue'
+import P10Salvage from './P10Salvage.vue'
 import { Fx, THEMES, drawBackdrop, drawTimer, drawCombo, facetShard, coin, drawPop, starsFor, clearOf } from '../minigameFx'
 import { X, Sparkles } from 'lucide-vue-next'
 import { fragName } from '../shared/relics'
@@ -20,8 +25,21 @@ const props = defineProps<{ playsLeft: number }>()
 const emit = defineEmits<{ close: [] }>()
 
 const game = ref<MinigameDef>(gameOfDay(dayOf(gameNow())))
+/** Nur das Spiel des Tages bringt Belohnung. Alle anderen kann man üben (ohne Belohnung, ohne Rundenzähler). */
+const dailyKey = game.value.key
+const dailyDef = game.value
+const isDaily = computed(() => game.value.key === dailyKey)
+const isP = ref(isP10(game.value.key))
+const pickOpen = ref(false)
+const roundSeed = ref(1)
+const runKey = ref(0)
+const starting = ref(false)
+const P10_COMP = { walgesang: P10Rhythm, sternraetsel: P10Stars, nebelfahrt: P10Fog, bergung: P10Salvage }
+const p10Comp = computed(() => (isP10(game.value.key) ? P10_COMP[game.value.key] : null))
 const tomorrow = gameOfDay(dayOf(gameNow() + 86_400_000))
-const DURATION = game.value.key === 'sturmlauf' ? 20 : MINIGAME_SECONDS
+const durOf = (k: string) => (k === 'sturmlauf' ? 20 : isP10(k) ? P10_SECONDS[k] : MINIGAME_SECONDS)
+let DURATION = durOf(game.value.key)
+const durationShow = ref(DURATION)
 const canvas = ref<HTMLCanvasElement | null>(null)
 const back = ref<HTMLCanvasElement | null>(null)
 const canvas3d = ref<HTMLCanvasElement | null>(null)
@@ -31,7 +49,7 @@ let sizeKey = ''
 const phase = ref<'intro' | 'ready' | 'play' | 'done'>('intro')
 const count = ref(3)
 const fx = new Fx()
-const theme = THEMES[game.value.key]
+let theme = THEMES[game.value.key]
 let cd = 0
 /** Angezeigte Punktzahl im Ergebnis: zählt in 0,7 s hoch. */
 const shownScore = ref(0)
@@ -77,12 +95,26 @@ interface Thing { x: number; y: number; z: number; vx: number; vy: number; r: nu
 // Tipp-Spiele mit fliegenden Objekten: hier gibt es Combo-Bonus, Power-ups und einen Boss
 const TAP = ['splitterjagd', 'goldrausch', 'quallenfang', 'farbwechsel', 'sturmlauf', 'kettenreaktion', 'riesenkristalle', 'sternschnuppen', 'schwarmsog']
 const BOSS_GAMES = ['splitterjagd', 'goldrausch', 'quallenfang', 'farbwechsel', 'sturmlauf']
-const isTapGame = TAP.includes(game.value.key)
+let isTapGame = TAP.includes(game.value.key)
+const tapShow = ref(isTapGame)
 let extra = 0, doubleUntil = 0, nextPower = 0, bossDone = false
-const bestKey = 'km-mg-best-' + game.value.key
+let bestKey = 'km-mg-best-' + game.value.key
 const best = ref(0)
 try { best.value = Number(localStorage.getItem(bestKey) ?? 0) || 0 } catch { best.value = 0 }
 const newRecord = ref(false)
+/** Anderes Spiel zum Üben wählen (nur im Einführungsbild). */
+function selectGame(def: MinigameDef) {
+  pickOpen.value = false
+  if (phase.value !== 'intro' || def.key === game.value.key) return
+  game.value = def
+  DURATION = durOf(def.key); durationShow.value = DURATION; left.value = DURATION
+  theme = THEMES[def.key]; m3d?.setTheme(theme.a, theme.b, theme.star)
+  isTapGame = TAP.includes(def.key); tapShow.value = isTapGame
+  isP.value = isP10(def.key)
+  bestKey = 'km-mg-best-' + def.key
+  try { best.value = Number(localStorage.getItem(bestKey) ?? 0) || 0 } catch { best.value = 0 }
+  error.value = ''; hud.value = ''; sfx('click')
+}
 interface Pop { x: number; y: number; t: number; text: string; color: string }
 let things: Thing[] = []
 let pops: Pop[] = []
@@ -191,8 +223,16 @@ function newCards() {
   openIdx = []
 }
 
-function start() {
-  if (props.playsLeft <= 0 || phase.value !== 'intro') return
+async function start() {
+  if ((isDaily.value && props.playsLeft <= 0) || phase.value !== 'intro' || starting.value) return
+  roundSeed.value = Math.floor(Math.random() * 2 ** 31)
+  error.value = ''
+  // Neue Spiele am Tag der Belohnung: Der Server vergibt den Seed und merkt sich den Start
+  if (isDaily.value && isP10(game.value.key)) {
+    starting.value = true
+    try { roundSeed.value = (await api.p10StartRound({ game: game.value.key })).data.seed } catch (e) { error.value = failMsg(e); return } finally { starting.value = false }
+  }
+  runKey.value++
   phase.value = 'ready'; readyAt = performance.now(); count.value = 3; score.value = 0; combo.value = 0; things = []; pops = []
   sfx('click')
   const tick = () => { count.value--; if (count.value <= 0) begin(); else { sfx('click'); cd = window.setTimeout(tick, 650) } }
@@ -200,7 +240,7 @@ function start() {
 }
 /** Noch eine Runde direkt aus dem Ergebnis, ohne das Fenster zu schließen. */
 function again() {
-  if (props.playsLeft <= 0 || busy.value) return
+  if ((isDaily.value && props.playsLeft <= 0) || busy.value) return
   result.value = null; foundFrag.value = null; lootLine.value = ''; error.value = ''; phase.value = 'intro'
 }
 function onKey(e: KeyboardEvent) { if (e.key === 'Escape' && phase.value !== 'play' && phase.value !== 'ready') emit('close') }
@@ -208,6 +248,7 @@ onMounted(() => window.addEventListener('keydown', onKey))
 onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
 function begin() {
   phase.value = 'play'
+  left.value = DURATION
   startAt = performance.now(); lastSpawn = 0; last = startAt
   extra = 0; doubleUntil = 0; bossDone = false; nextPower = startAt + 6000 + Math.random() * 2500; newRecord.value = false
   setupGame()
@@ -307,14 +348,21 @@ async function finish() {
   phase.value = 'done'; busy.value = true; error.value = ''
   if (score.value > best.value) { newRecord.value = best.value > 0; best.value = score.value; try { localStorage.setItem(bestKey, String(score.value)) } catch { /* ohne Speicher */ } }
   lootLine.value = ''
+  if (!isDaily.value) { busy.value = false; return }
   const snap = lootSnap()
-  try { const r = (await api.claimMinigame({ score: score.value })).data; result.value = r.reward; foundFrag.value = r.fragment ?? null; sfx('reward')
+  try { const r = (await api.claimMinigame({ score: score.value, game: game.value.key })).data; result.value = r.reward; foundFrag.value = r.fragment ?? null; sfx('reward')
     const gear = (r as { gear?: GearOutLike }).gear
     if (gearOutLines(gear).length) showGearLoot(gear, 'Minispiel', (l) => { lootLine.value = l.join(', ') })
     else announceLoot(snap, 'Minispiel', (l) => { lootLine.value = l.join(', ') }) }
   catch (e) { error.value = failMsg(e) } finally { busy.value = false }
 }
 
+function onP10Hud(h: { left: number; score: number; text: string }) { left.value = h.left; score.value = h.score; hud.value = h.text }
+function onP10Done(s: number) {
+  score.value = s
+  fx.flash('#ffffff', 260); fx.ring(W / 2, H / 2, '#ffd76a', 120)
+  void finish()
+}
 const ringRadius = (r: { born: number; speed: number }, t: number) => Math.min(W, H) * 0.5 - ((t - r.born) / 1000) * r.speed
 
 // ── Zeichnen ──
@@ -394,7 +442,7 @@ function frame() {
   drawBackdrop(bctx, W, H, t, theme, stars, g === 'sturmlauf' ? 0.012 : 0.004, combo.value >= 8 ? 1 : 0)
   const items: Item3D[] = []
 
-  if (phase.value === 'play') {
+  if (phase.value === 'play' && !isP.value) {
     const el2 = (t - startAt) / 1000
     const total = DURATION + extra
     left.value = Math.max(0, Math.ceil(total - el2))
@@ -587,16 +635,23 @@ if (import.meta.env.DEV) {
         <canvas ref="back" class="layer" v-show="use3d" />
         <canvas ref="canvas3d" class="layer" v-show="use3d" />
         <canvas ref="canvas" class="layer front" @pointerdown="hit" @pointermove="move" />
+        <component :is="p10Comp" v-if="phase === 'play' && isP && p10Comp" :key="runKey" :seed="roundSeed" @hud="onP10Hud" @done="onP10Done" />
       </div>
       <div v-if="phase === 'intro'" class="over">
-        <p class="kicker">{{ $t(`Minispiel des Tages · 1 von ${MINIGAMES.length}`) }}</p>
+        <p class="kicker">{{ isDaily ? $t(`Minispiel des Tages · 1 von ${MINIGAMES.length}`) : $t('Übung · ohne Belohnung') }}</p>
         <div class="bigicon" aria-hidden="true">{{ game.icon }}</div>
         <h3>{{ $t(game.name) }}</h3>
-        <p class="chips"><span>⏱ {{ DURATION }} s</span><span>🎯 {{ $t(`${playsLeft} / ${MINIGAME_PLAYS} Runden`) }}</span><span>⧗ {{ $t('ab 18 Punkten') }}</span><span v-if="best > 0">🏅 {{ $t(`Dein Bestwert: ${best}`) }}</span></p>
+        <p class="chips"><span>⏱ {{ durationShow }} s</span><template v-if="isDaily"><span>🎯 {{ $t(`${playsLeft} / ${MINIGAME_PLAYS} Runden`) }}</span><span>⧗ {{ $t('ab 18 Punkten') }}</span></template><span v-if="best > 0">🏅 {{ $t(`Dein Bestwert: ${best}`) }}</span></p>
         <p>{{ $t(game.rules) }}</p>
-        <p v-if="isTapGame" class="tip">{{ $t('Neu: Grüne und violette Leuchtkugeln geben +3 Sekunden oder doppelte Punkte. Ab Combo 8 gibt es Bonuspunkte, und in der zweiten Hälfte wartet ein Boss.') }}</p>
-        <p class="small">{{ $t(`${DURATION} Sekunden. Jeder Punkt bringt etwa eine Minute deiner Produktion, ab 18 Punkten Chronit.`) }}
+        <p v-if="tapShow" class="tip">{{ $t('Neu: Grüne und violette Leuchtkugeln geben +3 Sekunden oder doppelte Punkte. Ab Combo 8 gibt es Bonuspunkte, und in der zweiten Hälfte wartet ein Boss.') }}</p>
+        <p v-if="isDaily" class="small">{{ $t(`${durationShow} Sekunden. Jeder Punkt bringt etwa eine Minute deiner Produktion, ab 18 Punkten Chronit.`) }}
           {{ $t(`Noch ${playsLeft} von ${MINIGAME_PLAYS} Runden heute.`) }} {{ $t(`Morgen: ${tomorrow.icon} ${$t(tomorrow.name)}.`) }}</p>
+        <p v-else class="small">{{ $t(`Übungsrunde: ${durationShow} Sekunden, keine Belohnung und kein Rundenzähler. Die Belohnung gibt es heute für ${dailyDef.icon} ${$t(dailyDef.name)}.`) }}</p>
+        <p v-if="error" class="err">{{ error }}</p>
+        <button type="button" class="weekbtn" :aria-expanded="pickOpen" @click="pickOpen = !pickOpen">{{ pickOpen ? $t('Spielauswahl schließen') : $t('Anderes Spiel üben') }}</button>
+        <ul v-if="pickOpen" class="pick" :aria-label="$t('Alle Minispiele')">
+          <li v-for="g in MINIGAMES" :key="g.key"><button type="button" :class="{ on: g.key === game.key }" :aria-pressed="g.key === game.key" @click="selectGame(g)">{{ g.icon }} {{ $t(g.name) }}<small v-if="g.key === dailyKey"> ★ {{ $t('heute') }}</small></button></li>
+        </ul>
         <ol v-if="top.length" class="top" :data-title="$t('Bestenliste heute')"><li v-for="(e, i) in top.slice(0, 5)" :key="e.uid" :class="{ me: e.uid === myUid }"><span>{{ i + 1 }}. {{ e.name }}</span><b>{{ e.score }}</b></li><li v-if="myRank >= 5" class="me"><span>{{ myRank + 1 }}. {{ $t('Du') }}</span><b>{{ top[myRank].score }}</b></li></ol>
         <button type="button" class="weekbtn" :aria-expanded="weekOpen" @click="toggleWeek">{{ weekOpen ? $t('Wochenrückblick schließen') : $t('Wochenrückblick: Sieger der letzten Tage') }}</button>
         <ul v-if="weekOpen" class="week" aria-live="polite">
@@ -604,21 +659,23 @@ if (import.meta.env.DEV) {
           <li v-else-if="!week.length">{{ $t('Noch keine Ergebnisse aus den letzten Tagen.') }}</li>
           <li v-for="w in week" :key="w.day"><span>{{ w.game.icon }} {{ $t(w.game.name) }}</span><b>{{ w.win ? w.win.name + ' · ' + w.win.score : '–' }}</b><small v-if="w.mine">{{ $t(`du: ${w.mine}`) }}</small></li>
         </ul>
-        <p v-if="playsLeft <= 0" class="small">{{ $t(`Heute sind alle ${MINIGAME_PLAYS} Runden gespielt. Morgen wartet ${tomorrow.icon} ${$t(tomorrow.name)}.`) }}</p>
-        <button class="go" :disabled="playsLeft <= 0" @click="start">{{ playsLeft > 0 ? $t('Los geht’s') : $t('Morgen wieder') }}</button>
+        <p v-if="isDaily && playsLeft <= 0" class="small">{{ $t(`Heute sind alle ${MINIGAME_PLAYS} Runden gespielt. Morgen wartet ${tomorrow.icon} ${$t(tomorrow.name)}.`) }}</p>
+        <button class="go" :disabled="(isDaily && playsLeft <= 0) || starting" @click="start">{{ !isDaily ? $t('Üben') : playsLeft > 0 ? $t('Los geht’s') : $t('Morgen wieder') }}</button>
       </div>
       <div v-else-if="phase === 'done'" class="over" aria-live="polite">
         <h3>✦ {{ $t(`${shownScore} Punkte`) }}</h3>
         <div class="starsrow" aria-hidden="true"><span v-for="i in 3" :key="i" :class="{ on: i <= starCount }" :style="{ animationDelay: i * 0.25 + 's' }">★</span></div>
         <p v-if="newRecord" class="champ">🏅 {{ $t('Neuer Bestwert!') }}</p>
-        <p v-if="myRank === 0 && top.length > 1" class="champ">🏆 {{ $t('Platz 1 heute!') }}</p>
-        <p v-if="busy">{{ $t('Wird gutgeschrieben …') }}</p>
+        <p v-if="isDaily && myRank === 0 && top.length > 1" class="champ">🏆 {{ $t('Platz 1 heute!') }}</p>
+        <p v-if="!isDaily" class="small">{{ $t('Übungsrunde: keine Belohnung.') }}</p>
+        <p v-else-if="busy">{{ $t('Wird gutgeschrieben …') }}</p>
         <p v-else-if="result">{{ $t(`+${fmt(result.res.erz)} Erz · +${fmt(result.res.kristall)} Kristall · +${fmt(result.res.plasma)} Plasma`) }}<template v-if="result.chronit"> · +{{ result.chronit }} ⧗</template></p>
         <p v-if="foundFrag" class="fragf">🧩 {{ $t(`Relikt-Fragment: ${fragName(foundFrag)}`) }}</p>
         <p v-if="lootLine" class="fragf">{{ $t('Neue Beute im Lager') }}: {{ lootLine }}</p>
         <p v-if="error" class="err">{{ error }}</p>
         <ol v-if="top.length" class="top" :data-title="$t('Bestenliste heute')"><li v-for="(e, i) in top.slice(0, 5)" :key="e.uid" :class="{ me: e.uid === myUid }"><span>{{ i + 1 }}. {{ e.name }}</span><b>{{ e.score }}</b></li><li v-if="myRank >= 5" class="me"><span>{{ myRank + 1 }}. {{ $t('Du') }}</span><b>{{ top[myRank].score }}</b></li></ol>
-        <button v-if="!busy && playsLeft > 0" class="again" @click="again">{{ $t(`Noch eine Runde (${playsLeft} übrig)`) }}</button>
+        <button v-if="!busy && !isDaily" class="again" @click="again">{{ $t('Noch eine Übungsrunde') }}</button>
+        <button v-else-if="!busy && playsLeft > 0" class="again" @click="again">{{ $t(`Noch eine Runde (${playsLeft} übrig)`) }}</button>
         <button class="go" @click="emit('close')">{{ $t('Weiter') }}</button>
       </div>
     </div>
@@ -672,6 +729,10 @@ canvas { touch-action: none; cursor: crosshair; }
 }
 @media (prefers-reduced-motion: reduce) { .bigicon, .go::after, .fragf, .starsrow span.on { animation: none; } }
 .top::before { content: attr(data-title); font-size: 10px; letter-spacing: 1px; text-transform: uppercase; color: var(--gold); }
+.pick { list-style: none; margin: 0 auto; padding: 6px; max-width: 100%; display: flex; flex-wrap: wrap; justify-content: center; gap: 5px; border-radius: 12px; background: rgba(8,12,30,0.7); border: 1px solid rgba(150,180,255,0.25); }
+.pick button { font-size: 12px; padding: 5px 10px; min-height: 34px; border-radius: 999px; }
+.pick button.on { border-color: var(--gold) !important; color: var(--gold); }
+.pick small { color: var(--gold); }
 .weekbtn { justify-self: center; font-size: 12px; padding: 5px 12px; border-radius: 999px; min-height: 30px; }
 .week { list-style: none; margin: 0 auto; padding: 8px 12px; min-width: 240px; max-width: 100%; display: grid; gap: 4px; border-radius: 12px; background: rgba(8,12,30,0.7); border: 1px solid rgba(150,180,255,0.25); font-size: 12.5px; text-align: left; }
 .week li { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; flex-wrap: wrap; }

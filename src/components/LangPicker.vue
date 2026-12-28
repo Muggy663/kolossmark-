@@ -38,9 +38,9 @@ const cur = () => LANGS.find((l) => l.key === lang.value)
 </template>
 
 <style scoped>
-.langpick { display: flex; align-items: center; gap: 3px; padding: 3px; border-radius: 12px; border: 1px solid var(--line); background: rgba(10,14,34,0.55); }
+.langpick { display: flex; flex-wrap: wrap; align-items: center; gap: 3px; padding: 3px; border-radius: 12px; border: 1px solid var(--line); background: rgba(10,14,34,0.55); }
 .gl { margin: 0 3px 0 5px; color: var(--cyan); flex: none; }
-.langpick button { flex: 1; min-width: 0; padding: 5px 8px; border-radius: 9px; font-size: 12px; font-weight: 600; border: 1px solid transparent; background: transparent; color: var(--muted); white-space: nowrap;
+.langpick button { flex: 1 1 auto; min-width: 0; padding: 5px 8px; border-radius: 9px; font-size: 12px; font-weight: 600; border: 1px solid transparent; background: transparent; color: var(--muted); white-space: nowrap;
   transition: background .25s cubic-bezier(.2,.8,.3,1), color .25s cubic-bezier(.2,.8,.3,1); }
 .langpick button:hover { color: var(--text); }
 .langpick button.on { color: #fff; border-color: rgba(127,227,255,0.45); background: linear-gradient(100deg, rgba(127,227,255,0.22), rgba(169,155,255,0.22)); }

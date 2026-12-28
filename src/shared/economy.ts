@@ -15,6 +15,7 @@ import { CLOAK_PRODUCTION } from './protection'
 import { sternResearchMult, type Reputation } from './factions'
 import { rebirthMult } from './evolution'
 import { herzMarken } from './herzgate'
+import { specProd, type SpecState } from './p9branch'
 import { requirementList, requirementsMet, buildingTarget, geneTarget, unitTarget } from './requirements'
 import {
   UNITS, MAX_ORDER, MAX_ORDERS, unitTime, emptyShips, emptyDefense, SHIP_KEYS,
@@ -130,6 +131,10 @@ export interface PlayerState {
   /** Wartende Bauaufträge (bereits bezahlt, starten nacheinander auf Bauplatz 1). */
   buildQueue?: { building: BuildingKey; level: number; surcharge: number }[]
   slot2Until?: number
+  /** Nachtliste (v0.105 p9): vorgemerkte Ausbauten, die automatisch starten, sobald der Bauplatz frei ist und die Rohstoffe reichen (bezahlt wird erst beim Start). */
+  nightPlan?: BuildingKey[]
+  /** Forschungszweig im Genlabor (v0.105 p9): Händlerin oder Kriegerin. */
+  spec?: SpecState
   ships: Ships
   defense: Defense
   unitQueue: UnitOrder[]
@@ -195,6 +200,8 @@ export function cloneState(s: PlayerState): PlayerState {
     ...(s.marken != null ? { marken: s.marken } : {}),
     queue2: s.queue2 ? { building: s.queue2.building, level: s.queue2.level, finishAt: s.queue2.finishAt, ...(s.queue2.startAt ? { startAt: s.queue2.startAt } : {}), ...(s.queue2.marken ? { marken: s.queue2.marken } : {}) } : null,
     slot2Until: s.slot2Until ?? 0,
+    ...(s.nightPlan?.length ? { nightPlan: [...s.nightPlan] } : {}),
+    ...(s.spec ? { spec: { ...s.spec } } : {}),
     buildQueue: (s.buildQueue ?? []).map((q) => ({ building: q.building, level: q.level, surcharge: q.surcharge })),
     ships: { ...fresh.ships, ...(s.ships ?? {}) },
     defense: { ...fresh.defense, ...(s.defense ?? {}) },
@@ -303,11 +310,11 @@ const SAMPLE = 5 * 60_000
  * 5-Minuten-Schritten abgetastet, damit Gürtelbonus deterministisch gilt.
  */
 export function produce(
-  state: PlayerState, c: Colossus, belts: Belt[], from: number, to: number, allies: Colossus[] = [],
+  state: PlayerState, c: Colossus, belts: Belt[], from: number, to: number, allies: Colossus[] = [], herdMult = 1,
 ): Resources {
   const base = baseProduction(state.buildings)
   const genes = state.genes ?? emptyGenes()
-  const gene = productionMult(genes) * relicProd(state.relics) * rebirthMult(state.rebirths) * (state.cloakedSince ? CLOAK_PRODUCTION : 1)
+  const gene = productionMult(genes) * relicProd(state.relics) * rebirthMult(state.rebirths) * (state.cloakedSince ? CLOAK_PRODUCTION : 1) * specProd(state.spec)
   const range = RESONANCE_RANGE + rangeBonus(genes)
   const resist = stormResist(genes)
   const gained: Resources = { erz: 0, kristall: 0, plasma: 0 }
@@ -318,7 +325,7 @@ export function produce(
     const f = productionFactors(c, belts, t, allies, range, resist)
     const boost = t < (state.boostUntil ?? 0) ? NEWBIE_BOOST : 1
     const supply = outpostSupply(state, f.belt)
-    for (const k of RESOURCE_KEYS) gained[k] += base[k] * dtH * gene * f[k] * resGeneMult(genes, k) * boost * (f.belt?.resource === k ? supply : 1)
+    for (const k of RESOURCE_KEYS) gained[k] += base[k] * dtH * gene * f[k] * herdMult * resGeneMult(genes, k) * boost * (f.belt?.resource === k ? supply : 1)
     for (const o of ops) {
       const b = belts.find((x) => x.id === o.belt)
       if (!b) continue
@@ -379,11 +386,11 @@ function addUnits(s: PlayerState, key: UnitKey, n: number) {
  * danach Produktion mit neuer Stufe, Einheiten aus der Zucht übernehmen.
  * Gibt einen neuen Zustand zurück.
  */
-export function resolve(state: PlayerState, c: Colossus, belts: Belt[], now: number, allies: Colossus[] = []): PlayerState {
+export function resolve(state: PlayerState, c: Colossus, belts: Belt[], now: number, allies: Colossus[] = [], herdMult = 1): PlayerState {
   const s = cloneState(state)
   const step = (until: number) => {
     if (until <= s.lastUpdate) return
-    const g = produce(s, c, belts, s.lastUpdate, until, allies)
+    const g = produce(s, c, belts, s.lastUpdate, until, allies, herdMult)
     const cap = capacity(s.buildings.lager)
     const dtH = (until - s.lastUpdate) / HOUR
     for (const k of RESOURCE_KEYS) {
@@ -395,11 +402,12 @@ export function resolve(state: PlayerState, c: Colossus, belts: Belt[], now: num
   }
   // Fertige Bauten und Forschungen in zeitlicher Reihenfolge anwenden.
   // Als Schleife, weil ein fertiger Bau den nächsten Auftrag aus der Warteschlange startet.
+  let nightTried = false
   for (let guard = 0; guard < 50; guard++) {
     const cand: { at: number; apply: () => void }[] = []
     if (s.queue && s.queue.finishAt <= now) {
       const q = s.queue
-      cand.push({ at: q.finishAt, apply: () => { s.buildings[q.building] = q.level; s.queue = null; startNextQueued(s, q.finishAt) } })
+      cand.push({ at: q.finishAt, apply: () => { s.buildings[q.building] = q.level; s.queue = null; startNextQueued(s, q.finishAt); if (!s.queue) startNight(s, q.finishAt) } })
     }
     if (s.queue2 && s.queue2.finishAt <= now) {
       const q = s.queue2
@@ -413,10 +421,16 @@ export function resolve(state: PlayerState, c: Colossus, belts: Belt[], now: num
       const r = s.research2
       cand.push({ at: r.finishAt, apply: () => { s.genes[r.gene] = r.level; s.research2 = null } })
     }
+    // Nachtliste: Bauplatz frei und erster Eintrag leistbar (Zeitpunkt aus der Produktion bis `now` geschätzt)
+    if (!s.queue && s.nightPlan?.length && !nightTried) {
+      const at = nightReadyAt(s, c, belts, now, allies, herdMult)
+      if (at != null) cand.push({ at, apply: () => { nightTried = true; startNight(s, at) } })
+    }
     if (!cand.length) break
     const ev = cand.sort((a, b) => a.at - b.at)[0]
     step(ev.at); ev.apply()
   }  step(now)
+  if (!s.queue && s.nightPlan?.length) startNight(s, now)
   resolveUnits(s, now)
   return s
 }
@@ -591,6 +605,42 @@ function startNextQueued(s: PlayerState, at: number) {
   s.queue = { building: next.building, level: next.level, startAt: at, finishAt: at + dur }
 }
 
+/** Nachtliste: höchstens so viele vorgemerkte Ausbauten. */
+export const NIGHT_PLAN_MAX = 3
+/**
+ * Startet den ersten Eintrag der Nachtliste auf Bauplatz 1 (nur wenn er frei ist). Bezahlt wird jetzt, einmal.
+ * Fehlen nur Rohstoffe, bleibt der Eintrag stehen; ist er dauerhaft unmöglich (Stufe/Voraussetzung/Marken), fällt er weg und der nächste kommt dran.
+ */
+export function startNight(s: PlayerState, at: number): boolean {
+  while (!s.queue && s.nightPlan?.length) {
+    const b = s.nightPlan[0]
+    const r = startBuild(s, b, at, true)
+    if (r === 'resources' || r === 'busy') return false
+    if (typeof r === 'string') { s.nightPlan = s.nightPlan.slice(1); continue }
+    s.res = r.res; s.queue = r.queue; s.queue2 = r.queue2; s.marken = r.marken
+    s.nightPlan = s.nightPlan.slice(1)
+    return true
+  }
+  return false
+}
+/** Geschätzter Zeitpunkt, ab dem der erste Nachtlisten-Eintrag leistbar ist (höchstens `now`), sonst null. */
+function nightReadyAt(s: PlayerState, c: Colossus, belts: Belt[], now: number, allies: Colossus[], herdMult: number): number | null {
+  const b = s.nightPlan?.[0]
+  if (!b || !BUILDINGS[b]) return s.lastUpdate
+  const need = cost(b, s.buildings[b] + 1)
+  if (RESOURCE_KEYS.every((k) => s.res[k] >= need[k])) return s.lastUpdate
+  if (now <= s.lastUpdate) return null
+  const g = produce(cloneState(s), c, belts, s.lastUpdate, now, allies, herdMult)
+  const cap = capacity(s.buildings.lager)
+  let frac = 0
+  for (const k of RESOURCE_KEYS) {
+    const d = need[k] - s.res[k]
+    if (d <= 0) continue
+    if (need[k] > cap || g[k] <= 0 || g[k] < d) return null
+    frac = Math.max(frac, d / g[k])
+  }
+  return Math.min(now, Math.ceil(s.lastUpdate + frac * (now - s.lastUpdate)))
+}
 // ───────── Zweiter Bauplatz ─────────
 export const SLOT2_COST = 30
 export const SLOT2_HOURS = 24

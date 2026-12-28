@@ -4,6 +4,10 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { tutorial, nextStep, prevStep, stopTutorial } from '../tutorial'
 import type { PlayerState } from '../shared/economy'
 import { mainView, type MainView } from '../view'
+import PortraitImg from './PortraitImg.vue'
+import P3TutVideo from './P3TutVideo.vue'
+import { speakLine, stopVoice } from '../voice'
+import { IRIA_STEPS, STEP_VIDEO } from '../shared/p3onboard'
 
 const props = defineProps<{ live: PlayerState | null; inHerd: boolean }>()
 
@@ -31,6 +35,15 @@ const steps: Step[] = [
 ]
 
 const step = computed(() => steps[Math.min(tutorial.step, steps.length - 1)])
+// v0.105 p3: Iria Calvane begleitet jeden Schritt mit ein bis zwei Sätzen (und spricht sie, wenn die Sprachausgabe an ist)
+const iriaText = computed(() => IRIA_STEPS[Math.min(tutorial.step, IRIA_STEPS.length - 1)])
+const videoKey = computed(() => STEP_VIDEO[tutorial.step])
+let speakTimer = 0
+watch(() => [tutorial.active, tutorial.step] as const, ([on]) => {
+  clearTimeout(speakTimer)
+  if (!on) { stopVoice(); return }
+  speakTimer = window.setTimeout(() => speakLine('Iria Calvane', iriaText.value, { portrait: '/img/cast/iria.webp', silentStage: true }), 500)
+}, { immediate: true })
 const rect = ref<DOMRect | null>(null)
 let timer = 0
 
@@ -54,7 +67,7 @@ function onKey(e: KeyboardEvent) {
   nextStep(steps.length)
 }
 onMounted(() => { measure(); timer = window.setInterval(measure, 300); window.addEventListener('keydown', onKey) })
-onBeforeUnmount(() => { clearInterval(timer); window.removeEventListener('keydown', onKey) })
+onBeforeUnmount(() => { clearInterval(timer); clearTimeout(speakTimer); window.removeEventListener('keydown', onKey) })
 watch(() => tutorial.step, measure)
 watch(() => [tutorial.active, tutorial.step], () => {
   if (!tutorial.active) return
@@ -96,6 +109,8 @@ const cardStyle = computed(() => {
       <h3>{{ $t(step.title) }}</h3>
       <p>{{ $t(step.text) }}</p>
       <p v-if="step.task" class="task">👉 {{ $t(step.task) }}</p>
+      <P3TutVideo :name="videoKey" />
+      <div class="iria"><PortraitImg src="/img/cast/iria.webp" name="Iria Calvane" :size="34" round /><p><b>Iria</b> {{ $t(iriaText) }}</p></div>
       <div class="btns">
         <button v-if="!tutorial.mandatory" type="button" class="link skip" @click="stopTutorial">{{ $t('Beenden') }}</button>
         <button v-if="step.task" type="button" class="link pass" @click="nextStep(steps.length)">{{ $t('Überspringen') }}</button>
@@ -119,6 +134,11 @@ h3 { margin: 2px 0 6px; color: #ffd76a; }
 p { margin: 0 0 8px; line-height: 1.45; }
 .task { color: #7dffb0; font-weight: 600; animation: taskBlink 1s infinite alternate; }
 @keyframes taskBlink { to { opacity: 0.6; } }
+.iria { display: flex; gap: 9px; align-items: flex-start; margin: 0 0 8px; padding: 8px 10px; border-radius: 12px; border: 1px solid rgba(127,227,255,0.22); background: rgba(127,227,255,0.06); }
+.iria p { margin: 0; font-size: 12px; font-style: italic; color: var(--muted); line-height: 1.4; }
+.iria b { font-style: normal; color: var(--cyan); margin-right: 4px; }
+/* Handy quer: wenig Höhe – Iria-Zeile und Video weglassen, sonst springt die Karte über/unter das Ziel */
+@media (max-height: 520px) { .iria, .card :deep(.tv) { display: none; } }
 .btns { display: flex; gap: 6px; align-items: center; }
 .btns .grow { flex: 1; }
 .btns button { font: inherit; cursor: pointer; border-radius: 10px !important; padding: 7px 14px !important; transition: filter .25s cubic-bezier(.2,.8,.3,1); }

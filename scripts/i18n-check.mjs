@@ -8,7 +8,9 @@ const n = String(process.argv[2] ?? '').padStart(2, '0')
 const ph = (s) => (s.match(/\{\d+\}/g) ?? []).sort().join(',')
 const tags = (s) => (s.match(/<\/?(b|strong|i|em|small|br)\s*\/?>/g) ?? []).map((x) => x.replace(/\s|\//g, '')).sort().join(',')
 let bad = 0
-for (const l of ['en', 'fr']) {
+for (const l of ['en', 'fr', 'es', 'pl', 'it']) {
+  // Pakete gibt es je Sprache; fehlt todo-<lang>-NN.json (z. B. für es/pl/it), wird die Sprache übersprungen
+  if (!fs.existsSync(path.join(dir, `todo-${l}-${n}.json`))) { console.log(`${l}: kein Paket ${n}, übersprungen`); continue }
   const todo = JSON.parse(fs.readFileSync(path.join(dir, `todo-${l}-${n}.json`), 'utf8'))
   const fp = path.join(dir, `done-${l}-${n}.json`)
   if (!fs.existsSync(fp)) { console.log(`${l}: Datei fehlt: ${fp}`); bad++; continue }

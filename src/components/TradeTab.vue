@@ -12,6 +12,7 @@ import { fmt } from '../format'
 import { toast } from '../toast'
 import { useConfirmFx } from '../confirmFx'
 import MarketPanel from './MarketPanel.vue'
+import P9Orders from './P9Orders.vue'
 import RelicPanel from './RelicPanel.vue'
 import ReplicatorPanel from './ReplicatorPanel.vue'
 import FactionsPanel from './FactionsPanel.vue'
@@ -164,6 +165,7 @@ const trend = (k: TradeKey) => { const f = stationFactor(stationId.value, k, day
     <ReplicatorPanel :live="live" />
     <RelicPanel :live="live" />
     <MarketPanel :live="live" :now="now" />
+    <P9Orders :live="live" :now="now" />
   </div>
 </template>
 

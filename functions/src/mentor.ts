@@ -6,7 +6,8 @@ import {
   MENTOR_WINDOW_MS, MENTOR_MIN_HERZ, MENTOR_MAX, MENTOR_STEPS, MENTEE_GIFT, MENTOR_PAYOUT_MIN_AGE_MS, mentorDue, type MenteeInfo,
 } from '../../src/shared/mentor'
 import { mentorOldEnough, staleMentees, MENTOR_MIN_ACCOUNT_AGE_MS } from '../../src/shared/harden103'
-import { db, playerRef, requireAuth, checkSession, type PlayerDoc } from './common'
+import { pickMentors, mentorEligibleMentee, MENTOR_CACHE_MS, type MentorCand } from '../../src/shared/p3onboard'
+import { db, worldRef, playerRef, requireAuth, checkSession, type PlayerDoc } from './common'
 
 type MentorDoc = PlayerDoc & { joinedAt?: number; mentor?: string | null; mentees?: Record<string, MenteeInfo> }
 
@@ -48,6 +49,29 @@ export const setMentor = onCall(async (req) => {
   return { ok: true }
 })
 
+/**
+ * v0.105 p3: Vorschläge für Neulinge (freiwillig, „Anfragen“ ruft danach setMentor auf).
+ * Günstig: Die Kandidatenliste steht höchstens stündlich neu im Cache-Dokument (eine Abfrage mit limit 80, nur Feld session.at, kein neuer Index).
+ */
+export const suggestMentors = onCall(async (req) => {
+  const uid = requireAuth(req)
+  const now = Date.now()
+  const me = (await playerRef(uid).get()).data() as MentorDoc | undefined
+  if (!me || !mentorEligibleMentee(me.buildings?.nervenzentrum ?? 1, me.joinedAt, !!me.mentor, now, MENTOR_WINDOW_MS)) return { ok: true, list: [] as { name: string; herz: number; free: number }[] }
+  checkSession(me, req)
+  const cacheRef = worldRef.collection('meta').doc('p3mentors')
+  const cached = (await cacheRef.get()).data() as { at?: number; list?: MentorCand[] } | undefined
+  let list = cached?.list ?? []
+  if (!cached?.at || now - cached.at > MENTOR_CACHE_MS) {
+    const snap = await db.collection('players').where('session.at', '>=', now - 3 * 86_400_000).orderBy('session.at', 'desc').limit(80).get()
+    list = snap.docs.map((s) => ({ s, d: s.data() as MentorDoc & { dormant?: string | null; cloakedSince?: number | null } }))
+      .filter(({ d }) => (d.buildings?.nervenzentrum ?? 1) >= MENTOR_MIN_HERZ && mentorOldEnough(d.joinedAt, now) && !d.dormant && !d.mentor)
+      .map(({ s, d }) => ({ uid: s.id, name: d.name, herz: d.buildings?.nervenzentrum ?? 1, free: Math.max(0, MENTOR_MAX - Object.keys(d.mentees ?? {}).length) }))
+    await cacheRef.set({ at: now, list }).catch(() => {})
+  }
+  const pick = pickMentors(list, uid, Object.keys(me.mentees ?? {}))
+  return { ok: true, list: pick.map((c) => ({ name: c.name, herz: c.herz, free: c.free })) }
+})
 /** Mentor holt die Belohnungen für die Meilensteine seiner Schützlinge ab. */
 export const claimMentor = onCall(async (req) => {
   const uid = requireAuth(req)

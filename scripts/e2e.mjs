@@ -20,7 +20,9 @@ connectAuthEmulator(auth, 'http://127.0.0.1:9099', { disableWarnings: true })
 connectFirestoreEmulator(db, '127.0.0.1', 8080)
 connectFunctionsEmulator(fns, '127.0.0.1', 5001)
 
-const call = (n, d) => httpsCallable(fns, n, { timeout: 30_000 })(d)
+// p11: Admin-Funktionen laufen gebündelt über adminCall({ action, ... }); die alten Namen bleiben im Test lesbar
+const ADMIN_ACTIONS = { adminUsage: 'usage', adminConfig: 'config', adminGrant: 'grant', adminTicker: 'ticker', refreshRankings: 'refreshRankings', adminSpawnPirates: 'spawnPirates', adminSetFeedback: 'setFeedback', adminDeleteFeedback: 'deleteFeedback', adminListChats: 'listChats', adminDeleteMessage: 'deleteMessage', adminFunnel: 'funnel', adminWipePreview: 'wipePreview', adminWipeConfig: 'wipeConfig' }
+const call = (n, d) => ADMIN_ACTIONS[n] ? httpsCallable(fns, 'adminCall', { timeout: 30_000 })({ ...(d ?? {}), action: ADMIN_ACTIONS[n] }) : httpsCallable(fns, n, { timeout: 30_000 })(d)
 let failed = 0
 const ok = (cond, msg) => { console.log(`${cond ? 'OK  ' : 'FAIL'} ${msg}`); if (!cond) failed++ }
 async function rejects(p, msg, contains) {
@@ -974,15 +976,38 @@ let pa = (await adb.doc(`players/${uidA}`).get()).data()
 ok(pa.queue?.building === 'erzbohrer' && pa.queue2?.building === 'kristallsieb' && pa.chronit === 10, 'Zweiter Bauplatz: zwei Gebäude gleichzeitig (30 Chronit)')
 await call('cancelQueue', { kind: 'build2' })
 ok(!(await adb.doc(`players/${uidA}`).get()).data().queue2, 'Zweiten Bauauftrag abgebrochen')
-const mg = await call('claimMinigame', { score: 20 })
+// Minispiel: Am Tag eines neuen Spiels (Paket p10) braucht die Einlösung eine vom Server gestartete Runde (Startzeit zurückdatiert)
+const libMg = requireFn('./lib/src/shared/minigame.js')
+const mgToday = libMg.gameOfDay(libDaily.dayOf(Date.now())).key
+const mgP10 = ['walgesang', 'sternraetsel', 'nebelfahrt', 'bergung'].includes(mgToday)
+const claimMg = async (score) => {
+  if (mgP10) { await call('p10StartRound', { game: mgToday }); await adb.doc(`players/${uidA}`).update({ 'minigame.session.at': Date.now() - 90_000 }) }
+  return call('claimMinigame', { score: mgP10 ? Math.min(score, 50) : score, game: mgToday })
+}
+const mg = await claimMg(20)
 ok(mg.data.reward.res.erz > 0 && mg.data.reward.chronit === 1, `Minispiel: +${mg.data.reward.res.erz} Erz, +${mg.data.reward.chronit} Chronit`)
 ok(mg.data.gear === null || Array.isArray(mg.data.gear?.pieces), 'Minispiel meldet Ausrüstungsbeute im Feld gear (oder null)')
 await rejects(call('claimMinigame', { score: 20 }), 'Minispiel nicht sofort wieder', 'durchatmen')
 await rejects(call('claimMinigame', { score: 99999 }), 'absurde Punktzahl abgelehnt', 'Punktzahl')
 await adb.doc(`players/${uidA}`).update({ 'minigame.lastAt': 0 })
-await call('claimMinigame', { score: 80 })
+await claimMg(80)
 await adb.doc(`players/${uidA}`).update({ 'minigame.lastAt': 0 })
-await call('claimMinigame', { score: 30 })
+await claimMg(30)
+// p10: Rundenstart nur für das Spiel des Tages, Plausibilität der Punktzahl
+{
+  const otherP10 = mgToday === 'bergung' ? 'walgesang' : 'bergung'
+  await rejects(call('p10StartRound', { game: 'splitterjagd' }), 'p10: kein neues Spiel abgelehnt', 'Unbekanntes')
+  await rejects(call('p10StartRound', { game: otherP10 }), 'p10: nur das Spiel des Tages startet', 'nicht dran')
+  await adb.doc(`players/${uidA}`).update({ 'minigame.lastAt': 0 })
+  await rejects(call('claimMinigame', { score: 5, game: otherP10 }), 'p10: Einlösung für ein anderes Spiel abgelehnt', 'anderes Minispiel')
+  if (mgP10) {
+    const st = await call('p10StartRound', { game: mgToday })
+    ok(Number.isInteger(st.data.seed) && st.data.seed >= 0, 'p10: Server vergibt den Seed der Runde')
+    await rejects(call('claimMinigame', { score: 45, game: mgToday }), 'p10: 45 Punkte direkt nach dem Start unplausibel', 'Spielzeit')
+    await adb.doc(`players/${uidA}`).update({ 'minigame.session.at': Date.now() - 30 * 60_000 })
+    await rejects(call('claimMinigame', { score: 5, game: mgToday }), 'p10: abgelaufene Runde abgelehnt', 'abgelaufen')
+  }
+}
 const libEvents = requireFn('./lib/src/shared/events.js')
 if (libEvents.eventAt(Date.now())?.key !== 'piratenschwarm') {
   await rejects(call('launchFleet', { target: 'mutterschiff', ships: { jaeger: 5 } }), 'Mutterschiff nur am Schwarm-Tag', 'nicht im System')
@@ -1975,6 +2000,19 @@ ok(!!fameDoc?.firsts?.['rebirth-1'], 'Ruhmeshalle: erste Wiedergeburt eingetrage
   const again = (await call('adminWipeRunTest')).data
   ok(again.ran === false && again.reason === 'done', 'Zweiter Lauf ist ein Nichtstun (idempotent)')
   ok((await adb.collection('world/seraph7/colossi').get()).size === nPlayers, 'Genau ein Koloss je Spieler')
+}
+// ───── p11: Kostenbericht, Missbrauchsmeldungen, Dispatcher ─────
+{
+  await asA()
+  await rejects(httpsCallable(fns, 'adminCall')({ action: 'costReport' }), 'adminCall: Kostenbericht nur für Admins', 'Admins')
+  await rejects(httpsCallable(fns, 'adminCall')({ action: 'abuseReport' }), 'adminCall: Missbrauchsmeldungen nur für Admins', 'Admins')
+  await signOut(auth)
+  await signInWithEmailAndPassword(auth, 'admin@kolossmark.test', 'geheim123')
+  await rejects(httpsCallable(fns, 'adminCall')({ action: '__proto__' }), 'adminCall: unbekannte Aktion wird abgewiesen', 'Unbekannte')
+  const cr = (await httpsCallable(fns, 'adminCall')({ action: 'costReport' })).data
+  ok(cr.now?.week && Array.isArray(cr.now.top) && cr.now.eur.total >= 0 && cr.prev?.week, `Kostenbericht: Woche ${cr.now?.week}, ${cr.now?.total} Aufrufe, ≈ ${cr.now?.eur?.total} €`)
+  const ab = (await httpsCallable(fns, 'adminCall')({ action: 'abuseReport' })).data
+  ok(Array.isArray(ab.flags), `Missbrauchsmeldungen berechnet (${ab.flags.length} Hinweise)`)
 }
 console.log(failed ? `\n${failed} Test(s) fehlgeschlagen` : '\nAlle E2E-Tests bestanden')
 process.exit(failed ? 1 : 0)

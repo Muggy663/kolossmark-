@@ -24,7 +24,9 @@ export interface RankPlayer {
 }
 export interface RankHerd { id: string; name: string; tag: string; members: number; score: number; bossKills: number
   /** Bezwungene Stufen auf der Leiter der Herden-Uralten (alle zusammen). */
-  bossTier?: number }
+  bossTier?: number
+  /** p6: Banner der Herde (Farbe, Symbol, Muster). */
+  banner?: { c: number; c2: number; i: string; p: string } }
 /** Herdenwertung: Spielerwerte plus 100 Punkte je bezwungener Uralten-Stufe (ersatzweise je Erlegung bei alten Herden ohne Leiter). */
 export const herdScore = (playerScores: number, bossKills: number, bossTier: number) => playerScores + Math.max(bossKills, bossTier) * 100
 export interface Rankings { updatedAt: number; players: RankPlayer[]; herds: RankHerd[] }

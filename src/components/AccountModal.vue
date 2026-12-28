@@ -30,6 +30,12 @@ async function download() {
     info.value = t('Die Datei wurde heruntergeladen.') + ' (' + Math.max(1, Math.round(blob.size / 1024)) + ' KB)'
   } catch (e) { error.value = failMsg(e) } finally { busy.value = false }
 }
+const storagePref = ref(localStorage.getItem('km-notify-storage') !== '0')
+async function onStoragePref(e: Event) {
+  const on = (e.target as HTMLInputElement).checked
+  storagePref.value = on
+  try { await api.p9PushPref({ storage: on }); localStorage.setItem('km-notify-storage', on ? '1' : '0') } catch (err) { storagePref.value = !on; error.value = failMsg(err) }
+}
 function onPref(k: NotifyType, e: Event) { setNotifyType(k, (e.target as HTMLInputElement).checked) }
 async function remove() {
   busy.value = true; error.value = ''
@@ -55,6 +61,7 @@ async function remove() {
         <label><input type="checkbox" :checked="notifyPrefs.build" @change="onPref('build', $event)" /> {{ $t('Bau, Forschung und Zucht fertig') }}</label>
         <label><input type="checkbox" :checked="notifyPrefs.fleet" @change="onPref('fleet', $event)" /> {{ $t('Flotte am Ziel oder zurück') }}</label>
         <label><input type="checkbox" :checked="notifyPrefs.attack" @change="onPref('attack', $event)" /> {{ $t('Angriff im Anflug') }}</label>
+        <label><input type="checkbox" :checked="storagePref" @change="onStoragePref" /> {{ $t('Lager bald voll') }}</label>
         <small>{{ notifyOn ? $t('Gilt nur auf diesem Gerät.') : $t('Benachrichtigungen sind aus. Schalte sie im Menü ein.') }}</small>
       </fieldset>
       <template v-if="!askDelete">

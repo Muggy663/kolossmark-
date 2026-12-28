@@ -1,9 +1,9 @@
-﻿<script setup lang="ts">
+<script setup lang="ts">
 import { intlLocale, t } from '../i18n'
 import { shareOrCopy } from '../invite'
 import { toast } from '../toast'
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
-import { doc, onSnapshot } from 'firebase/firestore'
+import { doc, getDoc, onSnapshot } from 'firebase/firestore'
 import { Trophy, X, Hammer, Dna, Rocket, Skull, Bot, ArrowUp, ArrowDown, LocateFixed } from 'lucide-vue-next'
 import { rollSnapshot, rankDelta, topMovers, type RankSnap } from '../shared/r3herd'
 import { weekId } from '../shared/sternenruf'
@@ -13,12 +13,25 @@ import type { Rankings } from '../shared/ranking'
 import { fmt } from '../format'
 import { withRivals, nextRival, isRival } from '../shared/rivals'
 import { useEscClose } from '../escClose'
+import P6Banner from './P6Banner.vue'
+import type { TeamRank } from '../shared/p6herd'
 
 const props = defineProps<{ myId: string; myHerdId: string | null; demo?: Rankings }>()
 const emit = defineEmits<{ close: [] }>()
 useEscClose(() => emit('close'))
 
-const tab = ref<'players' | 'herds' | 'tower' | 'fame'>('players')
+const tab = ref<'players' | 'herds' | 'team' | 'tower' | 'fame'>('players')
+// p6: Teamrang (Wochenziel, Herdenhilfe, Sammelangriffe, Spenden, Bauwerk). Wird erst beim Öffnen des Reiters einmal gelesen.
+const team = ref<TeamRank | null>(null)
+const teamLoaded = ref(false)
+watch(tab, async (v) => {
+  if (v !== 'team' || teamLoaded.value) return
+  teamLoaded.value = true
+  if (props.demo) return
+  try { const s = await getDoc(doc(db, 'world', WORLD_ID, 'meta', 'teamRank')); team.value = s.exists() ? (s.data() as TeamRank) : null } catch { teamLoaded.value = false }
+})
+const teamRows = computed(() => (team.value?.herds ?? []).map((h, i) => ({ h, i })).filter((r) => hit(r.h.name, r.h.tag)))
+const myTeamRank = computed(() => props.myHerdId ? (team.value?.herds ?? []).findIndex((h) => h.id === props.myHerdId) + 1 : 0)
 // Ruhmeshalle: Erstleistungen
 const fame = ref<{ text: string; at: number }[]>([])
 const unsubFame = props.demo ? () => {} : onSnapshot(doc(db, 'world', WORLD_ID, 'meta', 'fame'), (s) => { fame.value = Object.values((s.data()?.firsts ?? {}) as Record<string, { text: string; at: number }>).sort((a, b) => a.at - b.at) })
@@ -83,7 +96,7 @@ const herdShown = computed(() => herdRows.value.map((h, i) => ({ h, i })).filter
 const towerShown = computed(() => towerList().map((p, i) => ({ p, i })).filter((r) => hit(r.p.name, r.p.herdTag)))
 const hasMine = computed(() => tab.value === 'players' ? myRank() > 0 : tab.value === 'herds' ? myHerdRank.value > 0 : tab.value === 'tower' ? myTowerRank.value > 0 : false)
 // Pfeiltasten wechseln den Reiter (Tastatur und Hardware-Tastatur am Tablet)
-const TABS = ['players', 'herds', 'tower', 'fame'] as const
+const TABS = ['players', 'herds', 'team', 'tower', 'fame'] as const
 function onTabKey(e: KeyboardEvent) {
   const i = TABS.indexOf(tab.value)
   const n = e.key === 'ArrowRight' ? i + 1 : e.key === 'ArrowLeft' ? i - 1 : e.key === 'Home' ? 0 : e.key === 'End' ? TABS.length - 1 : -1
@@ -112,6 +125,7 @@ function jumpMine() {
       <nav class="tabs" role="tablist" :aria-label="$t('Ranglisten')" @keydown="onTabKey">
         <button role="tab" :aria-selected="tab === 'players'" :class="{ on: tab === 'players' }" @click="tab = 'players'">{{ $t('Spieler') }}</button>
         <button role="tab" :aria-selected="tab === 'herds'" :class="{ on: tab === 'herds' }" @click="tab = 'herds'">{{ $t('Herden') }}</button>
+        <button role="tab" :aria-selected="tab === 'team'" :class="{ on: tab === 'team' }" data-tab="team" @click="tab = 'team'">{{ $t('Teamarbeit') }}</button>
         <button role="tab" :aria-selected="tab === 'tower'" :class="{ on: tab === 'tower' }" data-tab="tower" @click="tab = 'tower'">{{ $t('Leerenturm') }}</button>
         <button role="tab" :aria-selected="tab === 'fame'" :class="{ on: tab === 'fame' }" @click="tab = 'fame'">{{ $t('Ruhmeshalle') }}</button>
       </nav>
@@ -126,6 +140,23 @@ function jumpMine() {
         <h3>{{ $t('Erstleistungen') }}</h3>
         <p v-if="!fame.length" class="empty">{{ $t('Noch keine Einträge. Wer ist der Erste?') }}</p>
         <ul v-else class="firsts"><li v-for="f in fame" :key="f.at + f.text"><span>{{ day(f.at) }}</span> {{ $t(f.text) }}</li></ul>
+      </section>
+      <section v-else-if="tab === 'team'" class="teamr">
+        <p class="meta">{{ $t('Teamarbeit zählt: Wochenziel (5 je Punkt), Herdenhilfe, Sammelangriffe (10 je Teilnahme), Spenden und die Stufe des Herdenbauwerks. Einsteiger-Herden zählen nicht mit.') }}</p>
+        <p v-if="!team" class="empty">{{ $t('Der Teamrang wird bei der nächsten Berechnung angelegt (alle 15 Minuten).') }}</p>
+        <template v-else>
+          <span v-if="myTeamRank" class="mine" v-html="$tr(`Deine Herde: Platz <b>${myTeamRank}</b> von ${team.herds.length}`)" />
+          <table>
+            <thead><tr><th class="no">#</th><th>{{ $t('Herde') }}</th><th class="num" :title="$t('Punkte im Wochenziel dieser Woche')">{{ $t('Ziel') }}</th><th class="num" :title="$t('Herdenhilfe')">{{ $t('Hilfe') }}</th><th class="num" :title="$t('Sammelangriffe')">{{ $t('Angriffe') }}</th><th class="num" :title="$t('Herdenbauwerk')">{{ $t('Bauwerk') }}</th><th class="num">{{ $t('Punkte') }}</th></tr></thead>
+            <tbody>
+              <tr v-for="{ h, i } in teamRows" :key="h.id" :class="{ me: h.id === myHerdId, top: i < 3 }">
+                <td class="no"><span :class="['medal', i < 3 ? 'm' + (i + 1) : '']">{{ i + 1 }}</span></td>
+                <td class="who"><P6Banner v-if="h.banner" :banner="h.banner" size="xs" /> <span class="tag">[{{ h.tag }}]</span> {{ h.name }}<small>{{ $t(` Mitglieder`) }}</small></td>
+                <td class="num">{{ h.goal }}</td><td class="num">{{ fmt(h.helps) }}</td><td class="num">{{ fmt(h.rallies) }}</td><td class="num">{{ h.monument }}/10</td><td class="num sc">{{ fmt(h.pts) }}</td>
+              </tr>
+            </tbody>
+          </table>
+        </template>
       </section>
       <p v-else-if="!data" class="empty">{{ $t('Die erste Wertung wird gerade berechnet (alle 15 Minuten).') }}</p>
       <template v-else>
@@ -196,7 +227,7 @@ function jumpMine() {
           <tbody>
             <tr v-for="{ h, i } in herdShown" :key="h.id" :class="{ me: h.id === myHerdId, top: i < 3 }">
               <td class="no"><span :class="['medal', i < 3 ? 'm' + (i + 1) : '']">{{ i + 1 }}</span></td>
-              <td class="who"><span class="tag">[{{ h.tag }}]</span> {{ h.name }}</td>
+              <td class="who"><P6Banner v-if="h.banner" :banner="h.banner" size="xs" /> <span class="tag">[{{ h.tag }}]</span> {{ h.name }}</td>
               <td class="num">{{ h.members }}</td><td class="num" :title="$t(`${h.bossKills} Erlegungen, ${h.bossTier ?? 0} bezwungene Stufen`)">{{ bossOf(h) }}</td><td class="num sc">{{ fmt(h.score) }}</td>
             </tr>
           </tbody>
@@ -283,7 +314,7 @@ tr.me td { background: rgba(125,255,176,0.12); }
 .chips svg { color: #9fb4ff; flex: none; }
 @media (max-width: 600px) {
   .modal { padding: 14px 12px; }
-  .tabs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; }
+  .tabs { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; }
   .tabs button { min-width: 0; padding: 7px 0; font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   th, td { padding: 6px 4px; }
   .recs li { grid-template-columns: 1fr auto; } .recs li span { grid-column: 1 / -1; }

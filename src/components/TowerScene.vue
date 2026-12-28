@@ -10,6 +10,7 @@ import { towerTheme, towerChapter, chapterIndex } from '../shared/towerStory'
 import { createSky, type Sky } from '../skyBackdrop'
 import { createFpsGuard, guardContext, releaseRenderer, webglOk } from '../webgl'
 import { makeGate, dprCap, aaOk } from '../powerSaver'
+import { watchLoop } from '../r8loop'
 const gate = makeGate(33)
 import { t as tl } from '../i18n'
 
@@ -36,6 +37,7 @@ let unguard: (() => void) | null = null, fpsTick: ((now: number) => void) | null
 let scene: THREE.Scene, camera: THREE.PerspectiveCamera
 let sky: Sky | null = null
 let raf = 0, last = 0, ro: ResizeObserver | null = null
+let stopLoopWatch: (() => void) | null = null
 let shown = props.best
 let camY = props.best + 0.9
 let queue: number[] = []
@@ -366,9 +368,11 @@ onMounted(() => {
   ro = new ResizeObserver(resize); ro.observe(host.value)
   if (typeof IntersectionObserver !== 'undefined') { io = new IntersectionObserver((en) => { onScreen = en.some((x) => x.isIntersecting) }); io.observe(host.value) }
   raf = requestAnimationFrame(frame)
+  // v0.105 p1: Tab versteckt oder Szene nicht im Bild: Schleife wirklich anhalten statt leer zu drehen
+  stopLoopWatch = watchLoop(host.value, () => { if (!raf) { last = 0; raf = requestAnimationFrame(frame) } }, () => { cancelAnimationFrame(raf); raf = 0 })
 })
 onBeforeUnmount(() => {
-  cancelAnimationFrame(raf); ro?.disconnect()
+  cancelAnimationFrame(raf); stopLoopWatch?.(); ro?.disconnect()
   sky?.dispose(); sky = null
   for (const b of bursts) { b.pts.geometry.dispose(); b.ring.geometry.dispose() }
   scene?.traverse((o) => { const m = o as THREE.Mesh; m.geometry?.dispose?.(); const mat = m.material as THREE.Material | THREE.Material[] | undefined; (Array.isArray(mat) ? mat : mat ? [mat] : []).forEach((x) => x.dispose()) })

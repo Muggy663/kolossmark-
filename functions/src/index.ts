@@ -7,6 +7,7 @@ import {
 } from '../../src/shared/boss'
 import { herdBreedMult, herdSpeedMult, motherBossMult } from '../../src/shared/herds'
 import { baseFleetMults } from '../../src/shared/fleetMults'
+import { specAttack } from '../../src/shared/p9branch'
 import { relicSpeed, relicHull, rollFragment, FRAGMENT_CHANCE } from '../../src/shared/relics'
 import { HEROES, isHeroKey, heroMult, heroXpGain, type HeroKey, type Heroes } from '../../src/shared/heroes'
 import { gearDropWrite } from './heroes'
@@ -43,7 +44,14 @@ import { playerScore } from '../../src/shared/ranking'
 import { songSpeed, songActive, songWirrMult, songLockMult, songHerdMult } from '../../src/shared/song'
 import { winterStatAt, WINTER_GAIN } from '../../src/shared/winter'
 /** Sternenwinter: Winterlichter für eine Tat (zum Zeitpunkt t, nur im Ereigniszeitraum). */
-const winterLights = (t: number, n: number): Record<string, FirebaseFirestore.FieldValue> => { const k = winterStatAt(t); return k ? { [k]: FieldValue.increment(n) } : {} }
+const winterLights = (t: number, n: number): Record<string, FirebaseFirestore.FieldValue> => {
+  const k = winterStatAt(t)
+  // v0.105 p5: Frühlingsblüte und Sommerschwarm zählen im selben Zug wie die Winterlichter
+  const keys = [...(k ? [k] : []), ...seasonStatKeysAt(t)]
+  return Object.fromEntries(keys.map((x) => [x, FieldValue.increment(n)]))
+}
+import { seasonStatKeysAt } from '../../src/shared/p5side'
+import { p7DuelEvents } from './p7war'
 import { lastSeenOf } from '../../src/shared/dormant'
 import { tutorialDone } from '../../src/shared/quests'
 import { herzGateOn, herzMarken } from '../../src/shared/herzgate'
@@ -97,10 +105,15 @@ export * from './dive'
 export * from './fleetslots'
 export * from './comeback'
 export * from './weekly'
+export * from './p8'
+import { formationOf as p8FormationOf, type Formation as P8Formation } from '../../src/shared/combat'
+import { bossMods as p8BossMods, scoutAccuracy as p8ScoutAccuracy, fuzzArmy as p8FuzzArmy } from '../../src/shared/p8battle'
 export * from './season'
 export * from './song'
 export * from './content103q7'
 export * from './wipe'
+export * from './p6herd'
+export * from './p3newbie'
 export { registerPush } from './push'
 
 /** Herdenangriff: höchstens so viele Flotten, angeschlossene warten so lange auf die Anführer-Flotte. */
@@ -135,6 +148,7 @@ interface FleetDoc {
   speedMult?: number           // Gen Sternenstrom beim Start
   songMult?: number            // Anteil des Kolossgesangs „Ruf“ an speedMult (gilt nur auf dem Hinflug)
   firstRaid?: boolean          // erster Raubzug eines Neulings (kurzer Flug hin und zurück)
+  formation?: P8Formation      // Formation des Angriffs (p8); ohne Angabe ausgewogen
   hullMult?: number            // Gen Panzerhaut beim Start
   attackMult?: number          // Gen Klingenkiefer beim Start
   shieldMult?: number          // Gen Schildgewebe beim Start
@@ -439,6 +453,8 @@ export const launchFleet = onCall(async (req) => {
   const rawHero: unknown = req.data?.hero ?? null
   if (rawHero !== null && !isHeroKey(rawHero)) throw new HttpsError('invalid-argument', 'Unbekannter Kommandant.')
   const hero: HeroKey | null = isHeroKey(rawHero) ? rawHero : null
+  // Formation (p8): nur bekannte Werte, sonst ausgewogen (wird dann gar nicht erst gespeichert)
+  const formation = p8FormationOf(req.data?.formation)
 
   const fleetRef = fleets.doc()
   let incoming: Push | null = null
@@ -545,6 +561,7 @@ export const launchFleet = onCall(async (req) => {
       owner: uid, ownerName: doc.name, ownerHerd: doc.herdId ?? null, ships, speedMult: sMult,
       hullMult: baseM.hull * heroMult(hero, hxp, 'hull'), attackMult: baseM.attack * heroMult(hero, hxp, 'attack'), shieldMult: baseM.shield, cargoMult: baseM.cargo * heroMult(hero, hxp, 'cargo'), launchAt: now, status: 'outbound' as const,
       returnAt: null, loot: null, reportId: null, mission, ...(hero ? { hero } : {}), ...(boost ? { boosted: true } : {}), ...(songMult !== 1 ? { songMult } : {}),
+      ...(formation !== 'ausgewogen' && mission === 'attack' ? { formation } : {}),
     }
     let fleet: FleetDoc
     let weeklyNext: WeeklyMine | null = null
@@ -908,8 +925,19 @@ async function resolveScout(tx: Transaction, ref: FirebaseFirestore.DocumentRefe
     intel.loot = { erz: Math.floor(l.erz * 0.5), kristall: Math.floor(l.kristall * 0.5), plasma: Math.floor(l.plasma * 0.5) }
   }
   if (level >= 2) {
-    intel.army = army
-    intel.winChance = estimateWin(me.state.ships, me.state.genes, army, defGenes)
+    // p8: Zu wenige Späher im Verhältnis zur Abwehr liefern gerundete Spannen; mit sehr vielen Spähern bleibt es exakt
+    let shown = army
+    if (f.targetKind === 'player') {
+      const acc = p8ScoutAccuracy(Math.floor(f.ships.spaeher * scoutPower(me.state.genes)), Math.floor(targetScouts * scoutPower(defGenes ?? {})))
+      if (!acc.exact) {
+        const fz = p8FuzzArmy(army, acc, `${ref.id}:${f.target}`)
+        shown = fz.army
+        intel.armyRange = fz.ranges
+        intel.fuzz = acc.band
+      }
+    }
+    intel.army = shown
+    intel.winChance = estimateWin(me.state.ships, me.state.genes, shown, defGenes)
   }
   if (level >= 3) { if (extra.buildings) intel.buildings = extra.buildings; if (extra.genes) intel.genes = extra.genes }
 
@@ -949,7 +977,7 @@ async function resolveHarvest(tx: Transaction, ref: FirebaseFirestore.DocumentRe
     const left: FieldDoc = { ...field, res: { erz: field.res.erz - got.erz, kristall: field.res.kristall - got.kristall, plasma: field.res.plasma - got.plasma }, splitter: Math.max(0, (field.splitter ?? 0) - spl) }
     if (fieldValue(left.res) < 100) tx.delete(fieldRef(f.target)); else tx.set(fieldRef(f.target), left)
   }
-  if (fieldValue(got) > 0 && winterStatAt(f.arriveAt)) tx.set(playerRef(f.owner), { stats: winterLights(f.arriveAt, WINTER_GAIN.harvest) }, { merge: true })
+  if (fieldValue(got) > 0 && (winterStatAt(f.arriveAt) || seasonStatKeysAt(f.arriveAt).length)) tx.set(playerRef(f.owner), { stats: winterLights(f.arriveAt, WINTER_GAIN.harvest) }, { merge: true })
   const reportRef = reports.doc()
   tx.set(reportRef, { kind: 'harvest', participants: [f.owner], createdAt: f.arriveAt, attackerName: f.ownerName, defenderName: f.targetName, targetKind: 'field', loot: got, goods })
   out.push({ uid: f.owner, title: '♻ Eingesammelt', body: `${f.targetName}: ${Math.round(fieldValue(got)).toLocaleString('de-DE')} Rohstoffe`, tag: 'report' })
@@ -1189,6 +1217,9 @@ let firstClear: { level: number; chronit: number; splitter: number; perlen: numb
     let towerMods: { defenderTowerHull?: number; defenderTowerAttack?: number; defenderRebuild?: number } = {}
     /** Kolossgesang „Verwirrung“ des Verteidigers schwächt die Angreifer. */
     let songAttack = 1
+    /** p8: Formation des Verteidigers (am Spieler gespeichert) und Schadensbonus der Wochen-Schwäche eines Uralten. */
+    let p8DefForm: P8Formation = 'ausgewogen'
+    let p8KindAttack: Partial<Record<UnitKey, number>> | undefined
     let bossNote: Record<string, unknown> | null = null
     let defenderGoods: Partial<Goods> | null = null
     let repaired: Partial<Ships> = {}
@@ -1214,6 +1245,10 @@ let firstClear: { level: number; chronit: number; splitter: number; perlen: numb
         if (ids.length) goneIds = new Set((await tx.getAll(...ids.map((u) => playerRef(u)))).filter((s) => !s.exists).map((s) => s.id))
       }
       defenderArmy = alive ? { ...boss.defense } : {}
+      // p8: Phase nach Lebenskraft zu Beginn des Kampfes, dazu die Schwäche der Woche (+20 % für eine Schiffsart)
+      const p8b = p8BossMods(bid, bossHealth(boss), f.arriveAt)
+      p8KindAttack = p8b.attackerKindAttack
+      if (alive) { defenderHull = p8b.defenderHull; defenderAttack = p8b.defenderAttack }
       defenderRes = { erz: 0, kristall: 0, plasma: 0 }
       defenderName = alive ? `${bdef.colossus.name} (Stufe ${boss.generation + 1})` : `${bdef.colossus.name} (ruht)`
       applyDefender = (end) => {
@@ -1223,7 +1258,7 @@ let firstClear: { level: number; chronit: number; splitter: number; perlen: numb
         const names = { ...boss.names }
         for (const [uid, sh] of Object.entries(attackShares)) { damage[uid] = (damage[uid] ?? 0) + dealt * sh; names[uid] = attackNames[uid] }
         const next: BossState = { ...boss, defense: end, damage, names }
-        bossNote = { damage: dealt, healthAfter: bossHealth(next) }
+        bossNote = { damage: dealt, healthAfter: bossHealth(next), phase: p8b.phase.phase, phaseName: p8b.phase.name, weak: p8b.weak }
         if (armyValue(end) <= 0) {
           // Erlegt: Belohnung nach Schadensanteil an alle Beteiligten, Urkern für jeden mit ≥ 5 %
           next.killedAt = f.arriveAt
@@ -1348,7 +1383,7 @@ let firstClear: { level: number; chronit: number; splitter: number; perlen: numb
       for (const g of guards) for (const k of SHIP_KEYS) if (g.f.ships[k]) defenderArmy[k] = (defenderArmy[k] ?? 0) + g.f.ships[k]
       defenderRes = { erz: 0, kristall: 0, plasma: 0, [resKey]: o.stock ?? 0 }
       defenderHull = hullMult(d.state.genes) * relicHull(d.state.relics) * equipHull(d.state.equipment) * berufungHull((d.doc as { berufung?: string }).berufung)
-      defenderAttack = attackMult(d.state.genes) * equipAttack(d.state.equipment)
+      defenderAttack = attackMult(d.state.genes) * equipAttack(d.state.equipment) * specAttack(d.state.spec)
       defenderShield = shieldMult(d.state.genes)
       applyDefender = (end, _rebuilt, loot) => {
         // Verluste: die Wachdrohnen sind kostenlos, nur die stationierten Flotten verlieren Schiffe
@@ -1387,9 +1422,10 @@ let firstClear: { level: number; chronit: number; splitter: number; perlen: numb
       defenderRes = lootableRes(d.state.res, d.state.buildings)
       safeRes = { erz: Math.floor(d.state.res.erz - defenderRes.erz), kristall: Math.floor(d.state.res.kristall - defenderRes.kristall), plasma: Math.floor(d.state.res.plasma - defenderRes.plasma) }
       defenderHull = hullMult(d.state.genes) * relicHull(d.state.relics) * equipHull(d.state.equipment) * berufungHull((d.doc as { berufung?: string }).berufung)
-      defenderAttack = attackMult(d.state.genes) * equipAttack(d.state.equipment) * (songActive(d.colossus, f.arriveAt, 'herd') ? songHerdMult(d.colossus.song) : 1)
+      defenderAttack = attackMult(d.state.genes) * equipAttack(d.state.equipment) * specAttack(d.state.spec) * (songActive(d.colossus, f.arriveAt, 'herd') ? songHerdMult(d.colossus.song) : 1)
       defenderShield = shieldMult(d.state.genes)
       towerMods = { defenderTowerHull: towerHullMult(d.state.genes), defenderTowerAttack: towerAttackMult(d.state.genes), defenderRebuild: rebuildBonus(d.state.genes) }
+      p8DefForm = p8FormationOf((d.doc as { defFormation?: unknown }).defFormation)
       applyDefender = (end, rebuilt, loot, winner) => {
         // Heilnest: Reparaturschwärme flicken einen Teil der zerstörten Schiffe
         // Verluste anteilig auf eigene Schiffe und Verstärkungen verteilen
@@ -1429,6 +1465,7 @@ let firstClear: { level: number; chronit: number; splitter: number; perlen: numb
     const battle = simulate({ ...atkShips }, defenderArmy, hashSeed(fleetId), {
       attackerHull: wavg((x) => x.hullMult), defenderHull, noRebuild: f.targetKind === 'boss',
       attackerAttack: wavg((x) => x.attackMult) * songAttack, attackerShield: wavg((x) => x.shieldMult), defenderAttack, defenderShield, ...towerMods,
+      attackerFormation: p8FormationOf(f.formation), defenderFormation: p8DefForm, ...(p8KindAttack ? { attackerKindAttack: p8KindAttack } : {}),
     })
     // Überlebende anteilig auf die Flotten verteilen (Rest an die Anführer-Flotte)
     const groupSurv: Ships[] = group.map(() => emptyShips())
@@ -1538,11 +1575,15 @@ let firstClear: { level: number; chronit: number; splitter: number; perlen: numb
       ...(fragment ? { fragment } : {}),
       ...(gearNote ? { gear: gearNote } : {}),
       boss: bossNote,
+      ...(f.formation ? { formation: f.formation } : {}),
+      ...(p8DefForm !== 'ausgewogen' ? { defFormation: p8DefForm } : {}),
       ...(Object.keys(repaired).length ? { repaired } : {}),
       ...(guards.length ? { allies: guards.map((g) => ({ name: g.f.ownerName, before: g.f.ships, after: g.after })) } : {}),
       ...(members.length ? { joint: group.map((x, i) => ({ name: x.f.ownerName, before: x.f.ships, after: groupSurv[i], loot: lootShare(i) })), lootTotal } : {}),
     })
 
+    // v0.105 p7: Herdenduell-Ereignis (nur Schreiben, darf den Kampf nie stören)
+    p7DuelEvents(tx, { fleetId, at: f.arriveAt, targetKind: f.targetKind, npc: !!npc, owner: f.owner, ownerHerd: f.ownerHerd ?? null, defUid: defUid ?? null, won, bossDealt: (bossNote as { damage?: number } | null)?.damage ?? 0, parts: [f.owner, ...members.map((m) => m.f.owner)].map((o, i) => ({ uid: o, herd: i === 0 ? (f.ownerHerd ?? null) : (members[i - 1].f.ownerHerd ?? null), share: attackShares[o] ?? 0 })) })
     if (npc) tx.delete(fSnap.ref)   // Piraten verschwinden nach dem Angriff mit ihrer Beute
     else sendHome(tx, fSnap.ref, f, attackerCol, survivors, loot, goods, reportRef.id)
     members.forEach((m, i) => {
@@ -1702,3 +1743,7 @@ export const sonarScan = onCall(async (req) => {
   sonarCache.set(uid, out, Date.now())
   return out
 })
+export * from './p7war'
+export * from './p7friends'
+export * from './p9'
+export * from './p9trade'

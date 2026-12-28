@@ -3,19 +3,45 @@ import { onCall, HttpsError } from 'firebase-functions/v2/https'
 import { baseProduction, RESOURCE_KEYS } from '../../src/shared/economy'
 import { productionMult } from '../../src/shared/genome'
 import { dayOf } from '../../src/shared/daily'
+import { isP10, p10Check, roundSeed, type P10Key } from '../../src/shared/p10games'
 import {
-  MINIGAME_MIN_GAP_MS, MINIGAME_MAX_SCORE, minigameReward, playsLeft, boardScore, type MinigameState,
+  MINIGAME_MIN_GAP_MS, MINIGAME_MAX_SCORE, minigameReward, playsLeft, boardScore, gameOfDay, type MinigameState,
 } from '../../src/shared/minigame'
 import { cleanScore } from '../../src/shared/harden103'
 import { rollFragment, firstFragmentSure, FRAGMENT_CHANCE } from '../../src/shared/relics'
 import { db, playerRef, requireAuth, stateFields, loadPlayer } from './common'
 import { gearDropWrite, gearOutOf, type GearOut } from './heroes'
 
+/** Von der Runde gemerkt (Paket p10): welches Spiel, Seed vom Server, Startzeit. Wird beim Einlösen verbraucht. */
+interface P10Session { game: P10Key; seed: number; at: number }
+
+/** Startet eine Runde der neuen Minispiele (Walgesang, Sternbild-Rätsel, Nebelfahrt, Bergung): Der Server vergibt den Seed und merkt sich den Start. */
+export const p10StartRound = onCall(async (req) => {
+  const uid = requireAuth(req)
+  const game = req.data?.game
+  if (!isP10(game)) throw new HttpsError('invalid-argument', 'Unbekanntes Minispiel.')
+  let seed = 0
+  await db.runTransaction(async (tx) => {
+    const now = Date.now()
+    const today = dayOf(now)
+    const { doc } = await loadPlayer(tx, uid, now, req)
+    if (gameOfDay(today).key !== game) throw new HttpsError('failed-precondition', 'Dieses Minispiel ist heute nicht dran.')
+    const m = (doc as typeof doc & { minigame?: MinigameState }).minigame
+    if (playsLeft(m, today) <= 0) throw new HttpsError('failed-precondition', 'Für heute sind alle Runden gespielt. Morgen geht es weiter!')
+    seed = roundSeed(game, today, Math.random())
+    const session: P10Session = { game, seed, at: now }
+    tx.update(playerRef(uid), { 'minigame.session': session })
+  })
+  return { ok: true, seed, game }
+})
+
 export const claimMinigame = onCall(async (req) => {
   const uid = requireAuth(req)
   // Nur echte Zahlen: Text, Wahrheitswerte und Listen (Number([5]) wäre 5) werden abgelehnt
   const score = cleanScore(req.data?.score, MINIGAME_MAX_SCORE * 4)
   if (score === null) throw new HttpsError('invalid-argument', 'Ungültige Punktzahl.')
+  const gameArg = req.data?.game
+  if (gameArg !== undefined && typeof gameArg !== 'string') throw new HttpsError('invalid-argument', 'Ungültiges Minispiel.')
   let out: ReturnType<typeof minigameReward> | null = null
   let frag: string | null = null
   let firstSure = false
@@ -31,6 +57,16 @@ export const claimMinigame = onCall(async (req) => {
     const m = (doc as typeof doc & { minigame?: MinigameState }).minigame
     if (playsLeft(m, today) <= 0) throw new HttpsError('failed-precondition', 'Für heute sind alle Runden gespielt. Morgen geht es weiter!')
     if (m && now - m.lastAt < MINIGAME_MIN_GAP_MS) throw new HttpsError('failed-precondition', 'Kurz durchatmen – die nächste Runde geht gleich.')
+    // Neue Spiele (p10): Nur das Spiel des Tages zählt, und nur mit einer vom Server gestarteten Runde. Die Punktzahl muss zur Laufzeit passen.
+    const daily = gameOfDay(today).key
+    if (gameArg !== undefined && gameArg !== daily) throw new HttpsError('failed-precondition', 'Heute ist ein anderes Minispiel dran.')
+    if (isP10(daily)) {
+      const ses = (m as (MinigameState & { session?: P10Session }) | undefined)?.session
+      if (!ses || ses.game !== daily || gameArg !== daily) throw new HttpsError('failed-precondition', 'Starte die Runde zuerst neu (Seite neu laden).')
+      const chk = p10Check(daily, score, now - ses.at)
+      if (chk === 'expired') throw new HttpsError('failed-precondition', 'Die Runde ist abgelaufen. Starte eine neue.')
+      if (chk === 'tooFast') throw new HttpsError('invalid-argument', 'Punktzahl passt nicht zur Spielzeit.')
+    }
     const prod = baseProduction(state.buildings)
     const g = productionMult(state.genes)
     for (const k of RESOURCE_KEYS) prod[k] *= g

@@ -6,16 +6,21 @@
 // Neue Texte sammelt `node scripts/i18n-extract.mjs` ein.
 import { ref, type Ref } from 'vue'
 
-export type Lang = 'de' | 'en' | 'fr'
+export type Lang = 'de' | 'en' | 'fr' | 'es' | 'pl' | 'it'
 export const LANGS: { key: Lang; label: string; short: string }[] = [
   { key: 'de', label: 'Deutsch', short: 'DE' },
   { key: 'en', label: 'English', short: 'EN' },
   { key: 'fr', label: 'Français', short: 'FR' },
+  { key: 'es', label: 'Español', short: 'ES' },
+  { key: 'pl', label: 'Polski', short: 'PL' },
+  { key: 'it', label: 'Italiano', short: 'IT' },
 ]
 const STORE = 'km-lang'
-const isLang = (x: unknown): x is Lang => x === 'de' || x === 'en' || x === 'fr'
+export const isLang = (x: unknown): x is Lang => typeof x === 'string' && LANGS.some((l) => l.key === x)
+/** Sprachen mit vollständigem Wörterbuch (Release-Pflicht). Die übrigen fallen bei fehlenden Texten auf Englisch zurück. */
+const FULL: Lang[] = ['de', 'en', 'fr']
 
-/** Gespeicherte Wahl, sonst Sprache des Geräts (Deutsch, Französisch, sonst Englisch). */
+/** Gespeicherte Wahl, sonst Sprache des Geräts (eine der unterstützten, sonst Englisch). */
 export function detectLang(): Lang {
   try {
     const s = localStorage.getItem(STORE)
@@ -24,9 +29,7 @@ export function detectLang(): Lang {
   const list = typeof navigator !== 'undefined' ? (navigator.languages?.length ? navigator.languages : [navigator.language]) : []
   for (const l of list) {
     const p = (l || '').slice(0, 2).toLowerCase()
-    if (p === 'de') return 'de'
-    if (p === 'fr') return 'fr'
-    if (p === 'en') return 'en'
+    if (isLang(p)) return p
   }
   return list.length ? 'en' : 'de'
 }
@@ -65,8 +68,27 @@ function compile(raw: Record<string, string>): Dict {
   return { exact, patterns }
 }
 
+/** Polnisch braucht die latin-ext-Schnitte (ą ć ę ł ń ó ś ź ż); sie werden nur dort nachgeladen. */
+const fontsDone = new Set<Lang>()
+async function loadFonts(l: Lang) {
+  if (l !== 'pl' || fontsDone.has(l)) return
+  fontsDone.add(l)
+  try {
+    await Promise.all([
+      import('@fontsource/inter/latin-ext-400.css'), import('@fontsource/inter/latin-ext-500.css'),
+      import('@fontsource/inter/latin-ext-600.css'), import('@fontsource/inter/latin-ext-700.css'),
+      import('@fontsource/space-grotesk/latin-ext-500.css'), import('@fontsource/space-grotesk/latin-ext-600.css'),
+      import('@fontsource/space-grotesk/latin-ext-700.css'),
+    ])
+  } catch { /* offline: Systemschrift springt ein */ }
+}
+
 async function load(l: Lang) {
-  if (l === 'de' || dicts[l]) return
+  if (l === 'de') return
+  // Rückfall-Sprache Englisch wird für es/pl/it mitgeladen
+  if (!FULL.includes(l)) await load('en')
+  void loadFonts(l)
+  if (dicts[l]) return
   const mods = import.meta.glob<{ default: Record<string, string> }>('./locales/*.json')
   const m = mods[`./locales/${l}.json`]
   if (!m) return
@@ -117,6 +139,7 @@ function lookup(d: Dict, s: string, depth: number): string | null {
   }
   return null
 }
+const NUM_GROUP: Record<Lang, string> = { de: '.', en: ',', fr: '\u202f', es: '.', pl: '\u00a0', it: '.' }
 /** Mehrere Zahlen in einem Text ohne Wörter („1.200 / 3.400“, „+1.500 – 2.000“) einzeln umschreiben. */
 function localNums(s: string): string {
   if (lang.value === 'de') return s
@@ -133,8 +156,8 @@ function localNum(s: string): string {
   // „1,091“ ohne Punkt ist schon englisch gruppiert (fmt() formatiert bereits in der Zielsprache)
   if (!m[2].includes('.') && m[3]?.length === 3) return s
   const int = m[2].replace(/\./g, '')
-  const grp = lang.value === 'fr' ? '\u202f' : ','
-  const dec = lang.value === 'fr' ? ',' : '.'
+  const grp = NUM_GROUP[lang.value]
+  const dec = lang.value === 'en' ? '.' : ','
   return m[1] + int.replace(/\B(?=(\d{3})+(?!\d))/g, grp) + (m[3] != null ? dec + m[3] : '')
 }
 function translatePart(d: Dict, s: string, depth: number): string {
@@ -156,7 +179,9 @@ export function t(s: string | null | undefined): string {
   if (hit != null) return hit
   const lead = s.match(/^\s*/)![0], tail = s.match(/\s*$/)![0]
   const core = s.slice(lead.length, s.length - tail.length)
-  const found = lookup(d, core, 0)
+  let found = lookup(d, core, 0)
+  // Rückfall: fehlt der Text in es/pl/it, kommt die englische Fassung (dann erst Deutsch)
+  if (found == null && !FULL.includes(l) && dicts.en) found = lookup(dicts.en, core, 0)
   if (found == null && core && /[A-Za-zÄÖÜäöüß]{2}/.test(core)) { misses.add(core); if (misses.size > 2000) misses.clear() }
   const out = found == null ? s : lead + found + tail
   if (cache.size > 4000) cache.clear()
@@ -176,6 +201,7 @@ export const tr = (s: string) => rich(t(s))
 export function __setDict(l: Lang, raw: Record<string, string>) { dicts[l] = compile(raw); cache.clear(); version.value++ }
 
 /** Sprachcode für Intl (Zahlen, Uhrzeiten). */
-export const intlLocale = () => (lang.value === 'en' ? 'en-GB' : lang.value === 'fr' ? 'fr-FR' : 'de-DE')
+const INTL: Record<Lang, string> = { de: 'de-DE', en: 'en-GB', fr: 'fr-FR', es: 'es-ES', pl: 'pl-PL', it: 'it-IT' }
+export const intlLocale = () => INTL[lang.value]
 
 if (typeof window !== 'undefined') (window as unknown as { __i18nMiss: () => string[] }).__i18nMiss = () => [...misses]

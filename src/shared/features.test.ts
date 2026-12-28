@@ -290,16 +290,16 @@ describe('v0.15: Relikte, Auktionen, Mutterschiff, Minispiele', () => {
     expect(motherPending(null, 1e9).erz).toBe(0)
     expect(motherPending({ level: 1, lastCollect: 0 }, 1e12).erz).toBe(motherOutput(1).erz * 72)
   })
-  it('Jeden Tag ein anderes Minispiel, alle 15 kommen vor', async () => {
+  it('Jeden Tag ein anderes Minispiel, alle 19 kommen vor', async () => {
     const { gameOfDay, MINIGAMES } = await import('./minigame')
-    expect(MINIGAMES.length).toBe(15)
+    expect(MINIGAMES.length).toBe(19)
     const seen = new Set<string>()
-    for (let d = 0; d < 15; d++) {
+    for (let d = 0; d < 19; d++) {
       const day = new Date(Date.UTC(2026, 11, 1 + d)).toISOString().slice(0, 10)
       seen.add(gameOfDay(day).key)
       if (d) expect(gameOfDay(day).key).not.toBe(gameOfDay(new Date(Date.UTC(2026, 11, d)).toISOString().slice(0, 10)).key)
     }
-    expect(seen.size).toBe(15)
+    expect(seen.size).toBe(19)
   })
 })
 

@@ -4,6 +4,7 @@ import type { PlayerState, Resources } from './economy'
 import type { Ships } from './units'
 import { WINTER_YEAR, WINTER_STAT, WINTER_GOALS } from './winter'
 import { NEWYEAR, newYearStart } from './newyear'
+import { SIDE_QUESTS, SEASON_QUESTS, seasonOpen } from './p5side'
 
 export interface PlayerStats {
   raidsWon: number; pvpWon: number; bossHits: number; battles: number
@@ -35,6 +36,9 @@ export interface PlayerStats {
   songs?: number
   /** Sternenwinter: gefangene Winterlichter (je Winter ein eigener Schlüssel, z. B. winter2026). */
   [winter: `winter${number}`]: number | undefined
+  /** Saisonkapitel (v0.105): Nebelblüten im Frühling, Schwarmfunken im Sommer (je Jahr ein Schlüssel). */
+  [spring: `spring${number}`]: number | undefined
+  [summer: `summer${number}`]: number | undefined
   /** Ehrentitel „Pionier“ (1 = beim Wipe zum neuen Zeitalter dabei). */
   pionier?: number
 }
@@ -64,6 +68,10 @@ export interface Quest {
   chapter?: string            // Kapitelname (Story)
   /** Wintermission: nur während des Sternenwinters sichtbar (oder solange sie eingelöst werden kann). */
   winter?: boolean
+  /** Saisonkapitel (Frühling/Sommer): nur im Zeitfenster einlösbar (p5side.ts). */
+  season?: 'fruehling' | 'sommer'
+  /** Nebenweg einer Figur (p5side.ts): Reihe, Sprecher, gesprochene Zeile, Vorgänger. */
+  side?: { series: string; who: string; say: string; after?: string }
   /** Gehört zu den Tauchgängen: erscheint erst, wenn DIVE_PUBLIC gesetzt ist. */
   dive?: boolean
   lore?: string               // Erzähltext
@@ -272,6 +280,9 @@ export const QUESTS: Quest[] = [
   { id: 'f_swarm3', chain: 'frei', title: 'Piratenjäger', desc: 'Besiege insgesamt 3 Wellen des Piraten-Mutterschiffs (montags).', progress: (c) => [Math.min(c.stats.swarmWins ?? 0, 3), 3], reward: { erz: 8000, kristall: 6000, plasma: 3000, chronit: 20 } },
   { id: 'f_nessel10', chain: 'frei', title: 'Nesselwald', desc: 'Besitze 10 Nesselfelder gegen Jägerschwärme.', progress: (c) => [Math.min(c.s.defense.nessel ?? 0, 10), 10], reward: { erz: 3000, kristall: 2500 } },
   { id: 'f_def20', chain: 'frei', title: 'Stachelpanzer', desc: 'Besitze 20 Stacheltürme.', progress: (c) => [Math.min(c.s.defense.stachel, 20), 20], reward: { erz: 4000, kristall: 2000 } },
+  // ── Nebenwege der Figuren und Saisonkapitel (p5side.ts) ──
+  ...SIDE_QUESTS,
+  ...SEASON_QUESTS,
 ]
 
 // Jede Mission bringt zusätzlich Chronit (Zeitwährung zum Beschleunigen)
@@ -301,7 +312,7 @@ export function currentTutorial(claimed: string[]): Quest | null {
   return TUTORIAL.find((q) => !claimed.includes(q.id)) ?? null
 }
 
-export type ClaimError = 'unknown' | 'claimed' | 'locked' | 'notDone' | 'wait' | 'choice'
+export type ClaimError = 'unknown' | 'claimed' | 'locked' | 'notDone' | 'wait' | 'choice' | 'season'
 
 /** Darf die Mission jetzt eingelöst werden? */
 export function canClaim(id: string, claimed: string[], c: QuestContext): ClaimError | null {
@@ -311,6 +322,9 @@ export function canClaim(id: string, claimed: string[], c: QuestContext): ClaimE
   const cur = currentTutorial(claimed)
   if (q.chain === 'einweisung' && cur?.id !== id) return 'locked'
   if (q.chain === 'frei' && cur) return 'locked'
+  // Nebenweg: der Reihe nach. Saisonkapitel: nur im Zeitfenster.
+  if (q.side?.after && !claimed.includes(q.side.after)) return 'locked'
+  if (q.season && c.now !== undefined && !seasonOpen(q.season, c.now)) return 'season'
   if (q.chain === 'story' && (cur || currentStory(claimed)?.id !== id)) return 'locked'
   // Story: Das Kapitel muss begonnen haben (Zeitschranke), und Kapitelfinale mit Entscheidung braucht die Wahl
   if (q.chain === 'story') {

@@ -5,6 +5,7 @@ import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { createFpsGuard, guardContext, releaseRenderer } from '../webgl'
 import { makeGate, dprCap, aaOk } from '../powerSaver'
 import { watchLoop } from '../r8loop'
+import { createFreezer, type Freezer } from '../p1freeze'
 const gate = makeGate()
 import * as THREE from 'three'
 import { buildTime, BUILDINGS, TECH_BUILDINGS, type BuildingKey, type PlayerState } from '../shared/economy'
@@ -44,6 +45,7 @@ let unguard: (() => void) | null = null, fpsTick: ((now: number) => void) | null
 let scene: THREE.Scene, camera: THREE.PerspectiveCamera, root: THREE.Group, bodyMat: THREE.MeshStandardMaterial
 let buildingsGroup: THREE.Group, shipsGroup: THREE.Group, rings: { m: THREE.Mesh; t: number }[] = []
 let stopLoopWatch: (() => void) | null = null
+let freezer: Freezer | null = null
 let raf = 0, yaw = -0.5, pitch = 0.32, targetYaw = -0.5, dragging = false, lastX = 0, lastY = 0, moved = 0
 const anim: ((t: number) => void)[] = []
 const pickables: { obj: THREE.Object3D; b?: BuildingKey; lm?: Landmark }[] = []
@@ -292,11 +294,12 @@ function emitTags() {
   emit('tags', out.filter((t) => t.y > 64))
 }
 /** Vollbild: Kamera um 45° drehen bzw. zur Mitte zurück. */
-function rotate(dir: number) { targetYaw += dir * Math.PI / 4 }
-function recenter() { targetPanX = 0; targetYaw = 0; targetDist = defaultDist() }
+function rotate(dir: number) { targetYaw += dir * Math.PI / 4; freezer?.thaw() }
+function recenter() { targetPanX = 0; targetYaw = 0; targetDist = defaultDist(); freezer?.thaw() }
 const defaultDist = () => (camera && camera.aspect < 1 ? 7.6 : 10.8)
 
 function celebrate(b: BuildingKey) {
+  freezer?.thaw()
   const p = slotPos(b)
   if (!p || !scene) return
   const ring = new THREE.Mesh(new THREE.RingGeometry(0.2, 0.26, 48), glow(ACCENT[b], 1))
@@ -346,6 +349,7 @@ function frame() {
   sky?.update(t, camera, { storm: props.storm, now: props.now })
   renderer.render(scene, camera)
   if (props.full && ++tagFrame % 7 === 0) emitTags()
+  freezer?.onFrame()
 }
 
 const pinchLen = () => { const p = [...pointers.values()]; return p.length < 2 ? 0 : Math.hypot(p[0].x - p[1].x, p[0].y - p[1].y) }
@@ -432,13 +436,15 @@ onMounted(() => {
   ro = new ResizeObserver(resize); ro.observe(host.value!)
   resize()
   if (props.full) { yaw = targetYaw = 0; pitch = 0.58; camDist = targetDist = defaultDist() }
+  freezer = createFreezer({ host: host.value!, canvas: renderer.domElement, enabled: () => !props.storm, resume: () => { if (!raf) raf = requestAnimationFrame(frame) }, pause: () => { cancelAnimationFrame(raf); raf = 0 } })
   raf = requestAnimationFrame(frame)
   stopLoopWatch = watchLoop(host.value, () => { if (!raf) raf = requestAnimationFrame(frame) }, () => { cancelAnimationFrame(raf); raf = 0 })
 })
 // Neu aufbauen, wenn sich Stufen, Bauaufträge oder Schiffe ändern
-watch(() => [[...ORDER, ...TECH_BUILDINGS, 'hangar' as BuildingKey, 'tresor' as BuildingKey].map((b) => props.live.buildings[b]).join(), props.live.queue?.building, props.live.queue2?.building, props.live.queue?.finishAt, props.live.queue2?.finishAt].join('|'), () => { rebuildBuildings(); rebuildShips() })
-watch(() => Object.values(props.live.ships).reduce((a, b) => a + b, 0), () => { const a = anim.length; void a; rebuildBuildings(); rebuildShips() })
+watch(() => [[...ORDER, ...TECH_BUILDINGS, 'hangar' as BuildingKey, 'tresor' as BuildingKey].map((b) => props.live.buildings[b]).join(), props.live.queue?.building, props.live.queue2?.building, props.live.queue?.finishAt, props.live.queue2?.finishAt].join('|'), () => { rebuildBuildings(); rebuildShips(); freezer?.thaw() })
+watch(() => Object.values(props.live.ships).reduce((a, b) => a + b, 0), () => { const a = anim.length; void a; rebuildBuildings(); rebuildShips(); freezer?.thaw() })
 onBeforeUnmount(() => {
+  freezer?.dispose(); freezer = null
   cancelAnimationFrame(raf); stopLoopWatch?.(); ro?.disconnect()
   sky?.dispose(); sky = null
   scene?.traverse((o) => { const m = o as THREE.Mesh; m.geometry?.dispose(); const mat = m.material as THREE.Material | THREE.Material[] | undefined; (Array.isArray(mat) ? mat : mat ? [mat] : []).forEach((x) => x.dispose()) })

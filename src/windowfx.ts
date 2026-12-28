@@ -2,6 +2,7 @@
 // Rein visuell: ein einziges Hinweis-Element und CSS-Variablen, keine Eingriffe in die Fenster selbst.
 // (Selektoren ohne Leerzeichen, damit der i18n-Extraktor sie nicht für Texte hält.)
 import { t } from './i18n'
+import { tiltActive, tiltVars } from './p13depth'
 const SCROLLERS = '.overlay>.modal,.acc-back>.acc,.legal-back>.legal>article'
 const CLOSERS = '.overlay>.modal>:is(.x,.close):first-child,.acc-back>.acc>.x:first-child,.legal-back>.legal>header>.x'
 let hint: HTMLButtonElement | null = null
@@ -54,21 +55,32 @@ function update() {
 }
 const queue = () => { if (!queued) { queued = true; requestAnimationFrame(update) } }
 
-// Neigung (nur Maus): Fenster dreht sich höchstens ±1,2° zum Zeiger
+// Neigung (nur Maus, v0.105 p13): Fenster dreht sich höchstens ±2,6°/±2° zum Zeiger, ein Lichtfleck wandert mit.
+// Aus bei weniger Bewegung, Leistung „sparsam“, Akku-Modus und Touch (Logik in p13depth.ts).
 let tiltEl: HTMLElement | null = null
+function clearTilt(el: HTMLElement | null) {
+  if (!el) return
+  for (const v of ['--kx', '--ky', '--kl-x', '--kl-y']) el.style.removeProperty(v)
+  el.classList.remove('km-tilting')
+}
 function onMove(e: PointerEvent) {
-  if (e.pointerType !== 'mouse' || reduced()) return
-  const m = (e.target as Element | null)?.closest?.('.overlay>.modal') as HTMLElement | null
-  if (tiltEl && tiltEl !== m) { tiltEl.style.removeProperty('--kx'); tiltEl.style.removeProperty('--ky') }
+  const root = document.documentElement
+  const ok = tiltActive({
+    pointerType: e.pointerType, lessMotion: reduced() || root.classList.contains('km-lessmotion'),
+    perf: root.classList.contains('km-perf-sparsam') ? 'sparsam' : 'x', akku: root.classList.contains('akku-lite') || root.classList.contains('akku-spar'), coarse: touch(),
+  })
+  const m = ok ? ((e.target as Element | null)?.closest?.('.overlay>.modal') as HTMLElement | null) : null
+  if (tiltEl && tiltEl !== m) clearTilt(tiltEl)
   tiltEl = m
   if (!m || m.classList.contains('tower') || m.classList.contains('dive')) return
   const r = m.getBoundingClientRect()
-  const nx = ((e.clientX - r.left) / r.width - 0.5) * 2
-  const ny = ((e.clientY - r.top) / r.height - 0.5) * 2
-  m.style.setProperty('--kx', `${(nx * 1.2).toFixed(2)}deg`)
-  m.style.setProperty('--ky', `${(-ny * 1.0).toFixed(2)}deg`)
+  const v = tiltVars((e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height)
+  m.classList.add('km-tilting')
+  m.style.setProperty('--kx', `${v.kx}deg`)
+  m.style.setProperty('--ky', `${v.ky}deg`)
+  m.style.setProperty('--kl-x', `${v.lx}%`)
+  m.style.setProperty('--kl-y', `${v.ly}%`)
 }
-
 /** Esc schließt das oberste Fenster (Tastatur am PC). In Eingabefeldern nimmt Esc nur den Fokus weg. */
 function onKey(e: KeyboardEvent) {
   if (e.key !== 'Escape' || e.defaultPrevented) return
@@ -86,6 +98,6 @@ export function initWindowFx() {
   window.addEventListener('resize', queue, { passive: true })
   window.addEventListener('orientationchange', queue, { passive: true })
   new MutationObserver(queue).observe(document.body, { childList: true, subtree: true })
-  if (window.matchMedia('(hover:hover)').matches && window.matchMedia('(pointer:fine)').matches) document.addEventListener('pointermove', onMove, { passive: true })
+  if (window.matchMedia('(hover:hover)').matches && window.matchMedia('(pointer:fine)').matches) { document.addEventListener('pointermove', onMove, { passive: true }); document.documentElement.addEventListener('pointerleave', () => { clearTilt(tiltEl); tiltEl = null }) }
   queue()
 }

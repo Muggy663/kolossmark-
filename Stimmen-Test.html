@@ -1,0 +1,186 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kolossmark – Stimmen-Test</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 15px/1.5 system-ui, sans-serif; background: #0b1020; color: #e8ecf8; padding: 16px; }
+  h1 { font-size: 22px; margin: 0 0 6px; }
+  .help { background: #141b33; border: 1px solid #2a3560; border-radius: 12px; padding: 12px 16px; margin: 12px 0 18px; max-width: 820px; }
+  .help li { margin: 3px 0; }
+  .bar { display: flex; flex-wrap: wrap; gap: 14px; align-items: end; background: #141b33; border: 1px solid #2a3560; border-radius: 12px; padding: 12px 16px; margin-bottom: 18px; }
+  .bar label { display: grid; gap: 4px; font-size: 13px; color: #aab4d6; }
+  select, input[type=range], button { font: inherit; }
+  select { background: #0b1020; color: #e8ecf8; border: 1px solid #3a4780; border-radius: 8px; padding: 6px 8px; max-width: 320px; }
+  button { background: #2b3a78; color: #fff; border: 1px solid #4a5cb0; border-radius: 8px; padding: 6px 12px; cursor: pointer; }
+  button:hover { background: #3a4d9a; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 16px; }
+  .card { background: #141b33; border: 1px solid #2a3560; border-radius: 14px; padding: 12px; display: grid; gap: 10px; }
+  .card h2 { font-size: 16px; margin: 0; }
+  .card small { color: #aab4d6; }
+  .views { display: flex; gap: 12px; align-items: flex-start; }
+  .flat, .glass { width: 110px; height: 140px; border-radius: 10px; object-fit: cover; background: #0b1020; }
+  .stage { perspective: 500px; }
+  .glass { padding: 4px; background: linear-gradient(145deg, rgba(255,255,255,.25), rgba(255,255,255,.04)); border: 1px solid rgba(255,255,255,.35); transform: rotateY(-14deg) rotateX(3deg); transition: transform .3s, box-shadow .15s; box-shadow: 0 10px 24px rgba(0,0,0,.5), 0 0 0 1px var(--c); }
+  .stage:hover .glass { transform: rotateY(8deg) rotateX(-2deg); }
+  .glass.pulse { box-shadow: 0 10px 24px rgba(0,0,0,.5), 0 0 22px 4px var(--c); }
+  .glass img { width: 100%; height: 100%; object-fit: cover; border-radius: 7px; display: block; }
+  .ph { display: grid; place-items: center; font-size: 36px; width: 100%; height: 100%; background: #1c2547; border-radius: 7px; }
+  .line { font-size: 14px; font-style: italic; min-height: 3em; }
+  .tag { font-size: 12px; color: #aab4d6; }
+  #status { margin-top: 14px; color: #aab4d6; font-size: 13px; }
+  @media (prefers-reduced-motion: reduce) { .glass, .stage:hover .glass { transition: none; transform: none; } }
+</style>
+</head>
+<body>
+<h1>Kolossmark – Stimmen-Test</h1>
+<div class="help">
+  <b>So geht's:</b>
+  <ol>
+    <li>Diese Datei per Doppelklick im Browser öffnen (Edge, Chrome oder Safari). Kein Build und kein Server nötig.</li>
+    <li>Die Datei muss im Projektordner neben <code>package.json</code> bleiben, sonst finden sich die Bilder unter <code>public/img/cast/</code> nicht. Ohne Bilder funktioniert der Ton trotzdem.</li>
+    <li>Unter „Sprache" Deutsch, Englisch oder Französisch wählen und bei einer Figur auf ▶ drücken.</li>
+    <li>Klingt eine Stimme schlecht, andere Gerätestimme wählen. Tempo und Tonhöhe lassen sich hier zum Ausprobieren verstellen.</li>
+  </ol>
+  Der Ton kommt aus dem Browser und dem Betriebssystem (Web Speech API). Welche Stimmen es gibt, hängt vom Gerät ab. Im Spiel werden die Werte pro Figur automatisch gesetzt.
+</div>
+
+<div class="bar">
+  <label>Sprache
+    <select id="lang"><option value="de">Deutsch</option><option value="en">English</option><option value="fr">Français</option></select>
+  </label>
+  <label>Gerätestimme
+    <select id="voice"></select>
+  </label>
+  <label>Tempo <span id="rv">1.0</span>
+    <input id="rate" type="range" min="0.6" max="1.4" step="0.05" value="1">
+  </label>
+  <label>Tonhöhe <span id="pv">1.0</span>
+    <input id="pitch" type="range" min="0.2" max="2" step="0.05" value="1">
+  </label>
+  <label>Lautstärke
+    <input id="vol" type="range" min="0" max="1" step="0.05" value="0.9">
+  </label>
+  <label><span>Figurenprofil</span>
+    <select id="mode"><option value="profile">Profil der Figur verwenden</option><option value="manual">Nur Regler oben</option></select>
+  </label>
+  <button id="stop">■ Stopp</button>
+</div>
+
+<div class="grid" id="grid"></div>
+<div id="status"></div>
+
+<script>
+// Gleiche Profile wie src/p4voices.ts (gender: bevorzugtes Geschlecht, pitch, rate)
+var CAST = [
+  { id: 'erzaehler', name: 'Erzähler', role: 'Stimme der Geschichte', color: '#9fb4ff', g: 'n', pitch: 0.95, rate: 0.92 },
+  { id: 'iria', name: 'Iria Calvane', role: 'Kommandantin im Kristall', color: '#9fd4ff', g: 'f', pitch: 1.0, rate: 0.95 },
+  { id: 'kira', name: 'Kira Vell', role: 'Bordfunkerin', color: '#ffb0e0', g: 'f', pitch: 1.22, rate: 1.1 },
+  { id: 'orlo', name: 'Orlo Dren', role: 'Marktmeister von Helion', color: '#ffd76a', g: 'm', pitch: 1.05, rate: 1.0 },
+  { id: 'saia', name: 'Saia Lume', role: 'Wegbegleiterin', color: '#b9a6ff', g: 'f', pitch: 0.92, rate: 1.0 },
+  { id: 'maren', name: 'Maren Tauk', role: 'Älteste der Herden', color: '#8affc1', g: 'f', pitch: 0.82, rate: 0.9 },
+  { id: 'zahn', name: 'Rhosa Zahn', role: 'Kapitänin der Piraten', color: '#ff7a8c', g: 'f', pitch: 1.12, rate: 1.08 },
+  { id: 'brak', name: 'Brak Dunn', role: 'Schmied', color: '#ffa86a', g: 'm', pitch: 0.7, rate: 1.0 },
+  { id: 'tamsin', name: 'Tamsin Oru', role: 'Kartografin', color: '#7fe0ff', g: 'f', pitch: 1.08, rate: 1.0 },
+  { id: 'verran', name: 'Hael Verran', role: 'Veteran', color: '#c9c9d6', g: 'm', pitch: 0.8, rate: 0.88 },
+  { id: 'karn', name: 'Admiral Karn', role: 'Ernteflotte', color: '#ff9a9a', g: 'm', pitch: 0.9, rate: 0.98 },
+  { id: 'vhaal', name: 'Vhaal', role: 'Uralter', color: '#7ad0ff', g: 'm', pitch: 0.3, rate: 0.62 },
+  { id: 'ysra', name: 'Ysra', role: 'Uralte', color: '#c0a0ff', g: 'f', pitch: 0.55, rate: 0.75 },
+  { id: 'korthal', name: "Kor'thal", role: 'Uralter', color: '#ff8a5a', g: 'm', pitch: 0.2, rate: 0.66 }
+];
+var LINES = {
+  de: ['Ich höre euch, wenn ihr die Formeln lest. Ich hoffe, ihr seid freundlich.', 'Das System singt. Nicht laut, aber ohne Pause.', 'Wer in der Mitte sitzt, hört nur die Hälfte.'],
+  en: ['I can hear you when you read the formulas. I hope you are kind.', 'The system is singing. Not loudly, but without pause.', 'Whoever sits in the middle only hears half.'],
+  fr: ['Je vous entends quand vous lisez les formules. J\u2019espère que vous êtes bienveillants.', 'Le système chante. Pas fort, mais sans pause.', 'Celui qui s\u2019assoit au centre n\u2019entend que la moitié.']
+};
+var $ = function (id) { return document.getElementById(id); };
+var voices = [], idx = {}, synth = window.speechSynthesis;
+
+function loadVoices() {
+  if (!synth) return;
+  voices = synth.getVoices();
+  var l = $('lang').value, sel = $('voice'), prev = sel.value;
+  sel.innerHTML = '<option value="auto">Automatisch (nach Figur)</option>';
+  voices.forEach(function (v, i) {
+    var match = v.lang.toLowerCase().indexOf(l) === 0;
+    var o = document.createElement('option');
+    o.value = String(i); o.textContent = (match ? '★ ' : '') + v.name + ' (' + v.lang + ')';
+    sel.appendChild(o);
+  });
+  if (prev) sel.value = prev;
+  $('status').textContent = !synth ? '' : voices.length + ' Stimmen gefunden. ★ = passt zur gewählten Sprache.' +
+    (voices.some(function (v) { return v.lang.toLowerCase().indexOf(l) === 0; }) ? '' : ' Für diese Sprache gibt es auf diesem Gerät keine Stimme.');
+}
+
+var FEM = /(female|woman|frau|femme|zira|hedda|katja|amelie|marie|denise|hortense|julie|samantha|karen|susan|helena|anna|vicki|eva|libby|sonia|aria|jenny)/i;
+var MAL = /(\bmale\b|\bman\b|mann|homme|david|mark|stefan|conrad|claude|henri|paul|daniel|alex|fred|guy|ryan|thomas|jorge|killian|bernd|florian)/i;
+function pickAuto(c) {
+  var l = $('lang').value;
+  var pool = voices.filter(function (v) { return v.lang.toLowerCase().indexOf(l) === 0; });
+  if (!pool.length) return null;
+  var score = function (v) {
+    var s = 0;
+    if (v.localService) s += 1;
+    var fem = FEM.test(v.name), mal = MAL.test(v.name);
+    if (c.g === 'f') s += fem ? 4 : (mal ? -4 : 0);
+    if (c.g === 'm') s += mal ? 4 : (fem ? -4 : 0);
+    if (c.g === 'n') s += mal ? 1 : 0;
+    if (/natural|neural|online/i.test(v.name)) s += 2;
+    return s;
+  };
+  pool.sort(function (a, b) { return score(b) - score(a); });
+  return pool[0];
+}
+
+function say(c, text, glass) {
+  if (!synth) { $('status').textContent = 'Dieser Browser kann keine Sprachausgabe.'; return; }
+  synth.cancel();
+  var u = new SpeechSynthesisUtterance(text);
+  var chosen = $('voice').value;
+  var v = chosen === 'auto' ? pickAuto(c) : voices[Number(chosen)];
+  if (v) { u.voice = v; u.lang = v.lang; } else u.lang = $('lang').value;
+  var prof = $('mode').value === 'profile';
+  u.rate = Number($('rate').value) * (prof ? c.rate : 1);
+  u.pitch = Math.min(2, Math.max(0, prof ? c.pitch * Number($('pitch').value) : Number($('pitch').value)));
+  u.volume = Number($('vol').value);
+  var pulse = function () { glass.classList.add('pulse'); setTimeout(function () { glass.classList.remove('pulse'); }, 120); };
+  u.onstart = pulse; u.onboundary = pulse;
+  u.onerror = function (e) { if (e.error === 'not-allowed') $('status').textContent = 'Der Browser verlangt zuerst einen Klick auf die Seite. Bitte nochmal ▶ drücken.'; };
+  $('status').textContent = c.name + ' spricht mit ' + (v ? v.name : 'Standardstimme') + '.';
+  synth.speak(u);
+}
+
+function build() {
+  var g = $('grid'); g.innerHTML = '';
+  var l = $('lang').value;
+  CAST.forEach(function (c, i) {
+    var card = document.createElement('div'); card.className = 'card'; card.style.setProperty('--c', c.color);
+    var img = c.id === 'erzaehler' ? '' : 'public/img/cast/' + c.id + '.webp';
+    var pic = function (cls) {
+      return img ? '<img class="' + cls + '" src="' + img + '" alt="" onerror="this.outerHTML=\'<div class=ph>' + c.name.charAt(0) + '</div>\'">'
+                 : '<div class="ph">✦</div>';
+    };
+    card.innerHTML = '<h2>' + c.name + '</h2><small>' + c.role + '</small>' +
+      '<div class="views"><div><div class="tag">2D</div><div class="flat" style="padding:0">' + pic('flat') + '</div></div>' +
+      '<div class="stage"><div class="tag">3D</div><div class="glass">' + pic('') + '</div></div></div>' +
+      '<div class="line"></div><div><button data-n="0">▶ Zeile 1</button> <button data-n="1">▶ 2</button> <button data-n="2">▶ 3</button></div>';
+    var line = card.querySelector('.line'); line.textContent = LINES[l][0];
+    card.querySelectorAll('button').forEach(function (b) {
+      b.onclick = function () { var t = LINES[$('lang').value][Number(b.dataset.n)]; line.textContent = t; say(c, t, card.querySelector('.glass')); };
+    });
+    g.appendChild(card);
+  });
+}
+
+$('lang').onchange = function () { loadVoices(); build(); };
+$('rate').oninput = function () { $('rv').textContent = Number(this.value).toFixed(2); };
+$('pitch').oninput = function () { $('pv').textContent = Number(this.value).toFixed(2); };
+$('stop').onclick = function () { if (synth) synth.cancel(); };
+if (synth) { synth.onvoiceschanged = loadVoices; loadVoices(); } else $('status').textContent = 'Dieser Browser kann keine Sprachausgabe.';
+build();
+</script>
+</body>
+</html>

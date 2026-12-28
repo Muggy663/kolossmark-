@@ -21,6 +21,10 @@ export const THEMES: Record<MinigameKey, Theme> = {
   asteroiden: { a: '#0a0e20', b: '#1a1830', glow: 'rgba(127,227,255,0.22)', star: '220,232,255' },
   herzschlag: { a: '#2a0a24', b: '#4a1040', glow: 'rgba(255,120,190,0.34)', star: '255,215,240' },
   sternbild: { a: '#060a28', b: '#0e1448', glow: 'rgba(150,170,255,0.30)', star: '225,230,255' },
+  walgesang: { a: '#06142a', b: '#0c2c52', glow: 'rgba(127,227,255,0.28)', star: '210,238,255' },
+  sternraetsel: { a: '#070a26', b: '#1a1050', glow: 'rgba(190,160,255,0.30)', star: '230,225,255' },
+  nebelfahrt: { a: '#0c1622', b: '#1c2c3c', glow: 'rgba(170,200,220,0.22)', star: '215,228,240' },
+  bergung: { a: '#101620', b: '#2a2420', glow: 'rgba(255,190,110,0.24)', star: '255,236,210' },
 }
 
 /** Dieselbe Farbe, aber voll durchsichtig. Verläufe nach "transparent" (schwarz) lassen sonst dunkle Ränder und Punkte entstehen. */

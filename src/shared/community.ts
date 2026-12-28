@@ -58,6 +58,28 @@ export interface ChangelogEntry { version: string; date: string; items: string[]
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.105.0', date: '2026-12-29',
+    items: [
+      '🗣 Die Figuren sprechen: Kapitelkarten, Gespräche, Logbuch und Einweisung werden vorgelesen (Stimme deines Geräts, für jede Figur eigene Tonlage). Wer spricht, erscheint mit Porträt im Bild, wahlweise räumlich (3D), flach (2D) oder nur als Untertitel',
+      '🎭 Neues Fenster „Szenen & Stimmen“: alle Kapitel, Logbücher und Gespräche noch einmal anhören, auch wenn du schon weiter bist',
+      '🌍 Neue Sprachen: Español, Polski, Italiano',
+      '⚙ Einstellungen an einem Ort: Leistung (Hoch / Ausgewogen / Sparsam), Vibration, Eine-Hand-Modus, größere Schrift, hoher Kontrast, weniger Bewegung, Stimme',
+      '🪟 Fenster mit räumlicher Tiefe: Glas mit Lichtkante, Öffnen in 3D, sanfte Neigung zur Maus',
+      '🔋 Akku: Karten zeichnen in Ruhe kaum noch, 3D-Szenen werden zum Standbild, bis du sie berührst, Verbindungen ruhen im Hintergrund. Akku-Protokoll mit ?fps=1',
+      '📱 Handy: Reiter wechseln per Wischen, Fenster nach unten wegwischen, Vibration, langes Drücken auf ein Gebäude zeigt eine Schnellinfo, Offline-Leiste',
+      '🌙 Die Stadt wird nachts dunkel und die Fenster leuchten, nach deiner Uhrzeit',
+      '👋 Einstieg: Iria führt durch die ersten Minuten, Kurzvideos, ein Brief am zweiten Tag, Mentor-Vorschläge und die Neulingsbucht für die ersten drei Tage. Rückkehrer bekommen „Das hast du verpasst“',
+      '📖 Geschichte: 5 Nebenwege mit eigenen Figuren, Entscheidungen mit späteren Folgen, Frühlings- und Sommerkapitel, Bestiarium, Galerie und „Was bisher geschah“ als Comic. Jedes Kapitel hat ein Titelbild',
+      '🏛 Herde: Herdenbauwerk mit Bonus für alle, Banner-Baukasten, Wochenrollen, Reaktionen und angeheftete Nachrichten im Chat, Teamrang',
+      '⚔ Herdenduell mit 48 Stunden Ansage und festem Zeitfenster, Freundesliste mit täglichem Geschenk, Freunde als Begleiter im Tauchgang',
+      '🛡 Kampf: Formationen (Keil, Schildwall), Siegchance in Prozent, Zeitlupe beim entscheidenden Treffer, Tagesrätsel, Uralte mit Phasen und wöchentlicher Schwäche, ungenaue Spähberichte bei wenigen Spähern',
+      '💱 Wirtschaft: Handelsaufträge zwischen Spielern, Forschungszweig Händlerin oder Kriegerin, Push vor vollem Lager, Planung „Was kann ich in 8 Stunden bauen?“ und eine Bauliste für die Nacht',
+      '🎮 Vier neue Minispiele: Walgesang im Takt, Sternbild-Rätsel, Nebelfahrt und Bergung',
+      '🖼 Neue Bilder und Videos aus Blender: Kapitelbilder, Gegnerbilder, bewegte Porträts, Comic-Panels und Erklärvideos',
+      '🔧 Technik: Kostenbericht und Missbrauchsübersicht im Admin-Bereich, Admin-Funktionen gebündelt, nächtlicher Live-Check',
+    ],
+  },
+  {
     version: '0.104.0', date: '2026-12-29',
     items: [
       '🐋 Kolonien lassen sich auflösen: Der Koloss wird wieder wild, der Platz ist frei. Deine Siege über ihn bleiben gezählt',

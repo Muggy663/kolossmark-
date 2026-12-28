@@ -62,6 +62,7 @@ export function normalize(lang, key, v) {
     if (/Herd/.test(key)) o = o.replace(/\bHerds\b/g, 'Pods').replace(/\bherds\b/g, 'pods').replace(/\bHerd\b/g, 'Pod').replace(/\bherd\b/g, 'pod')
     return o
   }
+  if (lang !== 'fr') return o   // es, pl, it: nur Apostrophe vereinheitlichen
   for (const [re, to] of FR_CLAN) o = o.replace(re, to)
   return outsideTags(o, (p) => p
     .replace(/"([^"\n]+)"/g, '«\u202f$1\u202f»')

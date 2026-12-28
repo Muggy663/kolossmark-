@@ -110,7 +110,7 @@ export interface DiveState {
   over: 'won' | 'lost' | 'left' | 'timeout' | null
   reward?: { chronit: number; marken: number; titel: string | null; first: boolean; best: boolean; zeichen?: (Zeichen & { equipped: boolean; scrap: number }) | null; allyMarken?: number } | null
   /** Echo eines Herdenmitglieds in der Gruppe (bekommt bei einem Sieg einen Anteil der Marken). */
-  ally?: { uid: string; name: string } | null
+  ally?: { uid: string; name: string; /** v0.105 p7: Begleiter ist ein Freund (kleinerer Anteil) */ friend?: boolean } | null
 }
 
 const H0 = 1000
@@ -380,6 +380,10 @@ export function playDive(def: DiveDef, party: Slot[], ordersByAct: OrdersById[] 
 export const DIVE_ASSIST_MAX = 2
 /** Anteil der Marken, den das mittauchende Herdenmitglied bei einem Sieg bekommt. */
 export const allyMarkenShare = (marken: number) => Math.max(1, Math.floor(marken / 2))
+/** v0.105 p7: Ein Freund (nicht aus der Herde) als Begleiter bekommt ein Drittel der Tiefenmarken. */
+export const friendAllyShare = (marken: number) => Math.max(1, Math.floor(marken / 3))
+/** Anteil des Begleiters je nach Art. */
+export const companionShare = (marken: number, friend: boolean) => (friend ? friendAllyShare(marken) : allyMarkenShare(marken))
 
 // ── Gegner-Katalog, Zonen, Hinweise, Ereignisse ──
 export interface FoeInfo { key: string; name: string; tag: string; img: string; /** Zwei bis drei Zeilen Hintergrund aus der Geschichte (Lexikon und Akt-Ansicht). */ lore: string[] }

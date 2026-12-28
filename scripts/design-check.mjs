@@ -5,7 +5,7 @@ import { mkdirSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 
 const APP_URL = 'http://localhost:5173/'
-// Sprache: KM_LANG=en|fr prüft die übersetzte Oberfläche (Anmeldung läuft auf Deutsch, danach wird umgeschaltet)
+// Sprache: KM_LANG=en|fr|es|pl|it prüft die übersetzte Oberfläche (Anmeldung läuft auf Deutsch, danach wird umgeschaltet)
 const LANG = process.env.KM_LANG || 'de'
 const OUT = LANG === 'de' ? 'test-output/design' : `test-output/design-${LANG}`
 mkdirSync(OUT, { recursive: true })

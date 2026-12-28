@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, ref, watch, watchEffect } from 'vue'
+import { attachHSwipe, attachSheetSwipe, neighbourTab } from '../p2gestures'
 import ColossusView from './ColossusView.vue'
 // 3D-Ansicht wird erst bei Bedarf geladen (eigene Datei, Three.js)
 const Colossus3D = defineAsyncComponent(() => import('./Colossus3D.vue'))
@@ -28,6 +29,7 @@ import GenomeTab from './GenomeTab.vue'
 import type { BerufungKey } from '../shared/berufung'
 import { herzMarken } from '../shared/herzgate'
 import QueueActions from './QueueActions.vue'
+import P9Plan from './P9Plan.vue'
 import { buildingImage } from '../buildingImages'
 import { t as tl, intlLocale } from '../i18n'
 import { Shield, CloudFog, Hammer, Dna, Rocket, Navigation, ScrollText, Scale, Users, Pickaxe, Gem, Droplets, Warehouse, Heart, FlaskConical, HeartPulse, Egg, Container, Radar, ChevronUp, ChevronDown, Satellite, Boxes, Magnet, Atom, RadioTower, ShieldHalf, Grid3x3, Vault, Lock, Lightbulb } from 'lucide-vue-next'
@@ -163,6 +165,13 @@ function publishSpace() {
 let spaceRo: ResizeObserver | null = null
 onMounted(() => { spaceRo = new ResizeObserver(publishSpace); if (rootEl.value) spaceRo.observe(rootEl.value); window.addEventListener('resize', publishSpace); publishSpace() })
 onBeforeUnmount(() => { spaceRo?.disconnect(); window.removeEventListener('resize', publishSpace); document.documentElement.style.removeProperty('--base-space') })
+// v0.105 p2: links/rechts wischen wechselt den Reiter; am Handy vom Kopf nach unten wischen klappt das Fenster ein
+let p2off: (() => void)[] = []
+onMounted(() => { const r = rootEl.value; if (!r) return; p2off = [
+  attachHSwipe(r, (d) => { if (compact.value) return; const n = neighbourTab(shownTabs.value, tab.value, d); if (n) pickTab(n) }),
+  attachSheetSwipe(r, () => ({ top: r.getBoundingClientRect().top, scrollTop: r.scrollTop }), () => { if (isPhone.value && tall.value) shrink() }),
+] })
+onBeforeUnmount(() => { for (const f of p2off) f() })
 /** Tableiste klebt oben (dann deckt sie den Rand darüber ab). */
 const stuck = ref(false)
 function onScroll() {
@@ -687,6 +696,7 @@ watch(() => UNIT_KEYS.map(unitCount), (now, old) => {
           <button :disabled="busy" :title="$t(`Streichen: volle Erstattung ${unqueueText(q)}`)" :aria-label="$t(`Streichen: volle Erstattung ${unqueueText(q)}`)" @click="unqueue(i)">✕</button>
         </div>
       </div>
+      <P9Plan :live="live" :now="now" />
       <div v-if="live.queue" class="slot2">
         <template v-if="slot2On">
           <span>{{ $t(`⧗ Zweiter Bauplatz aktiv · noch ${fmtDur((live.slot2Until ?? 0) - now)}`) }}</span>

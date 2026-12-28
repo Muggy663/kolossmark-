@@ -1,4 +1,5 @@
 import type { Fleet } from './shared/types'
+import type { P9OrderRow } from './shared/p9trade'
 import { ref } from 'vue'
 import { initializeApp } from 'firebase/app'
 import { initializeAppCheck, ReCaptchaEnterpriseProvider } from 'firebase/app-check'
@@ -6,8 +7,10 @@ import { getAuth, connectAuthEmulator } from 'firebase/auth'
 import { initializeFirestore, connectFirestoreEmulator } from 'firebase/firestore'
 import { getFunctions, connectFunctionsEmulator, httpsCallable } from 'firebase/functions'
 import { setServerTime } from './clock'
+import type { P7DuelStatus, P7Friends } from './p7types'
 import { toast } from './toast'
 import { t } from './i18n'
+import { offlineGate, registerReplay, setReplayReporters, OfflineError } from './p2offline'
 
 // Öffentliche Web-Konfiguration (kein Geheimnis, Zugriff wird über Security Rules geregelt).
 export const app = initializeApp({
@@ -58,20 +61,32 @@ export const sessionLost = ref(false)
 /** Callable mit automatischer Sitzungskennung und Serverzeit-Abgleich. */
 function fn<Req extends object | void, Res>(name: string) {
   const callable = httpsCallable<Record<string, unknown>, Res>(functions, name)
-  return async (data?: Req) => {
+  const run = async (data?: Req) => {
     const t0 = Date.now()
     try {
       const r = await callable({ ...(data ?? {}), session: SESSION_ID })
       const serverNow = (r.data as { now?: number } | null)?.now
       if (typeof serverNow === 'number') setServerTime(serverNow, t0, Date.now())
-      if (name !== 'adminStatus' && name !== 'adminListChats' && name !== 'sonarScan' && name !== 'deleteReports') afterMutation.forEach((h) => h(r.data))
+      if (name !== 'adminStatus' && name !== 'adminCall' && name !== 'adminListChats' && name !== 'sonarScan' && name !== 'deleteReports') afterMutation.forEach((h) => h(r.data))
       return r
     } catch (e) {
       if (String((e as Error).message).startsWith('SESSION:')) sessionLost.value = true
       throw e
     }
   }
+  // Offline (v0.105, p2): sichere Aktionen vormerken, alles andere freundlich ablehnen
+  registerReplay(name, run as (d?: unknown) => Promise<unknown>)
+  return async (data?: Req) => { offlineGate(name, data); return run(data) }
 }
+/** p11: Admin-Aktionen laufen gebündelt über die eine Funktion adminCall (weniger Funktionen beim Deploy). */
+function adm<Req extends object | void, Res>(action: string) {
+  const call = fn<Record<string, unknown>, Res>('adminCall')
+  return (data?: Req) => call({ ...((data ?? {}) as Record<string, unknown>), action })
+}
+setReplayReporters(
+  (e) => { failMsg(e) },
+  (r) => { if (r.ok) toast('Wieder online', r.ok === 1 ? 'Eine wartende Aktion wurde nachgereicht.' : `${r.ok} wartende Aktionen wurden nachgereicht.`, 'success', 3500) },
+)
 
 export const api = {
   joinWorld: fn<{ name: string; colossusName: string; source?: string }, { ok: true }>('joinWorld'),
@@ -89,6 +104,24 @@ export const api = {
   launchRally: fn<{ rallyId: string }, { ok: true; launched: boolean; note: string }>('launchRally'),
   herdHelp: fn<void, { ok: true; helped: number; savedMs: number }>('herdHelp'),
   claimHerdGoal: fn<void, { ok: true; chronit: number }>('claimHerdGoal'),
+  // v0.105 p7: Herdenduell und Freunde
+  p7DuelStatus: fn<void, P7DuelStatus>('p7DuelStatus'),
+  p7DuelChallenge: fn<{ target: string }, { ok: true; id: string }>('p7DuelChallenge'),
+  p7DuelRespond: fn<{ id: string; pick: number | 'decline' }, { ok: true; start: number }>('p7DuelRespond'),
+  p7DuelCancel: fn<{ id: string }, { ok: true }>('p7DuelCancel'),
+  p7DuelClaim: fn<{ id: string }, { ok: true; winner: 'a' | 'b' | 'draw' | 'void'; a: number; b: number; mine: number; chronit: number; side: 'a' | 'b' }>('p7DuelClaim'),
+  p7FriendsGet: fn<void, P7Friends>('p7FriendsGet'),
+  p7FriendRequest: fn<{ q: string }, { ok: true; result: 'sent' | 'friends' }>('p7FriendRequest'),
+  p7FriendRespond: fn<{ uid: string; accept: boolean }, { ok: true }>('p7FriendRespond'),
+  p7FriendRemove: fn<{ uid: string }, { ok: true }>('p7FriendRemove'),
+  p7FriendGift: fn<{ uid: string }, { ok: true; name: string; gift: { erz: number; kristall: number; plasma: number } }>('p7FriendGift'),
+  donateMonument: fn<{ res: Record<string, number> }, { ok: true; level: number; ups: number }>('donateMonument'),
+  setHerdBanner: fn<{ c: number; c2: number; i: string; p: string }, { ok: true }>('setHerdBanner'),
+  pickHerdRole: fn<{ role: string }, { ok: true }>('pickHerdRole'),
+  syncHerdRole: fn<void, { ok: true; contrib: number }>('syncHerdRole'),
+  claimHerdRole: fn<void, { ok: true; chronit: number }>('claimHerdRole'),
+  reactChat: fn<{ msgId: string; emoji: string }, { ok: true }>('reactChat'),
+  pinChat: fn<{ msgId: string; pin: boolean }, { ok: true }>('pinChat'),
   inviteToHerd: fn<{ name: string }, { ok: true }>('inviteToHerd'),
   answerInvite: fn<{ herdId: string; accept: boolean }, { ok: true }>('answerInvite'),
   registerPush: fn<{ token: string }, { ok: true }>('registerPush'),
@@ -102,21 +135,21 @@ export const api = {
   chooseStory: fn<{ chapter: number; key: string }, { ok: true }>('chooseStory'),
   claimDaily: fn<{ id: string }, { ok: true }>('claimDaily'),
   startDive: fn<{ depth?: number; ally?: string }, { ok: true }>('startDive'),
-  diveAllies: fn<void, { ok: true; allies: { uid: string; name: string; berufung: string | null; herz: number; pm: number; why: string | null }[] }>('diveAllies'),
+  diveAllies: fn<void, { ok: true; allies: { uid: string; name: string; berufung: string | null; herz: number; pm: number; why: string | null; friend?: boolean }[] }>('diveAllies'),
   claimSeason: fn<{ goal: string }, { ok: true; tier: number; gold: boolean; tierName: string }>('claimSeason'),
   diveAct: fn<{ act?: number; orders?: { card: string; ability: boolean }; auto?: boolean; choice?: string }, { ok: true; won: boolean; over: string | null; gear?: { mats?: Record<string, number>; pieces?: { slot: string; tier: number }[] } | null }>('diveAct'),
   leaveDive: fn<void, { ok: true }>('leaveDive'),
   adminSetTester: fn<{ email: string; on?: boolean }, { ok: true; uid: string }>('adminSetTester'),
   adminStatus: fn<void, { admin: boolean; needsVerify?: boolean }>('adminStatus'),
-  adminSpawnPirates: fn<{ uid?: string }, { ok: boolean }>('adminSpawnPirates'),
+  adminSpawnPirates: adm<{ uid?: string }, { ok: boolean }>('spawnPirates'),
   rerollDaily: fn<void, { ok: true }>('rerollDaily'),
   trade: fn<{ station: string; from: string; to: string; amount?: number; want?: number }, { ok: true; got: number; paid: number }>('trade'),
-  refreshRankings: fn<void, { ok: true; players: number }>('refreshRankings'),
-  adminFunnel: fn<void, { total: number; counts: Record<string, number>; rows: { name: string; joinedAt: number; lastAt: number; source: string | null; reached: string; dormant: string | null }[] }>('adminFunnel'),
-  adminSetFeedback: fn<{ id: string; status: string; reply?: string }, { ok: true }>('adminSetFeedback'),
-  adminDeleteFeedback: fn<{ id: string }, { ok: true }>('adminDeleteFeedback'),
-  adminListChats: fn<void, { herds: AdminHerdChat[] }>('adminListChats'),
-  adminDeleteMessage: fn<{ herdId: string; msgId: string }, { ok: true }>('adminDeleteMessage'),
+  refreshRankings: adm<void, { ok: true; players: number }>('refreshRankings'),
+  adminFunnel: adm<void, { total: number; counts: Record<string, number>; rows: { name: string; joinedAt: number; lastAt: number; source: string | null; reached: string; dormant: string | null }[] }>('funnel'),
+  adminSetFeedback: adm<{ id: string; status: string; reply?: string }, { ok: true }>('setFeedback'),
+  adminDeleteFeedback: adm<{ id: string }, { ok: true }>('deleteFeedback'),
+  adminListChats: adm<void, { herds: AdminHerdChat[] }>('listChats'),
+  adminDeleteMessage: adm<{ herdId: string; msgId: string }, { ok: true }>('deleteMessage'),
   sync: fn<void, { ok: true; now: number }>('sync'),
   buildUnits: fn<{ unit: string; count: number }, { ok: true }>('buildUnits'),
   createHerd: fn<{ name: string; tag: string; open: boolean; description: string }, { ok: true; herdId: string }>('createHerd'),
@@ -126,7 +159,7 @@ export const api = {
   kickHerdMember: fn<{ uid: string }, { ok: true }>('kickHerdMember'),
   setHerdRole: fn<{ uid: string; role: string }, { ok: true }>('setHerdRole'),
   updateHerd: fn<{ open?: boolean; description?: string }, { ok: true }>('updateHerd'),
-  launchFleet: fn<{ target?: string; ships: Record<string, number>; mission?: 'attack' | 'scout' | 'expedition' | 'defend' | 'harvest'; hours?: number; from?: string; joinFleet?: string; hero?: string; boost?: boolean }, { ok: true; fleetId: string }>('launchFleet'),
+  launchFleet: fn<{ target?: string; ships: Record<string, number>; mission?: 'attack' | 'scout' | 'expedition' | 'defend' | 'harvest'; hours?: number; from?: string; joinFleet?: string; hero?: string; boost?: boolean; formation?: string }, { ok: true; fleetId: string }>('launchFleet'),
   recruitHero: fn<{ hero: string }, { ok: true }>('recruitHero'),
   choosePerk: fn<{ hero: string; tier: number; pick: number }, { ok: true; perk: string }>('choosePerk'),
   setHeroActive: fn<{ hero: string; active: boolean }, { ok: true; at: number }>('setHeroActive'),
@@ -155,15 +188,20 @@ export const api = {
   buildOutpost: fn<{ belt: string }, { ok: true }>('buildOutpost'),
   upgradeOutpost: fn<{ belt: string }, { ok: true }>('upgradeOutpost'),
   upgradeColonyModule: fn<{ id: string; module: string }, { ok: true }>('upgradeColonyModule'),
-  adminUsage: fn<void, { config: { maintenance: boolean; dailyCallLimit: number; brakeDay: string | null }; days: { day: string; total: number; users: number; calls: Record<string, number> }[] }>('adminUsage'),
-  adminConfig: fn<{ maintenance?: boolean; dailyCallLimit?: number; releaseBrake?: boolean }, { ok: true }>('adminConfig'),
-  adminWipePreview: fn<void, WipePreview>('adminWipePreview'),
-  adminWipeConfig: fn<{ enabled?: boolean }, { ok: true; enabled: boolean; at: number; status: string | null; doneAt: number | null }>('adminWipeConfig'),
-  adminGrant: fn<{ name: string; erz: number; kristall: number; plasma: number; chronit: number; reason?: string }, { ok: true }>('adminGrant'),
-  adminTicker: fn<{ text: string }, { ok: true }>('adminTicker'),
+  adminCostReport: adm<void, CostReport>('costReport'),
+  adminAbuseReport: adm<void, AbuseReport>('abuseReport'),
+  adminUsage: adm<void, { config: { maintenance: boolean; dailyCallLimit: number; brakeDay: string | null }; days: { day: string; total: number; users: number; calls: Record<string, number> }[] }>('usage'),
+  adminConfig: adm<{ maintenance?: boolean; dailyCallLimit?: number; releaseBrake?: boolean }, { ok: true }>('config'),
+  adminWipePreview: adm<void, WipePreview>('wipePreview'),
+  adminWipeConfig: adm<{ enabled?: boolean }, { ok: true; enabled: boolean; at: number; status: string | null; doneAt: number | null }>('wipeConfig'),
+  adminGrant: adm<{ name: string; erz: number; kristall: number; plasma: number; chronit: number; reason?: string }, { ok: true }>('grant'),
+  adminTicker: adm<{ text: string }, { ok: true }>('ticker'),
   rebirth: fn<{ confirm: string }, { ok: true; rebirths: number }>('rebirth'),
   setMentor: fn<{ name: string }, { ok: true }>('setMentor'),
   claimMentor: fn<void, { ok: true; chronit: number; res: number }>('claimMentor'),
+  suggestMentors: fn<void, { ok: true; list: { name: string; herz: number; free: number }[] }>('suggestMentors'),
+  claimReturnPack: fn<void, { ok: true; chronit: number; res: number }>('claimReturnPack'),
+  p3NewbieBay: fn<{ action: 'join' | 'check' }, { ok: true; joined?: boolean; left?: boolean; herdId?: string; until?: number }>('p3NewbieBay'),
   setTitle: fn<{ id: string }, { ok: true }>('setTitle'),
   towerFight: fn<{ count: number }, { ok: true; cleared: number[]; floor: number; won: boolean; battle: import('./shared/combat').BattleResult; best: number; reward: { erz: number; kristall: number; plasma: number; chronit: number } }>('towerFight'),
   claimTowerSold: fn<void, { ok: true; erz: number; kristall: number; plasma: number; chronit: number }>('claimTowerSold'),
@@ -177,12 +215,23 @@ export const api = {
   upgradeRelic: fn<{ relic: string }, { ok: true; level: number; paid: number }>('upgradeRelic'),
   upgradeModule: fn<{ module: string }, { ok: true }>('upgradeModule'),
   queueBuild: fn<{ building: string }, { ok: true }>('queueBuild'),
+  p9SetSpec: fn<{ key: string }, { ok: true }>('p9SetSpec'),
+  p9NightAdd: fn<{ building: string }, { ok: true }>('p9NightAdd'),
+  p9NightRemove: fn<{ index: number }, { ok: true }>('p9NightRemove'),
+  p9PushPref: fn<{ storage: boolean }, { ok: true }>('p9PushPref'),
+  p9OrderCreate: fn<{ give: { key: string; amount: number }; want: { key: string; amount: number }; nonce: string }, { ok: true; id: string; dup: boolean }>('p9OrderCreate'),
+  p9OrderTake: fn<{ id: string }, { ok: true; got: number }>('p9OrderTake'),
+  p9OrderCancel: fn<{ id: string }, { ok: true }>('p9OrderCancel'),
+  p9OrderList: fn<{ mine?: boolean; limit?: number; after?: { expiresAt: number; id: string } | null }, { ok: true; state?: unknown; returned?: number; orders: P9OrderRow[]; next?: { expiresAt: number; id: string } | null }>('p9OrderList'),
   challengePirates: fn<void, { ok: boolean }>('challengePirates'),
   unqueueBuild: fn<{ index: number }, { ok: true }>('unqueueBuild'),
   acceptOffer: fn<{ id: string }, { ok: true }>('acceptOffer'),
   cancelOffer: fn<{ id: string }, { ok: true }>('cancelOffer'),
   sonarScan: fn<void, { ok: true; range: number; contacts: (Omit<Fleet, 'ships'> & { size: number })[] }>('sonarScan'),
-  claimMinigame: fn<{ score: number }, { ok: true; fragment?: string | null; reward: { res: { erz: number; kristall: number; plasma: number }; chronit: number } }>('claimMinigame'),
+  setDefFormation: fn<{ formation: string }, { ok: true; formation: string }>('setDefFormation'),
+  claimDailyPuzzle: fn<{ formation?: string }, { ok: boolean; won: boolean; lossShare: number; rewarded: boolean; already: boolean; reward: { erz: number; kristall: number; chronit: number } }>('claimDailyPuzzle'),
+  p10StartRound: fn<{ game: string }, { ok: true; seed: number; game: string }>('p10StartRound'),
+  claimMinigame: fn<{ score: number; game?: string }, { ok: true; fragment?: string | null; reward: { res: { erz: number; kristall: number; plasma: number }; chronit: number } }>('claimMinigame'),
   submitFeedback: fn<{ category: string; title: string; text: string; version: string; device: string }, { ok: true; id: string }>('submitFeedback'),
   voteFeedback: fn<{ id: string }, { ok: true; voted: boolean }>('voteFeedback'),
 }
@@ -193,6 +242,9 @@ export interface WipePreview {
   reset: { players: number; colossi: number }
   delete: Record<string, number>; deleteTotal: number; keep: string[]; writes: number; estimatedWrites: number
 }
+export interface CostWeek { week: string; days: number; total: number; maxUsers: number; reads: number; writes: number; eur: { firestore: number; functions: number; total: number }; rows: { fn: string; calls: number; reads: number; writes: number }[]; top: { fn: string; calls: number; reads: number; writes: number }[] }
+export interface CostReport { now: CostWeek; prev: CostWeek; note: string }
+export interface AbuseReport { at: number; flags: { kind: string; who: string; hash: string; detail: string; level: number }[] }
 export interface AdminHerdChat {
   id: string; name: string; tag: string; members: number
   messages: { id: string; uid: string; name: string; text: string; at: number }[]
@@ -208,6 +260,7 @@ export function errMsg(e: unknown): string {
 /** Fehler sofort sichtbar machen (Meldung oben), statt nur unten im Fenster, wo man nicht hinscrollt. Gibt den Text zurück. */
 export function failMsg(e: unknown): string {
   const m = errMsg(e)
+  if (e instanceof OfflineError && e.result !== 'refused') { toast('Offline', m, 'info', 4500); return m } // p2: vorgemerkt, kein Fehler
   toast('⚠ Das hat nicht geklappt', m, 'warn', 6500)
   return m
 }

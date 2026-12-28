@@ -82,9 +82,14 @@ async function selectTarget(page) {
     for (let x = 0.3; x < 0.98; x += 0.04) {
       await page.mouse.click(box.x + box.width * x, box.y + box.height * y)
       // Sprungtor getroffen: Vorrh-12 wieder schließen und weitersuchen
-      if (await page.locator('.vorrh').count()) { await page.click('.vorrh .back'); continue }
+      if (await page.locator('.vorrh').count()) { await page.click('.vorrh .back'); await page.waitForSelector('.vorrh', { state: 'detached', timeout: 5000 }).catch(() => {}); continue }
       // Nur Ziele, die man auch angreifen kann (Uralte ohne passendes Kolossherz zeigen keine Schiffsauswahl)
-      if (await page.locator('.attack .pct').count()) return true
+      if (await page.locator('.attack .pct').count()) {
+        // Vorrh-12 lädt als eigener Baustein nach und kann sich verspätet öffnen: dann schließen und weitersuchen
+        await page.waitForTimeout(500)
+        if (await page.locator('.vorrh').count()) { await page.click('.vorrh .back'); await page.waitForSelector('.vorrh', { state: 'detached', timeout: 5000 }).catch(() => {}); continue }
+        return true
+      }
     }
   }
   return false

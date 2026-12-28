@@ -14,7 +14,8 @@ import { warpSpeed, type PlayerState } from '../shared/economy'
 import { fleetSpeedMult } from '../shared/genome'
 import { BOSSES, isBossId, bossHealth, bossReward, bossBonus, isBossAlive, type BossState, type BossId } from '../shared/boss'
 import type { ScoutIntel } from '../shared/frontier'
-import { estimateOutlook, chanceWords, lossWords, recommendFraction, scaleShips, cargoTopUp, tameMissing } from '../shared/r2fleet'
+import { chanceWords, lossWords, recommendFraction, scaleShips, cargoTopUp, tameMissing } from '../shared/r2fleet'
+import { estimateOutlook8, lossRangeText, bossMods, rangeText, FORMATIONS, FORMATION_INFO, formationOf, type Formation } from '../shared/p8battle'
 import { t } from '../i18n'
 import type { Army } from '../shared/combat'
 import { api, errMsg, failMsg } from '../firebase'
@@ -142,10 +143,36 @@ const known = computed<{ army: Army; source: string; genes?: PlayerState['genes'
 })
 /** Zusatzwucht der Abwehr (Wal-Ringe, Elite, Wochenwal) für Siegchance und Verlust-Schätzung. */
 const defMods = computed(() => isWild.value ? { hull: wildRingMult(wLvl.value) * (elite.value?.hull ?? 1), attack: wildRingMult(wLvl.value) * (elite.value?.attack ?? 1), shield: elite.value?.shield ?? 1 } : isWeekly.value ? { hull: (wkDef.value.mods.defenderHull ?? 1) * (wkDef.value.mods.defenderTowerHull ?? 1), attack: wkDef.value.mods.defenderAttack ?? 1, shield: wkDef.value.mods.defenderShield ?? 1 } : 1)
-/** Siegchance und erwartete Verluste aus Probekämpfen. */
+/** Formation (p8): wird je Gerät gemerkt, ohne Wahl gilt „ausgewogen“ wie bisher. */
+const FORM_KEY = 'km-formation'
+const formation = ref<Formation>((() => { try { return formationOf(localStorage.getItem(FORM_KEY)) } catch { return 'ausgewogen' } })())
+function setFormation(f: Formation) { formation.value = f; try { localStorage.setItem(FORM_KEY, f) } catch { /* Speicher voll: egal */ } }
+/** Phase und Wochen-Schwäche des Uralten (nur wenn er lebt). */
+const bossFx = computed(() => isBoss.value && props.boss && bossAlive.value ? bossMods(bossId.value, hp.value, props.now) : null)
+/** Zusatzfaktoren der Abwehr als Objekt (Phase des Uralten, Wal-Ringe, Elite, Wochenwal). */
+const defFx = computed(() => {
+  const d = defMods.value
+  const base = typeof d === 'number' ? { hull: d, attack: d } : d
+  return bossFx.value ? { hull: bossFx.value.defenderHull, attack: bossFx.value.defenderAttack } : base
+})
+const myKindAttack = computed(() => bossFx.value?.attackerKindAttack)
+/** Siegchance, Verlustspanne und Beute-Erwartung aus Probekämpfen (fester Seed). */
 const outlook = computed(() => {
   if (mode.value !== 'attack' || !total.value || !known.value) return null
-  return estimateOutlook(sel.value, props.live.genes, known.value.army, known.value.genes, defMods.value, 16)
+  const l = props.intel?.intel.loot
+  const res = l && !isWild.value && !isBoss.value ? { erz: l.erz * 2, kristall: l.kristall * 2, plasma: l.plasma * 2 } : undefined
+  return estimateOutlook8(sel.value, props.live.genes, known.value.army, known.value.genes, { formation: formation.value, defMult: defFx.value, kindAttack: myKindAttack.value, res, runs: 12, noRebuild: isBoss.value })
+})
+/** Bekannte Abwehr als Text; bei ungenauem Spähbericht gerundete Spannen („ca. 120–160“). */
+const knownLine = computed(() => {
+  const k = known.value
+  if (!k) return ''
+  const rg = k.source.startsWith('Spionage') ? props.intel?.intel.armyRange : undefined
+  const list = Object.entries(k.army).filter(([, n]) => n).map(([key, n]) => {
+    const r = rg?.[key]
+    return `${r ? rangeText(r) : fmt(n as number)}× ${t(UNITS[key as keyof typeof UNITS].name)}`
+  })
+  return list.join(', ') || t('keine Abwehr')
 })
 const chance = computed(() => outlook.value ? outlook.value.chance : null)
 const words = computed(() => chance.value === null ? null : chanceWords(chance.value))
@@ -230,7 +257,7 @@ function pickRecommended() {
   const k = known.value
   if (!k) return
   const fighters = rows.value.filter(isFighter)
-  const rec = recommendFraction((f) => estimateOutlook({ ...emptyShips(), ...scaleShips(props.live.ships, fighters, f) }, props.live.genes, k.army, k.genes, defMods.value, 8).chance, 0.8)
+  const rec = recommendFraction((f) => estimateOutlook8({ ...emptyShips(), ...scaleShips(props.live.ships, fighters, f) }, props.live.genes, k.army, k.genes, { formation: formation.value, defMult: defFx.value, kindAttack: myKindAttack.value, runs: 8, noRebuild: isBoss.value }).chance, 0.8)
   const sc = scaleShips(props.live.ships, fighters, rec.share)
   for (const key of rows.value) pick[key] = sc[key] ?? 0
   recNote.value = rec.reached ? t(`Empfohlen: ${Math.round(rec.share * 100)} % deiner Kampfschiffe (Siegchance etwa ${Math.round(rec.chance * 100)} %).`) : t(`Auch alle Kampfschiffe reichen nur für etwa ${Math.round(rec.chance * 100)} % Siegchance.`)
@@ -276,7 +303,7 @@ async function launch() {
   error.value = ''; info.value = ''; busy.value = true
   try {
     sfx('launch')
-    await api.launchFleet({ target: props.target.id, ships: { ...sel.value }, mission: mode.value, ...(fromId.value && origin.value !== props.home ? { from: fromId.value } : {}), ...(joining.value ? { joinFleet: openRaid.value!.leaderId } : {}), ...(hero.value ? { hero: hero.value } : {}), ...(boost.value && !firstRaid.value ? { boost: true } : {}) })
+    await api.launchFleet({ target: props.target.id, ships: { ...sel.value }, mission: mode.value, ...(fromId.value && origin.value !== props.home ? { from: fromId.value } : {}), ...(joining.value ? { joinFleet: openRaid.value!.leaderId } : {}), ...(hero.value ? { hero: hero.value } : {}), ...(boost.value && !firstRaid.value ? { boost: true } : {}), ...(mode.value === 'attack' && formation.value !== 'ausgewogen' ? { formation: formation.value } : {}) })
     try { localStorage.setItem(LAST_KEY + '-' + mode.value, JSON.stringify(sel.value)) } catch { /* Speicher voll: egal */ }
     saveLastFleetAt(props.target.id + '|' + mode.value, { ...sel.value })
     pushRecent(props.target.id, props.target.name)
@@ -306,6 +333,7 @@ async function launch() {
       <p class="lore">{{ $t(bossDef.lore) }} {{ $t('Die Panzer der Uralten wachsen nicht nach. Die Beute wird nach Schadensanteil geteilt. Wer mindestens 5 % beiträgt, erhält dazu Chronit und ab bestimmten Stufen 🔥 Urkerne.') }}</p>
       <template v-if="boss && bossAlive">
         <div class="hpbar"><div class="hp" :style="{ width: hp * 100 + '%' }" /><span>{{ (hp * 100).toFixed(1) }} %</span></div>
+        <p v-if="bossFx" class="bphase" role="status">{{ $t(`Phase ${bossFx.phase.phase}: ${bossFx.phase.name}`) }}<template v-if="bossFx.phase.phase > 1"> {{ $t(`(Abwehr +${Math.round((bossFx.defenderAttack - 1) * 100)} % Schaden, +${Math.round((bossFx.defenderHull - 1) * 100)} % Hülle)`) }}</template> · <b>{{ $t(`Schwäche der Woche: ${UNITS[bossFx.weak].name} (+20 % Schaden)`) }}</b></p>
         <p v-if="bossDef.herdOnly" class="gen" v-html="$tr(`<b>Stufe ${boss.generation + 1}</b> eurer Herde. Nach jedem Fall kehrt der Uralte 45 % stärker zurück, ohne Obergrenze. Mehr Angreifer = mehr Beute (+10 % je Kommandant, bis +100 %). Grundbeute: ${fmt(bossReward(boss.generation, bossId).erz)} Erz, ${fmt(bossReward(boss.generation, bossId).kristall)} Kristall, ${fmt(bossReward(boss.generation, bossId).plasma)} Plasma`)" />
         <p v-else class="gen" v-html="$tr(`<b>Stufe ${boss.generation + 1}</b> deiner eigenen Brutmutter. Nach jedem Fall kehrt sie 45 % stärker zurück, ohne Obergrenze. Grundbeute: ${fmt(bossReward(boss.generation, bossId).erz)} Erz, ${fmt(bossReward(boss.generation, bossId).kristall)} Kristall, ${fmt(bossReward(boss.generation, bossId).plasma)} Plasma`)" />
         <p class="gen">{{ bossBonus(boss.generation, bossId).urkern ? $t(`Bonus ab 5 % Schaden: ${bossBonus(boss.generation, bossId).chronit} Chronit und ${bossBonus(boss.generation, bossId).urkern} 🔥 Urkern`) : $t(`Bonus ab 5 % Schaden: ${bossBonus(boss.generation, bossId).chronit} Chronit`) }}</p>
@@ -355,8 +383,9 @@ async function launch() {
       <p v-if="firstClearNew" class="gen">{{ $t(`🏆 Erster Sieg über Stufe ${wLvl}: einmalig ⧗ ${fcr.chronit} · ✴ ${fcr.splitter}`) }}<template v-if="fcr.perlen"> · ◉ {{ fcr.perlen }}</template></p>
     </div>
     <p v-if="known" class="intel">
-      🔎 {{ $t(known.source) }}: {{ Object.entries(known.army).filter(([, n]) => n).map(([k, n]) => `${fmt(n as number)}× ${$t(UNITS[k as keyof typeof UNITS].name)}`).join(', ') || $t('keine Abwehr') }}
+      🔎 {{ $t(known.source) }}: {{ knownLine }}
     </p>
+    <p v-if="known && intel?.intel.fuzz && known.source.startsWith('Spionage')" class="unknown">{{ $t('Ungefähre Zahlen: Mit mehr Späherdrohnen wird der Bericht genauer.') }}</p>
     <p v-else-if="!isBoss && !isWeekly" class="unknown">{{ $t('❔ Abwehr unbekannt – schicke Späherdrohnen.') }}</p>
     <p v-if="intel?.intel.res && !isWild" class="intel">{{ $t(`💰 Lager: ${fmt(intel.intel.res.erz)} Erz · ${fmt(intel.intel.res.kristall)} Kristall · ${fmt(intel.intel.res.plasma)} Plasma`) }}<span v-if="intel.intel.loot"> · {{ $t(`höchstens ${fmt(intel.intel.loot.erz + intel.intel.loot.kristall + intel.intel.loot.plasma)} plünderbar`) }}</span></p>
 
@@ -383,6 +412,10 @@ async function launch() {
         <button v-if="total" type="button" @click="pickNone">{{ $t('Leeren') }}</button>
       </div>
       <p v-if="recNote" class="recnote" role="status">{{ recNote }}</p>
+      <div v-if="mode === 'attack'" class="forms" role="group" :aria-label="$t('Formation')">
+        <button v-for="f in FORMATIONS" :key="f" type="button" :class="{ on: formation === f }" :aria-pressed="formation === f" :title="$t(FORMATION_INFO[f].line)" @click="setFormation(f)">{{ $t(FORMATION_INFO[f].name) }} <small>{{ $t(FORMATION_INFO[f].short) }}</small></button>
+        <p class="fline">{{ $t(FORMATION_INFO[formation].line) }}</p>
+      </div>
       <FleetStats :ships="sel" :mult="sMult" />
       <p v-if="compare" class="cmp">{{ $t(`Du: Angriff ${fmt(compare.me.attack)} · Hülle ${fmt(compare.me.hull)} | Ziel: Angriff ${fmt(compare.foe.attack)} · Hülle ${fmt(compare.foe.hull)}`) }}</p>
       <label v-if="origins.length" class="origin">{{ $t('Start von') }}
@@ -394,9 +427,11 @@ async function launch() {
       <HeroPicker v-model="hero" />
       <p v-if="mode === 'scout'" class="hint">{{ $t('Mehr Drohnen als das Ziel besitzt = genauerer Bericht. Hat das Ziel doppelt so viele, werden deine abgefangen. Drohnen sind Einwegsonden und vergehen nach dem Bericht. Wild- und Urkolosse liefern immer einen vollständigen Bericht.') }}</p>
       <div v-if="chance !== null" class="chance" role="status" :style="{ borderColor: chanceColor, color: chanceColor }">
-        <span v-html="$tr(`Siegchance ≈ <strong>${Math.round(chance * 100)} %</strong>`)" />
-        <div class="cbar" role="meter" aria-valuemin="0" aria-valuemax="100" :aria-valuenow="Math.round(chance * 100)" :aria-label="$t('Siegchance')"><div :style="{ width: chance * 100 + '%', background: chanceColor }" /></div>
+        <span v-html="$tr(`Siegchance ≈ <strong>${outlook ? outlook.percent : Math.round(chance * 100)} %</strong>`)" />
+        <div class="cbar" role="meter" aria-valuemin="0" aria-valuemax="100" :aria-valuenow="outlook ? outlook.percent : Math.round(chance * 100)" :aria-label="$t('Siegchance')"><div :style="{ width: chance * 100 + '%', background: chanceColor }" /></div>
         <p v-if="words && outlook" class="outl"><b>{{ $t(words.text) }}</b> · {{ $t('Erwartet:') }} {{ $t(lossWords(outlook.lossShare)) }}<template v-if="outlook.lostShips > 0"> ({{ $t(`etwa ${fmt(outlook.lostShips)} Schiffe`) }})</template></p>
+        <p v-if="outlook && outlook.lossHigh >= 0.05" class="outl">{{ $t(`Verlustspanne: ${lossRangeText(outlook.lossLow, outlook.lossHigh)} deiner Flotte`) }}</p>
+        <p v-if="outlook && outlook.loot > 0" class="outl">{{ $t(`Beute-Erwartung: etwa ${fmt(outlook.loot)} Rohstoffe`) }}</p>
       </div>
       <p v-if="chance !== null && chance < 0.4" class="lowchance">{{ chance < 0.15 ? $t('⚠ Aussichtslos: Du verlierst fast sicher einen Großteil deiner Schiffe. Spioniere weiter oder schicke mehr.') : $t('⚠ Riskant: Gut möglich, dass du Schiffe verlierst. Mehr Schiffe oder ein Kommandant erhöhen die Chance.') }}</p>
       <p v-if="staleIntel && mode === 'attack'" class="lowchance">{{ $t(`⏳ Der Spionagebericht ist ${fmtDur(now - (intel?.at ?? now))} alt. Die Abwehr kann sich seitdem geändert haben.`) }}
@@ -494,6 +529,13 @@ async function launch() {
 .tbar.ready { border: 1px solid rgba(125,255,176,0.55); box-shadow: 0 0 12px rgba(125,255,176,0.2); }
 .thint.next { color: var(--text); font-size: 11.5px; } .thint.next.miss { color: #ffd76a; } .thint.next.ok { color: var(--mint); }
 .tamebtn:disabled { opacity: 0.45; }
+.forms { display: flex; flex-wrap: wrap; gap: 4px; }
+.forms button { font-size: 11.5px; padding: 4px 9px !important; border-radius: 999px !important; min-height: 30px; }
+.forms button small { opacity: 0.7; margin-left: 2px; }
+.forms button.on { border-color: var(--cyan) !important; color: var(--cyan) !important; box-shadow: 0 0 10px rgba(127,227,255,0.25); }
+.forms .fline { flex-basis: 100%; margin: 0; font-size: 11px; color: var(--muted); }
+.bphase { margin: 0; font-size: 12px; color: #ffb38a; } .bphase b { color: var(--gold); }
+@media (max-width: 760px), (max-height: 520px) { .forms button { min-height: 40px; } }
 .outl { margin: 4px 0 0; font-size: 11.5px; color: var(--text); } .outl b { color: inherit; }
 .recnote { margin: 0; font-size: 11.5px; color: var(--mint); }
 .presets .rec { border-color: rgba(125,255,176,0.55) !important; color: var(--mint) !important; }

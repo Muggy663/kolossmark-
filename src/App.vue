@@ -13,6 +13,9 @@ import type StarMapType from './components/StarMap.vue'
 // Seltener geöffnete Fenster erst bei Bedarf laden (kleinerer Start)
 const CommunityModal = defineAsyncComponent(() => import('./components/CommunityModal.vue'))
 import ToastHost from './components/ToastHost.vue'
+import P4SpeakerStage from './components/P4SpeakerStage.vue'
+import { sceneTestOpen } from './voice'
+import P2OfflineBar from './components/P2OfflineBar.vue'
 import CelebrateHost from './components/CelebrateHost.vue'
 import { celebrate } from './celebrate'
 import type { BerufungKey } from './shared/berufung'
@@ -26,8 +29,12 @@ import { UNITS, emptyShips } from './shared/units'
 import { soundOn, ambientOn, toggleSound, setAmbient } from './sound'
 import { saver, setSaver, idleMs } from './powerSaver'
 import { tickDelay, countTick } from './r8tick'
-import { Leaf } from 'lucide-vue-next'
+import { slowTickDue, shouldPauseSubs, nextPauseCheckIn } from './p1power'
+import { logTick } from './p1log'
+import { Leaf, Settings } from 'lucide-vue-next'
 import TutorialOverlay from './components/TutorialOverlay.vue'
+import P3Hub from './components/P3Hub.vue'
+import { p3Away } from './p3state'
 const MissionTracker = defineAsyncComponent(() => import('./components/MissionTracker.vue'))
 const RankingModal = defineAsyncComponent(() => import('./components/RankingModal.vue'))
 const TitlesModal = defineAsyncComponent(() => import('./components/TitlesModal.vue'))
@@ -51,6 +58,7 @@ import { tutorial, startTutorial } from './tutorial'
 import { effectiveBoss, BOSS_IDS, BOSSES, bossKey, bossInstanceId, type BossState, type BossId } from './shared/boss'
 import { generateSystem, WORLD_ID, WORLD_SEED, type Colossus } from './shared/world'
 import { resolve, type PlayerState } from './shared/economy'
+import { monumentMult } from './shared/p6herd'
 import type { Fleet, Report } from './shared/types'
 import type { Herd } from './shared/herds'
 import { fmtDur, fmt } from './format'
@@ -88,6 +96,13 @@ import { dayOf } from './shared/daily'
 const BattleReplay = defineAsyncComponent(() => import('./components/BattleReplay.vue'))
 import ResourceHud from './components/ResourceHud.vue'
 const TowerModal = defineAsyncComponent(() => import('./components/TowerModal.vue'))
+import { Users } from 'lucide-vue-next'
+const P7Friends = defineAsyncComponent(() => import('./components/P7Friends.vue'))
+const p7FriendsOpen = ref(false)
+// v0.105 p8: Taktik-Fenster (Tagesrätsel, Verteidigungsformation)
+const P8Tactics = defineAsyncComponent(() => import('./components/P8Tactics.vue'))
+import { Swords as P8Swords } from 'lucide-vue-next'
+const p8Open = ref(false)
 const DiveModal = defineAsyncComponent(() => import('./components/DiveModal.vue'))
 import { initUpdater } from './updater'
 import { herzGateOn, DIVE_PUBLIC } from './shared/herzgate'
@@ -182,6 +197,8 @@ const showLoading = computed(() => (hadSession && !bootDone.value) || (!!user.va
 const bootStage = computed<0 | 1 | 2>(() => !authReady.value ? 0 : user.value && !playerLoaded.value ? 1 : 2)
 const syncError = ref('')
 const now = ref(gameNow())
+// v0.105 p1: zweiter, langsamer Takt (15 s, im Sparmodus/Ruhe 30 s) fuer alles, was keine Sekundengenauigkeit braucht (Tag, Woche, Rivalen-Ticker)
+const slowNow = ref(now.value)
 const community = ref(false)
 const ranking = ref(false)
 const titlesOpen = ref(false)
@@ -209,7 +226,7 @@ watch(() => (player.value as { heroes?: Heroes } | null)?.heroes, (h) => { myHer
 watch(ownFleets, (l) => { busyHeroes.value = l.map((f) => f.hero).filter(Boolean) as HeroKey[] }, { immediate: true })
 type DiveDocView = { diveBest?: number; dive?: DiveState | null; diveDay?: { day: string; n: number } | null; marken?: number; tester?: boolean; walzeichen?: ZeichenSet | null }
 const diveDoc = computed(() => (player.value ?? {}) as DiveDocView)
-const todayKey = computed(() => new Date(now.value + 3_600_000).toISOString().slice(0, 10))
+const todayKey = computed(() => new Date(slowNow.value + 3_600_000).toISOString().slice(0, 10))
 /** Tauchgänge ab Kolossherz 4 (vor der Freigabe nur für Admins und Testkonten). */
 const diveShown = computed(() => (DIVE_PUBLIC || isAdmin.value || diveDoc.value.tester === true) && (live.value?.buildings.nervenzentrum ?? 0) >= 4)
 const towerShown = computed(() => isExpert(live.value) || (tutDone.value && (live.value?.buildings.werft ?? 0) >= 1))
@@ -225,8 +242,8 @@ const moreOpen = ref(false)
 // Offenes Menü: Meldungen treten zurück, damit sie die oberen Einträge nicht verdecken
 watch(moreOpen, (o) => document.body.classList.toggle('km-menu', o))
 const miniOpen = ref(false)
-const todayGame = computed(() => gameOfDay(dayOf(now.value)))
-const gamesLeft = computed(() => playsLeft((player.value as { minigame?: MinigameState } | null)?.minigame, dayOf(now.value)))
+const todayGame = computed(() => gameOfDay(dayOf(slowNow.value)))
+const gamesLeft = computed(() => playsLeft((player.value as { minigame?: MinigameState } | null)?.minigame, dayOf(slowNow.value)))
 // Menü schließen, wenn außerhalb getippt wird
 const onPointerDown = (e: PointerEvent) => {
   if (moreOpen.value && !(e.target as HTMLElement).closest('.tbmore, .morebtn')) moreOpen.value = false
@@ -237,6 +254,8 @@ const adminOpen = ref(false)
 const isAdmin = ref(false)
 const needsVerify = ref(false)
 const accountOpen = ref(false)
+const settingsOpen = ref(false)
+const SettingsModal105 = defineAsyncComponent(() => import('./components/SettingsModal105.vue'))
 async function verifyEmail() {
   if (!auth.currentUser) return
   await sendEmailVerification(auth.currentUser)
@@ -258,12 +277,12 @@ const bossRaw = ref<Partial<Record<BossId, BossState>>>({})
 // Wochenwal: öffentliche Wertung der laufenden Woche (bei Wochenwechsel neu abonnieren)
 const weeklyDoc = ref<WeeklyDoc | null>(null)
 const weeklyMine = computed(() => (player.value as { weekly?: WeeklyMine } | null)?.weekly ?? null)
-const curWeek = computed(() => weekId(now.value))
+const curWeek = computed(() => weekId(slowNow.value))
 const weeklyLeft = computed(() => ((live.value?.buildings.nervenzentrum ?? 0) >= WEEKLY_MIN_HERZ ? weeklyTriesLeft(weeklyMine.value, curWeek.value, dayOf(now.value)) : null))
 let unsubWeekly: Unsubscribe = () => {}
 function subscribeWeekly() {
   unsubWeekly(); weeklyDoc.value = null
-  if (!user.value) return
+  if (!user.value || subsPaused) return
   unsubWeekly = onSnapshot(doc(db, 'world', WORLD_ID, 'weekly', curWeek.value), (s) => { weeklyDoc.value = s.exists() ? (s.data() as WeeklyDoc) : null }, () => { weeklyDoc.value = null })
 }
 watch([curWeek, () => user.value?.uid], () => subscribeWeekly())
@@ -287,6 +306,7 @@ async function claim() {
     claimed.value = true
     const b = r.data.bonus
     const w = r.data.welcome
+    p3Away.value = r.data.awaySince ?? null
     // Rückkehr-Bericht: kurz warten, bis die Berichte geladen sind
     if (r.data.awaySince) { const since = r.data.awaySince, at = Date.now(); setTimeout(() => { awayInfo.value = awaySummary(reports.value, player.value?.name ?? '', since, at) }, 2500) }
     // Wochenrückblick
@@ -367,6 +387,10 @@ afterMutation.push((data) => {
 // Kurz weg: Netzwerk hart neu verbinden und alle Abos neu starten. Lange weg (ab 10 Minuten): ganze App frisch laden.
 let hiddenAt = 0
 let resuming = false
+// v0.105 p1: Abos bei verstecktem Tab pausieren (3 min mit aktivem Push, sonst 10 min). subEpoch startet die Uralten-Abos neu.
+let subsPaused = false
+let pauseTimer = 0
+const subEpoch = ref(0)
 const LONG_AWAY_MS = 10 * 60_000
 const appBusy = () => (diveDoc.value.dive?.over == null && !!diveDoc.value.dive && (diveDoc.value.dive.until ?? 0) > Date.now()) || !!replay.value
 async function resume(awayMs: number) {
@@ -374,21 +398,34 @@ async function resume(awayMs: number) {
   if (!u || resuming) return
   if (awayMs >= LONG_AWAY_MS && !appBusy()) { location.reload(); return }
   // Kurz weg (unter 20 s): Die Live-Verbindung lebt fast immer noch. Nur Spielstand und Uhr auffrischen, keine Abos neu aufbauen.
-  if (awayMs > 0 && awayMs < 20_000) { void refreshPlayer(); now.value = gameNow(); return }
+  if (awayMs > 0 && awayMs < 20_000 && !subsPaused) { void refreshPlayer(); now.value = gameNow(); slowNow.value = now.value; return }
   resuming = true
   try {
     try { await u.getIdToken(true) } catch { /* offline, Firestore holt das Token später */ }
     try { await disableNetwork(db); await enableNetwork(db) } catch { /* Abos werden trotzdem neu gestartet */ }
     stopListeners(); subscribe(u)
+    subsPaused = false; subEpoch.value++
     restartHerd(myHerdId.value)
     subscribeWeekly()
     void refreshPlayer()
     lastSonar = 0
-    now.value = gameNow()
+    now.value = gameNow(); slowNow.value = now.value
   } finally { resuming = false }
 }
+/** Alle Firestore-Abos stoppen (Tab laenger versteckt). Die Rueckkehr baut sie in resume() wieder auf und laedt den Stand. */
+function pauseSubs() {
+  if (subsPaused || !user.value || !document.hidden) return
+  subsPaused = true
+  stopListeners(); stopBoss(); unsubHerd(); unsubRaids(); unsubAlerts(); unsubWeekly()
+}
 function onVisibility() {
-  if (document.hidden) { hiddenAt = Date.now(); return }
+  window.clearTimeout(pauseTimer)
+  if (document.hidden) {
+    hiddenAt = Date.now()
+    const wait = nextPauseCheckIn(notifyOn.value)
+    pauseTimer = window.setTimeout(() => { if (document.hidden && shouldPauseSubs(Date.now() - hiddenAt, notifyOn.value)) pauseSubs() }, wait + 500)
+    return
+  }
   if (hiddenAt && Date.now() - hiddenAt > 5000) void resume(Date.now() - hiddenAt)
   hiddenAt = 0
 }
@@ -402,6 +439,7 @@ window.addEventListener('pageshow', onPageShow)
 window.addEventListener('online', onOnline)
 
 function subscribe(u: User) {
+  subsPaused = false
   const onErr = (e: Error) => { loadError.value = e.message }
   unsubs.push(onSnapshot(doc(db, 'players', u.uid), (s) => {
     if (s.exists()) acceptPlayer(s.data() as PlayerDoc)
@@ -455,7 +493,7 @@ const myHerdId = computed(() => player.value?.herdId ?? null)
 // Uralte: nur die eigene Leiter (Herden-Uralte der Herde, Brutmutter des Spielers). Neu abonnieren, wenn die Herde wechselt.
 let unsubBoss: Unsubscribe[] = []
 const stopBoss = () => { unsubBoss.forEach((u) => u()); unsubBoss = [] }
-watch(() => [user.value?.uid ?? null, myHerdId.value] as const, ([uid, herd]) => {
+watch(() => [user.value?.uid ?? null, myHerdId.value, subEpoch.value] as const, ([uid, herd]) => {
   stopBoss(); bossRaw.value = {}
   if (!uid) return
   for (const id of BOSS_IDS) {
@@ -483,12 +521,12 @@ function restartHerd(id: string | null) {
   }, () => { herd.value = null })
 }
 // Lokale Vorschau. Die verbindlichen Werte berechnet der Server.
-const live = computed(() => player.value && myColossus.value ? resolve(player.value, myColossus.value, belts, now.value, allies.value) : null)
+const live = computed(() => player.value && myColossus.value ? resolve(player.value, myColossus.value, belts, now.value, allies.value, monumentMult(herd.value?.monument)) : null)
 // ── Rivalen (KI, src/shared/rivals.ts) ──
 // Punkte wie in der Rangliste (gleiche Formel wie der Server). Ticker-Meldungen werden nur hier berechnet, ohne Serverdaten.
 const myRankScore = computed(() => live.value ? playerScore(live.value).total : null)
 const rivalTicker = computed(() => {
-  const ev = rivalEvents(Math.floor(now.value / 60_000) * 60_000, 24 * 3_600_000, myRankScore.value)
+  const ev = rivalEvents(Math.floor(slowNow.value / 60_000) * 60_000, 24 * 3_600_000, myRankScore.value)
   const shown = [...ev.filter((e) => e.kind === 'passed').slice(0, 1), ...ev.filter((e) => e.kind !== 'passed').slice(0, 2)]
   return shown.map((e) => ({ at: e.at, text: e.kind === 'passed' ? t(`🤖 Rivale ${t(e.rival.colossus)} hat dich in der Rangliste überholt`)
     : e.kind === 'reborn' ? t(`🤖 Rivale ${t(e.rival.colossus)} wurde wiedergeboren und beginnt von vorn`)
@@ -612,9 +650,10 @@ const tickBody = async () => {
   // Takt setzte länger aus (Seite war eingefroren, ohne dass ein Ereignis kam): wie eine Rückkehr behandeln
   const gap = Date.now() - lastTick; lastTick = Date.now()
   if (document.hidden) return
-  countTick()
+  countTick(); logTick()
   if (gap > 90_000) void resume(gap)
   now.value = gameNow()
+  if (slowTickDue(now.value, slowNow.value, saver.value, idleMs())) slowNow.value = now.value
   if (Date.now() - lastSonar > 60_000 && live.value?.buildings.sonar) void scanSonar()
   const p = player.value
   if (!p || syncing || otherDevice.value || now.value - lastSync < 3000) return
@@ -638,7 +677,7 @@ const restartTick = () => {
 document.addEventListener('visibilitychange', restartTick)
 scheduleTick()
 
-onBeforeUnmount(() => { stopAuth(); stopListeners(); stopBoss(); unsubWeekly(); unsubHerd(); unsubRaids(); unsubAlerts(); window.clearTimeout(timer); document.removeEventListener('visibilitychange', restartTick); window.removeEventListener('resize', onResize); window.removeEventListener('pointerdown', onPointerDown); document.removeEventListener('visibilitychange', onVisibility); window.removeEventListener('pageshow', onPageShow); window.removeEventListener('online', onOnline) })
+onBeforeUnmount(() => { window.clearTimeout(pauseTimer); stopAuth(); stopListeners(); stopBoss(); unsubWeekly(); unsubHerd(); unsubRaids(); unsubAlerts(); window.clearTimeout(timer); document.removeEventListener('visibilitychange', restartTick); window.removeEventListener('resize', onResize); window.removeEventListener('pointerdown', onPointerDown); document.removeEventListener('visibilitychange', onVisibility); window.removeEventListener('pageshow', onPageShow); window.removeEventListener('online', onOnline) })
 </script>
 
 <template>
@@ -669,6 +708,8 @@ onBeforeUnmount(() => { stopAuth(); stopListeners(); stopBoss(); unsubWeekly(); 
         <button class="tb monly" @click="ranking = true"><Trophy :size="16" /><span class="mlbl">{{ $t('Ranglisten') }}</span></button>
         <button v-if="diveShown" class="tb divemenu" @click="diveOpen = true"><Waves :size="16" /><span class="mlbl">{{ $t('Tauchgänge') }}</span></button>
           <button v-if="towerShown" class="tb towermenu" @click="towerOpen = true"><Castle :size="16" /><span class="mlbl">{{ $t('Leerenturm') }}</span></button>
+<button class="tb p7friendsmenu" @click="p7FriendsOpen = true"><Users :size="16" /><span class="mlbl">{{ $t('Freunde') }}</span></button>
+          <button v-if="tutDone || isExpert(live)" class="tb towermenu" @click="p8Open = true"><P8Swords :size="16" /><span class="mlbl">{{ $t('Taktik') }}</span></button>
         <button class="tb titlesbtn" @click="titlesOpen = true"><Award :size="16" /><span class="mlbl">{{ $t('Ehrentitel') }}</span></button>
         <button class="tb invitebtn" @click="mentorOpen = true"><UserPlus :size="16" /><span class="mlbl">{{ $t('Freunde einladen') }}</span></button>
         <button class="tb mentorbtn" @click="mentorOpen = true"><GraduationCap :size="16" /><span class="mlbl">{{ $t('Mentoren') }}</span></button>
@@ -683,7 +724,9 @@ onBeforeUnmount(() => { stopAuth(); stopListeners(); stopBoss(); unsubWeekly(); 
         <hr />
         <button v-if="isAdmin" class="tb adminbtn" @click="adminOpen = true"><ShieldCheck :size="16" /><span class="mlbl">{{ $t('Admin') }}</span></button>
         <button v-else-if="needsVerify" class="tb adminbtn" :title="$t('Für Admin-Zugang E-Mail bestätigen')" @click="verifyEmail"><MailCheck :size="16" /><span class="mlbl">{{ $t('E-Mail bestätigen') }}</span></button>
+        <button class="tb" @click="sceneTestOpen = true"><Volume2 :size="16" /><span class="mlbl">{{ $t('Szenen & Stimmen') }}</span></button>
         <button class="tb" @click="showBase = true; startTutorial()"><CircleHelp :size="16" /><span class="mlbl">{{ $t('Einführung & Hilfe') }}</span></button>
+        <button class="tb" @click="settingsOpen = true"><Settings :size="16" /><span class="mlbl">{{ $t('Einstellungen') }}</span></button>
         <button class="tb" @click="accountOpen = true"><FileText :size="16" /><span class="mlbl">{{ $t('Konto & Datenschutz') }}</span></button>
         <button class="tb coffeebtn" :title="$t('Freiwillige Spende über PayPal. Bringt im Spiel keinen Vorteil.')" @click="openDonate"><Coffee :size="16" /><span class="mlbl">{{ $t('Spendier mir einen Kaffee') }}</span></button>
           <button class="tb logout" @click="signOut(auth)"><LogOut :size="16" /><span class="mlbl">{{ $t('Abmelden') }}</span></button>
@@ -736,7 +779,9 @@ onBeforeUnmount(() => { stopAuth(); stopListeners(); stopBoss(); unsubWeekly(); 
   <CommunityModal v-if="community && user" :my-id="user.uid" @close="community = false" />
   <MentorModal v-if="mentorOpen && player && live" :my-name="player.name" :herz="live.buildings.nervenzentrum" :now="now" :joined-at="player.joinedAt" :mentor-name="player.mentorName" :mentees="player.mentees" @close="mentorOpen = false" />
   <DiveModal v-if="diveOpen && diveShown && live && player" :live="live" :dive="diveDoc.dive" :berufung="berufungOf" :dive-day="diveDoc.diveDay" :marken="diveDoc.marken" :dive-best="diveDoc.diveBest" :tester="diveDoc.tester" :zeichen="diveDoc.walzeichen" :now="now" :my-id="user!.uid" :my-name="player.name" :today="todayKey" @close="diveOpen = false" />
-  <TowerModal v-if="towerOpen && live && player" v-show="!replay" :live="live" :tower="player.tower" :now="now" :my-name="player.name" :fleets="ownFleets" :my-id="user?.uid" @close="towerOpen = false" @replay="replay = $event" />
+  <P8Tactics v-if="p8Open && player" :now="now" :player="player" @close="p8Open = false" />
+  <P7Friends v-if="p7FriendsOpen && player" @close="p7FriendsOpen = false" />
+    <TowerModal v-if="towerOpen && live && player" v-show="!replay" :live="live" :tower="player.tower" :now="now" :my-name="player.name" :fleets="ownFleets" :my-id="user?.uid" @close="towerOpen = false" @replay="replay = $event" />
   <TitlesModal v-if="titlesOpen && questCtx" :ctx="questCtx" :current="player?.title" @close="titlesOpen = false" />
   <RankingModal v-if="ranking && user" :my-id="user.uid" :my-herd-id="myHerdId" @close="ranking = false" />
   <WipeBanner v-if="user && player" :notice="wipeNotice" :now="now" />
@@ -747,10 +792,14 @@ onBeforeUnmount(() => { stopAuth(); stopListeners(); stopBoss(); unsubWeekly(); 
   <ProtectionModal v-if="protOpen && live && myColossus" :live="live" :colossus="myColossus" :now="now"
     :cooldown-until="player?.shieldCooldownUntil" :protected-until="player?.protectedUntil" @close="protOpen = false" />
   <ToastHost />
+  <P4SpeakerStage />
+  <P2OfflineBar />
     <CelebrateHost />
     <LegalModal />
+    <SettingsModal105 v-if="settingsOpen" @close="settingsOpen = false" />
     <AccountModal v-if="accountOpen && user" @close="accountOpen = false" />
   <TutorialOverlay v-if="user && player && alphaAck && tutorial.active && !otherDevice" :live="live" :in-herd="!!myHerdId" />
+  <P3Hub v-if="user && player && live && alphaAck && !otherDevice" :uid="user.uid" :player="player" :live="live" :reports="reports" :herd="herd" :busy="!!awayInfo || tutorial.active || notifyAsk || installAsk || mentorOpen" />
 
   <!-- Anderes Gerät aktiv -->
   <div v-if="user && player && otherDevice" class="lock">

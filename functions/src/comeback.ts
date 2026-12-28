@@ -3,7 +3,10 @@ import { mapInChunks } from '../../src/shared/harden104r6'
 import { onSchedule } from 'firebase-functions/v2/scheduler'
 import { logger } from 'firebase-functions/v2'
 import { shouldRemind, shouldRemindLate, comebackText, LATE_TEXT, COMEBACK_FROM, COMEBACK_UNTIL, COMEBACK_LATE_FROM, COMEBACK_LATE_UNTIL } from '../../src/shared/comeback'
-import { db, playerRef } from './common'
+import { onCall, HttpsError } from 'firebase-functions/v2/https'
+import { FieldValue } from 'firebase-admin/firestore'
+import { returnPackFor } from '../../src/shared/p3onboard'
+import { db, playerRef, requireAuth, checkSession, type PlayerDoc } from './common'
 import { sendPushes, type Push } from './push'
 type Doc = { session?: { at?: number }; remindedAt?: number; remindedLateAt?: number; pushTokens?: string[]; dormant?: string | null; cloakedSince?: number | null; name?: string }
 export async function sendComebacks(now = Date.now()): Promise<number> {
@@ -33,6 +36,29 @@ export async function sendComebacks(now = Date.now()): Promise<number> {
   await sendPushes(list)
   return list.length
 }
+/**
+ * v0.105 p3: Rückkehrer-Paket nach mindestens 7 Tagen Pause. claimSession merkt die Pause vor (`returnPack.since`),
+ * hier wird sie genau einmal eingelöst (idempotent je Pause).
+ */
+export const claimReturnPack = onCall(async (req) => {
+  const uid = requireAuth(req)
+  let out = { chronit: 0, res: 0 }
+  await db.runTransaction(async (tx) => {
+    out = { chronit: 0, res: 0 }
+    const d = (await tx.get(playerRef(uid))).data() as (PlayerDoc & { returnPack?: { since: number; claimed: boolean } }) | undefined
+    if (!d) throw new HttpsError('failed-precondition', 'Dein Spielstand wurde nicht gefunden. Lade das Spiel neu oder tritt der Welt zuerst bei.')
+    checkSession(d, req)
+    if (!d.returnPack || d.returnPack.claimed) throw new HttpsError('failed-precondition', 'Das Rückkehr-Paket ist schon abgeholt.')
+    const pack = returnPackFor(d.buildings as never)
+    tx.update(playerRef(uid), {
+      'returnPack.claimed': true, 'returnPack.at': Date.now(),
+      chronit: FieldValue.increment(pack.chronit),
+      'res.erz': FieldValue.increment(pack.res.erz), 'res.kristall': FieldValue.increment(pack.res.kristall), 'res.plasma': FieldValue.increment(pack.res.plasma),
+    })
+    out = { chronit: pack.chronit, res: pack.res.erz + pack.res.kristall + pack.res.plasma }
+  })
+  return { ok: true, ...out }
+})
 export const comebackTick = onSchedule({ schedule: '0 10,17 * * *', timeZone: 'Europe/Berlin', region: 'europe-west3' }, async () => {
   const n = await sendComebacks()
   if (n) logger.info(`Rückkehr-Erinnerung: ${n} Nachrichten`)

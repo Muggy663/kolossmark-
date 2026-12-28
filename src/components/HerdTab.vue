@@ -15,6 +15,10 @@ import type { PlayerState } from '../shared/economy'
 import { fmt } from '../format'
 import { useConfirmFx } from '../confirmFx'
 import HerdChat from './HerdChat.vue'
+import P3NewbieBay from './P3NewbieBay.vue'
+import P6Banner from './P6Banner.vue'
+import P6HerdExtras from './P6HerdExtras.vue'
+import P7War from './P7War.vue'
 import { shareOrCopy, inviteLink } from '../invite'
 import { toast } from '../toast'
 import type { HerdRaid } from '../shared/raids'
@@ -117,7 +121,7 @@ const langF = ref('')
 const openF = ref(false)
 const shownHerds = computed(() => {
   const q = hq.value.trim().toLowerCase()
-  return ranked.value.filter((r) => (!q || r.h.name.toLowerCase().includes(q) || r.h.tag.toLowerCase().includes(q)) && (!onlyFree.value || r.h.memberCount < HERD_MAX_MEMBERS)
+  return ranked.value.filter((r) => !r.h.newbie && (!q || r.h.name.toLowerCase().includes(q) || r.h.tag.toLowerCase().includes(q)) && (!onlyFree.value || r.h.memberCount < HERD_MAX_MEMBERS)
     && (!langF.value || r.h.lang === langF.value) && (!openF.value || r.h.open))
 })
 /** Grobe Aktivität einer Herde (Mitglieder der letzten 3 Tage aktiv, laut Herdenstatistik). */
@@ -380,6 +384,7 @@ async function shareHerd() {
   if (r === 'copied') toast('Text und Link kopiert', 'Jetzt in einen Chat einfügen.', 'success', 3000)
   else if (r === 'failed') toast('Kopieren nicht möglich', 'Dein Browser erlaubt den Zugriff auf die Zwischenablage nicht.', 'warn', 4000)
 }
+const chatMentions = ref(0)
 const goalLeft = computed(() => Math.max(0, goalMax.value - goal.value.pts))
 const goalWho = computed(() => Object.values(goal.value.by).filter((n) => n > 0).length)
 const grantTo = ref('')
@@ -392,6 +397,7 @@ function doGrant() {
 
 <template>
   <div ref="root" class="herd">
+    <P3NewbieBay :herd="herd" :herz="live.buildings.nervenzentrum" :now="now" />
     <!-- Ohne Herde -->
     <template v-if="!herd">
       <p class="intro">{{ $t(`Herden sind Bündnisse von Kolossen. Schwimmen Verbündete in deiner Nähe (≤ ${RESONANCE_RANGE} Einheiten), steigt deine Produktion um ${RESONANCE_PER_ALLY * 100} % pro Koloss (max. +${RESONANCE_PER_ALLY * RESONANCE_MAX_ALLIES * 100} %). Herdenmitglieder können sich nicht angreifen.`) }}</p>
@@ -431,7 +437,7 @@ function doGrant() {
       <ul class="hlist">
         <li v-for="(r, idx) in shownHerds" :key="r.h.id" :class="{ rec: hSort === 'fit' && !hq && idx === 0 && r.fit > 0 }">
           <span v-if="hSort === 'fit' && !hq && idx === 0 && r.fit > 0" class="recbadge">{{ $t('⭐ Empfohlen für dich') }}</span>
-          <div class="head"><strong>[{{ r.h.tag }}] {{ r.h.name }}</strong><span>{{ r.h.memberCount }}/{{ HERD_MAX_MEMBERS }}</span></div>
+          <div class="head"><strong><P6Banner :banner="r.h.banner" size="sm" /> [{{ r.h.tag }}] {{ r.h.name }}</strong><span>{{ r.h.memberCount }}/{{ HERD_MAX_MEMBERS }}</span></div>
           <div class="badges">
             <span v-if="r.h.lang" class="bdg" :title="$t('Sprache der Herde')">{{ r.h.lang.toUpperCase() }}</span>
             <span class="bdg">{{ r.h.open ? $t('Offen') : $t('Auf Anfrage') }}</span>
@@ -469,7 +475,7 @@ function doGrant() {
 
     <!-- Mit Herde -->
     <template v-else>
-      <h3>[{{ herd.tag }}] {{ herd.name }}</h3>
+      <h3 class="p6h"><P6Banner :banner="herd.banner" size="md" /> <span>[{{ herd.tag }}] {{ herd.name }}</span></h3>
       <section v-if="showWelcome" class="welcome" :aria-label="$t('Willkommen in der Herde')">
         <b>{{ $t('Willkommen in der Herde!') }}</b>
         <ol>
@@ -500,7 +506,8 @@ function doGrant() {
         <button type="button" :class="{ done: goalReached }" @click="jump('goal')">{{ $t('🎯 Wochenziel') }} <b>{{ goalPct }} %</b></button>
         <button type="button" @click="jump('treasury')">{{ $t('Schatz') }}</button>
         <button type="button" @click="jump('rally')">{{ $t('🚀 Sammelangriff') }}<b v-if="openRally"> {{ rallyLeftText }}</b></button>
-        <button type="button" @click="jump('chat')">{{ $t('💬 Chat') }}</button>
+        <button type="button" @click="jump('monument')">{{ $t('Bauwerk') }} <b>{{ herd.monument?.level ?? 0 }}/10</b></button>
+        <button type="button" :class="{ alarm: chatMentions > 0 }" @click="jump('chat')">{{ $t('💬 Chat') }}<b v-if="chatMentions > 0"> @{{ chatMentions }}</b></button>
       </nav>
 
       <template v-if="alertViews.length">
@@ -562,6 +569,9 @@ function doGrant() {
         </ol>
         <small v-if="goalIdle.length" class="gtop">{{ $t('Noch ohne Beitrag:') }} {{ goalIdle.slice(0, 8).join(', ') }}<template v-if="goalIdle.length > 8"> …</template></small>
       </div>
+
+      <P6HerdExtras :herd="herd" :my-id="myId" :res="live.res" :can-manage="canManage" :now="now" />
+      <P7War :herd-id="herd.id" :now="now" />
 
       <h4>{{ $t('🤝 Herdenhilfe') }}</h4>
       <p class="d">{{ $t(`Verkürzt die laufenden Bau- und Forschungsaufträge deiner Herdenmitglieder um ein paar Minuten (je Auftrag helfen höchstens ${HELP_MAX_PER_JOB} Mitglieder, du kannst ${HELP_DAILY_MAX} Aufträge am Tag verkürzen).`) }}</p>
@@ -712,7 +722,7 @@ function doGrant() {
       </details>
 
       <h4 data-sec="chat">{{ $t('Herdenchat') }}</h4>
-      <HerdChat :herd-id="herd.id" :my-id="myId" :my-name="myName" />
+      <HerdChat :herd-id="herd.id" :my-id="myId" :my-name="myName" :pins="herd.pins" :can-pin="canManage" @mentions="chatMentions = $event" />
 
       <details v-if="myRole === 'leader'" class="settings">
         <summary>{{ $t('Einstellungen') }}</summary>
@@ -753,6 +763,8 @@ function doGrant() {
 .mlist li { flex-wrap: wrap; }
 [data-sec] { scroll-margin-top: 48px; }
 h3 { margin: 0; color: #7dffb0; }
+h3.p6h { display: flex; align-items: center; gap: 10px; }
+.head strong { display: inline-flex; align-items: center; gap: 6px; }
 h4 { margin: 8px 0 2px; color: #9fb4ff; }
 h4.warn { color: #ffb36a; }
 .intro, .d, .empty { font-size: 12px; opacity: 0.75; margin: 0; }

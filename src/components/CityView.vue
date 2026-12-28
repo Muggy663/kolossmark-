@@ -19,6 +19,9 @@ import { saver } from '../powerSaver'
 import type { CityTag, Landmark, MainView } from '../view'
 import { WINTER_GOALS, WINTER_GAIN, winterNextGoal } from '../shared/winter'
 import { winterShown } from '../winterView'
+import { night, useNight, extraLightsAllowed } from '../p2night'
+import { perfLevel } from '../prefs'
+import { haptic } from '../p2haptics'
 const CityIso3D = defineAsyncComponent(() => import('./CityIso3D.vue'))
 
 const props = defineProps<{ live: PlayerState; hue: number; now: number; storm?: boolean; towerBest?: number; fleetsOut?: number; quests?: string[]; winterLights?: number }>()
@@ -93,7 +96,38 @@ function pick(id: string) {
 }
 function onPick3d(b: BuildingKey) { pick(b) }
 function onLandmark(id: Landmark) { pick(id) }
-function onPick2d(b: BuildingKey) { emit('open', b, 'bau') }
+function onPick2d(b: BuildingKey) { quick.value = null; emit('open', b, 'bau') }
+// Langes Druecken (p2): Schnellinfo-Karte statt Fenster. Kurzes Tippen bleibt wie bisher.
+const quick = ref<{ b: BuildingKey; x: number; y: number } | null>(null)
+function onQuick(b: BuildingKey, x: number, y: number) {
+  sel.value = null; winterOpen.value = false
+  quick.value = { b, x, y }
+  haptic('build')
+}
+const quickInfo = computed(() => {
+  const q = quick.value
+  if (!q) return null
+  const b = q.b, s = props.live
+  const lv = s.buildings[b] ?? 0
+  const cap = buildingCap(b, s.buildings.nervenzentrum)
+  const lock = BUILDING_UNLOCK[b] && s.buildings.nervenzentrum < BUILDING_UNLOCK[b] ? BUILDING_UNLOCK[b] : 0
+  const run = s.queue?.building === b ? s.queue : s.queue2?.building === b ? s.queue2 : null
+  const next = !lock && lv < cap ? { cost: cost(b, lv + 1), time: buildTime(b, lv + 1, s.buildings.nervenzentrum, s.genes) * relicBuild(s.relics) } : null
+  const status = lock ? tl(`Gesperrt bis Kolossherz Stufe ${lock}`) : run ? tl(`Ausbau auf Stufe ${run.level} · noch ${fmtDur(run.finishAt - props.now)}`) : lv >= cap ? tl(`Grenze ${cap} erreicht`) : lv ? tl('Bereit zum Ausbau') : tl('Noch nicht gebaut')
+  const ok = !!next && RESOURCE_KEYS.every((k) => s.res[k] >= next.cost[k])
+  return { name: BUILDINGS[b].name, lv, effect: lv ? buildingEffect(b, lv) : '', next, status, ok, busy: !!run }
+})
+const quickStyle = computed(() => {
+  const q = quick.value
+  if (!q || window.innerWidth <= 760) return {}
+  const w = 270
+  return { left: `${Math.min(window.innerWidth - w - 12, Math.max(12, q.x - w / 2))}px`, top: `${Math.min(window.innerHeight - 230, Math.max(70, q.y - 200))}px`, width: `${w}px` }
+})
+function quickOpen() { const b = quick.value?.b; quick.value = null; if (b) emit('open', b, 'bau') }
+// Stadt bei Nacht (p2): Ortszeit; im 2D-Modus als Abdunklung mit warmen Lichtern, bei 'sparsam' ohne Lichter
+const nightStyle = computed(() => ({ '--nk': String(night.value.toFixed(3)) }))
+const warmGlow = computed(() => night.value > 0.05 && extraLightsAllowed(perfLevel.value))
+let stopNight: (() => void) | null = null
 const selQueue = computed(() => {
   const b = sel.value?.b
   if (!b) return null
@@ -136,14 +170,15 @@ async function buildNow(queue: boolean) {
 }
 // Tippen außerhalb der Karte schließt sie (nicht auf Schildern, die öffnen eine neue)
 function outside(e: PointerEvent) {
-  if (!sel.value) return
   const t = e.target as HTMLElement
+  if (quick.value && !t.closest('.cityview .qcard')) quick.value = null
+  if (!sel.value) return
   if (t.closest('.cityview .card, .cityview .tag')) return
   sel.value = null
 }
-function onKey(e: KeyboardEvent) { if (e.key === 'Escape') sel.value = null }
-onMounted(() => { window.addEventListener('pointerdown', outside, true); window.addEventListener('keydown', onKey) })
-onBeforeUnmount(() => { window.removeEventListener('pointerdown', outside, true); window.removeEventListener('keydown', onKey) })
+function onKey(e: KeyboardEvent) { if (e.key === 'Escape') { sel.value = null; quick.value = null } }
+onMounted(() => { stopNight = useNight(); window.addEventListener('pointerdown', outside, true); window.addEventListener('keydown', onKey) })
+onBeforeUnmount(() => { stopNight?.(); window.removeEventListener('pointerdown', outside, true); window.removeEventListener('keydown', onKey) })
 const selLock = computed(() => { const b = sel.value?.b; const u = b ? BUILDING_UNLOCK[b] : 0; return u && props.live.buildings.nervenzentrum < u ? u : 0 })
 /** Fehlende Voraussetzung in der Karte angetippt: Karte schließen, Basisfenster öffnen (der Sprung selbst läuft über reqJump). */
 function onReqJump(q: { kind: 'building' | 'gene' }) {
@@ -182,10 +217,23 @@ function toggle3D() {
 </script>
 
 <template>
-  <div :class="['cityview', { wopen: winterOpen && winter.active }]" @pointerdown.self="sel = null">
+  <div :class="['cityview', { wopen: winterOpen && winter.active }]" :style="nightStyle" @pointerdown.self="sel = null">
     <CityIso3D v-if="use3D" ref="view3d" :live="live" :hue="hue" :now="now" :storm="storm" :winter-lights="lights"
-      @pick="onPick3d" @landmark="onLandmark" @tags="tags = $event" @failed="use3D = false; notify3dFailed()" />
-    <div v-else class="flat"><ColossusView :live="live" :hue="hue" :now="now" :storm="storm" @pick="onPick2d" /></div>
+      @quick="onQuick" @pick="onPick3d" @landmark="onLandmark" @tags="tags = $event" @failed="use3D = false; notify3dFailed()" />
+    <div v-else class="flat"><ColossusView :live="live" :hue="hue" :now="now" :storm="storm" @pick="onPick2d" @quick="onQuick" /></div>
+    <div v-if="!use3D && night > 0.02" class="nightveil" aria-hidden="true"><i v-if="warmGlow" class="warm" /></div>
+
+    <!-- Schnellinfo (langes Druecken) -->
+    <transition name="pop">
+      <div v-if="quick && quickInfo" class="card qcard" :style="quickStyle" role="dialog">
+        <button class="x" :title="$t('Schließen')" @click="quick = null"><X :size="15" /></button>
+        <h3>{{ $t(quickInfo.name) }} <small>{{ $t(`Stufe ${quickInfo.lv}`) }}</small></h3>
+        <p v-if="quickInfo.effect" class="eff"><span>{{ quickInfo.effect }}</span></p>
+        <p v-if="quickInfo.next" class="costs"><span v-for="k in RESOURCE_KEYS" v-show="quickInfo.next.cost[k]" :key="k" :class="[k, { no: live.res[k] < quickInfo.next.cost[k] }]">{{ $t(RES_LABEL[k]) }} {{ fmt(quickInfo.next.cost[k]) }}</span><span class="tm">⏱ {{ fmtDur(quickInfo.next.time) }}</span></p>
+        <p :class="quickInfo.busy ? 'busy' : quickInfo.ok ? 'okk' : 'muted'">{{ quickInfo.status }}</p>
+        <div class="acts"><button @click="quickOpen">{{ $t('Details') }}</button></div>
+      </div>
+    </transition>
 
     <!-- Namensschilder -->
     <div v-if="use3D" class="tags">
@@ -358,4 +406,11 @@ function toggle3D() {
   .hint { display: none; }
 }
 @media (max-height: 520px) { .hint { display: none; } .cam { bottom: 10px; } .wcard { bottom: 56px; max-height: calc(100vh - 110px); overflow-y: auto; } }
+/* v0.105 p2: Nachtschleier in der 2D-Stadt und Schnellinfo */
+.nightveil { position: absolute; inset: 0; pointer-events: none; z-index: 1; opacity: var(--nk, 0); background: linear-gradient(180deg, rgba(2,4,24,0.62), rgba(6,8,30,0.38) 55%, rgba(2,4,18,0.5)); transition: opacity 1.2s ease; }
+.nightveil .warm { position: absolute; inset: 0; background: radial-gradient(ellipse 30% 22% at 28% 62%, rgba(255,184,102,0.28), transparent 70%), radial-gradient(ellipse 30% 22% at 52% 56%, rgba(255,184,102,0.24), transparent 70%), radial-gradient(ellipse 30% 22% at 76% 62%, rgba(255,184,102,0.28), transparent 70%); mix-blend-mode: screen; }
+.qcard p.okk { color: var(--mint); }
+@media (max-width: 760px) { .qcard { max-height: 50vh; } }
+@media (prefers-reduced-motion: reduce) { .nightveil { transition: none; } }
+.km-lessmotion .nightveil { transition: none; }
 </style>

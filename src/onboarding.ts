@@ -8,6 +8,8 @@ import {
 import { buildingTarget, requirementChain } from './shared/requirements'
 import { tutorialDone } from './shared/quests'
 
+/** p3: Erklärvideo je neuem Tab (Schlüssel aus public/vid/manifest.json), z. B. mit `videoFor` aus p3media.ts anzeigen. */
+export { TAB_VIDEO } from './shared/p3onboard'
 export type TabKey = 'bau' | 'genom' | 'werft' | 'flotten' | 'berichte' | 'handel' | 'herde'
 const KEY = 'km-expert'
 /** Volle Ansicht von Hand eingeschaltet. */

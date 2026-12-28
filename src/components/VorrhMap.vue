@@ -2,8 +2,11 @@
 // Vorrh-12: das System hinter dem Sprungtor. Eigene, schlanke Karte (nur Flotten reisen hierher).
 import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { webglOk } from '../webgl'
-import { makeGate, saver } from '../powerSaver'
-const gate = makeGate()
+import { makeGate, saver, idleMs } from '../powerSaver'
+import { needsRedraw } from '../p1power'
+import { logFrame } from '../p1log'
+import { perfLevel, lessMotion } from '../prefs'
+const gate = makeGate(Infinity, false)
 import type { MapFrame } from './Map3D.vue'
 const Map3D = defineAsyncComponent(() => import('./Map3D.vue'))
 import { colossusPos, planetPos, type Colossus } from '../shared/world'
@@ -96,10 +99,18 @@ function drawWhale(ctx: CanvasRenderingContext2D, c: Colossus, t: number, sel: b
   if (labelFree(ctx, txt, s.x, s.y - L - 6, sel || !!tm)) ctx.fillText(txt, s.x, s.y - L - 6)
 }
 
+let lastDrawn = 0
+let dirtyAt = performance.now()
+const markDirty = () => { dirtyAt = performance.now() }
+watch(() => [props.fleets, props.tamed, props.bosses, props.wildMax, props.warpkern, selected.value, saver.value, perfLevel.value], markDirty)
 function frame() {
   const el = canvas.value
   if (!el) return
   if (!gate(performance.now())) { raf = requestAnimationFrame(frame); return }
+  // v0.105 p1: Ruhemodus (20 s ohne Eingabe, nichts geaendert, keine Flotten): 1 Bild pro Sekunde
+  const tn = performance.now()
+  if (!needsRedraw({ dirty: tn - dirtyAt < 3000, animating: props.fleets.length > 0, idleMs: idleMs(), sinceLastDraw: tn - lastDrawn, lessMotion: lessMotion.value, fullRate: perfLevel.value === 'hoch' })) { raf = requestAnimationFrame(frame); return }
+  lastDrawn = tn; logFrame()
   const ctx = el.getContext('2d')!
   const t = performance.now()
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
@@ -285,8 +296,8 @@ function jump() {
 }
 function zoomBy(f: number) { cam.zoom = Math.min(5, Math.max(0.6, cam.zoom * f)) }
 
-onMounted(() => { resize(); window.addEventListener('resize', resize); window.addEventListener('keydown', onKey); raf = requestAnimationFrame(frame) })
-onBeforeUnmount(() => { cancelAnimationFrame(raf); window.removeEventListener('resize', resize); window.removeEventListener('keydown', onKey) })
+onMounted(() => { resize(); window.addEventListener('resize', resize); window.addEventListener('resize', markDirty); window.addEventListener('keydown', onKey); raf = requestAnimationFrame(frame) })
+onBeforeUnmount(() => { cancelAnimationFrame(raf); window.removeEventListener('resize', resize); window.removeEventListener('resize', markDirty); window.removeEventListener('keydown', onKey) })
 const nextArrival = computed(() => myFleets.value.filter((f) => f.status === 'outbound').sort((a, b) => a.arriveAt - b.arriveAt)[0] ?? null)
 </script>
 

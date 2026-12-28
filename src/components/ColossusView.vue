@@ -9,7 +9,7 @@ import { t as tl } from '../i18n'
 import { TECH_BUILDINGS, buildTime, BUILDINGS, type BuildingKey, type PlayerState } from '../shared/economy'
 
 const props = defineProps<{ live: PlayerState; hue: number; now: number; storm?: boolean }>()
-const emit = defineEmits<{ pick: [b: BuildingKey] }>()
+const emit = defineEmits<{ pick: [b: BuildingKey]; quick: [b: BuildingKey, x: number, y: number] }>()
 
 const canvas = ref<HTMLCanvasElement | null>(null)
 let raf = 0
@@ -629,11 +629,27 @@ function slotAt(e: PointerEvent): BuildingKey | null {
   return bd < W * 0.07 && y > by - 60 && y < by + 14 ? best : null
 }
 function onMove(e: PointerEvent) {
+  lpX = e.clientX; lpY = e.clientY
   if (e.pointerType !== 'mouse') return
   hover = slotAt(e)
   if (canvas.value) canvas.value.style.cursor = hover ? 'pointer' : 'default'
 }
+// v0.105 p2: langes Druecken (>= 450 ms) auf ein Gebaeude = Schnellinfo statt Fenster
+let lpTimer = 0, lpFired = false, lpX = 0, lpY = 0
+function onDown(e: PointerEvent) {
+  lpFired = false; lpX = e.clientX; lpY = e.clientY
+  clearTimeout(lpTimer)
+  const sx = e.clientX, sy = e.clientY
+  lpTimer = window.setTimeout(() => {
+    if (Math.abs(lpX - sx) > 8 || Math.abs(lpY - sy) > 8) return
+    const b = slotAt({ clientX: sx, clientY: sy } as PointerEvent)
+    if (b) { lpFired = true; emit('quick', b, sx, sy) }
+  }, 450)
+}
+function onUpCancel() { clearTimeout(lpTimer) }
 function onTap(e: PointerEvent) {
+  clearTimeout(lpTimer)
+  if (lpFired) { lpFired = false; return }
   const b = slotAt(e)
   if (!b) return
   picked.b = b; picked.t = performance.now()
@@ -645,7 +661,7 @@ onBeforeUnmount(() => cancelAnimationFrame(raf))
 </script>
 
 <template>
-  <canvas ref="canvas" class="cview" @pointermove="onMove" @pointerleave="hover = null" @pointerup="onTap" />
+  <canvas ref="canvas" class="cview" @pointerdown="onDown" @pointermove="onMove" @pointerleave="hover = null; onUpCancel()" @pointercancel="onUpCancel" @pointerup="onTap" />
 </template>
 
 <style scoped>

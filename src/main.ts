@@ -20,6 +20,12 @@ import { initPwa } from './pwa'
 initPwa()
 import { initPowerSaver } from './powerSaver'
 initPowerSaver()
+import { applyPrefClasses } from './prefs'
+applyPrefClasses()
+import { initSheetSwipe } from './p2gestures'
+initSheetSwipe()
+import { initOneHand } from './p2onehand'
+initOneHand()
 import { initFpsOverlay } from './r8fps'
 initFpsOverlay()
 import { captureInvite } from './invite'

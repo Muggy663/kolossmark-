@@ -4,13 +4,16 @@ import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import {
   addDoc, collection, limit, onSnapshot, orderBy, query, serverTimestamp, type Timestamp,
 } from 'firebase/firestore'
-import { db, failMsg } from '../firebase'
+import { api, db, failMsg } from '../firebase'
 import { CHAT_MAX } from '../shared/herds'
 import { relTime, mentionParts, cleanText } from '../shared/r3herd'
+import { CHAT_REACTIONS, REACTION_EMOJI, countMentions, type ChatPin, type ReactMap, type ChatReaction } from '../shared/p6herd'
+import { Pin, PinOff } from 'lucide-vue-next'
 
-const props = defineProps<{ herdId: string; myId: string; myName: string }>()
+const props = defineProps<{ herdId: string; myId: string; myName: string; pins?: ChatPin[]; canPin?: boolean }>()
+const emit = defineEmits<{ mentions: [n: number] }>()
 
-interface Msg { id: string; uid: string; name: string; text: string; createdAt: Timestamp | null }
+interface Msg { id: string; uid: string; name: string; text: string; createdAt: Timestamp | null; react?: ReactMap }
 const msgs = ref<Msg[]>([])
 const text = ref('')
 const error = ref('')
@@ -100,6 +103,28 @@ const rows = computed(() => {
     return { m, day, fresh, ping: m.uid !== props.myId && parts(m).some((x) => x.me) }
   })
 })
+// p6: Reaktionen (fünf feste), Anheften (Anführung, höchstens drei) und Zähler für Erwähnungen
+const reactBusy = ref('')
+const reactCount = (m: Msg, k: ChatReaction) => m.react?.[k]?.length ?? 0
+const reactMine = (m: Msg, k: ChatReaction) => !!m.react?.[k]?.includes(props.myId)
+async function react(m: Msg, k: ChatReaction) {
+  if (reactBusy.value) return
+  reactBusy.value = m.id + k; error.value = ''
+  try { await api.reactChat({ msgId: m.id, emoji: k }) } catch (e) { error.value = failMsg(e) } finally { reactBusy.value = '' }
+}
+const isPinned = (m: Msg) => !!props.pins?.some((p) => p.id === m.id)
+async function togglePin(m: Msg) {
+  if (reactBusy.value) return
+  reactBusy.value = 'pin' + m.id; error.value = ''
+  try { await api.pinChat({ msgId: m.id, pin: !isPinned(m) }) } catch (e) { error.value = failMsg(e) } finally { reactBusy.value = '' }
+}
+async function unpin(p: ChatPin) {
+  if (reactBusy.value) return
+  reactBusy.value = 'pin' + p.id; error.value = ''
+  try { await api.pinChat({ msgId: p.id, pin: false }) } catch (e) { error.value = failMsg(e) } finally { reactBusy.value = '' }
+}
+const mentionCount = computed(() => countMentions(msgs.value.map((m) => ({ uid: m.uid, text: m.text, at: ms(m) })), props.myName, props.myId, seenAtOpen.value))
+watch(mentionCount, (n) => emit('mentions', n), { immediate: true })
 function mention(name: string) {
   if (!name || name === props.myName) return
   const add = '@' + name + ' '
@@ -139,6 +164,10 @@ watch(text, (v) => {
 
 <template>
   <div class="chat">
+    <ul v-if="pins?.length" class="pins" :aria-label="$t('Angeheftete Nachrichten')">
+      <li v-for="p in pins" :key="p.id"><Pin :size="12" class="pi" /><span class="pt"><b>{{ p.name }}:</b> {{ p.text }}</span>
+        <button v-if="canPin" type="button" class="lnk" :title="$t('Lösen')" :aria-label="$t('Lösen')" :disabled="!!reactBusy" @click="unpin(p)"><PinOff :size="12" /></button></li>
+    </ul>
     <div ref="box" class="msgs" role="log" aria-live="polite" :aria-label="$t('Herdenchat')" @scroll.passive="onScroll">
       <p v-if="!msgs.length" class="empty">{{ $t('Noch keine Nachrichten. Sag hallo!') }} <button type="button" class="lnk" :disabled="busy" @click="hello">{{ $t('👋 Hallo sagen') }}</button></p>
       <template v-for="r in visibleRows" :key="r.m.id">
@@ -148,6 +177,10 @@ watch(text, (v) => {
           <span v-if="r.m.uid !== myId" class="n btn" role="button" tabindex="0" :title="$t('Antworten (erwähnt den Namen)')" @click="mention(r.m.name)" @keydown.enter.prevent="mention(r.m.name)">{{ r.m.name }}</span>
           <span v-else class="n">{{ r.m.name }}</span><span class="t" :title="fullTime(r.m.createdAt)">{{ time(r.m.createdAt) }}</span>
           <div class="x"><template v-for="(s, i) in parts(r.m)" :key="i"><span v-if="s.at" :class="['at', { me: s.me }]">{{ s.p }}</span><template v-else>{{ s.p }}</template></template></div>
+          <div class="rx" role="group" :aria-label="$t('Reaktionen')">
+            <button v-for="k in CHAT_REACTIONS" :key="k" type="button" :class="['re', { on: reactMine(r.m, k), has: reactCount(r.m, k) > 0 }]" :aria-pressed="reactMine(r.m, k)" :aria-label="k" :disabled="!!reactBusy" @click="react(r.m, k)">{{ REACTION_EMOJI[k] }}<b v-if="reactCount(r.m, k)">{{ reactCount(r.m, k) }}</b></button>
+            <button v-if="canPin" type="button" :class="['re', 'pn', { on: isPinned(r.m) }]" :title="isPinned(r.m) ? $t('Lösen') : $t('Anheften')" :aria-label="isPinned(r.m) ? $t('Lösen') : $t('Anheften')" :aria-pressed="isPinned(r.m)" :disabled="!!reactBusy" @click="togglePin(r.m)"><Pin :size="12" /></button>
+          </div>
           <div v-if="r.m.uid !== myId" class="mod">
             <button type="button" class="lnk" :title="$t('Nachricht ausblenden (nur für dich)')" @click="hideMsg(r.m)">{{ $t('Ausblenden') }}</button>
             <button type="button" class="lnk" :title="$t('Spieler stummschalten (nur für dich)')" @click="muteUser(r.m)">{{ $t('Stummschalten') }}</button>
@@ -194,5 +227,16 @@ watch(text, (v) => {
 .lnk { background: none; border: 0; padding: 2px 0; min-height: 0; font-size: 10.5px; color: var(--muted, #8a97c0); text-decoration: underline; cursor: pointer; }
 .jump { justify-self: center; padding: 3px 12px; font-size: 11.5px; border-radius: 999px; }
 .hid { margin: 0; font-size: 11px; color: var(--muted, #8a97c0); }
+.pins { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.pins li { display: flex; align-items: flex-start; gap: 6px; padding: 5px 8px; border-radius: 10px; background: rgba(255,215,106,0.08); border: 1px solid rgba(255,215,106,0.25); font-size: 12px; }
+.pins .pi { color: var(--gold, #ffd76a); flex: none; margin-top: 2px; }
+.pins .pt { min-width: 0; overflow-wrap: anywhere; flex: 1; }
+.rx { display: flex; flex-wrap: wrap; gap: 3px; margin-top: 3px; }
+.re { display: inline-flex; align-items: center; gap: 3px; min-height: 0; padding: 1px 6px; border-radius: 999px; font-size: 12px; line-height: 1.5; opacity: 0.4; background: rgba(255,255,255,0.04); }
+.re.has, .m:hover .re, .m:focus-within .re { opacity: 1; }
+.re b { font: 600 10.5px var(--font); color: var(--muted, #8a97c0); }
+.re.on { border-color: var(--cyan, #7fe3ff); box-shadow: 0 0 8px rgba(127,227,255,0.25); opacity: 1; }
+.re.pn.on { border-color: var(--gold, #ffd76a); color: var(--gold, #ffd76a); }
+@media (hover: none) { .re { opacity: 0.75; } }
 @media (max-height: 520px) { .msgs { height: 150px; } }
 </style>

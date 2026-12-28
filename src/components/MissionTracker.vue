@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch, watchEffect } from 'vue'
-import { X } from 'lucide-vue-next'
+import { X, Play } from 'lucide-vue-next'
 import { navForQuest, navForDaily, type QuestNav } from '../questNav'
 import {
   QUESTS, TUTORIAL, currentTutorial, currentStory, isDone, rewardText, type Quest, type QuestContext,
@@ -26,8 +26,13 @@ import { SEASON_MIN_HERZ, seasonId, seasonDef, seasonClaimable, type SeasonSnap,
 import StoryCard from './StoryCard.vue'
 import PortraitImg from './PortraitImg.vue'
 import { CAST } from '../shared/story'
+import { speakLine, setStoryReached } from '../voice'
+import { voiceOn } from '../prefs'
+import { t } from '../i18n'
+import { sideGroups, type SideGroup } from '../shared/p5side'
+import P5Recap from './P5Recap.vue'
 import StoryJournal from './StoryJournal.vue'
-import { currentChapter, chapterCounts, waitMs, isLastMission, chapterNoOf, CHAPTER_BY_NO, missionTalk, type ChapterDef } from '../shared/story'
+import { reachedChapter, currentChapter, chapterCounts, waitMs, isLastMission, chapterNoOf, CHAPTER_BY_NO, missionTalk, type ChapterDef } from '../shared/story'
 import { CAREERS, careerTier, careerProgress, careerReady, careerReward, careerRewardText } from '../shared/careers'
 
 const props = defineProps<{ careers?: Record<string, number> | null; ctx: QuestContext; claimed: string[]; uid: string; daily: DailyState | null | undefined; streak?: LoginStreak | null; now: number; ruf?: Record<string, number>
@@ -85,6 +90,11 @@ const journalOpen = ref(false)
 // Zeile einer Figur zur laufenden Story-Mission (solange sie läuft, und wenn sie erfüllt ist)
 const talk = computed(() => story.value ? missionTalk(story.value.id, isDone(story.value, props.ctx)) : null)
 const talkCastId = computed(() => { const w = talk.value?.who; return w ? CAST.find((c) => c.name === w || c.name.includes(w))?.id ?? '' : '' })
+// Sprachausgabe (p4): ▶ liest die Zeile vor; beim Öffnen aus dem Menü einmal automatisch, wenn die Sprachausgabe an ist
+const readTalk = (force = true) => { const tk = talk.value; if (tk) speakLine(tk.who, t(tk.line), { translated: true, force }) }
+let talkSpoken = ''
+watch([talk, () => props.popup], () => { const tk = talk.value; if (!props.popup || !tk || !voiceOn.value || talkSpoken === tk.line) return; talkSpoken = tk.line; readTalk(false) }, { immediate: true })
+watch(claimedAll, (c) => setStoryReached(reachedChapter(c)), { immediate: true })
 const card = ref<{ chapter: ChapterDef; mode: 'intro' | 'epilogue' } | null>(null)
 const SEEN = 'km-story-seen'
 const seenNo = () => { try { return Number(localStorage.getItem(SEEN) ?? 0) || 0 } catch { return 0 } }
@@ -111,8 +121,13 @@ onMounted(() => {
     if (ch && !card.value) card.value = { chapter: ch, mode: 'intro' }
   } catch { /* egal */ }
 })
+// Rückblick „Was bisher geschah“ (p5): einmal je Kapitel nach der Kapitelkarte
+const recapNo = ref<number | null>(null)
+const RECAP = 'km-p5-recap'
+function maybeRecap(no: number) { try { if (no < 3 || Number(localStorage.getItem(RECAP) ?? 0) >= no) return; localStorage.setItem(RECAP, String(no)); recapNo.value = no } catch { /* egal */ } }
 function closeCard() {
   const was = card.value; card.value = null
+  if (was?.mode === 'intro') maybeRecap(was.chapter.no)
   // Nach dem Kapitelende gleich die Karte des nächsten Kapitels, falls es schon offen ist
   if (was?.mode === 'epilogue') {
     const n = currentChapter(claimedAll.value)
@@ -143,7 +158,10 @@ const pillNow = computed(() => {
 })
 // Wintermissionen nur im Sternenwinter (oder solange ein erfüllter Auftrag noch einzulösen ist)
 const winterOn = computed(() => winterShown(props.now).active)
-const listed = (q: Quest) => q.chain === 'frei' && (!q.winter || winterOn.value || claimedAll.value.includes(q.id) || isDone(q, props.ctx))
+// Nebenwege und Saisonkapitel (p5) stehen in eigener Gruppe
+const sideGroupList = computed(() => sideGroups(claimedAll.value, props.ctx, props.now))
+const sayAloud = (g: SideGroup) => { const s = g.current?.side; if (s) speakLine(s.who, t(s.say), { translated: true, force: true }) }
+const listed = (q: Quest) => q.chain === 'frei' && !q.side && (!q.winter || winterOn.value || claimedAll.value.includes(q.id) || isDone(q, props.ctx))
 // Abholbereite zuerst, dann nach Fortschritt
 const free = computed(() => QUESTS.filter((q) => listed(q) && !claimedAll.value.includes(q.id)).map((q, i) => ({ q, i, r: isDone(q, props.ctx) ? 1 : 0 })).sort((a, b) => b.r - a.r || a.i - b.i).map((x) => x.q))
 const doneFree = computed(() => QUESTS.filter((q) => listed(q) && claimedAll.value.includes(q.id)).length)
@@ -489,11 +507,32 @@ watch(() => tut.value && isDone(tut.value, props.ctx), (d, old) => {
           </li>
           <li v-if="!free.length" class="empty">{{ $t('Alle freien Missionen erfüllt. Die Karrieren oben gehen immer weiter.') }}</li>
         </ul>
+        <template v-if="sideGroupList.length">
+          <div class="dh side">🧭 {{ $t('Nebenwege') }} <span>{{ sideGroupList.reduce((a, g) => a + g.done, 0) }}/{{ sideGroupList.reduce((a, g) => a + g.total, 0) }}</span></div>
+          <ul class="list sidelist">
+            <li v-for="g in sideGroupList" :key="g.id" :class="['go', { done: g.current && isDone(g.current, ctx) }]" :style="{ '--sc': g.color }" @click="g.current && go(navForQuest(g.current))">
+              <div class="row"><strong class="sw">{{ g.who }}</strong><span class="pg">{{ g.done }}/{{ g.total }}</span></div>
+              <template v-if="g.current">
+                <div class="row"><b class="st">{{ $t(g.current.title) }}</b><span class="pg">{{ prog(g.current) }}</span></div>
+                <p class="desc">{{ $t(g.current.desc) }}</p>
+                <p v-if="g.current.side" class="talk sidesay"><i>„{{ $t(g.current.side.say) }}“</i>
+                  <button class="talkplay" :title="$t('Vorlesen')" :aria-label="$t('Vorlesen')" @click.stop="sayAloud(g)"><Play :size="12" /></button></p>
+                <div class="bar"><div :style="{ width: pct(g.current) + '%' }" /></div>
+                <div class="row">
+                  <span class="rw">🎁 {{ $t(rewardText(g.current.reward)) }}</span>
+                  <button v-if="isDone(g.current, ctx)" class="claim sm" :disabled="!!busy" @click.stop="claim(g.current)">{{ $t('Abholen') }}</button>
+                </div>
+              </template>
+              <p v-else class="desc">{{ $t('Alle Aufgaben erledigt.') }}</p>
+            </li>
+          </ul>
+        </template>
       </template>
     </template>
     </template>
     <p v-if="error" class="err">{{ error }}</p>
     <!-- An die Seite gehängt: Der Kasten hat backdrop-filter und overflow:hidden, darin würden feste Fenster abgeschnitten (v0.102) -->
+    <Teleport to="body"><P5Recap v-if="recapNo && !card" :chapter="recapNo" @close="recapNo = null" /></Teleport>
     <Teleport to="body"><StoryCard v-if="card" :chapter="card.chapter" :mode="card.mode" :choices="choicesAll" @close="closeCard" /></Teleport>
     <Teleport to="body"><StoryJournal v-if="journalOpen" :claimed="claimedAll" :story-start="ctx.storyStart" :choices="choicesAll" :now="now" :title="null" :ctx="ctx" @close="journalOpen = false" @go="journalOpen = false; go($event)" /></Teleport>
   </div>
@@ -515,6 +554,9 @@ watch(() => tut.value && isDone(tut.value, props.ctx), (d, old) => {
 .desc { margin: 0 0 6px; opacity: 0.85; font-size: 12px; }
 .lore { margin: 2px 0 4px; font-size: 12px; font-style: italic; color: #c9b6ff; }
 .talk { display: flex; align-items: flex-start; gap: 7px; } .talk .tav { margin-top: 1px; }
+.sidelist li { border-left: 3px solid var(--sc, #c9b6ff); } .sw { color: var(--sc, #c9b6ff); } .st { font-size: 12.5px; }
+.sidesay { display: flex; align-items: center; gap: 7px; margin: 2px 0 4px; font-size: 12px; color: #dcd6f5; }
+.talk .talkplay { flex: none; display: grid; place-items: center; width: 22px; height: 22px; min-height: 22px; padding: 0; border-radius: 50%; }
 .talk { margin: 2px 0 4px; font-size: 12px; line-height: 1.4; color: #dcd6f5; } .talk b { color: #c9b6ff; font-weight: 600; }
 .story { margin-top: 8px; padding-top: 8px; border-top: 1px solid rgba(201,182,255,0.3); }
 .story .lbl { color: #c9b6ff; }

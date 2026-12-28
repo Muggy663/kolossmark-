@@ -85,6 +85,9 @@ const domeHits: number[] = []
 // ── Zeit und Kamera ──
 let st = 0                 // Szenenzeit (läuft in Zeitlupe langsamer)
 let last = 0, raf = 0, slowUntil = 0, freezeUntil = 0
+/** v0.105 p8: Zeitlupe (0,25×) und Zoom auf den entscheidenden Treffer. Aus bei reduzierter Bewegung und km-lessmotion. */
+let zoomUntil = 0, zoomAt = { x: 0, y: 0 }
+const isCalm = () => calm || (typeof document !== 'undefined' && document.documentElement.classList.contains('km-lessmotion'))
 let shake = 0
 const cam = { x: W / 2, y: H / 2, z: 1 }
 let roundsStarted = -1
@@ -191,7 +194,7 @@ function step(dt: number) {
       shake = Math.max(shake, big ? 16 : 6)
       if (big) freezeUntil = performance.now() + 70
       bar[s.to.side] = Math.max(0, bar[s.to.side] - s.to.value / startValue[s.to.side])
-      if (s.t0 + s.dur >= lastKill - 1 && !calm) slowUntil = performance.now() + 1100
+      if (s.t0 + s.dur >= lastKill - 1 && !isCalm()) { slowUntil = performance.now() + 1500; zoomUntil = slowUntil; zoomAt = { x: p.x, y: p.y } }
     } else if (s.to.alive) {
       s.to.hitAt = st
       const shield = s.to.side === 'd' && defenders.some((u) => u.key === 'membran' && u.alive)
@@ -216,6 +219,7 @@ function centroid(list: Unit[]) {
   return { x: p.x / live.length, y: p.y / live.length }
 }
 function camTarget() {
+  if (performance.now() < zoomUntil && !finished.value) return { x: zoomAt.x, y: zoomAt.y, z: 1.9 }
   if (st < INTRO) {
     const k = ease(Math.min(1, st / INTRO))
     return { x: 780 - k * 300, y: 200 + k * 70, z: 1.75 - k * 0.75 }
@@ -510,7 +514,7 @@ function frame(now: number) {
   const dtReal = last ? Math.min(50, now - last) : 16
   last = now
   if (document.hidden) return
-  const scaleT = paused.value ? 0 : now < freezeUntil ? 0 : now < slowUntil ? 0.3 : 1
+  const scaleT = paused.value ? 0 : now < freezeUntil ? 0 : now < slowUntil ? 0.25 : 1
   step(dtReal * scaleT * SPEEDS[speedIdx.value])
   shake *= Math.pow(0.86, dtReal / 16)
   const tgt = camTarget()
@@ -532,7 +536,7 @@ function nextRound() {
   const nxt = roundsStarted + 1
   if (nxt >= b.rounds.length) { skip(); return }
   st = Math.max(st, INTRO + nxt * ROUND)
-  slowUntil = 0; freezeUntil = 0
+  slowUntil = 0; freezeUntil = 0; zoomUntil = 0
 }
 /** Sofort zum Ergebnis: alle Verluste anwenden. */
 function skip() {
@@ -542,7 +546,7 @@ function skip() {
   }
   shots = []; parts = []; cards = []; roundsStarted = b.rounds.length - 1; round.value = b.rounds.length
   for (const u of attackers) u.delay = -2000
-  st = END + 800; slowUntil = 0; freezeUntil = 0
+  st = END + 800; slowUntil = 0; freezeUntil = 0; zoomUntil = 0
   finished.value = true
   cards.push({ text: winnerTitle.value, sub: winnerText.value, t0: st - 400, big: true })
 }
@@ -551,7 +555,7 @@ function replay() {
   for (const u of attackers) u.delay = r() * 900
   bar.a = 1; bar.d = 1
   shots = []; parts = []; cards = []; domeHits.length = 0
-  st = 0; last = 0; roundsStarted = -1; round.value = 0; finished.value = false; lastKill = Infinity; slowUntil = 0
+  st = 0; last = 0; roundsStarted = -1; round.value = 0; finished.value = false; lastKill = Infinity; slowUntil = 0; zoomUntil = 0
   cam.x = W / 2; cam.y = H / 2; cam.z = 1
 }
 

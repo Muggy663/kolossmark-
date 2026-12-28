@@ -69,6 +69,10 @@ export interface ScoutIntel {
   loot?: Resources
   goods?: Partial<Goods>
   army?: Army
+  /** p8: Bei zu wenigen Spähern sind die Zahlen in `army` die Mitte dieser gerundeten Spannen [von, bis]. */
+  armyRange?: Record<string, [number, number]>
+  /** p8: Breite der Unschärfe (0,1 / 0,2 / 0,35); fehlt bei exakten Berichten. */
+  fuzz?: number
   buildings?: Record<string, number>
   genes?: Record<string, number>
   winChance?: number | null

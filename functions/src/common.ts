@@ -5,8 +5,11 @@ import { HttpsError, type CallableRequest } from 'firebase-functions/v2/https'
 import { generateSystem, WORLD_ID, WORLD_SEED, type Colossus } from '../../src/shared/world'
 import { resolve, type PlayerState } from '../../src/shared/economy'
 import type { Herd } from '../../src/shared/herds'
+import { monumentMult } from '../../src/shared/p6herd'
 import type { DailyState } from '../../src/shared/daily'
 import { isDocId, pruneWindows, slidingWindow } from '../../src/shared/guards'
+import { shortHash } from '../../src/shared/p11ops'
+import { p9Fields } from '../../src/shared/p9plan'
 import { callLimit, DEFAULT_CALL_LIMIT, retryAfterSec, rateLimitText } from '../../src/shared/harden103'
 
 if (!getApps().length) initializeApp()
@@ -76,6 +79,20 @@ function track(uid: string) {
   buf.clear(); bufCount = 0; lastFlush = Date.now()
   void usageRef(usageDay()).set({ calls, total: FieldValue.increment(total), ...(fresh ? { users: { [uid]: true } } : {}) }, { merge: true }).catch(() => {})
 }
+// p11: Abgewiesene Aufrufe (Bremse-Treffer) je Funktion und je Konto (nur Kurz-Hash) sammeln, höchstens alle 5 Minuten gebündelt schreiben
+const hitFn = new Map<string, number>(), hitUser = new Map<string, number>()
+let hitLast = Date.now()
+function noteHit(uid: string, fn: string) {
+  if (hitFn.size < 200) hitFn.set(fn || '?', (hitFn.get(fn || '?') ?? 0) + 1)
+  const h = shortHash(uid); if (hitUser.size < 200 || hitUser.has(h)) hitUser.set(h, (hitUser.get(h) ?? 0) + 1)
+  if (Date.now() - hitLast < 300_000) return
+  hitLast = Date.now()
+  const hits: Record<string, FieldValue> = {}, hitUsers: Record<string, FieldValue> = {}
+  for (const [k, n] of hitFn) hits[k] = FieldValue.increment(n)
+  for (const [k, n] of hitUser) hitUsers[k] = FieldValue.increment(n)
+  hitFn.clear(); hitUser.clear()
+  void usageRef(usageDay()).set({ hits, hitUsers }, { merge: true }).catch(() => {})
+}
 // Schutz vor Dauerfeuer: höchstens 40 Aufrufe in 10 Sekunden je Spieler und Instanz
 const rate = new Map<string, number[]>()
 function rateLimit(uid: string) {
@@ -89,8 +106,8 @@ function rateLimit(uid: string) {
   let fw: { list: number[]; ok: boolean } | null = null
   if (fnLimit < DEFAULT_CALL_LIMIT) { fw = slidingWindow(rate.get(uid + '|' + fn), now, 10_000, fnLimit); rate.set(uid + '|' + fn, fw.list) }
   if (process.env.FUNCTIONS_EMULATOR === 'true') return   // Tests feuern absichtlich schnell
-  if (!w.ok) throw new HttpsError('resource-exhausted', rateLimitText(retryAfterSec(w.list, now, 10_000, DEFAULT_CALL_LIMIT)))
-  if (fw && !fw.ok) throw new HttpsError('resource-exhausted', rateLimitText(retryAfterSec(fw.list, now, 10_000, fnLimit)))
+  if (!w.ok) { noteHit(uid, fn); throw new HttpsError('resource-exhausted', rateLimitText(retryAfterSec(w.list, now, 10_000, DEFAULT_CALL_LIMIT))) }
+  if (fw && !fw.ok) { noteHit(uid, fn); throw new HttpsError('resource-exhausted', rateLimitText(retryAfterSec(fw.list, now, 10_000, fnLimit))) }
 }
 /** Dokument-ID aus Client-Daten prüfen (leer oder mit „/“ würde sonst als interner Fehler enden). */
 export function docIdOf(raw: unknown, _what = 'Eintrag'): string {
@@ -113,7 +130,7 @@ export function requireAuth(req: CallableRequest): string {
 
 export function stateFields(s: PlayerState) {
   return {
-    res: s.res, buildings: s.buildings, queue: s.queue, queue2: s.queue2 ?? null, slot2Until: s.slot2Until ?? 0, buildQueue: s.buildQueue ?? [], ships: s.ships, defense: s.defense,
+    res: s.res, buildings: s.buildings, queue: s.queue, queue2: s.queue2 ?? null, slot2Until: s.slot2Until ?? 0, buildQueue: s.buildQueue ?? [], ...p9Fields(s), ships: s.ships, defense: s.defense,
     unitQueue: s.unitQueue, genes: s.genes, research: s.research, research2: s.research2 ?? null, lab2Until: s.lab2Until ?? 0, colonies: s.colonies ?? [], outposts: s.outposts ?? [], relics: s.relics ?? [], rep: s.rep ?? {}, fragments: s.fragments ?? {}, equipment: s.equipment ?? {}, goods: s.goods, chronit: s.chronit, ...(s.marken != null ? { marken: s.marken } : {}), cloakedSince: s.cloakedSince ?? null, boostUntil: s.boostUntil ?? 0, rebirths: s.rebirths ?? 0, lastUpdate: s.lastUpdate,
   }
 }
@@ -141,7 +158,7 @@ export async function loadPlayer(tx: Transaction, uid: string, now: number, req?
   if (req) checkSession(doc, req)
   const colossus = c.data() as Colossus
   const { allies, herd } = await loadAllies(tx, uid, doc.herdId)
-  return { doc, colossus, allies, herd, state: resolve(doc, colossus, belts, now, allies) }
+  return { doc, colossus, allies, herd, state: resolve(doc, colossus, belts, now, allies, monumentMult(herd?.monument)) }
 }
 
 /** Welche dieser Spieler-IDs haben noch ein Spielerdokument? Vor Belohnungen mit set+merge lesen, sonst entstehen halbe Dokumente gelöschter Konten. */

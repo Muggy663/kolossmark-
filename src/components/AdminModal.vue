@@ -1,9 +1,10 @@
 ﻿<script setup lang="ts">
 import { onBeforeUnmount, reactive, ref } from 'vue'
 import { collection, doc, getDoc, limit, onSnapshot, orderBy, query } from 'firebase/firestore'
-import { api, db, errMsg, type AdminHerdChat, type WipePreview } from '../firebase'
+import { api, db, errMsg, type AdminHerdChat, type WipePreview, type CostReport, type AbuseReport } from '../firebase'
 import { FEEDBACK_CATEGORIES, FEEDBACK_STATUS } from '../shared/community'
 import { FUNNEL_STEPS } from '../shared/funnel'
+import P1PowerLog from './P1PowerLog.vue'
 
 const emit = defineEmits<{ close: [] }>()
 const tab = ref<'feedback' | 'chat' | 'tools' | 'funnel'>('feedback')
@@ -46,6 +47,13 @@ const limitInput = ref(300000)
 const grant = reactive({ name: '', erz: 0, kristall: 0, plasma: 0, chronit: 0, reason: '' })
 const tickerText = ref('')
 const testerMail = ref('')
+// ── p11: Kostenbericht und Missbrauchsmeldungen (nur auf Knopfdruck)
+const cost = ref<CostReport | null>(null)
+const costAll = ref(false)
+async function loadCost() { await run(async () => { cost.value = (await api.adminCostReport()).data }) }
+const eur = (n: number) => n.toLocaleString('de-DE', { style: 'currency', currency: 'EUR' })
+const abuse = ref<AbuseReport | null>(null)
+async function loadAbuse() { await run(async () => { abuse.value = (await api.adminAbuseReport()).data }) }
 // ── Wipe (Neues Zeitalter)
 const wipe = ref<WipePreview | null>(null)
 const wipeBusy = ref(false)
@@ -141,6 +149,32 @@ const date = (t: number) => new Date(t).toLocaleString('de-DE', { day: '2-digit'
           <tr v-for="d in usage.days" :key="d.day"><td>{{ d.day }}</td><td>{{ d.total.toLocaleString('de-DE') }}</td><td>{{ d.users }}</td>
             <td class="fn">{{ topCalls(d.calls).map(([k, n]) => `${k} ${n}`).join(' · ') }}</td></tr>
         </table>
+
+        <h3>💶 Wochenbericht Kosten (Schätzung)</h3>
+        <p class="hint">Aufrufe je Funktion aus den Tageszählern. Lese-/Schreibzugriffe und Euro sind grobe Richtwerte (Firestore-Preise Frankfurt), keine Rechnung.</p>
+        <div class="row"><button @click="loadCost">Bericht laden</button><label><input v-model="costAll" type="checkbox" /> alle Funktionen statt Top 10</label></div>
+        <div v-if="cost" class="costbox">
+          <table class="use">
+            <tr><th>Woche</th><th>Tage</th><th>Aufrufe</th><th>Lesen ≈</th><th>Schreiben ≈</th><th>Kosten ≈</th></tr>
+            <tr v-for="w in [cost.now, cost.prev]" :key="w.week"><td>{{ w.week }}</td><td>{{ w.days }}</td><td>{{ w.total.toLocaleString('de-DE') }}</td><td>{{ w.reads.toLocaleString('de-DE') }}</td><td>{{ w.writes.toLocaleString('de-DE') }}</td><td>{{ eur(w.eur.total) }}</td></tr>
+          </table>
+          <table class="use">
+            <tr><th>Funktion</th><th>Aufrufe</th><th>Lesen ≈</th><th>Schreiben ≈</th><th>Vorwoche</th></tr>
+            <tr v-for="r in (costAll ? cost.now.rows : cost.now.top)" :key="r.fn"><td>{{ r.fn }}</td><td>{{ r.calls.toLocaleString('de-DE') }}</td><td>{{ r.reads.toLocaleString('de-DE') }}</td><td>{{ r.writes.toLocaleString('de-DE') }}</td><td>{{ (cost.prev.rows.find((x) => x.fn === r.fn)?.calls ?? 0).toLocaleString('de-DE') }}</td></tr>
+          </table>
+          <p class="meta">{{ cost.note }}</p>
+        </div>
+
+        <h3>🚩 Missbrauchsmeldungen</h3>
+        <p class="hint">Verdächtige Muster aus vorhandenen Daten (Geschenke, Handel, abgewiesene Aufrufe, Minispiel). Nur Hinweise, kein Beweis.</p>
+        <button @click="loadAbuse">Jetzt prüfen</button>
+        <ul v-if="abuse" class="list">
+          <li v-for="(f, i) in abuse.flags" :key="i"><b :class="{ del: f.level > 1 }">{{ f.kind }}</b> · {{ f.who }} <small>#{{ f.hash }}</small><br /><span class="meta">{{ f.detail }}</span></li>
+          <li v-if="!abuse.flags.length" class="empty">Nichts Auffälliges 🎉</li>
+        </ul>
+
+        <h3>🔋 Akku-Protokoll (dieses Gerät)</h3>
+        <P1PowerLog />
 
         <h3>🛑 Kostenbremse & Wartung</h3>
         <p v-if="usage" class="meta">Tagesgrenze: {{ usage.config.dailyCallLimit.toLocaleString('de-DE') }} Aufrufe · Bremse: {{ usage.config.brakeDay ? `aktiv seit ${usage.config.brakeDay}` : 'aus' }} · Wartung: {{ usage.config.maintenance ? 'AN' : 'aus' }}.

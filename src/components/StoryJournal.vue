@@ -2,19 +2,47 @@
 import { useEscClose } from '../escClose'
 // Tagebuch: alle Kapitel mit Erzähltexten, Entscheidungen und freigeschalteten Ehrentiteln.
 import { computed, nextTick, onMounted, ref } from 'vue'
-import { X, BookOpen, Lock, Check, Award, User, ScrollText } from 'lucide-vue-next'
+import { X, BookOpen, Lock, Check, Award, User, ScrollText, Play, Compass, GitFork, Skull, Images, History } from 'lucide-vue-next'
 import { QUEST_BY_ID, type Quest, type QuestContext } from '../shared/quests'
 import { storyBlockFor, type GateNav, type StoryBlock } from '../shared/storyBlock'
 import { intlLocale } from '../i18n'
-import { CHAPTERS, STORY_TITLES, chapterCounts, chapterState, chosenOption, introWithEchoes, waitMs, missionTalk, reachedChapter, LOGBOOK, CAST, castEntriesFor, castKnown } from '../shared/story'
+import { CHAPTERS, CHAPTER_BY_NO, STORY_TITLES, chapterCounts, chapterState, chosenOption, introWithEchoes, waitMs, missionTalk, reachedChapter, LOGBOOK, CAST, castEntriesFor, castKnown } from '../shared/story'
 import { api, failMsg } from '../firebase'
 import { toast } from '../toast'
 import { fmtDur } from '../format'
 import PortraitImg from './PortraitImg.vue'
+import P5Bestiary from './P5Bestiary.vue'
+import P5Gallery from './P5Gallery.vue'
+import P5Recap from './P5Recap.vue'
+import { SIDE_SERIES, SIDE_BY_SERIES, SEASON_INFO, CONSEQUENCES, sideVisible, type SeasonKind } from '../shared/p5side'
+import { chapterImage } from '../shared/p5lore'
+import { useChapterImages } from '../p5media'
+import { speakLine } from '../voice'
+import { t } from '../i18n'
 const props = defineProps<{ claimed: string[]; storyStart?: Record<string, number> | null; choices?: Record<string, string> | null; now: number; title?: string | null; ctx?: QuestContext | null }>()
 const emit = defineEmits<{ close: []; go: [nav: GateNav] }>()
 useEscClose(() => emit('close'))
-const tab = ref<'kapitel' | 'figuren'>('kapitel')
+const tab = ref<'kapitel' | 'figuren' | 'wege' | 'folgen' | 'tiere' | 'galerie'>('kapitel')
+const { chapters: chapImgs } = useChapterImages()
+const recapNo = ref<number | null>(null)
+// Nebenwege: je Reihe alle Aufgaben mit Stand (erledigt, aktuell, gesperrt)
+const wege = computed(() => [...SIDE_SERIES.map((s) => ({ id: s.id, who: s.who, role: s.role, color: s.color })), ...(['fruehling', 'sommer'] as SeasonKind[]).map((k) => ({ id: k, who: SEASON_INFO[k].who, role: SEASON_INFO[k].name, color: k === 'fruehling' ? '#8affc1' : '#ffd76a' }))].map((g) => {
+  const qs = SIDE_BY_SERIES(g.id)
+  const first = qs.find((q) => !props.claimed.includes(q.id))
+  const season = qs.some((q) => q.season)
+  return { ...g, season, steps: qs.map((q) => ({ q, got: props.claimed.includes(q.id), now: q.id === first?.id && sideVisible(q, props.claimed, false, props.now), cur: props.ctx && !props.claimed.includes(q.id) ? q.progress(props.ctx) : null })) }
+}).filter((g) => !g.season || g.steps.some((x) => x.got || x.now)))
+const say = (who: string, text: string) => speakLine(who, t(text), { translated: true, force: true })
+// Entscheidungen und ihre Folgen
+const decisions = computed(() => CHAPTERS.filter((c) => c.choice).map((c) => {
+  const key = props.choices?.[c.no] ?? null
+  const opt = chosenOption(c, props.choices)
+  const folgen = key ? CONSEQUENCES.filter((x) => x.from === c.no && x.key === key) : []
+  const echoes = key ? (c.echoes ?? []).length : 0
+  return { c, key, opt, folgen, reachedFolge: folgen.map((x) => ({ x, got: props.claimed.includes(CHAPTER_BY_NO.get(x.chapter)?.ids.at(-1) ?? '') })) , echoes }
+}))
+const hideImg = (e: Event) => { const el = e.target; if (el instanceof HTMLElement) el.style.display = 'none' }
+
 const reached = computed(() => reachedChapter(props.claimed))
 const cast = computed(() => CAST.filter((c) => castKnown(c, reached.value)).map((c) => ({ c, entries: castEntriesFor(c, reached.value), more: c.entries.length - castEntriesFor(c, reached.value).length })))
 const talkOf = (id: string) => missionTalk(id, true)
@@ -70,7 +98,37 @@ async function wear(id: string, name: string | null) {
       <div class="tabs" role="tablist">
         <button role="tab" :aria-selected="tab === 'kapitel'" :class="{ on: tab === 'kapitel' }" @click="tab = 'kapitel'"><BookOpen :size="13" /> {{ $t('Kapitel') }}</button>
         <button role="tab" :aria-selected="tab === 'figuren'" :class="{ on: tab === 'figuren' }" @click="tab = 'figuren'"><User :size="13" /> {{ $t('Figuren') }}</button>
+        <button role="tab" :aria-selected="tab === 'wege'" :class="{ on: tab === 'wege' }" @click="tab = 'wege'"><Compass :size="13" /> {{ $t('Nebenwege') }}</button>
+        <button role="tab" :aria-selected="tab === 'folgen'" :class="{ on: tab === 'folgen' }" @click="tab = 'folgen'"><GitFork :size="13" /> {{ $t('Entscheidungen') }}</button>
+        <button role="tab" :aria-selected="tab === 'tiere'" :class="{ on: tab === 'tiere' }" @click="tab = 'tiere'"><Skull :size="13" /> {{ $t('Bestiarium') }}</button>
+        <button role="tab" :aria-selected="tab === 'galerie'" :class="{ on: tab === 'galerie' }" @click="tab = 'galerie'"><Images :size="13" /> {{ $t('Galerie') }}</button>
       </div>
+      <ul v-if="tab === 'wege'" class="wege">
+        <li v-for="g in wege" :key="g.id" class="weg" :style="{ '--fc': g.color }">
+          <div class="fh"><span class="fn"><b>{{ g.who }}</b><small>{{ $t(g.role) }}</small></span><span class="cn">{{ g.steps.filter((x) => x.got).length }}/{{ g.steps.length }}</span></div>
+          <div v-for="x in g.steps" :key="x.q.id" :class="['ws', { got: x.got, now: x.now }]">
+            <template v-if="x.got || x.now">
+              <span class="wm"><Check v-if="x.got" :size="12" /><template v-else>▸</template></span>
+              <span class="wt"><b>{{ $t(x.q.title) }}</b><span>{{ $t(x.q.desc) }}</span><i v-if="x.q.side">„{{ $t(x.q.side.say) }}“</i></span>
+              <button v-if="x.q.side" class="pl" :title="$t('Vorlesen')" :aria-label="$t('Vorlesen')" @click="say(x.q.side.who, x.q.side.say)"><Play :size="12" /></button>
+              <span v-if="x.cur" class="tp">{{ num(x.cur[0]) }} / {{ num(x.cur[1]) }}</span>
+            </template>
+            <template v-else><span class="wm"><Lock :size="11" /></span><span class="wt"><b>???</b></span></template>
+          </div>
+        </li>
+      </ul>
+      <div v-else-if="tab === 'folgen'" class="folgen">
+        <p class="lead">{{ $t('Deine Entscheidungen und was sie später bewirken.') }}</p>
+        <div v-for="d in decisions" :key="d.c.no" :class="['dec', { off: !d.key }]">
+          <b>{{ $t(`Kapitel ${d.c.no}`) }} · {{ $t(d.c.title) }}</b>
+          <template v-if="d.opt"><p class="choice"><b>{{ $t(d.opt.label) }}.</b> {{ $t(d.opt.text) }}</p>
+            <p v-for="f in d.reachedFolge" :key="f.x.chapter" :class="['fo', { got: f.got }]">{{ $t(`Folge in Kapitel ${f.x.chapter}`) }}: {{ $t(f.x.text) }}</p>
+            <p v-if="d.echoes && !d.reachedFolge.length" class="fo">{{ $t('Die Folgen zeigen sich in späteren Kapiteln.') }}</p></template>
+          <p v-else class="fo">{{ reached >= d.c.no ? $t('Noch keine Entscheidung getroffen.') : '???' }}</p>
+        </div>
+      </div>
+      <P5Bestiary v-else-if="tab === 'tiere'" :ctx="ctx" />
+      <P5Gallery v-else-if="tab === 'galerie'" :reached="reached" :ctx="ctx" />
       <ul v-if="tab === 'figuren'" class="cast">
         <li v-for="m in cast" :key="m.c.id" class="fig" :style="{ '--fc': m.c.color }">
           <div class="fh"><span class="pt"><User :size="18" /><PortraitImg class="pimg" :src="`/img/cast/${m.c.id}.webp`" :name="m.c.name" :size="56" round /></span><span class="fn"><b>{{ m.c.name }}</b><small>{{ $t(m.c.role) }}</small></span></div>
@@ -79,8 +137,8 @@ async function wear(id: string, name: string | null) {
           <p v-if="m.more > 0" class="fm"><Lock :size="11" /> {{ $t(`${m.more} weitere Einträge schalten sich mit dem Fortgang der Geschichte frei.`) }}</p>
         </li>
       </ul>
-      <div v-else class="srch"><input v-model="q" type="search" :placeholder="$t('Im Tagebuch suchen …')" :aria-label="$t('Im Tagebuch suchen …')"></div>
-      <ul v-if="tab !== 'figuren'">
+      <div v-else-if="tab === 'kapitel'" class="srch"><input v-model="q" type="search" :placeholder="$t('Im Tagebuch suchen …')" :aria-label="$t('Im Tagebuch suchen …')"></div>
+      <ul v-if="tab === 'kapitel'">
         <li v-for="r in shown" :key="r.ch.no" :class="[r.state, { open: open === r.ch.no }]">
           <button class="head" :disabled="r.state === 'locked'" @click="open = open === r.ch.no ? null : r.ch.no">
             <span class="no"><Check v-if="r.state === 'done'" :size="13" /><Lock v-else-if="r.state === 'locked'" :size="12" /><template v-else>{{ r.ch.no }}</template></span>
@@ -89,6 +147,8 @@ async function wear(id: string, name: string | null) {
           </button>
           <div v-if="r.state !== 'locked' && r.counts[1]" class="cbar"><i :style="{ width: Math.round(r.counts[0] / r.counts[1] * 100) + '%' }" /></div>
           <div v-if="open === r.ch.no && r.state !== 'locked'" class="body">
+            <img v-if="chapterImage(r.ch.no, chapImgs)" class="cimg" :src="chapterImage(r.ch.no, chapImgs) ?? ''" alt="" loading="lazy" decoding="async" @error="hideImg">
+            <button v-if="r.ch.no >= 3" class="recapbtn" @click="recapNo = r.ch.no"><History :size="12" /> {{ $t('Was bisher geschah') }}</button>
             <p v-if="r.state === 'waiting'" class="wait">{{ $t(`Das Kapitel beginnt in ${fmtDur(waitMs(r.ch.no, storyStart, now))}.`) }}</p>
             <div v-if="(r.state === 'current' || r.state === 'waiting') && ctx" class="todo">
               <b class="tdh">{{ $t('Was fehlt noch?') }}</b>
@@ -102,13 +162,15 @@ async function wear(id: string, name: string | null) {
             <p v-for="(p, i) in introWithEchoes(r.ch, choices)" :key="'i' + i" class="intro">{{ $t(p) }}</p>
             <div v-for="q in claimedMissions(r.ch.ids)" :key="q.id" class="mi"><b>{{ $t(q.title) }}</b><span v-if="q.lore">{{ $t(q.lore) }}</span><span v-if="talkOf(q.id)" class="tk"><i>{{ talkOf(q.id)!.who }}:</i> „{{ $t(talkOf(q.id)!.line) }}“</span></div>
             <p v-if="LOGBOOK[r.ch.no]" class="log"><ScrollText :size="12" /> <b>{{ $t('Logbuch Iria Calvane') }} · {{ $t(`Tag ${LOGBOOK[r.ch.no].day}`) }}</b> {{ $t(LOGBOOK[r.ch.no].text) }}</p>
+            <p v-for="f in CONSEQUENCES.filter((x) => x.chapter === r.ch.no && choices?.[x.from] === x.key)" :key="'f' + f.from" class="fo got">{{ $t(`Folge deiner Entscheidung in Kapitel ${f.from}`) }}: {{ $t(f.text) }}</p>
             <p v-if="chosenOption(r.ch, choices)" class="choice"><b>{{ $t(chosenOption(r.ch, choices)!.label) }}.</b> {{ $t(chosenOption(r.ch, choices)!.text) }}</p>
             <p v-if="r.state === 'done'" class="epi">{{ $t(r.ch.epilogue) }}<template v-if="r.ch.epilogueExtra"> {{ $t(r.ch.epilogueExtra) }}</template></p>
           </div>
         </li>
       </ul>
-      <p v-if="tab !== 'figuren' && q && !shown.length" class="nores">{{ $t('Nichts gefunden.') }}</p>
+      <p v-if="tab === 'kapitel' && q && !shown.length" class="nores">{{ $t('Nichts gefunden.') }}</p>
       <p v-if="error" class="err">{{ error }}</p>
+      <P5Recap v-if="recapNo" :chapter="recapNo" @close="recapNo = null" />
     </div>
   </div>
 </template>
@@ -152,6 +214,17 @@ li.done .no { background: rgba(110,240,190,0.18); color: var(--mint, #6ef0be); }
 .nores { margin: 8px 0 0; font-size: 12px; color: var(--muted); text-align: center; }
 .tabs { position: sticky; top: 0; z-index: 2; padding: 4px 0; background: rgba(10,14,34,0.94); }
 @media (prefers-reduced-motion: reduce) { .rd i { transition: none; } }
+.tabs { overflow-x: auto; flex-wrap: nowrap; scrollbar-width: none; } .tabs::-webkit-scrollbar { display: none; } .tabs button { flex: none; white-space: nowrap; }
+.cimg { width: 100%; max-height: 150px; object-fit: cover; border-radius: 12px; }
+.recapbtn { justify-self: start; display: inline-flex; align-items: center; gap: 5px; padding: 4px 11px !important; font-size: 11.5px; min-height: 28px; }
+.wege, .folgen { display: grid; gap: 8px; } .weg { padding: 9px 11px; border-color: color-mix(in srgb, var(--fc) 35%, transparent); display: grid; gap: 6px; }
+.weg .fn b { color: var(--fc); } .weg .fh { justify-content: space-between; }
+.ws { display: grid; grid-template-columns: 16px 1fr auto auto; gap: 2px 6px; align-items: start; font-size: 12px; line-height: 1.45; color: var(--muted); } .ws.now { color: var(--text); }
+.wm { text-align: center; color: var(--violet, #c9b6ff); } .ws.got .wm { color: var(--mint, #6ef0be); }
+.wt { display: grid; gap: 1px; } .wt b { font-size: 12px; } .wt i { color: #dcd6f5; font-size: 11.5px; }
+.pl { width: 24px; height: 24px; min-height: 24px; padding: 0 !important; display: grid; place-items: center; border-radius: 50%; }
+.dec { padding: 9px 11px; border-radius: 14px; border: 1px solid rgba(150,180,255,0.16); background: rgba(20,26,60,0.4); display: grid; gap: 6px; font-size: 12.5px; } .dec.off { opacity: .6; } .dec p { margin: 0; }
+.fo { font-size: 12px; line-height: 1.45; color: var(--muted); padding: 5px 9px; border-radius: 9px; border: 1px dashed rgba(201,182,255,0.3); } .fo.got { color: #e4dcff; border-style: solid; background: rgba(160,130,255,0.08); }
 .err { color: #ff8a8a; margin: 8px 0 0; font-size: 12px; }
 .cbar { height: 3px; margin: 0 10px 6px; border-radius: 999px; background: rgba(0,0,0,0.35); overflow: hidden; } .cbar i { display: block; height: 100%; background: linear-gradient(90deg, var(--violet, #c9b6ff), var(--mint, #6ef0be)); }
 .todo { display: grid; gap: 4px; padding: 7px 9px; border-radius: 12px; background: rgba(127,227,255,0.06); border: 1px solid rgba(127,227,255,0.2); }
