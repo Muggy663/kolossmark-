@@ -58,6 +58,14 @@ export interface ChangelogEntry { version: string; date: string; items: string[]
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.106.3', date: '2026-12-29',
+    items: [
+      '🐋 Kolonie-Fenster repariert: Es lag unsichtbar unter Karte und Stadt. Jetzt ist es deckend, liegt über allem, und die Kolonien sind gut lesbar',
+      '⚙ Das Einstellungsfenster hatte denselben Fehler und ist ebenfalls repariert',
+      '✅ Neue automatische Prüfung: Jedes Fenster muss über allem liegen',
+    ],
+  },
+  {
     version: '0.106.2', date: '2026-12-29',
     items: [
       '📱 Handy: Das Baumenü der Stadt (Gebäudekarte) ist deckend und wird nicht mehr unsichtbar – Ansichtswahl und Laufband liegen nicht mehr darüber',

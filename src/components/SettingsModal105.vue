@@ -122,7 +122,13 @@ function setVibrate(on: boolean) { vibrateOn.value = on; if (on && canVibrate) {
 </template>
 
 <style scoped>
+/* v0.106.3: Fenster-Ebene wie bei den übrigen Fenstern (fehlte: das Fenster lag sonst unter Karte und Stadt) */
+.overlay { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; padding: 10px; background: rgba(2,3,10,0.6); backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px); }
+.modal { position: relative; width: min(520px, calc(100vw - 20px)); box-sizing: border-box; padding: 16px 18px; border-radius: 20px; color: var(--text);
+  background: linear-gradient(160deg, rgba(20,26,60,0.96), rgba(8,11,28,0.98)); border: 1px solid var(--line-strong, rgba(150,180,255,0.3)); box-shadow: 0 18px 50px rgba(0,0,0,0.5); }
+.x { position: sticky; top: 0; float: right; z-index: 2; width: 40px; height: 40px; padding: 0 !important; display: grid; place-items: center; border-radius: 12px; }
 .set105 { max-width: 520px; max-height: min(88vh, 860px); overflow-y: auto; overscroll-behavior: contain; }
+@media (max-height: 520px) { .set105 { max-height: calc(100vh - 20px); } }
 .set105 h2 { margin: 0 0 4px; }
 .intro { margin: 0 0 12px; font-size: 12.5px; color: var(--muted); }
 .grp { margin: 0 0 12px; padding: 12px 14px; border-radius: 16px; border: 1px solid var(--line); background: linear-gradient(160deg, rgba(20,26,60,0.5), rgba(8,11,28,0.6)); }

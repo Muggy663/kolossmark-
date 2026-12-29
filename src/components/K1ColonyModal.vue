@@ -176,7 +176,15 @@ async function saveRename(id: string) {
   </div>
 </template>
 <style scoped>
+/* v0.106.3: Fenster-Ebene wie bei den übrigen Fenstern (fehlte: das Fenster lag sonst unsichtbar unter Karte und Stadt) */
+.overlay { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; padding: 10px; background: rgba(2,3,10,0.6); backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px); }
+.modal { position: relative; width: min(560px, calc(100vw - 20px)); box-sizing: border-box; padding: 16px 18px; border-radius: 20px; color: var(--text);
+  background: linear-gradient(160deg, rgba(20,26,60,0.96), rgba(8,11,28,0.98)); border: 1px solid var(--line-strong, rgba(150,180,255,0.3)); box-shadow: 0 18px 50px rgba(0,0,0,0.5); }
+.x { position: sticky; top: 0; float: right; z-index: 2; width: 40px; height: 40px; padding: 0 !important; display: grid; place-items: center; border-radius: 12px; }
 .k1col { max-width: 560px; max-height: min(88vh, 860px); overflow-y: auto; overscroll-behavior: contain; }
+@media (max-height: 520px) { .k1col { max-height: calc(100vh - 20px); } }
+/* Karten in der Übersicht auf dem Handy deckender (ohne Weichzeichner war die Auswahl fast unsichtbar) */
+.card { background: linear-gradient(160deg, rgba(60,40,120,0.55), rgba(16,20,48,0.9)) !important; }
 .k1col h2 { margin: 0 0 6px; display: flex; align-items: center; gap: 8px; font-family: var(--display); color: #c9b6ff; padding-right: 34px; }
 .k1col h2 .cnt { margin-left: auto; font-size: 12px; color: var(--muted); font-family: var(--font); }
 .k1col h3 { margin: 0 0 6px; font-family: var(--display); font-size: 14px; display: flex; justify-content: space-between; }
