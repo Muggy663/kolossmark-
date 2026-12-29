@@ -340,7 +340,8 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: 
   background: rgba(8,12,30,0.85); border: 1px solid rgba(255,138,138,0.45); color: #ffc2c2; }
 .info { border-color: rgba(255,179,106,0.45); color: #ffd7a8; }
 .vjump { margin-left: auto; min-width: 0; } .vjump select { max-width: 190px; font-size: 12px; padding: 5px 8px; border-radius: 10px; background: #0d1430; color: var(--text); border: 1px solid var(--line-strong); }
-@media (max-width: 760px) { .vjump select { max-width: 120px; } }
+/* v0.106.2: Auf dem Handy eigene Zeile, sonst ragt die Auswahl rechts aus dem Bild (iOS erzwingt große Schrift in Auswahlfeldern) */
+@media (max-width: 760px) { .vbar { flex-wrap: wrap; } .vjump { flex: 1 1 100%; margin-left: 0; } .vjump select { max-width: none; width: 100%; min-height: 40px; font-size: 16px; } }
 .zoom { position: absolute; right: 14px; bottom: 18px; display: grid; gap: 6px; }
 .zoom .mode { font-weight: 700; font-size: 12px; }
 .zoom button { width: 44px; height: 44px; border-radius: 12px; display: grid; place-items: center; padding: 0 !important; }
@@ -351,7 +352,7 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: 
 .close { position: absolute; top: 8px; right: 8px; border: none !important; background: none !important; box-shadow: none !important; padding: 4px !important; }
 @media (max-width: 760px) {
   .vpanel { top: auto; bottom: 6px; left: 6px; right: 6px; width: auto; max-height: 52vh; }
-  .zoom { bottom: auto; top: 76px; }
+  .zoom { bottom: auto; top: 156px; }
   .lock, .info { top: auto; bottom: 10px; }
 }
 @media (max-height: 520px) { .vpanel { top: 64px; bottom: 6px; max-height: none; width: 46vw; } }

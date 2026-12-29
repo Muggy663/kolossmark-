@@ -216,6 +216,13 @@ async function desktop() {
     found = await page.waitForSelector('.attack .pct', { timeout: 4000 }).then(() => true, () => false)
   }
   console.log(`[desktop] Ziel auswählbar: ${found}`)
+  // Vorrh-12 lädt nach und kann sich nach einem Treffer auf das Sprungtor verspätet öffnen: schließen und Ziel per Taste W neu wählen
+  await page.waitForTimeout(1200)
+  if (await page.locator('.vorrh').count()) {
+    await page.click('.vorrh .back').catch(() => {})
+    await page.waitForSelector('.vorrh', { state: 'detached', timeout: 5000 }).catch(() => {})
+    if (!(await page.locator('.attack .pct').count())) { await page.focus('.wrap > canvas').catch(() => {}); await page.keyboard.press('w'); found = await page.waitForSelector('.attack .pct', { timeout: 4000 }).then(() => true, () => false) }
+  }
   if (!found) throw new Error('Kein angreifbares Ziel gefunden')
   await page.click('text=Alle Schiffe')
   await page.waitForTimeout(300)

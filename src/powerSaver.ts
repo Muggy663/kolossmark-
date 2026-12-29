@@ -38,7 +38,11 @@ export const isTouch = typeof window !== 'undefined' && !!window.matchMedia?.('(
 
 let lastInput = typeof performance !== 'undefined' ? performance.now() : 0
 /** Meldet, dass der Spieler gerade etwas tut (Kamerafahrten usw. zeichnen dann wieder mit voller Rate). */
-export function wake() { lastInput = performance.now() }
+export function wake() {
+  lastInput = performance.now()
+  // v0.106.2: Leerlauf-Pause sofort aufheben (sonst blieben frisch geöffnete Fenster bis zu 15 s im ersten Animationsbild stehen – unsichtbar)
+  if (typeof document !== 'undefined' && document.documentElement.classList.contains('akku-idle')) document.documentElement.classList.remove('akku-idle')
+}
 /** Millisekunden seit der letzten Eingabe (v0.104 r8: fuer die Taktrate). */
 export function idleMs(): number { return performance.now() - lastInput }
 

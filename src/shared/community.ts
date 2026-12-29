@@ -58,6 +58,14 @@ export interface ChangelogEntry { version: string; date: string; items: string[]
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.106.2', date: '2026-12-29',
+    items: [
+      '📱 Handy: Das Baumenü der Stadt (Gebäudekarte) ist deckend und wird nicht mehr unsichtbar – Ansichtswahl und Laufband liegen nicht mehr darüber',
+      '📱 Fenster, die nach längerer Pause geöffnet werden, erscheinen sofort (die Leerlauf-Pause der Animationen endet jetzt mit dem ersten Tippen)',
+      '🌀 Vorrh-12: „Springen zu“ hat auf dem Handy eine eigene Zeile und ragt nicht mehr aus dem Bild',
+    ],
+  },
+  {
     version: '0.106.1', date: '2026-12-29',
     items: [
       '📱 Handy: Fenster flackern nicht mehr beim Öffnen (Animationen liefen auf Touch-Geräten dreimal hintereinander)',

@@ -473,3 +473,7 @@ html.akku-lite .overlay, html.akku-lite .acc-back, html.akku-lite .legal-back, h
 html.akku-lite aside.base { background-color: rgba(10,14,34,0.95); }
 /* v0.106.1: Zahlen in der oberen Leiste mit fester Ziffernbreite, damit die Leiste beim Sekundentakt nicht zuckt oder umbricht */
 header.top .stormchip, header.top .eventchip, header.top .weeklychip, header.top .alarmchip, header.top .gbadge { font-variant-numeric: tabular-nums; }
+/* v0.106.2: Gebäudekarte der Stadt (Baumenü) und Schnellinfo auf Touch-Geräten deckend – ohne Weichzeichner schien die Stadt durch und der Inhalt verschwand fast */
+html.akku-lite .cityview .card, html.akku-lite .cityview .quick, html.akku-spar .cityview .card { background-color: rgba(10,14,34,0.97); }
+/* v0.106.2: Handy – solange die Gebäudekarte offen ist, liegen Ansichtswahl und Laufband nicht mehr halb durchsichtig darüber */
+@media (max-width: 760px), (max-height: 520px) { body:has(.cityview .card) .viewswitch, body:has(.cityview .card) .ticker { visibility: hidden; } }
