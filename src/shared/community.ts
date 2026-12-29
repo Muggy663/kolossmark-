@@ -58,6 +58,12 @@ export interface ChangelogEntry { version: string; date: string; items: string[]
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.106.4', date: '2026-12-29',
+    items: [
+      '📱 Obere Leiste auf dem Handy: höchstens zwei Zeilen, auch mit vielen Knöpfen. Die Knöpfe werden dann etwas schmaler, die Rohstoffleiste bleibt ganz sichtbar',
+    ],
+  },
+  {
     version: '0.106.3', date: '2026-12-29',
     items: [
       '🐋 Kolonie-Fenster repariert: Es lag unsichtbar unter Karte und Stadt. Jetzt ist es deckend, liegt über allem, und die Kolonien sind gut lesbar',

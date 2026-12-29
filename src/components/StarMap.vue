@@ -1968,7 +1968,11 @@ select { background: rgba(22,30,70,0.7); color: var(--text); border: 1px solid r
   .eventchip:not(.active) .evtime, .eventchip .evtime { display: inline; max-width: none; overflow: visible; }
   .stormchip span { display: inline; max-width: none; overflow: visible; }
   .weeklychip .wkname { display: none; }
-  .panel { top: calc(104px + var(--bar2)); max-height: calc(54vh - 110px - var(--bar2)); }
+  /* v0.106.4: Zeile 2 bricht nie in eine dritte Zeile um – bei vielen Knöpfen werden alle gleichmäßig schmaler
+     (Grundbreite 0, darf schrumpfen). Sonst rutschte die Rohstoffleiste halb unter die Leiste. */
+  .top > :deep(*:not(.brand):not(.stormchip):not(.weeklychip):not(.eventchip):not(.brk):not(.grow):not(.tbmore):not([role=menu])) { flex: 1 1 0; min-width: 0; max-width: 40px; overflow: visible; padding-left: 0 !important; padding-right: 0 !important; justify-content: center; }
+  .top > :deep(.alarmchip) { max-width: 72px; }
+  .top > :deep(.grow) { flex: 0.001 1 0; min-width: 0; }
   .panel.big { top: calc(60px + var(--bar2)); }
   .preview { top: calc(104px + var(--bar2)); }
   .gps { top: calc(56px + var(--bar2)); }
